@@ -48,49 +48,46 @@ function nullProto<T>(src: Record<string, T>): Record<string, T> {
   return Object.assign(Object.create(null) as Record<string, T>, src);
 }
 function T(): Tables {
-  if (tables === null) {
-    const lex = LEXICON as unknown as Record<string, never> & {
-      scalars: Tables["scalars"];
-      word_sets: {
+  const lex = LEXICON as unknown as Record<string, never> & {
+    scalars: Tables["scalars"];
+    word_sets: {
       but_words: string[];
       negators: string[];
       negators_en: string[];
       perseverative_frames: string[];
     };
-      intensifiers: Record<string, number>;
-      irregular_forms: Record<string, string>;
-      sentiment_lexicon: Record<string, number>;
-      sentiment_lexicon_es: Record<string, number>;
-      language_detection: {
-        min_tokens: number;
-        hit_floor: number;
-        known_tokens_en: string[];
-        known_tokens_es: string[];
-      };
-      emoji_valences: Record<string, number>;
-      emoji_order: string[];
+    intensifiers: Record<string, number>;
+    irregular_forms: Record<string, string>;
+    sentiment_lexicon: Record<string, number>;
+    sentiment_lexicon_es: Record<string, number>;
+    language_detection: {
+      min_tokens: number;
+      hit_floor: number;
+      known_tokens_en: string[];
+      known_tokens_es: string[];
     };
-    tables = {
-      scalars: lex.scalars,
-      butWords: new Set(lex.word_sets.but_words),
-      negators: new Set(lex.word_sets.negators),
-      negatorsEn: new Set(lex.word_sets.negators_en),
-      perseverativeFrames: new Set(lex.word_sets.perseverative_frames),
-      intensifiers: nullProto(lex.intensifiers),
-      irregularForms: nullProto(lex.irregular_forms),
-      sentimentLexicon: nullProto(lex.sentiment_lexicon),
-      sentimentLexiconEs: nullProto(lex.sentiment_lexicon_es),
-      languageDetection: {
-        minTokens: lex.language_detection.min_tokens,
-        hitFloor: lex.language_detection.hit_floor,
-        knownEn: new Set(lex.language_detection.known_tokens_en),
-        knownEs: new Set(lex.language_detection.known_tokens_es),
-      },
-      emojiValences: nullProto(lex.emoji_valences),
-      emojiOrder: lex.emoji_order,
-    };
-  }
-  return tables;
+    emoji_valences: Record<string, number>;
+    emoji_order: string[];
+  };
+  return tables ??= {
+    scalars: lex.scalars,
+    butWords: new Set(lex.word_sets.but_words),
+    negators: new Set(lex.word_sets.negators),
+    negatorsEn: new Set(lex.word_sets.negators_en),
+    perseverativeFrames: new Set(lex.word_sets.perseverative_frames),
+    intensifiers: nullProto(lex.intensifiers),
+    irregularForms: nullProto(lex.irregular_forms),
+    sentimentLexicon: nullProto(lex.sentiment_lexicon),
+    sentimentLexiconEs: nullProto(lex.sentiment_lexicon_es),
+    languageDetection: {
+      minTokens: lex.language_detection.min_tokens,
+      hitFloor: lex.language_detection.hit_floor,
+      knownEn: new Set(lex.language_detection.known_tokens_en),
+      knownEs: new Set(lex.language_detection.known_tokens_es),
+    },
+    emojiValences: nullProto(lex.emoji_valences),
+    emojiOrder: lex.emoji_order,
+  };
 }
 
 /** The engine's word tokenizer: [a-z']+ on lowered text (patterns.WORD_RE). */
@@ -194,8 +191,8 @@ function wordValence(token: string, language: string | undefined): number {
 export function valenceWalk(tokens: string[], language?: string): number[] {
   const sentiments: number[] = [];
   let split = -1;
-  for (let i = 0; i < tokens.length; i++) {
-    if (T().butWords.has(tokens[i]!)) split = i;
+  for (const [index, token] of tokens.entries()) {
+    if (T().butWords.has(token)) split = index;
   }
   const segments: Array<[string[], number]> =
     split >= 0

@@ -91,7 +91,10 @@ async def test_create_rejects_non_first_version(client: AsyncClient):
         },
     )
     assert response.status_code == 422
-    assert response.json()["code"] == "validation_error"
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "content_version must be 1 on create",
+    }
 
 
 async def test_replace_enforces_next_version(client: AsyncClient):

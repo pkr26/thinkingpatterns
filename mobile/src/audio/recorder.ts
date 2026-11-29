@@ -132,10 +132,19 @@ export function useVoiceRecorder(strings: {
       catch { /* Retain ownership for the next cleanup; cold start also scrubs. */ }
     }
   }, []);
-  const stopNative = useCallback(async (): Promise<void> => {
+  const stopNative = useCallback(async (): Promise<boolean> => {
     rememberUri();
-    try { await recorder.stop(); } catch { /* already stopped or not prepared */ }
-    rememberUri();
+    try {
+      const receipt: unknown = await recorder.stop();
+      // Expo's Android bridge can return a stop status without a URL when
+      // finalization failed, even though the TypeScript API declares void.
+      return Platform.OS !== "android" || receipt == null ||
+        (typeof receipt === "object" && "url" in receipt && typeof receipt.url === "string" && receipt.url.length > 0);
+    } catch {
+      return false;
+    } finally {
+      rememberUri();
+    }
   }, [recorder, rememberUri]);
 
   const clearTimer = useCallback((): void => {
@@ -161,11 +170,19 @@ export function useVoiceRecorder(strings: {
     const pending = enqueue(async () => {
       if (!owns()) return;
       clearTimer();
-      await stopNative();
+      const finalized = await stopNative();
       if (!owns()) { await scrub(); return; }
       const status = statusRef.current;
       const uri = rememberUri();
       setState("stopped");
+      if (!finalized || !uri) {
+        await scrub();
+        if (owns()) {
+          phase.current = "finished";
+          setError(stringsRef.current.failed);
+        }
+        return;
+      }
       // Honest duration first (the recorder's own durationMillis — a
       // backgrounded wall clock keeps ticking and would 422 the take),
       // wall clock only when the recorder never reported one, and the
@@ -179,11 +196,6 @@ export function useVoiceRecorder(strings: {
         MAX_RECORDING_SECONDS,
         Math.max(1, Math.round(honestMs / 1000)),
       );
-      if (!uri) {
-        phase.current = "finished";
-        setError(stringsRef.current.failed);
-        return;
-      }
       try {
         const base64 = await FileSystem.readAsStringAsync(uri, {
           encoding: FileSystem.EncodingType.Base64,

@@ -20,9 +20,9 @@ import { useEventEmitter } from "../../node_modules/@react-navigation/core/lib/m
 import { accountStorageKey, ACCOUNT_STORAGE_PREFIX } from "../../src/accountStorage";
 import { vault } from "../../src/vault";
 import { secureStore, setSecureStoreBackend } from "../../src/secureStore";
-import { setLocale } from "../../src/strings";
+import { setLocale, t as tr } from "../../src/strings";
 import { enableBiometricUnlock, unwrapBiometricDataKey } from "../../src/biometricUnlock";
-import { __resetLocalKeyLifecycleForTests, installLocalDataKey, captureLocalWritePermit } from "../../src/localWriteGuard";
+import { __resetLocalKeyLifecycleForTests, installLocalDataKey, captureLocalWritePermit, localWriteScopeEpoch } from "../../src/localWriteGuard";
 import { encryptAudio, decryptAudio, encryptEntry } from "../../src/crypto/journalCrypto";
 import { enqueueAudio, abortInFlightAudioFlush, prepareAudioRekey, cleanupAudioRekey } from "../../src/audioQueue";
 import { prepareLocalRekey } from "../../src/localRekey";
@@ -62,8 +62,100 @@ async function press(label: string, wait = true) { const node = root!.root.findA
 async function button(label: string) { const calls = vi.mocked(Alert.alert).mock.calls, selected = calls.at(-1)?.[2]?.find(node => node.text === label); expect(selected, label).toBeDefined(); await act(async () => { await selected!.onPress?.(); }); }
 async function flush() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); }
 async function mount() { await act(async () => { root = ReactTestRenderer.create(<ThemeProvider><SettingsScreen navigation={{ navigate: () => {}, popToTop: () => {} }}/></ThemeProvider>); }); await flush(); }
+async function showPreservedSettings(visible: boolean) {
+  const screen = <React.Activity mode={visible ? "visible" : "hidden"}><ThemeProvider><SettingsScreen navigation={{ navigate: () => {}, popToTop: () => {} }} /></ThemeProvider></React.Activity>;
+  await act(async () => { if (root) root.update(screen); else root = ReactTestRenderer.create(screen); });
+  await flush();
+}
 async function confirm(wait = true) { const field = root!.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Password confirmation")!; expect(field).toBeDefined(); await act(async () => field.props.onChangeText(PASSWORD)); await press("Confirm with password", wait); }
 function alert() { return vi.mocked(Alert.alert).mock.calls.at(-1); }
+
+it("keeps current sharing policy when a retired initial Settings request fails last", async () => {
+  let fail!: (reason: Error) => void;
+  const previous = new Promise<never>((_resolve, reject) => { fail = reject; });
+  const meta = vi.spyOn(api, "meta").mockReturnValueOnce(previous)
+    .mockResolvedValue({ sharing_available: true } as Awaited<ReturnType<typeof api.meta>>);
+  try {
+    await act(async () => {
+      root = ReactTestRenderer.create(<React.StrictMode><ThemeProvider><SettingsScreen navigation={{ navigate: () => {}, popToTop: () => {} }} /></ThemeProvider></React.StrictMode>);
+    });
+    await flush();
+    expect(meta).toHaveBeenCalledTimes(2);
+    expect(text()).toContain(tr("settings.shareWithTherapist"));
+    await act(async () => { fail(new Error("Retired metadata request failed")); await previous.catch(() => undefined); });
+    expect(text()).toContain(tr("settings.shareWithTherapist"));
+    expect(text()).not.toContain(tr("settings.sharingUnknownNote"));
+  } finally { fail(new Error("Retired metadata fixture")); }
+});
+
+it.each(["current", "retired"] as const)("keeps recovery status honest when a %s Settings read fails", async (owner) => {
+  let reject!: (reason: Error) => void;
+  const failedReceipt = new Promise<never>((_resolve, fail) => { reject = fail; });
+  void failedReceipt.catch(() => undefined);
+  const enabled = { enabled: true, set_at: "2026-10-05T00:00:00Z", scheme: "v2" } as const;
+  const read = vi.spyOn(api, "recoveryStatus");
+  if (owner === "current") read.mockResolvedValueOnce(enabled).mockReturnValueOnce(failedReceipt);
+  else read.mockReturnValueOnce(failedReceipt).mockResolvedValueOnce(enabled);
+  const active = tr("settings.recoveryActiveSince", { date: "2026-10-05" });
+  try {
+    await showPreservedSettings(true);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    if (owner === "current") expect(text()).toContain(active);
+    await showPreservedSettings(false);
+    await showPreservedSettings(true);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => { reject(new Error("Recovery device unavailable")); await failedReceipt.catch(() => undefined); });
+    await flush();
+    expect(text()).toContain(owner === "current" ? tr("settings.recoveryUnknown") : active);
+    expect(text()).not.toContain(owner === "current" ? active : tr("settings.recoveryUnknown"));
+  } finally { reject(new Error("Recovery fixture ended")); }
+});
+
+it.each(["llm", "voice"].flatMap((feature) => [true, false].map((current) => [feature, current] as const)))(
+  "clears the preserved %s preference when its refreshed receipt is empty (current=%s)", async (feature, current) => {
+    const method = feature === "llm" ? "getLlmConsent" : "getVoiceConsent";
+    const label = feature === "llm" ? "Allow third-party transcript translation" : "Allow voice journaling";
+    const stale = tr(feature === "llm" ? "settings.llmStaleNote" : "settings.voiceStaleNote");
+    const read = vi.spyOn(api, method)
+      .mockResolvedValueOnce({ enabled: true, active_for_current_policy: current } as Awaited<ReturnType<typeof api[typeof method]>>)
+      .mockResolvedValueOnce(null as never);
+    await showPreservedSettings(true);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(control(label).props.value).toBe(current);
+    if (!current) expect(text()).toContain(stale);
+    await showPreservedSettings(false);
+    await showPreservedSettings(true);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(control(label).props.value).toBe(false);
+    expect(text()).not.toContain(stale);
+  },
+);
+
+it("keeps a delivered Settings consent receipt with its original physical key", async () => {
+  await mount();
+  const label = "Allow third-party transcript translation";
+  const accepted = { enabled: true, active_for_current_policy: true } as Awaited<ReturnType<typeof api.setLlmConsent>>;
+  let deliver!: (value: typeof accepted) => void;
+  const receipt = new Promise<typeof accepted>((resolve) => { deliver = resolve; });
+  const write = vi.spyOn(api, "setLlmConsent").mockReturnValue(receipt);
+  try {
+    expect(control(label).props.value).toBe(false);
+    await act(async () => control(label).props.onValueChange(true));
+    await confirm(false);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    const scope = localWriteScopeEpoch();
+    const replacement = Buffer.from(DATA);
+    await act(async () => {
+      vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.from(AUTH), dataKey: replacement }, USER);
+      deliver(accepted);
+    });
+    await flush();
+    expect(localWriteScopeEpoch()).toBe(scope);
+    expect(vault.get().dataKey).toBe(replacement);
+    expect(control(label).props.value).toBe(false);
+  } finally { deliver(accepted); await flush(); }
+});
+
 beforeEach(async () => {
   vi.useRealTimers(); vi.restoreAllMocks(); setLocale("en"); storage.__reset(); keychain.__reset(); files.__resetFiles(); runTestControl(setSecureStoreBackend, null); runTestControl(__resetLocalKeyLifecycleForTests); vault.lock();
   await api.setSession("native bearer", USER, "alice"); await api.cacheSalt("alice", SALT.toString("base64"));

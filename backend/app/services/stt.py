@@ -30,6 +30,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass
 
@@ -294,9 +295,10 @@ class SpeechToText:
                         if len(response_bytes) + len(chunk) > STT_MAX_RESPONSE_BYTES:
                             raise ValueError("STT response exceeds size limit")
                         response_bytes.extend(chunk)
-        # An empty body (0-byte stream) is a protocol violation from the
-        # provider, not a parseable document.
-        return json.loads(bytes(response_bytes) or b"{}")
+        body = json.loads(response_bytes)
+        if not isinstance(body, dict):
+            raise ValueError("STT response must be a JSON object")
+        return body
 
     async def _post_audio_with_retry(self, files: dict, data: dict) -> dict:
         """One bounded retry on a transient upstream refusal (429/5xx).
@@ -316,6 +318,8 @@ class SpeechToText:
                     try:
                         delay = min(float(retry_after), STT_RETRY_AFTER_CEILING_SECONDS)
                     except (TypeError, ValueError):
+                        delay = 0.0
+                    if math.isnan(delay):
                         delay = 0.0
                     await asyncio.sleep(max(delay, STT_RETRY_BACKOFF_SECONDS))
                     continue

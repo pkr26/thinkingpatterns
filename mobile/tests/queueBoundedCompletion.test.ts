@@ -18,3 +18,21 @@ it.each(["success", "reject", "oversized", "temporary", "expired"])("settles a f
   expect(requests).toBe(1); expect(await queueLength(owner)).toBe(kind === "success" || kind === "reject" || kind === "oversized" ? 0 : 1);
   expect((await rejectedEntries(owner)).length).toBe(kind === "reject" || kind === "oversized" ? 1 : 0);
 });
+
+it("defers a transient failure even when a restored attempt counter is negative", async () => {
+  vi.useFakeTimers();
+  await enqueue({
+    userId: owner,
+    clientEntryId: "restored-native-request",
+    entryDate: "2026-10-05",
+    blobB64: "retained encrypted journal",
+    attempts: -100,
+  });
+  const upload = vi.spyOn(api, "createQueuedEntry")
+    .mockRejectedValueOnce(new ApiError(503, "temporary"))
+    .mockRejectedValue(new OriginPinnedError("https://queued.example", "https://replacement.example"));
+
+  await expect(flushQueue(owner)).resolves.toBe(0);
+  expect(upload).toHaveBeenCalledOnce();
+  expect(await queueLength(owner)).toBe(1);
+});

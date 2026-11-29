@@ -1,8 +1,8 @@
-import { drainPortalDraftWritesForTests, runTestControl } from "./helpers/testControl";
+import { runTestControl } from "./helpers/testControl";
 import { beforeEach, expect, it, vi } from "vitest";
 import { decrypt, encrypt, fromBase64, toBase64 } from "../src/crypto";
 import { setKvBackendForTests } from "../src/kvstore";
-import {  loadPortalDraft, savePortalDraft, type DraftState } from "../src/noteDrafts";
+import { drainPortalDraftWritesForTests as drainDraftQueue, loadPortalDraft, savePortalDraft, type DraftState } from "../src/noteDrafts";
 
 const key = new Uint8Array(32).fill(7);
 const otherKey = new Uint8Array(32).fill(9);
@@ -175,12 +175,12 @@ it("keeps the lifecycle drain pending until all committed writes finish", async 
     const write = own(savePortalDraft("therapist-1", "patient-1", key, state));
     // An acknowledged no-op write must fail this contract rather than strand entry forever.
     await vi.waitFor(() => expect(entered).toBe(true));
-    const drain = own(drainPortalDraftWritesForTests().then(() => { drained = true; }));
+    const drain = own(drainDraftQueue().then(() => { drained = true; }));
     for (let step = 0; step < 5; step++) await Promise.resolve();
     expect(drained).toBe(false);
     releases[0]!();
     await write;
-    await drain;
+    await expect(drain).resolves.toBeUndefined();
     expect(drained).toBe(true);
   } finally {
     finishing = true;

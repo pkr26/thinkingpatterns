@@ -36,6 +36,7 @@ import {
   zeroize,
   type Bytes,
 } from "./core";
+import { ensureAsciiJson } from "./aad";
 
 const ENVELOPE_KEK_INFO = new TextEncoder().encode("mindpattern/envelope/v2");
 export const ENVELOPE_CONTEXT = "envelope";
@@ -142,20 +143,6 @@ export const KDF_PARAMS_DEFAULT: KdfParams = {
   iterations: KDF_ITERATIONS,
 };
 
-/** Python json.dumps(..., ensure_ascii=True) semantics: every UTF-16 code
- *  unit >= 0x7F escapes as \uXXXX (DEL included; astral chars arrive here
- *  as surrogate pairs, both escaped). Identical to crypto/aad.ts's rule —
- *  usernames are ASCII by contract, but the envelope AAD is a pinned byte
- *  layout and must not depend on that upstream validation. */
-function ensureAscii(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    out += code >= 0x7f ? "\\u" + code.toString(16).padStart(4, "0") : text[i]!;
-  }
-  return out;
-}
-
 /** Canonical AAD binding the wrap to (context, account, KDF params).
  *  FIXED field order — {"context","kdf_params","username"} — because the
  *  order is itself part of the pinned vectors; ``kdfParams`` must already
@@ -163,7 +150,7 @@ function ensureAscii(text: string): string {
  *  never disagree by a normalization step. */
 export function envelopeAad(username: string, kdfParams: KdfParams): Bytes {
   const payload = `{"context":"${ENVELOPE_CONTEXT}","kdf_params":${JSON.stringify(kdfParams)},"username":${JSON.stringify(username)}}`;
-  return new TextEncoder().encode(ensureAscii(payload)) as Bytes;
+  return new TextEncoder().encode(ensureAsciiJson(payload)) as Bytes;
 }
 
 /** KEK = HKDF-SHA256(password-derived master key, account salt,

@@ -170,7 +170,7 @@ describe("sharing client methods", () => {
 
   it("revokeConsent DELETEs with the verifier header", async () => {
     const id = "a".repeat(32);
-    await api.revokeConsent(id, "verifier-b64");
+    await expect(api.revokeConsent(id, "verifier-b64")).resolves.toBeDefined();
     const [url, init] = (globalThis.fetch as ReturnType<typeof vi.fn>).mock
       .calls[0] as [string, RequestInit];
     expect(url).toBe(`${DEFAULT_BASE_URL}/api/v1/consents/${id}`);

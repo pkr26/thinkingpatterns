@@ -47,6 +47,28 @@ afterEach(async()=>{vi.restoreAllMocks();vi.useRealTimers();release();await flus
 it("an acknowledged Native mute queues a decryptable receipt under the current account key",async()=>{
  await mount();await pressMute();await flush();expect(words()).not.toContain("Native original topic");expect(words()).toContain("Show muted (1)");const raw=await storage.getItem(accountStorageKey.feedback(USER));expect(raw).toBeTruthy();const values=JSON.parse(decrypt(KEY,Buffer.from(raw!,"base64"),buildAad("feedback-local",USER)).toString("utf8"));expect(values).toEqual([expect.objectContaining({pid:"topic:native-original",mute:true})]);
 });
+
+it("ignores a pending native mute press after the insights view has retired", async () => {
+  const touch = vi.spyOn(session, "touchActivity");
+  let current!: ReactTestRenderer.ReactTestRenderer;
+  await reactAct(async () => { current = ReactTestRenderer.create(<ThemeProvider><InsightsScreen /></ThemeProvider>); });
+  const mutedAction = () => current.root.findAllByType(TouchableOpacity).find(node =>
+    node.props.accessibilityLabel === "Mute this pattern — Native original topic");
+  let pendingPress!: () => void;
+  try {
+    await vi.waitFor(() => expect(mutedAction()).toBeDefined());
+    pendingPress = mutedAction()!.props.onPress;
+  } finally {
+    await reactAct(async () => current.unmount());
+  }
+  touch.mockClear();
+
+  await reactAct(async () => pendingPress());
+  await flush();
+  expect(touch).not.toHaveBeenCalled();
+  expect(await storage.getItem(accountStorageKey.feedback(USER))).toBeNull();
+});
+
 it("a pending Native mute cannot append its old pattern into a replacement vault's feedback receipt",async()=>{
  await mount();let entered=false,first=true;const pending=new Promise<void>(resolve=>{release=resolve;});const get=storage.getItem.bind(storage);vi.spyOn(storage,"getItem").mockImplementation(async name=>{const result=await get(name);if(name==="@mindpattern/user_id"&&first){first=false;entered=true;await pending;}return result;});
  await pressMute();await vi.waitFor(()=>expect(entered).toBe(true));await act(async()=>{vault.unlock({masterKey:Buffer.alloc(32,5),authKey:Buffer.alloc(32,6),dataKey:Buffer.from(NEXT)},USER);installLocalDataKey(USER,vault.get().dataKey);root!.unmount();root=undefined;});await recordPatternMute(NEXT,USER,"topic:replacement",false);const before=await get(accountStorageKey.feedback(USER));release();await flush();expect(await get(accountStorageKey.feedback(USER))).toBe(before);expect(vault.get().dataKey).toEqual(NEXT);

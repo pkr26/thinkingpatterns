@@ -355,6 +355,7 @@ async def test_snapshot_pages_fail_closed_if_marker_moves_during_assembly(client
     monkeypatch.setattr(entries_api, "current_entries_revision", owner_revisions)
     owner_page = await client.get("/api/entries", headers=owner.headers)
     _assert_stale(owner_page, "X-Entries-Revision", "1")
+    assert owner_page.json()["detail"] == "entries changed while paging; retry the request"
 
     patient, therapist = await _shared_pair(client, "moving")
 

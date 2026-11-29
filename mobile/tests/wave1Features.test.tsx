@@ -129,6 +129,20 @@ describe("prompt chips", () => {
     }
     expect(seen.size).toBeGreaterThan(6);
   });
+
+  it("rotates at the leap day in year zero and bounds requested chips to one pool", () => {
+    const day = new Date(2026, 1, 28, 12);
+    day.setFullYear(0, 1, 29);
+    expect(promptChipsFor(day)).toEqual([
+      "Somewhere I went today…",
+      "I felt most like myself when…",
+      "Something that surprised me…",
+    ]);
+    expect(promptChipsFor(day, Number.POSITIVE_INFINITY)).toHaveLength(PROMPT_CHIPS.length);
+    expect(promptChipsFor(day, 1.5)).toEqual(PROMPT_CHIPS.slice(17, 19));
+    expect(promptChipsFor(day, -1)).toEqual([]);
+    expect(promptChipsFor(day, Number.NaN)).toEqual([]);
+  });
 });
 
 describe("native-feature seams", () => {

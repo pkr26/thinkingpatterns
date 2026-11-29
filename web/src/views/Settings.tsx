@@ -536,7 +536,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         } : {}),
       };
       const credential = await stageLocalRotation(owner,oldDataKey,newKey.dataKey,candidate);
-      for (let attempt = 0; attempt < 4; attempt += 1) {
+      for (const attempt of [1, 2, 3, 4]) {
         if (!operation.current()) return;
         try {
           const result = await api.rekeyStoredData(oldSession.session_token,newSession.session_token,toBase64(oldAuthKey),credential);
@@ -545,7 +545,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         } catch (error) {
           const retryable = !(error instanceof ApiError) || error.status >= 500;
           if (!retryable) throw error;
-          if (attempt === 3) {
+          if (attempt === 4) {
             props.onLockdown("Password change could not be confirmed. Encrypted local originals are retained. Try signing in with the new password; if it was not committed, sign in with the old password and repeat the same change.");
             return;
           }

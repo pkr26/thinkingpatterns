@@ -89,7 +89,8 @@ function mutate(db: IDBDatabase, key: string, value: string | null, expected?: s
     let changed = false;
     let failure: unknown;
     tx.oncomplete = () => resolve(changed);
-    tx.onerror = () => reject(failure ?? tx.error);
+    // Request errors can bubble before IndexedDB sets the transaction's
+    // error. Wait for the terminal abort so the caller sees its real cause.
     tx.onabort = () => reject(failure ?? tx.error);
     const apply = () => {
       try {

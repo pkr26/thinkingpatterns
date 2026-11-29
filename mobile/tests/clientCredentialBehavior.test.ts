@@ -30,7 +30,7 @@ it("adopts usable credentials when only the optional first-origin pin cannot be 
     if (++count === 3) throw new Error("native origin pin unavailable");
     return original(key, value);
   });
-  await api.setSession("new-token", USER, "alice");
+  await expect(api.setSession("new-token", USER, "alice")).resolves.toBeUndefined();
   expect(await api.isLoggedIn()).toBe(true); expect(await api.getUserId()).toBe(USER); expect(await api.getUsername()).toBe("alice");
   expect(await api.pinnedOrigin()).toBeNull(); expect(await api.originPinChanged()).toBe(false);
 });

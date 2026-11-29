@@ -23,7 +23,7 @@ import { useTheme } from "../theme";
 import { PrimaryButton, GhostButton, CrisisHelpButton } from "../components/buttons";
 import { calmFallbackCopy } from "../components/errors";
 import { t as tr, dateLocaleTag } from "../strings";
-import { localWriteScopeEpoch } from "../localWriteGuard";
+import { localWriteScopeEpoch, subscribeLocalWriteScope } from "../localWriteGuard";
 
 type PendingAction =
   | { kind: "grant"; code: string; lookup: PairingLookup }
@@ -93,6 +93,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
    *  screen is where a revoke gets verified, so the empty-state copy must
    *  only ever follow a successful empty answer. */
   const [consentsFailed, setConsentsFailed] = useState(false);
+  const [consentsPending, setConsentsPending] = useState(true);
   const [code, setCode] = useState("");
   const [lookup, setLookup] = useState<PairingLookup | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
@@ -114,8 +115,11 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
 
   const refresh = useCallback(() => {
     const generation = ++refreshGeneration.current, lifetime = viewLifetime.current;
-    const current = () => mounted.current && lifetime === viewLifetime.current && generation === refreshGeneration.current;
+    const scope = localWriteScopeEpoch();
+    const current = () => scope === localWriteScopeEpoch() && mounted.current &&
+      lifetime === viewLifetime.current && generation === refreshGeneration.current;
     setMetaPending(true);
+    setConsentsPending(true);
     api.meta()
       .then((meta) => {
         if (!current()) return;
@@ -137,10 +141,12 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
               if (!current()) return;
               setConsents([]);
               setConsentsFailed(true);
-            });
+            })
+            .finally(() => { if (current()) setConsentsPending(false); });
         } else {
           setConsents([]);
           setConsentsFailed(false);
+          setConsentsPending(false);
         }
       })
       .catch(() => {
@@ -150,6 +156,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         setSharingAvailable(null);
         setConsents([]);
         setConsentsFailed(false);
+        setConsentsPending(false);
       })
       .finally(() => { if (current()) setMetaPending(false); });
   }, []);
@@ -160,7 +167,18 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
       if (clearPasswordOnReveal.current) { clearPasswordOnReveal.current = false; setPassword(""); }
     }
     refresh();
-    return () => { mounted.current = false; viewLifetime.current += 1; };
+    const unsubscribe = subscribeLocalWriteScope(() => {
+      setSharingAvailable(null);
+      setDisclosureStale(false);
+      setConsents([]);
+      setConsentsFailed(false);
+      refresh();
+    });
+    return () => {
+      unsubscribe();
+      mounted.current = false;
+      viewLifetime.current += 1;
+    };
   }, [refresh]);
 
   const findTherapist = async () => {
@@ -389,7 +407,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
       )}
 
       {sharingAvailable === true && <Text style={themed.label}>{tr("share.sharingNowLabel")}</Text>}
-      {sharingAvailable === true && consents.length === 0 && !consentsFailed && (
+      {sharingAvailable === true && !consentsPending && consents.length === 0 && !consentsFailed && (
         <Text style={themed.footnote}>{tr("share.notSharingNote")}</Text>
       )}
       {/* L-66: unknown status is never dressed up as the verified empty

@@ -69,22 +69,17 @@ export const PROMPT_CHIPS_ES: readonly string[] = [
  *  ordinal picks the rotation offset, then the first `count` pool entries
  *  (wrapping) come out in pool order. Same day → same chips, forever.
  *
- *  L-70 (2026-09-20 audit): the ordinal is the LOCAL CALENDAR day
- *  (Date.UTC over the local y/m/d fields), not the UTC day a raw
- *  getTime()/86_400_000 division yields — chips used to rotate mid-evening
- *  for everyone outside UTC, "today's" starters changing under the user
- *  while they wrote. Date.UTC keeps the ordinal an exact integer per local
- *  day regardless of timezone or DST. */
+ *  Convert the local calendar fields to UTC before calculating the ordinal
+ *  so the starters change at local midnight, regardless of timezone or DST. */
 export function promptChipsFor(day: Date, count = 3, locale: Locale = "en"): string[] {
   const pool = locale === "es" ? PROMPT_CHIPS_ES : PROMPT_CHIPS;
-  const ordinal = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86_400_000);
+  const utc = new Date(0);
+  // setUTCFullYear preserves years 0–99.
+  utc.setUTCFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+  const ordinal = Math.floor(utc.getTime() / 86_400_000);
+  if (!Number.isFinite(ordinal)) return [];
   // A small odd multiplier spreads consecutive days across the pool.
   const offset = ((ordinal * 7) % pool.length + pool.length) % pool.length;
-  const chips: string[] = [];
-  const total = Math.min(count, pool.length);
-  for (let i = 0; i < total; i++) {
-    const chip = pool[(offset + i) % pool.length];
-    if (chip !== undefined) chips.push(chip);
-  }
-  return chips;
+  const total = Math.ceil(Math.min(count, pool.length));
+  return Array.from({ length: total }, (_, index) => pool[(offset + index) % pool.length]!);
 }

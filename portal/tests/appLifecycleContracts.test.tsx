@@ -88,6 +88,88 @@ const { render, flush, textOf, press, typeInto } = await import("./helpers/rtr")
 beforeEach(()=>{vi.clearAllMocks();clearSession();window.localStorage.clear();window.sessionStorage.clear();window.location.hash="";});
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();});
 async function login(){const root=await render(<App/>);await typeInto(root,"Username","drportal");await typeInto(root,"Password","pw");await press(root,"Sign in");await flush();return root;}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+  return { promise, resolve, reject };
+}
+
+it.each(["resolves", "rejects"])("keeps the newer unlock pending when an earlier unlock %s", async earlier => {
+  type Profile = Awaited<ReturnType<typeof api.me>>;
+  const previous = deferred<Profile>();
+  const current = deferred<Profile>();
+  vi.mocked(api.me).mockReturnValueOnce(previous.promise).mockReturnValueOnce(current.promise);
+
+  const root = await render(<App />);
+  await typeInto(root, "Username", "drportal");
+  await typeInto(root, "Password", "pw");
+  const submit = root.root.findByType("form").props.onSubmit;
+  await act(async () => {
+    const event = { preventDefault() {} };
+    submit(event);
+    submit(event);
+  });
+  expect(api.me).toHaveBeenCalledTimes(2);
+
+  const base = { username: "drportal", wrap_pub_key: "public", wrap_key_blob: "sealed" };
+  await act(async () => {
+    if (earlier === "resolves") previous.resolve({ ...base, display_name: "Earlier account" });
+    else previous.reject(new Error("earlier unlock failed"));
+  });
+  try {
+    expect(textOf(root)).toContain("Sign in");
+    expect(textOf(root)).not.toContain("Earlier account");
+    expect(textOf(root)).not.toContain("earlier unlock failed");
+    expect(hasSession()).toBe(true);
+    expect(api.logout).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => current.resolve({ ...base, display_name: "Current account" }));
+  }
+  expect(textOf(root)).toContain("Patients — Current account");
+});
+
+it("wipes previously adopted keys when a second pending sign-in fails its profile lookup", async () => {
+  type Profile = Awaited<ReturnType<typeof api.me>>;
+  type Token = Awaited<ReturnType<typeof import("../src/api").auth.login>>;
+  const { auth } = await import("../src/api");
+  const crypto = vi.mocked(await import("../src/crypto"));
+  const first = deferred<Profile>();
+  const second = deferred<Token>();
+  const noteKey = new Uint8Array(32).fill(7);
+  const unwrap = crypto.unlockWrapPrivateKeyWithNotesKey;
+  vi.mocked(auth.login).mockResolvedValueOnce({ token: "first", user_id: "one", role: "therapist", expires_in: 120 });
+  vi.mocked(auth.login).mockReturnValueOnce(second.promise);
+  vi.mocked(api.me).mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error("profile unavailable"));
+  crypto.derivePortalKeys.mockResolvedValueOnce({ authKey: new Uint8Array(32), wrapKek: new Uint8Array(32), noteKey });
+
+  const root = await render(<App />);
+  await typeInto(root, "Username", "drportal");
+  await typeInto(root, "Password", "pw");
+  const submit = root.root.findByType("form").props.onSubmit;
+  await act(async () => {
+    const event = { preventDefault() {} };
+    submit(event);
+    submit(event);
+  });
+  expect(auth.login).toHaveBeenCalledTimes(2);
+  expect(api.me).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    first.resolve({ username: "drportal", display_name: "Previous account", wrap_pub_key: "public", wrap_key_blob: "sealed" });
+    // The first unlock adopts its key before React commits the removal of the sign-in form.
+    await vi.waitFor(() => expect(unwrap).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(noteKey[0]).toBe(7);
+    second.resolve({ token: "second", user_id: "two", role: "therapist", expires_in: 120 });
+  });
+  expect(api.me).toHaveBeenCalledTimes(2);
+  expect(hasSession()).toBe(false);
+  expect(textOf(root)).toContain("profile unavailable");
+  expect(noteKey.every(value => value === 0)).toBe(true);
+});
+
 it("opens with a clean public sign-in surface",async()=>{
  const root=await render(<App/>);expect(publicSurface(root.toJSON())).toMatchSnapshot("empty authenticated shell sign-in");
 });
@@ -97,6 +179,19 @@ it("writes accessible chart navigation to browser history and restores the casel
  const patient={user_id:"accessible-patient",username:"patienta",status:"revoked",granted_at:"2026-09-01",revoked_at:null,ephemeral_pub:null,wrapped_key:null};
  vi.mocked(api.patients).mockResolvedValueOnce([patient]);const root=await login();await press(root,"Open my notes");await flush();expect(location.hash).toBe("#/patient/accessible-patient");
  await press(root,"Back to patients");await flush();expect(location.hash).toBe("#/patients");
+});
+it.each(["popstate", "hashchange"])("opens the accessible chart after a %s history event", async event => {
+  const root = await login();
+  expect(textOf(root)).toContain("Patients — Dr. Portal");
+  vi.mocked(api.patients).mockResolvedValueOnce([{
+    user_id: "history-patient", username: "History patient", status: "revoked",
+    granted_at: "2026-09-01", revoked_at: null, ephemeral_pub: null, wrapped_key: null,
+  }]);
+  window.location.hash = "#/patient/history-patient";
+  await act(async () => window.dispatchEvent(new Event(event)));
+  await flush();
+  expect(textOf(root)).toContain("History patient");
+  expect(textOf(root)).toContain("Back to patients");
 });
 it("clears both metadata stores and interrupted repair state on explicit chart sign-out",async()=>{
  const patient={user_id:"accessible-patient",username:"patienta",status:"revoked",granted_at:"2026-09-01",revoked_at:null,ephemeral_pub:null,wrapped_key:null};
@@ -131,6 +226,44 @@ it("releases the host's navigation and interaction callbacks and idle timer on s
  vi.stubGlobal("document",{...originalDocument,addEventListener:hostDocument.addEventListener.bind(hostDocument),removeEventListener:hostDocument.removeEventListener.bind(hostDocument),dispatchEvent:hostDocument.dispatchEvent.bind(hostDocument)});
  vi.useFakeTimers();const root=await login();await flush();expect(textOf(root)).toContain("Patients — Dr. Portal");for(const event of ["wheel","touchstart"])expect(hostAdd).toHaveBeenCalledWith(event,expect.any(Function),expect.objectContaining({passive:true}));expect(vi.getTimerCount()).toBeGreaterThan(0);await act(async()=>root.unmount());
  for(const name of ["click","keydown","scroll","wheel","touchstart","pageshow","popstate","hashchange"])expect(getEventListeners(hostWindow,name)).toHaveLength(0);expect(getEventListeners(hostDocument,"visibilitychange")).toHaveLength(0);expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps window-based idle handling and teardown working without a document host", async () => {
+  vi.stubGlobal("document", undefined);
+  vi.useFakeTimers();
+  const root = await login();
+  const idleWindow = 10 * 60 * 1_000;
+  try {
+    expect(textOf(root)).toContain("Patients — Dr. Portal");
+    await act(async () => {
+      vi.advanceTimersByTime(idleWindow - 1);
+      window.dispatchEvent(new Event("click"));
+      vi.advanceTimersByTime(idleWindow - 1);
+    });
+    expect(hasSession()).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+  }
+  expect(vi.getTimerCount()).toBe(0);
+  expect(hasSession()).toBe(false);
+});
+
+it("ignores a pending visibility callback after its document host disappears", async () => {
+  const original = document;
+  const listeners = vi.spyOn(original, "addEventListener");
+  const root = await login();
+  const visibility = listeners.mock.calls.find(([name]) => name === "visibilitychange")?.[1];
+  expect(visibility).toBeTypeOf("function");
+
+  try {
+    vi.stubGlobal("document", undefined);
+    expect(() => (visibility as EventListener)(new Event("visibilitychange"))).not.toThrow();
+    expect(textOf(root)).toContain("Patients — Dr. Portal");
+    expect(hasSession()).toBe(true);
+  } finally {
+    vi.stubGlobal("document", original);
+    await act(async () => root.unmount());
+  }
 });
 
 it("keeps a replacement session after a retired shell receives a later 401",async()=>{

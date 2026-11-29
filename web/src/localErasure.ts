@@ -1,6 +1,6 @@
 /** Durable, account-specific local erasure after acknowledged remote deletion. */
 import { kv, writeGenerationKey } from './kvstore';
-import { withLock } from './platform';
+import { storageKeys, withLock } from './platform';
 import { resetEntryVersionMirrors } from './entryVersions';
 import { keyBelongsToOwner } from './ownerStorage';
 
@@ -60,14 +60,10 @@ function clearOwnedPreferences(owner: string): void {
   if (typeof window === 'undefined')
     return;
   for (const storage of [window.localStorage, window.sessionStorage]) {
-    const keys = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      if (key?.startsWith('mindpattern.') && key.endsWith(`.${owner}`))
-        keys.push(key);
+    for (const key of storageKeys(storage)) {
+      if (key.startsWith('mindpattern.') && key.endsWith(`.${owner}`))
+        storage.removeItem(key);
     }
-    for (const key of keys)
-      storage.removeItem(key);
   }
 }
 

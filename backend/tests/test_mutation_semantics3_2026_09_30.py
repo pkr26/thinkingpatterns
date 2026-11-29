@@ -78,8 +78,8 @@ def test_clean_label_rejects_spelled_contacts():
     ("declared", "raises"),
     [
         (0, False),
-        (llm.LLM_MAX_RESPONSE_BYTES, False),
-        (llm.LLM_MAX_RESPONSE_BYTES + 1, True),
+        (1024 * 1024, False),
+        (1024 * 1024 + 1, True),
     ],
 )
 def test_response_size_guard_boundary(declared, raises, monkeypatch):

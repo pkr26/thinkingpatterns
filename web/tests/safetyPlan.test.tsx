@@ -5,6 +5,8 @@
  *  memory kv backend, no network — the plan is local by design. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, createDecipheriv } from "node:crypto";
+import { act, StrictMode } from "react";
+import * as safetyPlan from "../src/safetyPlan";
 import { SafetyPlanView } from "../src/views/SafetyPlan";
 import {
   clearSafetyPlan,
@@ -46,6 +48,42 @@ const PLAN: SafetyPlan = {
   professionals: "my therapist; 988",
   saferEnvironment: "ask M. to hold the pills bottle",
 };
+
+it("keeps the current safety-plan restore when an earlier effect finishes last", async () => {
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: new Uint8Array(32).fill(4) }, USER);
+  const restores: ((plan: SafetyPlan) => void)[] = [];
+  const load = vi.spyOn(safetyPlan, "loadSafetyPlan").mockImplementation(() => new Promise((resolve) => { restores.push(resolve); }));
+  const root = await render(<StrictMode><SafetyPlanView onCrisis={() => undefined} /></StrictMode>);
+  try {
+    expect(restores).toHaveLength(2);
+    await act(async () => restores[1]!({ ...PLAN, warningSigns: "Current warning signs" }));
+    await act(async () => restores[0]!({ ...PLAN, warningSigns: "Retired warning signs" }));
+    expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("Current warning signs");
+  } finally {
+    for (const restore of restores) restore(PLAN);
+    load.mockRestore();
+    await act(async () => root.unmount());
+    vault.lock();
+  }
+});
+
+it("keeps a pending safety-plan restore with the vault that started it", async () => {
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: new Uint8Array(32).fill(4) }, USER);
+  let finishRestore!: (plan: SafetyPlan) => void;
+  const load = vi.spyOn(safetyPlan, "loadSafetyPlan").mockImplementation(() => new Promise((resolve) => { finishRestore = resolve; }));
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  try {
+    expect(load).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), USER);
+    vault.unlock({ authKey: new Uint8Array(32).fill(5), dataKey: new Uint8Array(32).fill(6) }, "other-user");
+    await act(async () => finishRestore(PLAN));
+    expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("");
+  } finally {
+    finishRestore?.(PLAN);
+    load.mockRestore();
+    await act(async () => root.unmount());
+    vault.lock();
+  }
+});
 
 // Authenticate the on-disk envelope with an independent implementation and
 // independently authored account binding. Short words can occur in Base64.

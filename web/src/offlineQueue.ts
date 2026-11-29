@@ -151,7 +151,9 @@ function normalizeEntry(raw: unknown): QueuedEntry | null {
     blobB64: item.blobB64,
     entryDate: item.entryDate,
   };
-  if (typeof item.attempts === "number" && Number.isFinite(item.attempts)) normalized.attempts = item.attempts;
+  if (typeof item.attempts === "number" && Number.isSafeInteger(item.attempts) && item.attempts >= 0) {
+    normalized.attempts = item.attempts;
+  }
   if (typeof item.notBefore === "number" && Number.isFinite(item.notBefore)) normalized.notBefore = item.notBefore;
   return normalized;
 }
@@ -184,6 +186,26 @@ function serializeItems(items: QueuedEntry[]): string {
 
 function serializedBytes(items: QueuedEntry[]): number {
   return new TextEncoder().encode(serializeItems(items)).length;
+}
+
+const EMPTY_QUEUE_BYTES = serializedBytes([]);
+
+/** Keep exactly the newest contiguous suffix that fits its JSON envelope. */
+function retainedSuffix<T>(
+  records: T[], maxRecords: number, maxBytes: number, emptyEnvelopeBytes: number,
+): T[] {
+  const encoder = new TextEncoder();
+  const retained: T[] = [];
+  let bytes = emptyEnvelopeBytes;
+  for (const record of records.slice(-maxRecords).reverse()) {
+    // The empty array is already included in the envelope cost. Each
+    // additional element contributes its JSON bytes and a separating comma.
+    const size = encoder.encode(JSON.stringify(record)).length + (retained.length > 0 ? 1 : 0);
+    if (bytes + size > maxBytes) break;
+    retained.push(record);
+    bytes += size;
+  }
+  return retained.reverse();
 }
 
 /** Quarantine keeps at most this many raw records (audit 2026-09-25): it is
@@ -226,9 +248,11 @@ async function recordEvictions(scope: QueueScope, kind: keyof QueueEvictionSumma
   await commitEvictions(scope, summary, generation);
 }
 
-function quarantineBytes(records: string[]): number {
-  return new TextEncoder().encode(JSON.stringify({ v: 1, records })).length;
+function serializeQuarantine(records: string[]): string {
+  return JSON.stringify({ v: 1, records });
 }
+
+const EMPTY_QUARANTINE_BYTES = new TextEncoder().encode(serializeQuarantine([])).length;
 
 async function appendQuarantine(scope: QueueScope, raw: string, generation: number): Promise<void> {
   if (wipedSince(generation)) return;
@@ -255,13 +279,11 @@ async function appendQuarantine(scope: QueueScope, raw: string, generation: numb
     dropped += 1;
   }
   records.push(bounded);
-  while (records.length > QUARANTINE_MAX_RECORDS || quarantineBytes(records) > MAX_QUARANTINE_BYTES) {
-    records.shift();
-    dropped += 1;
-  }
+  const retained = retainedSuffix(records, QUARANTINE_MAX_RECORDS, MAX_QUARANTINE_BYTES, EMPTY_QUARANTINE_BYTES);
+  dropped += records.length - retained.length;
   const summary = await prepareEvictions(scope, "quarantine", dropped, generation);
   if (wipedSince(generation)) return;
-  await kv.setItem(scope.quarantine, JSON.stringify({ v: 1, records }),scope.permit);
+  await kv.setItem(scope.quarantine, serializeQuarantine(retained), scope.permit);
   await commitEvictions(scope, summary, generation);
 }
 
@@ -321,21 +343,18 @@ async function writeItems(key: string, items: QueuedEntry[],permit:WritePermit):
 
 async function rejectedFor(scope: QueueScope, generation = queueGeneration): Promise<QueuedEntry[]> {
   const items = await readItems(scope.rejected, scope, generation);
-  let dropped = 0;
-  while (items.length > MAX_REJECTED_LENGTH || serializedBytes(items) > MAX_REJECTED_BYTES) {
-    items.shift();
-    dropped += 1;
-  }
+  const retained = retainedSuffix(items, MAX_REJECTED_LENGTH, MAX_REJECTED_BYTES, EMPTY_QUEUE_BYTES);
+  const dropped = items.length - retained.length;
   if (dropped > 0 && !wipedSince(generation)) {
     // For valid owner records, read the counter before trimming so a failed
     // read leaves that drawer and its loss history available for retry.
     const summary = await prepareEvictions(scope, "rejected", dropped, generation);
     if (!wipedSince(generation)) {
-      await writeItems(scope.rejected, items, scope.permit);
+      await writeItems(scope.rejected, retained, scope.permit);
       await commitEvictions(scope, summary, generation);
     }
   }
-  return items;
+  return retained;
 }
 
 async function appendRejected(scope: QueueScope, items: QueuedEntry[], generation: number, stillCurrent: () => boolean): Promise<void> {
@@ -349,13 +368,9 @@ async function appendRejected(scope: QueueScope, items: QueuedEntry[], generatio
       ids.add(item.clientEntryId);
     }
   }
-  let dropped = 0;
-  while (existing.length > MAX_REJECTED_LENGTH || serializedBytes(existing) > MAX_REJECTED_BYTES) {
-    existing.shift();
-    dropped += 1;
-  }
-  await recordEvictions(scope, "rejected", dropped, generation);
-  if (stillCurrent() && !wipedSince(generation)) await writeItems(scope.rejected, existing,scope.permit);
+  const retained = retainedSuffix(existing, MAX_REJECTED_LENGTH, MAX_REJECTED_BYTES, EMPTY_QUEUE_BYTES);
+  await recordEvictions(scope, "rejected", existing.length - retained.length, generation);
+  if (stillCurrent() && !wipedSince(generation)) await writeItems(scope.rejected, retained, scope.permit);
 }
 
 export async function queueEvictionSummary(userId?: string): Promise<QueueEvictionSummary> {

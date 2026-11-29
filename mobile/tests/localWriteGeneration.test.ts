@@ -4,7 +4,7 @@ import storage from "./helpers/storageMock";
 import { setSecureStoreBackend, secureStore } from "../src/secureStore";
 import { prepareLocalRekey, resumeLocalRekey, markLocalRekeyPhase, pendingLocalRekey,
   captureLocalWritePermit, assertLocalWritePermit, storeLocalRekeyTokens, storeLocalRekeyRequest, localRekeyRequest, clearLocalRekey, __resetLocalKeyLifecycleForTests } from "../src/localRekey";
-import { markAccountDeleted, changeLocalSessionOwner, localWriteScopeEpoch } from "../src/localWriteGuard";
+import { markAccountDeleted, changeLocalSessionOwner, localWriteScopeEpoch, localKeyGeneration } from "../src/localWriteGuard";
 import { recordMood } from "../src/moodLog";
 import { recordFeedbackTap } from "../src/questionFeedback";
 import { observeEntryVersions, noteV2Bound, resetEntryVersionMirrors } from "../src/entryVersions";
@@ -139,8 +139,13 @@ describe("local key-generation ownership", () => {
     expect(await loadSafetyPlan(NEXT, USER)).toEqual(emptySafetyPlan());
   });
   it("account erasure invalidates already captured permits synchronously", () => {
-    const permit = captureLocalWritePermit(USER, OLD); markAccountDeleted(USER);
+    const permit = captureLocalWritePermit(USER, OLD);
+    const previousReader = localKeyGeneration(USER);
+    const otherReader = localKeyGeneration(OTHER);
+    markAccountDeleted(USER);
     expect(() => assertLocalWritePermit(permit)).toThrow("deleted");
+    expect(localKeyGeneration(USER)).not.toBe(previousReader);
+    expect(localKeyGeneration(OTHER)).toBe(otherReader);
   });
 });
 

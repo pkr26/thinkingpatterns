@@ -46,6 +46,24 @@ def test_sentiment_vectors_match_the_live_engine():
         assert round(na, 6) == case["na"], case["text"]
 
 
+@pytest.mark.parametrize(
+    ("language", "asset"), [("en", "sentiment_lexicon"), ("es", "sentiment_lexicon_es")]
+)
+def test_each_shipped_word_preserves_its_language_specific_sentiment(language, asset):
+    """Exercise the scorer against the published cross-platform vocabulary."""
+    shared = json.loads(VECTORS.with_name("brain_lexicon.json").read_text())
+    contrasts = set(shared["word_sets"]["but_words"])
+    for word, valence in shared[asset].items():
+        expected = 0.0 if word in contrasts else valence / 4.0
+        assert brain.sentiment_score([word], language=language) == expected, word
+
+
+def test_each_shipped_emoji_preserves_its_sentiment():
+    shared = json.loads(VECTORS.with_name("brain_lexicon.json").read_text())
+    for emoji, valence in shared["emoji_valences"].items():
+        assert brain.sentiment_score(_tokens(emoji)) == valence / 4.0, emoji
+
+
 def test_stats_vectors_match_the_live_engine():
     # 2026-09-30 (first Linux CI run of regenerated vectors): math.erfc
     # differs between libm implementations in the last ULP (macOS

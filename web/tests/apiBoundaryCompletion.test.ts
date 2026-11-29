@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {getEventListeners} from "node:events";
-import {api,auth,clearSession,detailToMessage,listEntriesWalk,normalizeApiBaseUrl,setSession,setSessionExpiredHandler} from "../src/api/client";
+import {ApiError,api,auth,clearSession,detailToMessage,listEntriesWalk,normalizeApiBaseUrl,sessionAbortSignal,setSession,setSessionExpiredHandler} from "../src/api/client";
 import {installSession,jsonResponse,resetTestState,stubFetch} from "./helpers/api";
 
 beforeEach(()=>{resetTestState();installSession();});
@@ -21,6 +21,13 @@ it("reports a logout body deadline instead of claiming revocation succeeded",asy
   const result=observe(api.logout());
   try{await settle();await vi.advanceTimersByTimeAsync(15000);await settle();expect(result).toMatchObject({settled:true,error:{name:"ApiError",status:0,message:"request timed out while reading response"}});expect(vi.getTimerCount()).toBe(0);}
   finally{release({});await settle();}
+});
+it("acknowledges a no-content logout without invoking its body reader", async () => {
+  const response = new Response(null, { status: 204 });
+  const read = vi.spyOn(response, "json").mockRejectedValue(new Error("No-content response has no JSON"));
+  stubFetch(() => response);
+  await expect(api.logout()).resolves.toBeNull();
+  expect(read).not.toHaveBeenCalled();
 });
 it.each([false,7,"unexpected"])("uses an object fallback for authenticated primitive JSON %s",async body=>{stubFetch(()=>jsonResponse(body));expect(await api.meta()).toEqual({});});
 it("rejects an empty session token with actionable copy",()=>{expect(()=>setSession(" \t","next","next")).toThrow("invalid empty session token");});
@@ -84,11 +91,35 @@ it.each(["unauthorized","account_deleted","gone"])("reports a raw export %s with
 it.each([401,410])("can reject a native empty export (%s) without a notification callback",async status=>{
   setSessionExpiredHandler(null);stubFetch(()=>new Response(null,{status}));await expect(api.exportAccountRaw()).rejects.toMatchObject({status,message:status===401?"session ended":"request failed (410)"});
 });
+it("notifies the expired export owner before stream cancellation changes the session", async () => {
+  const notified = vi.fn();
+  setSessionExpiredHandler(notified);
+  const cancel = vi.fn(() => setSession("successor-token", "successor", "successor"));
+  stubFetch(() => new Response(new ReadableStream({ cancel }), { status: 401 }));
+  await expect(api.exportAccountRaw()).rejects.toMatchObject({ status: 401, code: "unauthorized" });
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(notified).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 401 }), {
+    userId: "user-1", origin: "http://localhost:5173", accountDeleted: false,
+  });
+});
+it("notifies the export owner when an alternate fetch rejects before headers with a 401", async () => {
+  const notify = vi.fn();
+  const unauthorized = new ApiError(401, "Export session expired", "unauthorized");
+  setSessionExpiredHandler(notify);
+  stubFetch(() => Promise.reject(unauthorized));
+  await expect(api.exportAccountRaw()).rejects.toBe(unauthorized);
+  expect(notify).toHaveBeenCalledExactlyOnceWith(unauthorized, {
+    userId: "user-1", origin: "http://localhost:5173", accountDeleted: false,
+  });
+});
 it("classifies legacy gone as deletion only on the explicit account route",async()=>{
   const handler=vi.fn();setSessionExpiredHandler(handler);stubFetch(()=>jsonResponse({detail:"deleted",code:"gone"},{status:410}));
   await expect(api.deleteAccount("proof")).rejects.toMatchObject({status:410,code:"gone"});expect(handler).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({status:410,code:"gone"}),{userId:"user-1",origin:"http://localhost:5173",accountDeleted:true});
 });
 it("keeps exactly two hundred readable error characters without adding an ellipsis",()=>{const text="a".repeat(200);expect(detailToMessage(text,400)).toBe(text);expect(detailToMessage("ftp://opaque keep",400)).toBe("keep");});
+it.each(["notice-http", "notice-https"])("removes the complete %s custom URL from error copy", (scheme) => {
+  expect(detailToMessage(`See ${scheme}://message.invalid and retry`, 400)).toBe("See and retry");
+});
 it("uses the explicit GET method and omits an absent entry date filter",async()=>{
   stubFetch((url,init)=>{expect(init.method).toBe("GET");expect(new URL(url).searchParams.has("since")).toBe(false);return jsonResponse([]);});expect(await api.listEntriesPage()).toEqual({entries:[],nextOffset:null,revision:undefined});
 });
@@ -96,6 +127,21 @@ it("uses the explicit consent page GET method and full snapshot terminal contrac
   const rows=Array.from({length:200},(_,n)=>({id:String(n)}));stubFetch((_url,init)=>{expect(init.method).toBe("GET");return jsonResponse(rows,{headers:{"X-Consents-Revision":"7"}});});expect(await api.listConsentsPage()).toEqual({consents:rows,nextOffset:null,revision:"7"});
 });
 it.each(["account_deleted","gone"])("can reject a deleted raw export (%s) without a callback",async code=>{setSessionExpiredHandler(null);stubFetch(()=>jsonResponse({detail:"deleted",code},{status:410}));await expect(api.exportAccountRaw()).rejects.toMatchObject({status:410,message:"deleted",code});});
+it("keeps a late expired export from retiring the successor account", async () => {
+  const notify = vi.fn();
+  setSessionExpiredHandler(notify);
+  stubFetch(() => ({
+    status: 410, ok: false, url: "", headers: new Headers(),
+    text: () => Promise.resolve().then(() => {
+      queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => {
+        setSession("successor", "next-user", "next-user");
+      })));
+      return JSON.stringify({ code: "account_deleted" });
+    }),
+  }) as unknown as Response);
+  await expect(api.exportAccountRaw()).rejects.toMatchObject({ status: 0, message: "session ended" });
+  expect(notify).not.toHaveBeenCalled();
+});
 it("keeps a successful error-code payload separate from account death",async()=>{
   const handler=vi.fn();setSessionExpiredHandler(handler);stubFetch(()=>jsonResponse({code:"account_deleted"}));expect(await api.meta()).toEqual({code:"account_deleted"});expect(handler).not.toHaveBeenCalled();
   stubFetch(()=>jsonResponse({code:"gone"}));expect(await api.deleteAccount("proof")).toEqual({code:"gone"});expect(handler).not.toHaveBeenCalled();
@@ -158,17 +204,123 @@ it("releases a pending fetch deadline as soon as its session retires",async()=>{
     release(new Response('{}'));await settle();expect(result).toMatchObject({settled:true,error:{status:0,message:"session ended"}});
   } finally { release(new Response('{}'));await settle(); }
 });
+it.each(["deadline", "signout"])("settles an alternate fetch waiting for headers at %s", async (event) => {
+  vi.useFakeTimers();
+  let complete!: (response: Response) => void;
+  let signal!: AbortSignal;
+  stubFetch((_url, init) => {
+    signal = init.signal!;
+    return new Promise<Response>((resolve) => { complete = resolve; });
+  });
+  const result = observe(api.meta());
+  const cancelled = vi.fn();
+  const late = { body: new ReadableStream({ cancel: cancelled }) } as Response;
+  try {
+    await settle();
+    await vi.advanceTimersByTimeAsync(14999);
+    expect(result.settled).toBe(false);
+    if (event === "deadline") await vi.advanceTimersByTimeAsync(1);
+    else clearSession();
+    await settle();
+    expect(result).toMatchObject({ settled: true, error: {
+      name: "ApiError", status: 0,
+      message: event === "deadline" ? "request timed out after 15s" : "session ended",
+    } });
+    expect(signal.aborted).toBe(true);
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    complete(late);
+    await settle();
+    expect(cancelled).toHaveBeenCalledOnce();
+  } finally {
+    complete(late);
+    await settle();
+  }
+});
 it("does not notify proactive expiry again after HTTP rejection already tripped its one-shot latch",async()=>{
   vi.useFakeTimers();const handler=vi.fn();setSessionExpiredHandler(handler);setSession("timed","owner","alice",15);
   stubFetch(()=>jsonResponse({detail:"expired",code:"unauthorized"},{status:401}));
   await expect(api.meta()).rejects.toMatchObject({status:401});expect(handler).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(15000);expect(handler).toHaveBeenCalledOnce();
 });
-it("releases a body-method abort subscription after native consumption completes",async()=>{
-  let signal!:AbortSignal;stubFetch((_url,init)=>{signal=init.signal!;return new Response("encrypted export");});
-  const response=await api.exportAccountRaw();const before=getEventListeners(signal,"abort").length;
-  expect(await response.text()).toBe("encrypted export");await settle();
-  expect(getEventListeners(signal,"abort").length).toBe(before);
+it("releases all native response subscriptions after consuming the body", async () => {
+  let signal!: AbortSignal;
+  stubFetch((_url, init) => { signal = init.signal!; return new Response("encrypted export"); });
+  const response = await api.exportAccountRaw();
+  expect(getEventListeners(signal, "abort")).toHaveLength(1);
+  expect(await response.text()).toBe("encrypted export");
+  expect(getEventListeners(signal, "abort")).toHaveLength(0);
+});
+it("detaches session cancellation when an unconsumed alternate download expires", async () => {
+  vi.useFakeTimers();
+  const sessionSignal = sessionAbortSignal()!;
+  const read = vi.fn(async () => "encrypted export");
+  let requestSignal!: AbortSignal;
+  stubFetch((_url, init) => {
+    requestSignal = init.signal!;
+    return { status: 200, ok: true, url: "", headers: new Headers(), text: read } as unknown as Response;
+  });
+  await api.exportAccountRaw();
+  expect(getEventListeners(sessionSignal, "abort")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(120000);
+  expect(requestSignal.aborted).toBe(true);
+  expect(getEventListeners(sessionSignal, "abort")).toHaveLength(0);
+  expect(read).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+it("keeps the deadline for an alternate response with no native stream", async () => {
+  vi.useFakeTimers();
+  let complete!: (value: string) => void;
+  stubFetch(() => ({
+    status: 200, ok: true, url: "", headers: new Headers(), body: null,
+    text: () => new Promise((resolve) => { complete = resolve; }),
+  }) as unknown as Response);
+  const result = observe(api.meta());
+  try {
+    await settle();
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(15000);
+    await settle();
+    expect(result).toMatchObject({ settled: true, error: {
+      status: 0, message: "request timed out while reading response",
+    } });
+  } finally {
+    complete("{}");
+    await settle();
+  }
+});
+it("releases an alternate body's abort subscription after a synchronous failure", async () => {
+  vi.useFakeTimers();
+  const failure = new Error("could not read response");
+  let signal!: AbortSignal;
+  stubFetch((_url, init) => {
+    signal = init.signal!;
+    return { status: 200, ok: true, url: "", headers: new Headers(), text() { throw failure; } } as unknown as Response;
+  });
+  const response = await api.exportAccountRaw();
+  await expect(response.text()).rejects.toBe(failure);
+  expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+it.each(["cancel", "error"])("releases the native download subscription after stream %s", async (outcome) => {
+  vi.useFakeTimers();
+  let signal!: AbortSignal;
+  let source!: ReadableStreamDefaultController<Uint8Array>;
+  const failure = new Error("stream unavailable");
+  stubFetch((_url, init) => {
+    signal = init.signal!;
+    return new Response(new ReadableStream<Uint8Array>({ start(target) { source = target; } }));
+  });
+  const response = await api.exportAccountRaw();
+  const reader = response.body!.getReader();
+  expect(getEventListeners(signal, "abort")).toHaveLength(1);
+  if (outcome === "cancel") await reader.cancel();
+  else {
+    source.error(failure);
+    await expect(reader.read()).rejects.toBe(failure);
+  }
+  expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  expect(vi.getTimerCount()).toBe(0);
 });
 it("releases a hung alternate body's native abort subscription at its deadline",async()=>{
   vi.useFakeTimers();let signal!:AbortSignal,release!:(text:string)=>void;
@@ -191,6 +343,38 @@ it("releases an interrupted native raw stream's abort subscription",async()=>{
     expect(result).toMatchObject({settled:true,error:{status:0,message:"session ended or response timed out"}});
     expect(getEventListeners(signal,"abort")).toHaveLength(0);
   } finally { try{source.close();}catch{/* cancelled */}reader.releaseLock();await settle(); }
+});
+it.each(["deadline", "signout"])("ends an alternate download stream at %s", async (event) => {
+  vi.useFakeTimers();
+  const cancelled = vi.fn();
+  const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+  stubFetch(() => ({ status: 200, statusText: "OK", ok: true, url: "", headers: new Headers(), body }) as Response);
+  const response = await api.exportAccountRaw();
+  const reader = response.body!.getReader();
+  const result = observe(reader.read());
+  try {
+    await settle();
+    expect(result.settled).toBe(false);
+    if (event === "deadline") await vi.advanceTimersByTimeAsync(120000);
+    else clearSession();
+    await settle();
+    expect(result).toMatchObject({ settled: true, error: {
+      status: 0, message: "session ended or response timed out",
+    } });
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+});
+it("preserves the available body methods of an alternate download without a stream", async () => {
+  const read = vi.fn(async () => "encrypted export");
+  stubFetch(() => ({ status: 200, ok: true, url: "", headers: new Headers(), text: read }) as unknown as Response);
+  const response = await api.exportAccountRaw();
+  expect(response.arrayBuffer).toBeUndefined();
+  await expect(response.text()).resolves.toBe("encrypted export");
+  expect(read).toHaveBeenCalledOnce();
 });
 it("accepts a successful JSON logout acknowledgement",async()=>{
   stubFetch(()=>jsonResponse({revoked:true}));expect(await api.logout()).toBeNull();

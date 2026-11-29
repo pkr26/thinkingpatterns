@@ -44,6 +44,16 @@ it("rejects a future envelope version and non-string ciphertext even when its em
   await storage.setItem("@mindpattern/token", "{malformed envelope"); expect(await secureStore.getItem("@mindpattern/token")).toBeNull();
 });
 
+it("treats an unreadable native slot as absent in recovery reads and refuses it in strict reads", async () => {
+  const slot = "@mindpattern/pinned_origin";
+  for (const raw of ["", JSON.stringify({ v: 2, c: "sealed" }), JSON.stringify({ v: 1, c: 5 })]) {
+    await storage.setItem(slot, raw);
+    await expect(secureStore.getItem(slot)).resolves.toBeNull();
+    await expect(secureStore.getItemStrict(slot)).rejects.toThrow();
+    expect(await storage.getItem(slot)).toBe(raw);
+  }
+});
+
 it("recovers a malformed historical file key without an unnecessary native key publication", async () => {
   await storage.setItem("@mindpattern/device_k", Buffer.alloc(31, 9).toString("base64"));
   const write = Keychain.setGenericPassword; let accepted = false;

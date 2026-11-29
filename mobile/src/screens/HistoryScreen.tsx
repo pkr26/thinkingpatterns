@@ -255,7 +255,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const [error, setError] = useState<string | null>(null);
   const [unreadable, setUnreadable] = useState(0);
   const [shown, setShown] = useState(PAGE_SIZE);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const nextOffsetRef = useRef<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [historyLimitReached, setHistoryLimitReached] = useState(false);
   // 2026-09-30 wave 1 (history date-jump): months already fetched through
@@ -308,7 +308,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
     audioPlayerRef.current = null;
     const playing = playingVoiceRef.current;
     playingVoiceRef.current = null;
-    if (historyMounted.current) setPlayingId(null);
+    setPlayingId(null);
     if (playing) await playing.release();
   }, []);
 
@@ -377,11 +377,16 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const removeRecording = useCallback(
     async (entry: HistoryEntry): Promise<void> => {
       if (!entry.audio) return;
-      if (playingId === entry.audio.attachment_id) await stopPlayback();
+      const attachmentId = entry.audio.attachment_id;
+      if (playingId === attachmentId) await stopPlayback();
       try {
-        await api.deleteAudioAttachment(entry.audio.attachment_id);
+        await api.deleteAudioAttachment(attachmentId);
         setEntries((current) =>
-          current.map((item) => (item.clientEntryId === entry.clientEntryId ? { ...item, audio: null } : item)),
+          current.map((item) =>
+            item.clientEntryId === entry.clientEntryId && item.audio?.attachment_id === attachmentId
+              ? { ...item, audio: null }
+              : item,
+          ),
         );
       } catch {
         // honest no-op: the next reload reflects the server's truth
@@ -506,7 +511,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
     setOffline(false);
     // An initial request replaces the paging walk. Hide its old continuation
     // synchronously so it cannot append to the new page-one snapshot.
-    setNextOffset(null);
+    nextOffsetRef.current = null;
     setHasMore(false);
     setHistoryLimitReached(false);
     loadedServerPagesRef.current = 0;
@@ -560,7 +565,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       setEntries(decrypted);
       setUnreadable(failed);
       setShown(PAGE_SIZE);
-      setNextOffset(page.nextOffset);
+      nextOffsetRef.current = page.nextOffset;
       setHasMore(page.nextOffset !== null);
       entriesRevisionRef.current = page.revision ?? null;
       loadedServerPagesRef.current = 1;
@@ -675,7 +680,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const loadOlder = async () => {
     const ownsRead = captureHistoryLifetime();
     if (!ownsRead()) return;
-    if (historyReloadingRef.current || loadingMoreRef.current || !hasMore || nextOffset === null) return;
+    const offset = nextOffsetRef.current;
+    if (historyReloadingRef.current || loadingMoreRef.current || !hasMore || offset === null) return;
     const remainingRows = MAX_HISTORY_ROWS - loadedCiphertextRowsRef.current;
     if (
       historyLimitRef.current ||
@@ -694,7 +700,6 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       const userId = await api.getUserId();
       if (!ownsRead() || loadEpoch !== historyLoadEpochRef.current) return;
       if (!userId) throw new Error(tr("common.accountMissing"));
-      const offset = nextOffset;
       const page = await api.listEntriesPage({
         limit: Math.min(SERVER_PAGE_SIZE, remainingRows),
         offset,
@@ -736,7 +741,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         return [...byId.values()].sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.receivedAt.localeCompare(a.receivedAt));
       });
       setUnreadable((previous) => previous + failed);
-      setNextOffset(page.nextOffset);
+      nextOffsetRef.current = page.nextOffset;
       setHasMore(page.nextOffset !== null);
       entriesRevisionRef.current = receivedRevision;
       const nextPageCount = loadedServerPagesRef.current + 1;

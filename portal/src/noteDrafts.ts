@@ -1,5 +1,5 @@
 /** Encrypted local clinician drafts, including exact idempotent note requests. */
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { buildAad } from "./aad";
 import { decrypt, encrypt, fromBase64, toBase64, type Bytes } from "./crypto";
 import { kv } from "./kvstore";
@@ -25,8 +25,15 @@ const draftStorageKey = (owner: string, patient: string) => `portal.draft.${owne
  * the injected storage backend. Production never swaps its IndexedDB backend. */
 
 export async function drainPortalDraftWritesForTests(): Promise<void> {
-  while (pendingDraftWrites.size > 0)
-    await Promise.allSettled([...pendingDraftWrites.values()]);
+  let settled: Promise<unknown>[] = [];
+  while (pendingDraftWrites.size > 0) {
+    const pending = [...pendingDraftWrites.values()];
+    if (pending.length === settled.length && pending.every((write, index) => write === settled[index])) {
+      throw new Error("Settled portal draft writes stayed in the test queue.");
+    }
+    await Promise.allSettled(pending);
+    settled = pending;
+  }
 }
 
 export async function savePortalDraft(owner: string, patient: string, key: Bytes, state: DraftState): Promise<void> {
@@ -80,75 +87,117 @@ export async function loadPortalDraft(owner: string, patient: string, keys: Byte
   throw new Error("A saved local draft could not be authenticated. Keep this view open and check account custody before clearing site data.");
 }
 
+const draftLoadingStatus = "Loading encrypted local draft…";
+
+interface DraftPublication {
+  context: {
+    owner: string;
+    patient: string;
+    key: Bytes;
+    latest: { current: DraftState };
+    revision: number;
+    restoreGeneration: number;
+    alive: boolean;
+    ready: boolean;
+  };
+  state: DraftState;
+  restored: boolean;
+  status: string;
+}
+
+function initialDraftPublication(owner: string, patient: string, active: Bytes): DraftPublication {
+  const state = emptyDraftState();
+  return {
+    context: {
+      owner, patient, key: new Uint8Array(active), latest: { current: state },
+      revision: 0, restoreGeneration: 0, alive: true, ready: false,
+    },
+    state, restored: false, status: draftLoadingStatus,
+  };
+}
+
 export function usePortalDrafts(owner: string, patient: string, active: Bytes, historical: Bytes[]) {
-  const [state, rawSetState] = useState<DraftState>(emptyDraftState);
-  const latest = useRef(state);
-  latest.current = state;
-  const revision = useRef(0);
-  const alive = useRef(true);
-  const ready = useRef(false);
-  const key = useRef(new Uint8Array(active));
-  const [restored, setRestored] = useState(false);
-  const restoreGeneration = useRef(0);
-  const [status, setStatus] = useState("Loading encrypted local draft…");
+  const [publication, setPublication] = useState(() => initialDraftPublication(owner, patient, active));
+  const { context, state, restored, status } = publication;
+  const { latest } = context;
+  if (context.owner !== owner || context.patient !== patient) {
+    // React retries this render before publishing it. Cleanup retains the old
+    // context and writes its draft using the key it owned before the switch.
+    setPublication(initialDraftPublication(owner, patient, active));
+  }
+  const publish = (next: Partial<Omit<DraftPublication, "context">>) => {
+    setPublication(current => current.context === context ? { ...current, ...next } : current);
+  };
   const setState: Dispatch<SetStateAction<DraftState>> = (value) => {
-    revision.current += 1;
+    if (!context.alive) return;
+    context.revision += 1;
     const next = typeof value === "function" ? value(latest.current) : value;
     latest.current = next;
-    rawSetState(next);
+    publish({ state: next });
   };
   const persist = async (snapshot: DraftState = latest.current) => {
-    if (!alive.current)
+    if (!context.alive)
       throw new Error("This draft view is no longer active. Its last encrypted snapshot is preserved.");
-    if (!ready.current)
+    if (!context.ready)
       throw new Error("Existing local drafts have not been restored. Retry restoring them before saving; your current writing is still on screen.");
+    const key = context.key;
     try {
-      await savePortalDraft(owner, patient, key.current, snapshot);
-      if (alive.current)
-        setStatus("Draft saved encrypted on this device.");
+      await savePortalDraft(context.owner, context.patient, key, snapshot);
+      if (context.alive && context.key === key) publish({ status: "Draft saved encrypted on this device." });
     } catch (err) {
-      if (alive.current)
-        setStatus(err instanceof Error ? err.message : "Draft was not saved. Keep this view open and retry.");
+      if (context.alive && context.key === key)
+        publish({ status: err instanceof Error ? err.message : "Draft was not saved. Keep this view open and retry." });
       throw err;
     }
   };
   const restore = async (): Promise<void> => {
-    const operation = ++restoreGeneration.current;
-    const initialRevision = revision.current;
+    const operation = ++context.restoreGeneration;
+    const initialRevision = context.revision;
     try {
-      const saved = await loadPortalDraft(owner, patient, [key.current, ...historical]);
-      if (!alive.current || operation !== restoreGeneration.current)
+      const saved = await loadPortalDraft(context.owner, context.patient, [context.key, ...historical]);
+      if (!context.alive || operation !== context.restoreGeneration)
         return;
       if (saved) {
-        const next = revision.current === initialRevision ? saved : { text: { ...saved.text, ...latest.current.text }, editing: latest.current.editing ?? saved.editing, pending: { ...saved.pending, ...latest.current.pending } };
-        latest.current = next;
-        rawSetState(next);
+        latest.current = context.revision === initialRevision ? saved : {
+          text: { ...saved.text, ...latest.current.text },
+          editing: latest.current.editing ?? saved.editing,
+          pending: { ...saved.pending, ...latest.current.pending },
+        };
       }
-      ready.current = true;
-      setRestored(true);
-      setStatus(saved ? "Restored encrypted local draft." : "Drafts are encrypted on this device.");
+      context.ready = true;
+      publish({
+        state: latest.current,
+        restored: true,
+        status: saved ? "Restored encrypted local draft." : "Drafts are encrypted on this device.",
+      });
     } catch (err) {
-      if (alive.current && operation === restoreGeneration.current)
-        setStatus(err instanceof Error ? err.message : "Draft could not be restored.");
+      if (context.alive && operation === context.restoreGeneration)
+        publish({ status: err instanceof Error ? err.message : "Draft could not be restored." });
     }
   };
   useEffect(() => {
-    alive.current = true;
+    if (!context.alive) {
+      context.key = new Uint8Array(active);
+      context.ready = false;
+      context.alive = true;
+      publish({ restored: false, status: draftLoadingStatus });
+    }
+    const key = context.key;
     void restore();
     return () => {
-      alive.current = false;
-      restoreGeneration.current += 1;
-      if (ready.current)
-        void savePortalDraft(owner, patient, key.current, latest.current).finally(() => key.current.fill(0)).catch(() => undefined);
+      context.alive = false;
+      context.restoreGeneration += 1;
+      if (context.ready)
+        void savePortalDraft(context.owner, context.patient, key, latest.current).finally(() => key.fill(0)).catch(() => undefined);
       else
-        key.current.fill(0);
+        key.fill(0);
     };
-  }, [owner, patient]);
+  }, [context]);
   useEffect(() => {
-    if (!ready.current || revision.current === 0)
+    if (!context.ready || context.revision === 0)
       return;
     const timer = setTimeout(() => { void persist(latest.current).catch(() => undefined); }, 250);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [context, state]);
   return { state, setState, latest, persist, status, restored, restore };
 }

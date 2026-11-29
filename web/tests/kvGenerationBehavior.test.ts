@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { forceCloseDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { hkdfSync } from "node:crypto";
+import { setImmediate as nextStorageTask } from "node:timers/promises";
 import { kv, newWriteGeneration, resetKvConnectionForTests, setKvBackendForTests, StorageCommitError, StorageReadError, writeGenerationKey } from "../src/kvstore";
 import { toBase64 } from "../src/crypto/core";
 import { displayError } from "../src/errors";
@@ -13,6 +14,21 @@ beforeEach(() => { setKvBackendForTests(null); resetKvConnectionForTests(); vi.s
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setKvBackendForTests(null); resetKvConnectionForTests(); });
 const tag = (secret: Uint8Array, user = owner) => toBase64(new Uint8Array(hkdfSync("sha256", secret, new Uint8Array(32), new TextEncoder().encode(`mindpattern/local-write-generation/v1/${user}`), 32)));
 async function initialize() { const generation = await newWriteGeneration(owner, key); await kv.setItem(writeGenerationKey(owner), generation); return generation; }
+
+type StorageOutcome = { state: "fulfilled"; value: unknown } | { state: "rejected"; error: unknown } | { state: "pending" };
+
+async function storageOutcome(operation: Promise<unknown>): Promise<StorageOutcome> {
+  let outcome: StorageOutcome = { state: "pending" };
+  const pending = () => outcome.state === "pending";
+  void operation.then(
+    value => { outcome = { state: "fulfilled", value }; },
+    error => { outcome = { state: "rejected", error }; },
+  );
+  // fake-indexeddb delivers these small transactions with setImmediate.
+  // Observe completion after its queued tasks, independent of wall-clock time.
+  for (let task = 0; task < 24 && pending(); task++) await nextStorageTask();
+  return outcome;
+}
 
 it("uses an independent HKDF key proof to accept the correct encryption generation and refuse a different key", async () => {
   const before = key.slice(), raw = await initialize();
@@ -74,21 +90,17 @@ it("refuses a metadata-only generation permit when its consumer requires proof o
   const permit = await kv.captureWritePermit(owner);
   await expect(enqueue({ userId: owner, clientEntryId: "metadata-is-not-encryption-proof", blobB64: "retained caller ciphertext", entryDate: "2026-10-05" }, permit)).rejects.toBeInstanceOf(StorageCommitError);
 });
-it("keeps the original generation when concurrent changes prevent bounded adoption or erasure", async () => {
-  const generation = await initialize(); vi.spyOn(kv, "compareAndSetForMigration").mockResolvedValue(false);
-  await expect(kv.adoptVerifiedWriteGeneration(owner, incoming)).rejects.toThrow("changed during unlock");
-  await expect(kv.markOwnerErased(owner)).rejects.toThrow("could not fence");
-  expect(await kv.getItem(writeGenerationKey(owner))).toBe(generation);
-});
 it.each(["adoption", "erasure"])("retains records and asks the caller to retry after five failed atomic %s attempts", async operation => {
   const generation = await initialize();
-  const realCompare = kv.compareAndSetForMigration.bind(kv); let contentionRemaining = 5;
-  vi.spyOn(kv, "compareAndSetForMigration").mockImplementation(async (...args) => {
-    if (contentionRemaining-- > 0) return false;
-    return realCompare(...args);
+  let attempts = 0;
+  const compare = vi.spyOn(kv, "compareAndSetForMigration").mockImplementation(async () => {
+    attempts++;
+    if (attempts > 5) throw new Error("The storage adapter received an unexpected additional attempt");
+    return false;
   });
   const promise = operation === "adoption" ? kv.adoptVerifiedWriteGeneration(owner, incoming) : kv.markOwnerErased(owner);
-  await expect(promise).rejects.toBeInstanceOf(StorageCommitError);
+  await expect(promise).rejects.toThrow(operation === "adoption" ? "changed during unlock" : "could not fence");
+  expect(compare).toHaveBeenCalledTimes(5);
   expect(await kv.getItem(writeGenerationKey(owner))).toBe(generation);
 });
 it.each([
@@ -111,18 +123,69 @@ it("presents a local generation corruption explanation to a caller instead of an
 });
 it("reopens the actual database after the browser forcibly closes a connection", async () => {
   const factory = new IDBFactory(), original = factory.open.bind(factory); let opened: IDBDatabase | undefined;
-  vi.spyOn(factory, "open").mockImplementation((...args) => { const request = original(...args); request.addEventListener("success", () => { opened = request.result; }); return request; });
-  vi.stubGlobal("indexedDB", factory); await kv.setItem("reopen", "recoverable");
+  const open = vi.spyOn(factory, "open").mockImplementation((...args) => {
+    const request = original(...args);
+    request.addEventListener("success", () => { opened = request.result; });
+    return request;
+  });
+  vi.stubGlobal("indexedDB", factory);
+  expect(await storageOutcome(kv.setItem("reopen", "recoverable"))).toEqual({ state: "fulfilled", value: undefined });
+  expect(await storageOutcome(kv.getItem("reopen"))).toEqual({ state: "fulfilled", value: "recoverable" });
+  expect(open).toHaveBeenCalledTimes(1);
   // fake-indexeddb's declaration uses the constructor type for this
   // instance-taking helper; its implementation closes the supplied DB.
-  forceCloseDatabase(opened! as unknown as Parameters<typeof forceCloseDatabase>[0]); await new Promise(resolve => setTimeout(resolve, 10));
-  expect(await kv.getItem("reopen")).toBe("recoverable"); await kv.setItem("reopen", "resumed"); expect(await kv.getItem("reopen")).toBe("resumed");
+  forceCloseDatabase(opened! as unknown as Parameters<typeof forceCloseDatabase>[0]);
+  await nextStorageTask();
+  expect(await storageOutcome(kv.getItem("reopen"))).toEqual({ state: "fulfilled", value: "recoverable" });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(await storageOutcome(kv.setItem("reopen", "resumed"))).toEqual({ state: "fulfilled", value: undefined });
+  expect(await storageOutcome(kv.getItem("reopen"))).toEqual({ state: "fulfilled", value: "resumed" });
 });
-it.each(["throw", "error", "blocked"])("does not acknowledge unavailable IndexedDB after an open %s and retries a healthy backend", async fault => {
+it.each(["unavailable", "throw", "error", "blocked"])("reports an IndexedDB open %s and retries a healthy backend", async fault => {
   const request = { onerror: null, onblocked: null } as unknown as IDBOpenDBRequest;
-  vi.stubGlobal("indexedDB", { open: () => { if (fault === "throw") throw new Error("browser denied storage"); queueMicrotask(() => { if (fault === "error") request.onerror?.(new Event("error")); else request.onblocked?.(Object.assign(new Event("blocked"), { oldVersion: 0, newVersion: 1 })); }); return request; } });
-  await expect(kv.setItem("x", "value")).rejects.toBeInstanceOf(StorageCommitError);
-  vi.stubGlobal("indexedDB", new IDBFactory()); await kv.setItem("x", "value"); expect(await kv.getItem("x")).toBe("value");
+  vi.stubGlobal("indexedDB", fault === "unavailable" ? undefined : {
+    open: () => {
+      if (fault === "throw") throw new Error("browser denied storage");
+      queueMicrotask(() => {
+        if (fault === "error") request.onerror?.(new Event("error"));
+        else request.onblocked?.(Object.assign(new Event("blocked"), { oldVersion: 0, newVersion: 1 }));
+      });
+      return request;
+    },
+  });
+  expect(await storageOutcome(kv.setItem("x", "value"))).toEqual({ state: "rejected", error: expect.any(StorageCommitError) });
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  expect(await storageOutcome(kv.setItem("x", "value"))).toEqual({ state: "fulfilled", value: undefined });
+  expect(await storageOutcome(kv.getItem("x"))).toEqual({ state: "fulfilled", value: "value" });
+});
+it("completes browser-backed reads, writes and enumeration with their requested values", async () => {
+  expect(await storageOutcome(kv.getItem("missing"))).toEqual({ state: "fulfilled", value: null });
+  expect(await storageOutcome(kv.setItem("kept", "data"))).toEqual({ state: "fulfilled", value: undefined });
+  expect(await storageOutcome(kv.getItem("kept"))).toEqual({ state: "fulfilled", value: "data" });
+  expect(await storageOutcome(kv.keys())).toEqual({ state: "fulfilled", value: ["kept"] });
+});
+it("rejects and rolls back a write when its transaction aborts after the request succeeds", async () => {
+  await kv.setItem("kept", "previously committed");
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+    const request = put.apply(this, args);
+    request.addEventListener("success", () => this.transaction.abort());
+    return request;
+  });
+  expect(await storageOutcome(kv.setItem("kept", "uncommitted"))).toEqual({ state: "rejected", error: expect.any(StorageCommitError) });
+  expect(await kv.getItem("kept")).toBe("previously committed");
+});
+it("reports the browser request error after a failed write has rolled back", async () => {
+  await kv.setItem("kept", "previously committed");
+  const add = IDBObjectStore.prototype.add;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+    return add.apply(this, args);
+  });
+
+  const outcome = await storageOutcome(kv.setItem("kept", "uncommitted"));
+  expect(outcome).toEqual({ state: "rejected", error: expect.any(StorageCommitError) });
+  if (outcome.state === "rejected") expect((outcome.error as Error).cause).toMatchObject({ name: "ConstraintError" });
+  expect(await kv.getItem("kept")).toBe("previously committed");
 });
 it("returns an empty key list only when an otherwise usable injected backend has no enumeration surface", async () => {
   setKvBackendForTests({ getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }); expect(await kv.keys()).toEqual([]);
@@ -140,8 +203,10 @@ it.each(["read", "compare", "generation", "checkpoint", "erasure"])("preserves t
   });
   const operation = fault === "read" ? kv.getItem(content) : fault === "compare" ? kv.compareAndSetForMigration("unscoped", null, "candidate")
     : fault === "erasure" ? kv.removeItem(content) : kv.setItem(content, "wrong replacement", permit);
-  try { await operation; throw new Error("expected aborted browser operation"); }
-  catch (error) { expect(error).toBeInstanceOf(fault === "read" ? StorageReadError : StorageCommitError); expect(browserError).toMatchObject({ name: "AbortError" }); expect((error as Error).cause).toBe(browserError); }
+  const outcome = await storageOutcome(operation);
+  expect(outcome).toEqual({ state: "rejected", error: expect.any(fault === "read" ? StorageReadError : StorageCommitError) });
+  expect(browserError).toMatchObject({ name: "AbortError" });
+  if (outcome.state === "rejected") expect((outcome.error as Error).cause).toBe(browserError);
   vi.restoreAllMocks(); expect(await kv.getItem(content)).toBe("retained writing");
 });
 it("preserves a browser enumeration failure instead of reporting an empty device", async () => {
@@ -149,8 +214,13 @@ it("preserves a browser enumeration failure instead of reporting an empty device
   vi.spyOn(IDBObjectStore.prototype, "getAllKeys").mockImplementation(function (this: IDBObjectStore, ...args) {
     const request = original.apply(this, args); request.addEventListener("error", () => { browserError = request.error; }); queueMicrotask(() => this.transaction.abort()); return request;
   });
-  try { await kv.keys(); throw new Error("expected failed enumeration"); }
-  catch (error) { expect(error).toBeInstanceOf(StorageReadError); expect(browserError).toMatchObject({ name: "AbortError" }); expect((error as Error).cause).toBe(browserError); expect(displayError(error, "Could not change the password.")).toContain("Retry before replacing or deleting stored records."); }
+  const outcome = await storageOutcome(kv.keys());
+  expect(outcome).toEqual({ state: "rejected", error: expect.any(StorageReadError) });
+  expect(browserError).toMatchObject({ name: "AbortError" });
+  if (outcome.state === "rejected") {
+    expect((outcome.error as Error).cause).toBe(browserError);
+    expect(displayError(outcome.error, "Could not change the password.")).toContain("Retry before replacing or deleting stored records.");
+  }
   vi.restoreAllMocks(); expect(await kv.keys()).toEqual(["retained"]);
 });
 it("keeps a deleted account fenced after checkpoint cleanup and never revives its generation", async () => {

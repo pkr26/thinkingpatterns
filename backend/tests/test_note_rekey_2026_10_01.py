@@ -60,6 +60,10 @@ class TestNoteRekey:
             json={"items": [{"note_id": "x" * 32, "blob": b64(b"x" * 60), "base_version": 1}]},
         )
         assert response.status_code == 403, response.text
+        assert response.json() == {
+            "code": "forbidden",
+            "detail": "account verifier required (X-Account-Verifier header)",
+        }
 
     async def test_rekey_swaps_blob_without_touching_history(self, client, therapist, monkeypatch):
         await therapist.register(client)

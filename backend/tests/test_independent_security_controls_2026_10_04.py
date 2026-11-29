@@ -1319,6 +1319,10 @@ async def test_audio_provider_put_get_delete_failures_log_only_fixed_categories(
         "/api/v1/audio/attachments", headers=patient.headers, json=attachment_body
     )
     assert put_failure.status_code == 502
+    assert put_failure.json() == {
+        "code": "audio_storage_failed",
+        "detail": "audio storage failed; try again",
+    }
 
     store.mode = "ok"
     created = await client.post(
@@ -1332,6 +1336,7 @@ async def test_audio_provider_put_get_delete_failures_log_only_fixed_categories(
         f"/api/v1/audio/attachments/{attachment_id}", headers=patient.headers
     )
     assert get_failure.status_code == 502
+    assert get_failure.json() == {"code": "audio_storage_failed", "detail": "audio storage failed"}
 
     store.mode = "delete"
     deleted = await client.delete(

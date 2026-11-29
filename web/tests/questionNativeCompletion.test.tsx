@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { QuestionView } from "../src/views/Question";
+import { api } from "../src/api/client";
 import { buildAad } from "../src/crypto/aad";
 import { decrypt,encrypt,fromBase64,toBase64 } from "../src/crypto/core";
 import { buildFeedbackBlob,recordFeedbackTap } from "../src/questionFeedback";
@@ -15,6 +16,28 @@ async function question(text="Native question",pid:string|undefined="topic:nativ
 function routes(first:unknown,recompute:unknown={phase:"insight"},latest?:unknown){let questions=0;return stubFetch(url=>{if(url.endsWith("/questions/today"))return jsonResponse(++questions===1?first:latest??first);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse(recompute);if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});if(url.includes("/entries?"))return jsonResponse([],{headers:{"X-Entries-Revision":"1"}});return jsonResponse({code:"not_found"},{status:404});});}
 async function ready(_first:unknown,onRefreshed=(message:string)=>{void message;}){const root=await render(<QuestionView onRefreshed={onRefreshed}/>);await settle(30,5);return root;}
 describe("native reflection completion",()=>{
+ it("does not publish a retired refresh failure or release its busy state into a replacement view", async () => {
+   const first = await question();
+   routes(first);
+   const root = await ready(first);
+   let fail!: (reason: Error) => void;
+   const response = new Promise<never>((_resolve, reject) => { fail = reject; });
+   const network = vi.spyOn(api, "openProcessingSession").mockReturnValue(response);
+   try {
+     await press(root, "Refresh patterns");
+     await vi.waitFor(() => expect(network).toHaveBeenCalledOnce());
+     installSession("new-question-owner");
+     vault.unlock({ authKey: new Uint8Array(32).fill(17), dataKey: new Uint8Array(32).fill(18) }, "new-question-owner");
+     const current = textOf(root);
+     await act(async () => { fail(new Error("Retired question transport failed")); await response.catch(() => undefined); });
+     expect(textOf(root)).toBe(current);
+     expect(textOf(root)).not.toContain("Retired question transport failed");
+   } finally {
+     fail(new Error("Retired fixture"));
+     network.mockRestore();
+     await act(async () => root.unmount());
+   }
+ });
  it("a native lock before the next feedback tap does not publish an acknowledgement",async()=>{const value=await question();routes(value);const root=await ready(value);vault.lock();await press(root,"This resonated");await settle(25,4);expect(textOf(root)).not.toContain("Noted — it shapes");});
  it("retired initial HTTP work cannot consume the next native cipher failure reserved for the current question",async()=>{const old=await question("Retired prior question"),latest=await question("Current encrypted question");let releaseOld!:()=>void,releaseLatest!:()=>void;const oldGate=new Promise<void>(r=>releaseOld=r),latestGate=new Promise<void>(r=>releaseLatest=r);let reads=0;stubFetch(async url=>{if(url.endsWith("/questions/today")){if(++reads===1){await oldGate;return jsonResponse(old);}await latestGate;return jsonResponse(latest);}if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse({phase:"insight"});if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});return jsonResponse({}, {status:404});});const native=crypto.subtle.decrypt.bind(crypto.subtle);let refused=false;vi.spyOn(crypto.subtle,"decrypt").mockImplementation(async(...args)=>{if(!refused){refused=true;throw new DOMException("native cipher provider unavailable","OperationError");}return native(...args);});const root=await render(<QuestionView onRefreshed={()=>undefined}/>);try{await press(root,"Refresh patterns");await settle(25,6);expect(reads).toBe(2);releaseOld();await settle(25,4);releaseLatest();await settle(25,6);expect(textOf(root)).not.toContain("Current encrypted question");expect(textOf(root)).not.toContain("Retired prior question");expect(root.root.findAll(n=>n.props.role==="alert")).toHaveLength(1);}finally{releaseOld();releaseLatest();await settle(25,4);}});
  it("refreshing without a submitted queue does not wait for an acknowledgement-only native read",async()=>{const value=await question();const map=new Map<string,string>();let reads=0,release!:()=>void;const gate=new Promise<void>(r=>release=r);setKvBackendForTests({async getItem(k){if(k===`mindpattern.feedback.${USER}`&&++reads===2)await gate;return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});routes(value);const messages:string[]=[],root=await ready(value,m=>messages.push(m));try{await press(root,"Refresh patterns");await settle(25,8);expect(messages).toEqual(["Patterns refreshed."]);expect(isDisabled(root,"Refresh patterns")).toBe(false);}finally{release();await settle(25,4);}});

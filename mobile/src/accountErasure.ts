@@ -52,12 +52,23 @@ async function cleanup(job: Erasure, options: { epoch?: number } = {}): Promise<
   // notification/file/key deletion keeps this encrypted checkpoint, but
   // can never keep (or restore) an authenticated deleted-account tuple.
   let sessionFailed = false;
-  try { await api.retireDeletedSession(userId); }
-  catch { sessionFailed = true; }
+  const retirement = api.retireDeletedSession(userId);
+  // Retirement changes the scope synchronously before waiting on storage.
   epoch = localWriteScopeEpoch();
+  try { await retirement; }
+  catch { sessionFailed = true; }
+  if (epoch !== localWriteScopeEpoch()) return ["account scope changed"];
   const check = () => { if (epoch !== localWriteScopeEpoch()) throw new Error("The account/server changed during local erasure"); };
   await waitLocalWriteCommits(userId);
-  const currentOwner = await api.getUserId().catch(() => null);
+  const currentOwner = await api.getUserId().catch(() => undefined);
+  if (epoch !== localWriteScopeEpoch()) return ["account scope changed"];
+  if (currentOwner === undefined) return ["deleted-account session"];
+  const replacementOwnsSession = !!currentOwner && currentOwner !== userId;
+  // A replacement can reuse the deleted username. Its cache and unlock
+  // counters are keyed by username, unlike the account-ID stores below.
+  const currentUsername = replacementOwnsSession && username
+    ? await api.getUsername().catch(() => null)
+    : null;
   if (epoch !== localWriteScopeEpoch()) return ["account scope changed"];
   // clearLocalRekey drains existing commits itself, before tracking its own
   // deletion. Do not put that drain inside a tracked operation (self-wait).
@@ -80,13 +91,16 @@ async function cleanup(job: Erasure, options: { epoch?: number } = {}): Promise<
   const requireCancellation = async (cancel: () => Promise<boolean>): Promise<void> => {
     if (!await cancel()) throw new Error("Notification cancellation could not be verified");
   };
-  if (!currentOwner || currentOwner === userId) tasks.push(["daily notification", () => requireCancellation(cancelDailyReminder)], ["check-in notification", () => requireCancellation(cancelMeasureReminder)]);
-  if (username) tasks.push(["salt cache", () => api.clearCachedSalt(username)], ["key-envelope cache", () => api.clearCachedKeyEnvelope(username)], ["unlock failures", () => eraseUnlockFailures(username)]);
+  if (!replacementOwnsSession) tasks.push(["daily notification", () => requireCancellation(cancelDailyReminder)], ["check-in notification", () => requireCancellation(cancelMeasureReminder)]);
+  if (username && (!replacementOwnsSession || (currentUsername !== null && currentUsername !== username))) {
+    tasks.push(["salt cache", () => api.clearCachedSalt(username)], ["key-envelope cache", () => api.clearCachedKeyEnvelope(username)], ["unlock failures", () => eraseUnlockFailures(username)]);
+  }
   const results = await Promise.allSettled(tasks.map(([, run]) => Promise.resolve().then(async () => {
     check(); await commitLocalErasureWrite(userId, epoch, run); check();
   })));
   const failed = results.flatMap((result, i) => result.status === "rejected" ? [tasks[i]![0]] : []);
-  if (sessionFailed) failed.push("deleted-account session");
+  if (sessionFailed && !replacementOwnsSession) failed.push("deleted-account session");
+  if (username && replacementOwnsSession && currentUsername === null) failed.push("username cache ownership");
   if (rotationFailed) failed.push("key rotation checkpoint");
   // Guard clear helpers intentionally tolerate transient failures; verify
   // their physical slots independently before declaring local erasure done.

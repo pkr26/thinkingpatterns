@@ -25,5 +25,7 @@ it("releases the native session subscription after refusing a body beyond the cl
 });
 it("removes the completed request subscription before a later logout can abort its native transport",async()=>{
   let transport!:AbortSignal;vi.stubGlobal("fetch",vi.fn(async(_url,init)=>{transport=init.signal;return new Response('{"completed":true}');}));
-  expect(await api.me()).toEqual({completed:true});clearSession();expect(transport.aborted).toBe(false);
+  expect(await api.me()).toEqual({completed:true});
+  expect(getEventListeners(transport, "abort")).toHaveLength(0);
+  clearSession();expect(transport.aborted).toBe(false);
 });

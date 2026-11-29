@@ -14,13 +14,9 @@
  * cases; if you change anything here, the vector tests fail loudly.
  */
 
-function toEnsureAscii(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    out += code >= 0x7f ? "\\u" + code.toString(16).padStart(4, "0") : text[i]!;
-  }
-  return out;
+export function ensureAsciiJson(text: string): string {
+  return text.replace(/[\u007f-\uffff]/g, character =>
+    "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
 export function buildAad(...parts: string[]): Uint8Array<ArrayBuffer> {
@@ -30,5 +26,5 @@ export function buildAad(...parts: string[]): Uint8Array<ArrayBuffer> {
   // characters itself — escaping the WHOLE serialization is safe.
   // (TextEncoder's result is always a fresh ArrayBuffer; the annotation
   // exists because the lib types it as ArrayBufferLike.)
-  return new TextEncoder().encode(toEnsureAscii(arrayJson)) as Uint8Array<ArrayBuffer>;
+  return new TextEncoder().encode(ensureAsciiJson(arrayJson)) as Uint8Array<ArrayBuffer>;
 }

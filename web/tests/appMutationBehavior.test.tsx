@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { api, hasSession } from "../src/api/client";
+import { api, hasSession, setSession } from "../src/api/client";
 import { vault } from "../src/vault";
 import { preserveActiveDraft } from "../src/entryDraft";
 import { preserveSafetyPlan } from "../src/safetyPlan";
@@ -200,6 +200,50 @@ it("retires an unfinished sign-in adoption when its page unmounts", async () => 
   await act(async () => { root.unmount(); });
   await act(async () => { release(false); });await flush(15);
   expect(flushQueueOnReconnect).not.toHaveBeenCalled();expect(adoptLegacyPlaintextMutes).not.toHaveBeenCalled();
+});
+
+it("does not resume local rotation when a key envelope arrives for a retired App adoption", async () => {
+  vi.mocked(hasLocalRotation).mockResolvedValueOnce(true);
+  let finish!: (value: Awaited<ReturnType<typeof api.keyEnvelope>>) => void;
+  const response = new Promise<Awaited<ReturnType<typeof api.keyEnvelope>>>((resolve) => { finish = resolve; });
+  const envelope = vi.spyOn(api, "keyEnvelope").mockReturnValue(response);
+  const root = await signedIn();
+  const receipt = { key_scheme: "v1", salt: "previous-salt", kdf_params: null, wrapped_data_key: null } as const;
+  try {
+    expect(envelope).toHaveBeenCalledOnce();
+    setSession("replacement", "current-app-owner", "current-user");
+    vault.unlock({ authKey: new Uint8Array(32).fill(21), dataKey: new Uint8Array(32).fill(22) }, "current-app-owner");
+    await act(async () => finish(receipt));
+    await flush(15);
+    expect(resumeLocalRotation).not.toHaveBeenCalled();
+    expect(vault.ownerUserId()).toBe("current-app-owner");
+  } finally {
+    finish(receipt);
+    envelope.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
+it("does not access earlier onboarding or flush a successor from the retired adoption", async () => {
+  let finish!: () => void;
+  const ownership = new Promise<void>((resolve) => { finish = resolve; });
+  const adopt = vi.spyOn(kv, "adoptVerifiedWriteGeneration").mockReturnValue(ownership);
+  const root = await signedIn();
+  try {
+    expect(adopt).toHaveBeenCalledOnce();
+    vi.mocked(flushQueueOnReconnect).mockClear();
+    vi.mocked(hasSeenOnboarding).mockClear();
+    setSession("replacement", "current-app-owner", "current-user");
+    vault.unlock({ authKey: new Uint8Array(32).fill(23), dataKey: new Uint8Array(32).fill(24) }, "current-app-owner");
+    await act(async () => finish());
+    await flush(15);
+    expect(hasSeenOnboarding).not.toHaveBeenCalled();
+    expect(flushQueueOnReconnect).not.toHaveBeenCalled();
+  } finally {
+    finish();
+    adopt.mockRestore();
+    await act(async () => root.unmount());
+  }
 });
 
 it("keeps a locked and unmounted adoption from publishing an old key into a replacement page",async()=>{

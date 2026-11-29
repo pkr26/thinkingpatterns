@@ -49,6 +49,17 @@ export function requestAccountDownload(ticket: string): boolean {
   }
 }
 
+export function storageKeys(storage: Storage): string[] {
+  const keys: string[] = [];
+  const indices = Array.from({ length: storage.length }, (_, index) => index);
+  for (const index of indices) {
+    const key = storage.key(index);
+    if (key !== null) keys.push(key);
+    if (index + 1 >= storage.length) break;
+  }
+  return keys;
+}
+
 export const localStore = {
   get(key: string): string | null {
     try {
@@ -76,12 +87,10 @@ export const localStore = {
   removePrefix(prefix: string): void {
     try {
       if (typeof window === "undefined") return;
-      const keys: string[] = [];
-      for (let index = 0; index < window.localStorage.length; index += 1) {
-        const key = window.localStorage.key(index);
-        if (key?.startsWith(prefix)) keys.push(key);
+      const storage = window.localStorage;
+      for (const key of storageKeys(storage)) {
+        if (key.startsWith(prefix)) storage.removeItem(key);
       }
-      keys.forEach((key) => window.localStorage.removeItem(key));
     } catch {
       // Storage is optional; never make sign-out fail on a private-mode DOM.
     }

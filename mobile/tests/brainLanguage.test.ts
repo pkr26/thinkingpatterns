@@ -5,9 +5,14 @@
  * byte-identical to the pre-change walk — that is separately pinned by
  * the shared brain vectors; these pins cover the new surface.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { detectLanguage, sentimentScore } from "../src/brain/sentiment";
+
+const { language_detection: detectionLexicon } = JSON.parse(
+  readFileSync(new URL("../../shared/brain_lexicon.json", import.meta.url), "utf8"),
+) as { language_detection: { known_tokens_en: string[]; known_tokens_es: string[] } };
 
 const SPANISH_PARAGRAPH =
   "hoy me siento muy bien porque mi familia vino a verme y comimos juntos " +
@@ -53,6 +58,25 @@ describe("language detection (brain heuristic port)", () => {
     // the old unconditional "en" scored CJK/emoji corpora against the EN
     // lexicon from nothing.
     expect(detectLanguage("😊😊")).toBe("other");
+  });
+
+  it("recognizes each language-detection token that the tokenizer can score", () => {
+    const english = new Set(detectionLexicon.known_tokens_en);
+    const spanish = new Set(detectionLexicon.known_tokens_es);
+    const canScore = (word: string) => /^[a-z']{3,}$/.test(word) && /[a-z]/.test(word);
+    const spanishAnchor = "estoy";
+    expect(spanish.has(spanishAnchor) && !english.has(spanishAnchor)).toBe(true);
+
+    for (const word of english) {
+      if (canScore(word)) expect(detectLanguage(word), word).toBe("en");
+    }
+    for (const word of spanish) {
+      if (!canScore(word)) continue;
+      // A shared token ties as English by itself, but Spanish wins when
+      // the second token also belongs to Spanish and is absent from English.
+      const text = english.has(word) ? `${word} ${spanishAnchor}` : word;
+      expect(detectLanguage(text), text).toBe("es");
+    }
   });
 });
 

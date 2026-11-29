@@ -30,8 +30,14 @@ it("renders an authenticator-scannable local QR code with an accessible label", 
   const pixels = new Uint8ClampedArray(edge * edge * 4).fill(255);
   const cells = String(path.props.d).matchAll(/M(\d+),(\d+)h1v1h-1z/g);
   for (const cell of cells) {
-    const x = Number(cell[1]) * scale;
-    const y = Number(cell[2]) * scale;
+    const column = Number(cell[1]);
+    const row = Number(cell[2]);
+    expect(column).toBeGreaterThanOrEqual(4);
+    expect(column).toBeLessThan(width! - 4);
+    expect(row).toBeGreaterThanOrEqual(4);
+    expect(row).toBeLessThan(height! - 4);
+    const x = column * scale;
+    const y = row * scale;
     for (let dy = 0; dy < scale; dy++) {
       for (let dx = 0; dx < scale; dx++) {
         const offset = ((y + dy) * edge + x + dx) * 4;

@@ -23,7 +23,7 @@ let dbPromise: Promise<IDBDatabase | null> | null = null;
 function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise)
     return dbPromise;
-  dbPromise = new Promise((resolve) => {
+  const opening = new Promise<IDBDatabase | null>((resolve) => {
     try {
       const factory = (globalThis as {
         indexedDB?: IDBFactory;
@@ -38,22 +38,37 @@ function openDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(STORE))
           db.createObjectStore(STORE);
       };
-      request.onsuccess = () => resolve(request.result);
+      let blocked = false;
+      request.onsuccess = () => {
+        const db = request.result;
+        if (blocked) db.close();
+        else resolve(db);
+      };
       request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
+      request.onblocked = () => {
+        blocked = true;
+        resolve(null);
+      };
     } catch {
       resolve(null);
     }
   });
-  // A connection that later closes (user clears site data) must not wedge
-  // the seam forever: allow one re-open.
-  void dbPromise.then((db) => {
-    if (db)
-      db.onclose = () => { dbPromise = null; };
-    else
-      dbPromise = null;
+  dbPromise = opening;
+  const forgetConnection = () => {
+    if (dbPromise === opening) dbPromise = null;
+  };
+  void opening.then((db) => {
+    if (!db) {
+      forgetConnection();
+      return;
+    }
+    db.onclose = forgetConnection;
+    db.onversionchange = () => {
+      db.close();
+      forgetConnection();
+    };
   });
-  return dbPromise;
+  return opening;
 }
 let overrideBackend: KvBackend | null = null;
 

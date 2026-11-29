@@ -1,7 +1,8 @@
 import { act } from "react";
+import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LoginView, passwordPolicyError } from "../src/views/LoginView";
-import { auth, clearSession, hasSession } from "../src/api/client";
+import { LoginView, passwordPolicyError, type LoginSuccess } from "../src/views/LoginView";
+import { ApiError, auth, clearSession, hasSession, sessionAbortSignal, sessionUserId, setSession } from "../src/api/client";
 import { vault } from "../src/vault";
 import { deriveMasterKey, fromBase64 } from "../src/crypto/core";
 import * as loginCrypto from "../src/crypto/core";
@@ -13,7 +14,7 @@ const USER="a".repeat(32), SALT="AAECAwQFBgcICQoLDA0ODw==", PASSWORD="quiet-morn
 beforeEach(resetTestState); afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 const token=(overrides:Record<string,unknown>={})=>({token:"signed-token",user_id:USER,expires_in:86400,role:"user",...overrides});
 function routes(login:Record<string,unknown>=token(),status=200){return stubFetch(url=>url.endsWith("/auth/salt")?jsonResponse({salt:SALT}):jsonResponse(login,{status}));}
-async function filled(register=false){const root=await render(<LoginView onSuccess={()=>undefined}/>);if(register)await press(root,"Create an account");await typeInto(root,"Username","alice");await typeInto(root,"Password",PASSWORD);if(register){await typeInto(root,"Confirm password",PASSWORD);await setCheckbox(root,"I am 18 or older",true);}return root;}
+async function filled(register=false, onSuccess: (session: LoginSuccess) => void | Promise<void> = () => undefined){const root=await render(<LoginView onSuccess={onSuccess}/>);if(register)await press(root,"Create an account");await typeInto(root,"Username","alice");await typeInto(root,"Password",PASSWORD);if(register){await typeInto(root,"Confirm password",PASSWORD);await setCheckbox(root,"I am 18 or older",true);}return root;}
 // Native WebCrypto finishes on the threadpool, not within a fixed sleep budget.
 // Returning the public submit action marks completion of adoption and cleanup.
 async function finishLogin(root: Awaited<ReturnType<typeof render>>) {
@@ -40,6 +41,77 @@ function ownHeldLoginProducers() {
   };
 }
 describe("native login UI completion",()=>{
+ it("retires keys when the application callback signs out synchronously", async () => {
+   routes();
+   const root = await filled(false, () => clearSession());
+   try {
+     await press(root, "Sign in");
+     await finishLogin(root);
+     expect(hasSession()).toBe(false);
+     expect(vault.isUnlocked()).toBe(false);
+   } finally { clearSession(); vault.lock(); }
+ });
+ it("keeps a successor installed before the earlier login callback throws", async () => {
+   routes();
+   const next = "b".repeat(32);
+   const keys = { authKey: new Uint8Array(32).fill(11), dataKey: new Uint8Array(32).fill(12) };
+   const root = await filled(false, () => {
+     setSession("successor", next, "bob");
+     vault.unlock(keys, next);
+     throw new Error("Earlier login callback refused the adoption");
+   });
+   try {
+     await press(root, "Sign in");
+     await finishLogin(root);
+     expect(sessionUserId()).toBe(next);
+     expect(sessionAbortSignal()?.aborted).toBe(false);
+     expect(vault.ownerUserId()).toBe(next);
+     expect(vault.get().dataKey).toBe(keys.dataKey);
+   } finally { clearSession(); vault.lock(); }
+ });
+ it("keeps replacement keys that a failed login callback does not own", async () => {
+   routes();
+   const keys = { authKey: new Uint8Array(32).fill(13), dataKey: new Uint8Array(32).fill(14) };
+   const root = await filled(false, () => {
+     vault.unlock(keys, USER);
+     throw new Error("Earlier login callback refused the adoption");
+   });
+   try {
+     await press(root, "Sign in");
+     await finishLogin(root);
+     expect(hasSession()).toBe(false);
+     expect(vault.ownerUserId()).toBe(USER);
+     expect(vault.get().dataKey).toBe(keys.dataKey);
+     expect(keys.dataKey[0]).toBe(14);
+   } finally { clearSession(); vault.lock(); }
+ });
+ it("detaches the retired adoption listener after native sign-in completes", async () => {
+   routes();
+   let during = 0;
+   const root = await filled(false, () => { during = getEventListeners(sessionAbortSignal()!, "abort").length; });
+   try {
+     await press(root, "Sign in");
+     await finishLogin(root);
+     expect(during).toBe(1);
+     expect(getEventListeners(sessionAbortSignal()!, "abort")).toHaveLength(0);
+     expect(vault.ownerUserId()).toBe(USER);
+   } finally { clearSession(); vault.lock(); }
+ });
+ it("restores submission after the sign-in service refuses the request", async () => {
+   let refuse!: (reason: unknown) => void;
+   const refusal = new Promise<never>((_resolve, reject) => { refuse = reject; });
+   const salt = vi.spyOn(auth, "saltFor").mockReturnValue(refusal);
+   const root = await filled();
+   await press(root, "Sign in");
+   expect(salt).toHaveBeenCalledOnce();
+   expect(isDisabled(root, "Working…")).toBe(true);
+   await act(async () => {
+     refuse(new ApiError(503, "Authentication service unavailable", "server_error"));
+     await refusal.catch(() => undefined);
+   });
+   expect(isDisabled(root, "Sign in")).toBe(false);
+   expect(textOf(root)).toContain("The server hit a problem");
+ });
  for(const [password,level]of [["",0],["tiny",1],["abcdefghijkl",2],["abcdefghijkl1!",3],["abcdefghijklmn1!",4]] as const){it(`shows exact accessible strength and bar classes for level ${level}`,async()=>{const root=await filled(true);await typeInto(root,"Password",password);const meter=root.root.findAll(n=>n.type==="div"&&n.props.className==="strength");if(level===0){expect(meter).toHaveLength(0);return;}expect(meter).toHaveLength(1);expect(meter[0]!.props.role).toBe("status");expect(meter[0]!.props["aria-label"]).toBe(`Password strength: ${["","Weak","Fair","Good","Strong"][level]}`);expect(meter[0]!.findAllByType("span").slice(0,4).map(n=>n.props.className)).toEqual(Array.from({length:4},(_,i)=>`strength__bar${i<level?` strength__bar--${level}`:""}`));expect(textOf(root)).toContain(["","Weak","Fair","Good","Strong"][level]);});}
  it("resets confirmation, age declaration, password, error and mode labels",async()=>{routes();const root=await filled(true);await typeInto(root,"Confirm password","wrong");await press(root,"Create journal");expect(textOf(root)).toContain("match");await press(root,"I have an account");expect(root.root.findAllByType("input").find(n=>n.props.type==="password")?.props.value).toBe("");expect(textOf(root)).not.toContain("match");await press(root,"Create an account");expect(root.root.findAllByType("input").filter(n=>n.props.type==="password").map(n=>n.props.value)).toEqual(["",""]);expect(root.root.findAllByType("input").find(n=>n.props.type==="checkbox")?.props.checked).toBe(false);expect(isDisabled(root,"Create journal")).toBe(true);});
  for(const username of ["ab","a".repeat(65),"alice!","alice\n"," alice","alice/../"]){it(`refuses invalid native username ${JSON.stringify(username)}`,async()=>{let dispatched=0;stubFetch(()=>{dispatched++;return jsonResponse(token());});const root=await filled();await typeInto(root,"Username",username);await press(root,"Sign in");expect(textOf(root)).toContain("3–64");expect(dispatched).toBe(0);});}

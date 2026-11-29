@@ -145,7 +145,7 @@ export async function localStreak(dataKey: Bytes, userId: string, today = todayI
     let cursor = set.has(today) ? today : set.has(yesterday(today)) ? yesterday(today) : null;
     if (!cursor) return 0;
     let streak = 0;
-    while (set.has(cursor)) {
+    while (set.delete(cursor)) {
       streak += 1;
       cursor = yesterday(cursor);
     }

@@ -65,6 +65,9 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
   /** The "no pattern has enough evidence yet" note — a normal state. */
   const [notice, setNotice] = useState<string | null>(null);
   const viewGeneration = useRef(0);
+  const pressGeneration = useRef(0);
+  const renderedPressGeneration = pressGeneration.current;
+  const acceptsRenderedPress = () => renderedPressGeneration === pressGeneration.current;
   const loadingOperation = useRef<QuestionOwnership | null>(null);
   const computingOperation = useRef<QuestionOwnership | null>(null);
   const captureOwnership = (): QuestionOwnership => ({ scope: localWriteScopeEpoch(), owner: vault.ownerUserId(), dataKey: vault.isUnlocked() ? vault.get().dataKey : null, view: viewGeneration.current });
@@ -156,6 +159,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
     setFeedbackGiven(false);
   };
   const recordTap = async (resonated: boolean) => {
+    if (!acceptsRenderedPress()) return;
     const pid = patternPid;
     if (!pid || feedbackGiven || feedbackLatched.current || renderedFeedbackGeneration !== feedbackGeneration.current) return;
     feedbackLatched.current = true;
@@ -411,8 +415,10 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       viewGeneration.current++;
       feedbackGeneration.current++;
       // A same-account tap may already be committed or still in flight. Keep
-      // its latch until it settles; never assume a rekey erased that event.
-      const preserveFeedback = owner !== null && feedbackAttemptState.current?.owner === owner;
+      // that latch across rekey, but release an attempt that settled before dispatch.
+      const attempt = feedbackAttemptState.current;
+      const preserveFeedback = owner !== null && attempt?.owner === owner &&
+        (!attempt.settled || attempt.status?.dispatched === true);
       if (!preserveFeedback) {
         feedbackLatched.current = false;
         feedbackAttemptState.current = null;
@@ -437,12 +443,17 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
     pendingFeedbackRecovery.current = null;
     const loading = load(false);
     if (recovery) void loading.then(() => recoverFeedback(recovery)).catch(() => {});
-    return () => { viewActive.current = false; viewGeneration.current++; unsubscribe(); };
+    return () => {
+      viewActive.current = false;
+      viewGeneration.current++;
+      pressGeneration.current++;
+      unsubscribe();
+    };
   }, []);
 
   const onShowQuestion = () => {
     // A second tap while a load is in flight is a no-op.
-    if (busy) return;
+    if (!acceptsRenderedPress() || busy) return;
     void load(true);
   };
 

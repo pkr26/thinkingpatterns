@@ -16,7 +16,7 @@
  * by an algorithm can read as confirmation. The card acknowledges the
  * pattern without quoting it and points at human support.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { api } from "../api/client";
 import { decryptInsights } from "../crypto/journalCrypto";
@@ -625,7 +625,7 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
     setMuteNote(message);
     muteNoteTimer.current = setTimeout(() => setMuteNote(null), MUTE_NOTE_MS);
   };
-  useEffect(
+  useLayoutEffect(
     () => {
       mountedRef.current = true;
       return () => {
@@ -662,8 +662,10 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         const owner = vault.ownerUserId();
         if (!vault.isUnlocked()) return;
         const dataKey = vault.get().dataKey;
+        const keyGeneration = vault.dataKeyGeneration();
         const userId = await api.getUserId();
-        const current = () => mountedRef.current && scope === localWriteScopeEpoch() && vault.isUnlocked() && vault.ownerUserId() === owner && vault.get().dataKey === dataKey;
+        const current = () => mountedRef.current && scope === localWriteScopeEpoch() &&
+          keyGeneration === vault.dataKeyGeneration();
         if (!current()) return;
         if (userId && (owner === null || userId === owner)) await recordPatternMute(dataKey, userId, pid, mute, current);
       } catch {
@@ -683,17 +685,21 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
 
   const load = useCallback(async () => {
     const epoch = ++loadEpochRef.current;
+    const scope = localWriteScopeEpoch();
+    const keyGeneration = vault.dataKeyGeneration();
+    const current = () => epoch === loadEpochRef.current &&
+      scope === localWriteScopeEpoch() && keyGeneration === vault.dataKeyGeneration();
     let progressRead: Awaited<ReturnType<typeof beginProgressRead>> = null;
     setBusy(true);
     setError(null);
     try {
       progressRead = await beginProgressRead();
-      if (epoch !== loadEpochRef.current) return;
+      if (!current()) return;
       if (!progressRead) throw new Error(tr("common.sessionDamagedTitle"));
-      const summary = await api.insights(() => epoch === loadEpochRef.current);
-      if (epoch !== loadEpochRef.current) return;
+      const summary = await api.insights(current);
+      if (!current()) return;
       const currentOwner = await api.getUserId();
-      if (epoch !== loadEpochRef.current) return;
+      if (!current()) return;
       if (currentOwner !== progressRead.owner) throw new Error(tr("common.sessionDamagedTitle"));
       // A hostile server must not be able to drive the UI into an unknown
       // branch: only the two real phases are accepted.
@@ -710,30 +716,30 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
       // server involvement. The log is encrypted under the data key —
       // only reachable on this screen while the vault is unlocked.
       const userId = await api.getUserId();
-      if (epoch !== loadEpochRef.current) return;
+      if (!current()) return;
       if (userId && vault.get().dataKey) {
         const dataKey = vault.get().dataKey;
         localStreak(dataKey, userId)
           .then((streak) => {
-            if (epoch === loadEpochRef.current) setStreak(streak);
+            if (current()) setStreak(streak);
           })
           .catch(() => {});
         recentMoods(dataKey, userId, 30)
           .then((days) => {
-            if (epoch === loadEpochRef.current) setMoods(days);
+            if (current()) setMoods(days);
           })
           .catch(() => {});
       }
       if (summary.blob) {
         const userId = (await api.getUserId()) ?? "";
-        if (epoch !== loadEpochRef.current) return;
+        if (!current()) return;
         const payload = decryptInsights(vault.get(), userId, summary.blob);
         // Rollback guard (2026-09-19): the payload's embedded analysis
         // generation must equal the plaintext echo and never move below
         // this device's pinned high-water mark — a silent replay of an
         // older valid-GCM blob otherwise renders as today's truth.
-        await checkAnalysisGeneration(userId, payload.state_seq, summary.state_seq, () => epoch === loadEpochRef.current);
-        if (epoch !== loadEpochRef.current) return;
+        await checkAnalysisGeneration(userId, payload.state_seq, summary.state_seq, current);
+        if (!current()) return;
         setLanguageNote(payload.stats?.language === "other");
         const list = sanitizePatterns(payload.stats?.patterns);
         for (const p of list) {
@@ -746,7 +752,7 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
     } catch (err) {
       // Calm copy for server failures; our own local Error text passes.
       // A superseded load's failure is not the screen's failure.
-      if (epoch === loadEpochRef.current) setError(requestFailureCopy(err));
+      if (current()) setError(requestFailureCopy(err));
     } finally {
       if (progressRead) finishProgressRead(progressRead);
       if (epoch === loadEpochRef.current) setBusy(false);

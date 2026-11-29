@@ -144,12 +144,17 @@ export function useRecorder(i18n: {
       try {
         recorder.stop(); // fires onstop → assembles the blob
       } catch {
-        // L-6 (audit 2026-09-29): a stop that itself throws must not
-        // strand the mic — teardown always runs below.
+        teardown();
+        chunksRef.current = [];
+        setRecording(null);
+        setElapsed(0);
+        setError(i18n.failed);
+        setState("idle");
+        return;
       }
     }
     teardown(true);
-  }, [teardown]);
+  }, [i18n.failed, teardown]);
 
   // Unmount is a hard teardown: no dangling mic indicator, no rAF loop.
   // The body lives in the CLEANUP (audit 2026-09-29 H1): the effect used
@@ -235,7 +240,7 @@ export function useRecorder(i18n: {
         durationSeconds,
       });
       setState("stopped");
-      teardown(true);
+      teardown();
     };
     try { recorder.start(1000); } catch { recorder.onstop = null; teardown(); setError(i18n.failed); return; }
     setState("recording");

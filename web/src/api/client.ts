@@ -47,7 +47,7 @@ function isExplicitLoopback(hostname: string): boolean {
 }
 
 export function normalizeApiBaseUrl(candidate: string): string {
-  const trimmed = candidate.trim().replace(/\/+$/, "");
+  const trimmed = candidate.trim();
   if (trimmed === "") return "";
   try {
     const url = new URL(trimmed);
@@ -224,20 +224,21 @@ function armTokenExpiryGuard(expiresInSeconds: number | undefined): void {
     if (tokenExpiryTimer !== timer) return;
     tokenExpiryTimer = null;
     if (!activeSession || session !== activeSession) return;
-    if (!sessionExpiredFired) {
-      sessionExpiredFired = true;
-      sessionExpiredHandler?.(
-        new ApiError(401, "session token expired", "unauthorized"),
-        {
-          userId: activeSession.userId,
-          origin: activeSession.baseUrl,
-          accountDeleted: false,
-        },
-      );
+    try {
+      if (!sessionExpiredFired) {
+        sessionExpiredHandler?.(
+          new ApiError(401, "session token expired", "unauthorized"),
+          {
+            userId: activeSession.userId,
+            origin: activeSession.baseUrl,
+            accountDeleted: false,
+          },
+        );
+      }
+    } finally {
+      // Retire this session even if its notification callback throws.
+      if (session === activeSession) clearSession();
     }
-    // The handler can synchronously install a successor session with its own
-    // expiry timer. Retire only the session whose timer actually fired.
-    if (session === activeSession) clearSession();
   }, delay);
   tokenExpiryTimer = timer;
 }
@@ -253,6 +254,9 @@ export function setSession(
   // A replacement session must not leave requests for the old account
   // alive in the background.
   clearSession();
+  // A synchronous abort listener can install a session before clearSession
+  // returns. This sign-in displaces that session too.
+  const interveningSession = session;
   session = {
     token,
     userId,
@@ -264,6 +268,7 @@ export function setSession(
   // one-shot fire, even without a page reload in between.
   sessionExpiredFired = false;
   armTokenExpiryGuard(expiresInSeconds);
+  interveningSession?.controller.abort();
 }
 
 export function clearSession(): void {
@@ -316,9 +321,7 @@ export function sanitizeDetail(text: string): string {
     // below never matched it. Invisibles go FIRST so the domain regexes
     // see the cleaned text.
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
-    .replace(/https?:\/\/\S+/gi, "")
-    // Any other scheme://… (evilapp://pay, ftp://…) — same phishing class;
-    // the scheme AND its payload go, like the http case above.
+    // Strip the complete scheme and payload in a single pass.
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "")
     // Scheme-less domains ("go to evil.com/support") — ANY alpha TLD of
     // 2-24 chars, never an allowlist: the 2026-09-19 mobile audit walked
@@ -356,6 +359,32 @@ export function detailToMessage(detail: unknown, status: number): string {
   return `request failed (${status})`;
 }
 
+/** Finish waiting for headers even when an alternate fetch ignores abort. */
+function waitForResponseHeaders(
+  pending: Promise<Response>,
+  signal: AbortSignal,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    void Promise.resolve(pending).then(
+      (response) => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) {
+          void response.body?.cancel().catch(() => undefined);
+          return;
+        }
+        resolve(response);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /** fetch with a deadline; a timeout surfaces as the same ApiError(0, …)
  * shape as an unreachable server. */
 async function fetchWithTimeout(
@@ -385,7 +414,7 @@ async function fetchWithTimeout(
       once: true,
     });
   try {
-    let response = await fetch(url, {
+    const pending = fetch(url, {
       ...init,
       // Credentials are supplied only in Authorization, never ambient
       // cookies. Refusing redirects means a 30x cannot forward that bearer
@@ -396,6 +425,7 @@ async function fetchWithTimeout(
       referrerPolicy: "no-referrer",
       signal: controller.signal,
     });
+    let response = await waitForResponseHeaders(pending, controller.signal);
     if (response.url) {
       try {
         if (new URL(response.url).origin !== new URL(expectedOrigin).origin) {
@@ -416,15 +446,14 @@ async function fetchWithTimeout(
       cleanup();
       return response;
     }
-    if (response instanceof Response && response.body)
-      response = guardResponseStream(
-        response,
-        controller,
-        cleanup,
-        timeoutMs === EXPORT_REQUEST_TIMEOUT_MS
-          ? 100 * 1024 * 1024
-          : 16 * 1024 * 1024,
-      );
+    response = guardResponseStream(
+      response,
+      controller,
+      cleanup,
+      timeoutMs === EXPORT_REQUEST_TIMEOUT_MS
+        ? 100 * 1024 * 1024
+        : 16 * 1024 * 1024,
+    );
     for (const method of [
       "text",
       "json",
@@ -437,6 +466,7 @@ async function fetchWithTimeout(
       Object.defineProperty(response, method, {
         configurable: true,
         value: async () => {
+          let detachAbort: (() => void) | undefined;
           try {
             // Race consumption against abort even for alternate fetch implementations that ignore its signal.
             const value = await new Promise<unknown>((resolve, reject) => {
@@ -456,16 +486,14 @@ async function fetchWithTimeout(
               controller.signal.addEventListener("abort", onAbort, {
                 once: true,
               });
-              Promise.resolve(original())
-                .then(resolve, reject)
-                .finally(() =>
-                  controller.signal.removeEventListener("abort", onAbort),
-                );
+              detachAbort = () => controller.signal.removeEventListener("abort", onAbort);
+              void Promise.resolve(original()).then(resolve, reject);
             });
             if (controller.signal.aborted)
               throw new ApiError(0, "session ended or response timed out");
             return value;
           } finally {
+            detachAbort?.();
             cleanup();
           }
         },
@@ -479,7 +507,7 @@ async function fetchWithTimeout(
   } catch (err) {
     cleanup();
     if (err instanceof ApiError) throw err;
-    if (err instanceof Error && err.name === "AbortError") {
+    if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
       if (sessionSignal?.aborted) throw new ApiError(0, "session ended");
       throw new ApiError(0, `request timed out after ${timeoutMs / 1000}s`);
     }
@@ -1797,18 +1825,26 @@ function guardResponseStream(
   const reader = response.body.getReader();
   let received = 0;
   let finished = false;
+  let detachAbort: (() => void) | undefined;
+  const finish = () => {
+    finished = true;
+    detachAbort?.();
+    cleanup();
+  };
   const stream = new ReadableStream<Uint8Array>({
     start(target) {
       const abort = () => {
         if (!finished) {
-          finished = true;
+          finish();
           target.error(new ApiError(0, "session ended or response timed out"));
           void reader.cancel().catch(() => undefined);
-          cleanup();
         }
       };
       if (controller.signal.aborted) abort();
-      else controller.signal.addEventListener("abort", abort, { once: true });
+      else {
+        controller.signal.addEventListener("abort", abort, { once: true });
+        detachAbort = () => controller.signal.removeEventListener("abort", abort);
+      }
     },
     async pull(target) {
       if (finished) return;
@@ -1816,9 +1852,8 @@ function guardResponseStream(
         const row = await reader.read();
         if (finished || controller.signal.aborted) return;
         if (row.done) {
-          finished = true;
+          finish();
           target.close();
-          cleanup();
           return;
         }
         received += row.value.byteLength;
@@ -1830,16 +1865,14 @@ function guardResponseStream(
         target.enqueue(row.value);
       } catch (err) {
         if (!finished) {
-          finished = true;
+          finish();
           target.error(err);
           void reader.cancel().catch(() => undefined);
-          cleanup();
         }
       }
     },
     cancel(reason) {
-      finished = true;
-      cleanup();
+      finish();
       return reader.cancel(reason);
     },
   });

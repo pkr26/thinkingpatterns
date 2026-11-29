@@ -60,7 +60,7 @@ it("renders an old operation as no longer current after a different vault owner 
 });
 
 // A listener can create a nested session while the old session is retiring.
-it("rejects an operation captured by a reentrant same-owner session superseded during logout", async () => {
+it("retires operations captured by a reentrant same-owner session displaced during replacement", async () => {
   setSession("outer-old", OWNER_A, "patient-probe");
   const dataKey = new Uint8Array(new ArrayBuffer(32)).fill(17);
   vault.unlock({ authKey: new Uint8Array(new ArrayBuffer(32)).fill(23), dataKey }, OWNER_A);
@@ -79,7 +79,7 @@ it("rejects an operation captured by a reentrant same-owner session superseded d
     setSession("outer-successor", OWNER_A, "patient-probe");
     expect(observed.operation).not.toBeNull();
     expect(observed.signal).not.toBeNull();
-    expect(observed.signal!.aborted).toBe(false);
+    expect(observed.signal!.aborted).toBe(true);
     expect(sessionAbortSignal()).not.toBe(observed.signal);
     expect(sessionUserId()).toBe(OWNER_A);
     expect(observed.operation!.viewCurrent()).toBe(false);

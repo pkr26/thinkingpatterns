@@ -6,7 +6,7 @@
  * wrong-key blob degrades to empty, and the legacy plaintext format
  * migrates transparently.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 
 const { recordMood, recentMoods, localStreak, clearMoodLog, localDateISO, removeMoodDay } = await import("../src/moodLog");
@@ -146,6 +146,24 @@ describe("moodLog", () => {
     expect(await localStreak(keyA, "u1", day(0))).toBe(3);
     await recordMood(keyA, "u1", day(0), 0.2);
     expect(await localStreak(keyA, "u1", day(0))).toBe(4);
+  });
+
+  it("finishes a one-day streak without repeatedly revisiting the same day", async () => {
+    const today = day(0);
+    await recordMood(keyA, "u1", today, 0.2);
+    const has = Set.prototype.has;
+    let visits = 0;
+    const observe = vi.spyOn(Set.prototype, "has").mockImplementation(function (this: Set<unknown>, value) {
+      if (value === today && ++visits > 2) throw new Error("Mood streak exceeded its finite operation budget");
+      return has.call(this, value);
+    });
+    let streak: number;
+    try {
+      streak = await localStreak(keyA, "u1", today);
+    } finally {
+      observe.mockRestore();
+    }
+    expect(streak).toBe(1);
   });
 
   it("streak breaks across a missed day", async () => {

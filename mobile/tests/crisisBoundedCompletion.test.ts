@@ -8,6 +8,7 @@ it("rejects an empty journal within a finite pattern-check budget", async () => 
   const guarded = vi.spyOn(RegExp.prototype, "test").mockImplementation(function (
     this: RegExp, input: string
   ) {
+    if (input === undefined) throw new Error("Crisis classification exceeded its finite variant window");
     if (++checks > 4096) throw new Error("Empty journal detection exceeded its finite pattern-check budget");
     return Reflect.apply(test, this, [input]) as boolean;
   });
@@ -19,33 +20,50 @@ it("rejects an empty journal within a finite pattern-check budget", async () => 
   }
   expect(detected).toBe(false);
 });
-it("fully normalizes the public leet phrase before returning", async () => {
+
+it("compiles crisis patterns without reading before the start of a pattern", async () => {
+  const previous = Object.getOwnPropertyDescriptor(String.prototype, "-1");
+  Object.defineProperty(String.prototype, "-1", {
+    configurable: true,
+    get() { throw new Error("Crisis pattern compilation exceeded its finite operation budget"); },
+  });
+  let detectCrisisLanguage: typeof import("../src/crisisDetect").detectCrisisLanguage;
+  try {
+    ({ detectCrisisLanguage } = await import("../src/crisisDetect"));
+  } finally {
+    if (previous) Object.defineProperty(String.prototype, "-1", previous);
+    else Reflect.deleteProperty(String.prototype, "-1");
+  }
+  expect(detectCrisisLanguage("a normal morning")).toBe(false);
+});
+it.each(["su1c1de", "5uicide"])("fully normalizes %s before returning", async (text) => {
   const { normalizeCrisisText } = await import("../src/crisisDetect");
-  expect(normalizeCrisisText("su1c1de")).toBe("suicide");
+  expect(normalizeCrisisText(text)).toBe("suicide");
 });
 
-it("finishes a short fixed-point input within a finite string-transform budget", async () => {
+it("finishes stable text without repeating its string transforms", async () => {
   const { normalizeCrisisText } = await import("../src/crisisDetect");
+  const text = "ordinary journal text ".repeat(80).trim();
   const replace = String.prototype.replace;
   let transforms = 0;
   const guarded = vi.spyOn(String.prototype, "replace").mockImplementation(function (
     this: string, ...args: Parameters<String["replace"]>
   ) {
-    // A short unchanged word must reach its fixed point. This generous
+    // Unchanged words must reach their fixed point. This generous
     // operation bound makes a convergence failure deterministic, without
     // waiting for the test runner's wall-clock watchdog.
     if (++transforms > 256 || this.length > 4096) {
-      throw new Error("Short crisis normalization exceeded its finite transform budget");
+      throw new Error("Crisis normalization exceeded its finite transform budget");
     }
     return Reflect.apply(replace, this, args) as string;
   });
   let normalized: string;
   try {
-    normalized = normalizeCrisisText("suicide");
+    normalized = normalizeCrisisText(text);
   } finally {
     guarded.mockRestore();
   }
-  expect(normalized).toBe("suicide");
+  expect(normalized).toBe(text);
 });
 it("matches a short literal without unbounded expansion",async()=>{
   const {normalizeCrisisText,detectCrisisLanguage}=await import("../src/crisisDetect");

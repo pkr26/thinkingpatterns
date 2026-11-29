@@ -3,14 +3,17 @@ import ReactTestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, FlatList, Text, TextInput, TouchableOpacity } from "react-native";
 import { HistoryScreen } from "../../src/screens/HistoryScreen";
+import { MoodCalendar } from "../../src/components/MoodCalendar";
 import { api } from "../../src/api/client";
 import { vault } from "../../src/vault";
+import { accountStorageKey } from "../../src/accountStorage";
 import { decryptEntry, encryptEntry } from "../../src/crypto/journalCrypto";
 import { buildAad, encrypt } from "../../src/crypto/envelope";
 import { clearCrisisDialogStamp } from "../../src/crisisDialog";
 import { resetEntryVersionMirrors } from "../../src/entryVersions";
 import { setSecureStoreBackend } from "../../src/secureStore";
 import { __resetLocalKeyLifecycleForTests } from "../../src/localWriteGuard";
+import { t } from "../../src/strings";
 import { runTestControl } from "../helpers/testControl";
 import storage from "../helpers/storageMock";
 import { setFlagsFromString } from "node:v8";
@@ -37,8 +40,8 @@ function entry(id: string, text: string) {
 async function flush() {
   await act(async () => { for (let turn = 0; turn < 80; turn++) await Promise.resolve(); });
 }
-async function mount() {
-  await act(async () => { root = ReactTestRenderer.create(<HistoryScreen navigation={{ navigate: vi.fn() }} />); });
+async function mount(navigation = { navigate: vi.fn() }) {
+  await act(async () => { root = ReactTestRenderer.create(<HistoryScreen navigation={navigation} />); });
   await flush();
 }
 function text() {
@@ -123,6 +126,195 @@ describe("History public boundary contracts", () => {
       .find(node => node.props.accessibilityLabel === "Load older encrypted journal entries");
     expect(download).toBeDefined();
     expect(download!.props.disabled).not.toBe(true);
+  });
+
+  it("ignores a queued older-page press while a replacement first page is pending", async () => {
+    const row = entry("history-older-queued", "Existing history row");
+    const offsets: string[] = [];
+    let release!: () => void;
+    const replacement = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal("fetch", async (url: string) => {
+      const offset = new URL(url).searchParams.get("offset") ?? "0";
+      offsets.push(offset);
+      if (offset === "0" && offsets.length === 2) await replacement;
+      return offset === "0"
+        ? response(url, [row], { "X-Entries-Revision": "1", "X-Next-Offset": "1" })
+        : response(url, [], { "X-Entries-Revision": "1" });
+    });
+    let focus!: () => void;
+    const navigation = { navigate: vi.fn(), addListener: (_event: string, callback: () => void) => {
+      focus = callback;
+      return () => {};
+    } };
+    await mount(navigation);
+    const download = root!.root.findAllByType(TouchableOpacity).find(node =>
+      node.props.accessibilityLabel === "Load older encrypted journal entries");
+    expect(download).toBeDefined();
+    const oldPress = download!.props.onPress;
+    try {
+      await act(async () => { focus(); focus(); });
+      await flush();
+      expect(offsets).toEqual(["0", "0"]);
+      await act(async () => oldPress());
+      await flush();
+      expect(offsets).toEqual(["0", "0"]);
+    } finally {
+      release();
+      await flush();
+    }
+  });
+
+  it("retires its queued older-page press when a replacement first page fails", async () => {
+    const row = entry("history-older-retired", "Existing history row");
+    const offsets: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const offset = new URL(url).searchParams.get("offset") ?? "0";
+      offsets.push(offset);
+      if (offset === "0" && offsets.length === 2) {
+        const failure = new Response(JSON.stringify({ detail: "Temporarily unavailable" }), { status: 503 });
+        Object.defineProperty(failure, "url", { value: url });
+        return failure;
+      }
+      return offset === "0"
+        ? response(url, [row], { "X-Entries-Revision": "1", "X-Next-Offset": "1" })
+        : response(url, [], { "X-Entries-Revision": "1" });
+    });
+    let focus!: () => void;
+    const navigation = { navigate: vi.fn(), addListener: (_event: string, callback: () => void) => {
+      focus = callback;
+      return () => {};
+    } };
+    await mount(navigation);
+    const download = root!.root.findAllByType(TouchableOpacity).find(node =>
+      node.props.accessibilityLabel === "Load older encrypted journal entries");
+    expect(download).toBeDefined();
+    const oldPress = download!.props.onPress;
+    await act(async () => { focus(); focus(); });
+    await flush();
+    expect(offsets).toEqual(["0", "0"]);
+    expect(root!.root.findAllByType(Text).some(node => node.props.accessibilityRole === "alert")).toBe(true);
+
+    await act(async () => oldPress());
+    await flush();
+    expect(offsets).toEqual(["0", "0"]);
+  });
+
+  it("waits for the first page's local overlay before admitting another page", async () => {
+    const row = entry("history-mood-overlay-pending", "The first journal page");
+    const offsets: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const offset = new URL(url).searchParams.get("offset") ?? "0";
+      offsets.push(offset);
+      return offset === "0"
+        ? response(url, [row], { "X-Entries-Revision": "1", "X-Next-Offset": "1" })
+        : response(url, [], { "X-Entries-Revision": "1" });
+    });
+    let entered = false;
+    let release!: () => void;
+    const mood = new Promise<void>(resolve => { release = resolve; });
+    const getItem = storage.getItem.bind(storage);
+    vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+      if (slot === accountStorageKey.moodLog(USER)) { entered = true; await mood; }
+      return getItem(slot);
+    });
+    const label = "Load older encrypted journal entries";
+    try {
+      await mount();
+      expect(entered).toBe(true);
+      await press(label);
+      expect(offsets).toEqual(["0"]);
+    } finally {
+      release();
+      await flush();
+    }
+    await press(label);
+    expect(offsets).toEqual(["0", "1"]);
+  });
+
+  it("dispatches only one delete for two queued releases on the same confirmation", async () => {
+    const row = entry("history-single-delete", "The selected entry");
+    let deletes = 0;
+    let release!: () => void;
+    const receipt = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "DELETE") {
+        deletes++;
+        await receipt;
+        return new Response(null, { status: 204 });
+      }
+      return response(url, [row], { "X-Entries-Revision": "1" });
+    });
+
+    await mount();
+    await press("Entry from Monday, October 5, 2026");
+    await press("Delete this entry");
+    await chooseAlert("Delete");
+    const confirm = vi.mocked(Alert.alert).mock.lastCall?.[2]?.find(button => button.text === "Delete permanently");
+    expect(confirm?.onPress).toBeTypeOf("function");
+    try {
+      await act(async () => { confirm!.onPress!(); confirm!.onPress!(); });
+      await flush();
+      expect(deletes).toBe(1);
+    } finally {
+      release();
+      await flush();
+    }
+  });
+
+  it("retires queued history loads and delete dialogs when their route unmounts", async () => {
+    const row = entry("history-retired-controls", "Writing for the retired view");
+    vi.stubGlobal("fetch", async (url: string) => response(url, [row], {
+      "X-Entries-Revision": "1", "X-Next-Offset": "1",
+    }));
+    let focus: (() => void) | undefined;
+    const navigation = { navigate: vi.fn(), addListener: (event: string, callback: () => void) => {
+      if (event === "focus") focus = callback;
+      return () => {};
+    } };
+    await mount(navigation);
+    expect(focus).toBeTypeOf("function");
+    const retiredFocus = focus!;
+    await act(async () => retiredFocus());
+    const retiredMonth = root!.root.findByType(MoodCalendar).props.onViewChange;
+    const retiredOlder = root!.root.findAllByType(TouchableOpacity).find(node =>
+      node.props.accessibilityLabel === "Load older encrypted journal entries")?.props.onPress;
+    expect(retiredOlder).toBeTypeOf("function");
+    await press("Entry from Monday, October 5, 2026");
+    const retiredDelete = root!.root.findAllByType(TouchableOpacity).find(node =>
+      node.props.accessibilityLabel === "Delete this entry")?.props.onPress;
+    expect(retiredDelete).toBeTypeOf("function");
+
+    const accountRead = vi.spyOn(api, "getUserId");
+    await act(async () => { root!.unmount(); root = undefined; });
+    accountRead.mockClear();
+    vi.mocked(Alert.alert).mockClear();
+    await act(async () => { retiredFocus(); retiredMonth(2025, 1); retiredOlder(); retiredDelete(); });
+    await flush();
+    expect(accountRead).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it("keeps the five-page cap visible after a queued extra page tap", async () => {
+    const offsets: number[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const offset = Number(new URL(url).searchParams.get("offset") ?? 0);
+      offsets.push(offset);
+      return response(url, [entry(`history-cap-${offset}`, `History row ${offset}`)], {
+        "X-Entries-Revision": "1", "X-Next-Offset": String(offset + 1),
+      });
+    });
+    await mount();
+    const label = "Load older encrypted journal entries";
+    const pending = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === label);
+    expect(pending).toBeDefined();
+    const onPress = pending!.props.onPress;
+    for (let page = 1; page < 5; page++) await press(label);
+    const warning = t("history.limitReached", { rows: 500 });
+    expect(text()).toContain(warning);
+    await act(async () => onPress());
+    await flush();
+    expect(text()).toContain(warning);
+    expect(offsets).toEqual([0, 1, 2, 3, 4]);
   });
 
   it.each(["data key", "vault owner"] as const)("a pending deletion cannot report into a mounted screen after its %s is replaced", async replacement => {

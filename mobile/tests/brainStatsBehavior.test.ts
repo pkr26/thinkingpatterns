@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import reference from "./fixtures/statistical-public-output.json";
 
 function agrees(actual: number, expected: number, context: string, tolerance = 1e-12) {
@@ -23,4 +23,56 @@ it("computes measurable correlations, sample dispersion, and normal/Fisher tails
   for (const [recent, recentCount, earlier, earlierCount, expected] of reference.fisher) {
     agrees(fisherZDifferenceP(recent!, recentCount!, earlier!, earlierCount!), expected!, `fisher(${JSON.stringify([recent, recentCount, earlier, earlierCount])})`, 1e-9);
   }
+});
+
+it("correlates paired values without reading before the start of either sample", async () => {
+  const { pearson } = await import("../src/brain/stats");
+  const sample = new Proxy([0, 1, 2], {
+    get(target, property, receiver) {
+      if (typeof property === "string" && /^-\d+$/.test(property)) {
+        throw new Error("Pearson correlation read before the start of the sample");
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  expect(() => pearson(sample, sample)).not.toThrow();
+  expect(pearson(sample, sample)).toBe(1);
+});
+
+it("finishes the complementary error-function series within its operation bound", async () => {
+  const { erfc } = await import("../src/brain/stats");
+  const abs = Math.abs;
+  let calls = 0;
+  const observe = vi.spyOn(Math, "abs").mockImplementation(value => {
+    if (++calls > 41) throw new Error("The error-function series exceeded its finite operation budget");
+    return abs(value);
+  });
+  let result: number;
+  try {
+    result = erfc(2);
+  } finally {
+    observe.mockRestore();
+  }
+  expect(result).toBeCloseTo(0.004677734981047266, 12);
+});
+
+it("evaluates the continued-fraction tail within its operation bound", async () => {
+  const { erfc } = await import("../src/brain/stats");
+  const abs = Math.abs;
+  let operations = 0;
+  // Preserve the numeric operand while observing the recurrence's arithmetic.
+  const magnitude = {
+    [Symbol.toPrimitive]() {
+      if (++operations > 65) throw new Error("The continued fraction exceeded its finite operation budget");
+      return 3;
+    },
+  };
+  const observe = vi.spyOn(Math, "abs").mockImplementation(value => value === 3 ? magnitude as unknown as number : abs(value));
+  let result: number;
+  try {
+    result = erfc(3);
+  } finally {
+    observe.mockRestore();
+  }
+  agrees(result, 0.00002209049699858544, "erfc(3)");
 });

@@ -230,9 +230,8 @@ async def test_entries_replacement_invalid_and_missing_ids_are_both_not_found(cl
     missing = await client.put("/api/entries/valid-entry", headers=emu.headers, json=payload)
 
     assert malformed.status_code == 404
-    assert malformed.json()["code"] == "not_found"
     assert missing.status_code == 404
-    assert missing.json()["code"] == "not_found"
+    assert malformed.json() == missing.json() == {"code": "not_found", "detail": "entry not found"}
 
 
 async def test_entries_byte_page_stops_after_a_fitting_row_before_later_oversize(client, app):
@@ -299,7 +298,10 @@ async def test_llm_consent_enable_fails_closed_without_a_configured_provider(cli
     )
 
     assert response.status_code == 409
-    assert response.json()["code"] == "llm_unavailable"
+    assert response.json() == {
+        "code": "llm_unavailable",
+        "detail": "third-party analysis is not configured on this server",
+    }
 
 
 def test_export_byte_length_uses_postgres_octets():

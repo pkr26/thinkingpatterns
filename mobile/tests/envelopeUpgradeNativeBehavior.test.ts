@@ -31,3 +31,23 @@ it("a Native accepted upgrade stores an envelope that independently preserves th
 it("a held Native processing-origin read cannot send a superseded generation of the same account's key",async()=>{
  const held=hold(),get=storage.getItem.bind(storage);let first=true;vi.spyOn(storage,"getItem").mockImplementation(async slot=>{const value=await get(slot);if(metadataAnswered&&slot==="@mindpattern/base_url"&&first){first=false;await held.run();}return value;});const pending=upgradeKeyProtection(INPUT);await vi.waitFor(()=>expect(held.entered()).toBe(true));vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32),dataKey:Buffer.from(NEXT)},USER);installLocalDataKey(USER,vault.get().dataKey);held.release();expect((await pending).ok).toBe(false);expect(delivered).toEqual([]);expect(envelope).toBeNull();expect(vault.get().dataKey).toEqual(NEXT);
 });
+
+it("does not report upgrade success to a replacement session after the native cache write", async () => {
+  const held = hold();
+  const cache = api.cacheKeyEnvelope;
+  vi.spyOn(api, "cacheKeyEnvelope").mockImplementationOnce(async (...args) => {
+    await cache(...args);
+    await held.run();
+  });
+  const pending = upgradeKeyProtection(INPUT);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+  expect(envelope).not.toBeNull();
+  try {
+    await api.setSession("Replacement upgrade bearer", USER, "alice");
+    held.release();
+    expect((await pending).ok).toBe(false);
+  } finally {
+    held.release();
+    await pending;
+  }
+});

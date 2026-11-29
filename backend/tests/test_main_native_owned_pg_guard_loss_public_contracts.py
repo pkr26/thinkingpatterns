@@ -1,19 +1,22 @@
-"""Public readiness after disconnecting only this test's native PG guard."""
+"""Connection ownership and account-worker claims on dedicated PostgreSQL."""
 
 import asyncio
 import fcntl
 import os
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import main
 from app.config import Settings
+from app.models import AccountDeletionJob, AudioDeletion, new_id, utcnow
+from app.services.account_deletion import purge_one_account_page
 
 
 @pytest.fixture
@@ -131,4 +134,69 @@ async def test_real_owned_guard_disconnect_closes_public_readiness(
         if created:
             async with admin.begin() as connection:
                 await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        await admin.dispose()
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_worker_skips_claims_and_locks_only_its_next_job(
+    owned_postgres_profile,
+):
+    url = owned_postgres_profile
+    schema = "native_account_deletion_" + uuid.uuid4().hex
+    admin = create_async_engine(url)
+    engine = create_async_engine(url, connect_args={"server_settings": {"search_path": schema}})
+    async with admin.begin() as connection:
+        await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    try:
+        async with engine.begin() as connection:
+            for model in (AccountDeletionJob, AudioDeletion):
+                await connection.run_sync(model.__table__.create)
+
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        first, second, third = (new_id() for _ in range(3))
+        settings = Settings(environment="development")
+        requested = utcnow() - timedelta(minutes=5)
+        async with sessions.begin() as session:
+            session.add_all(
+                AccountDeletionJob(
+                    user_id=owner,
+                    role="user",
+                    phase="audio_wait",
+                    requested_at=requested,
+                    updated_at=requested + timedelta(seconds=index),
+                )
+                for index, owner in enumerate((first, second, third))
+            )
+            session.add(
+                AudioDeletion(
+                    id=new_id(),
+                    owner_id=None,
+                    backend="local",
+                    storage_key="audio/test/pending.enc",
+                    storage_locator="/unavailable/native-test-store",
+                    not_before=utcnow(),
+                )
+            )
+
+        async def claim(session, owner):
+            return await session.scalar(
+                select(AccountDeletionJob)
+                .where(AccountDeletionJob.user_id == owner)
+                .with_for_update(skip_locked=True)
+            )
+
+        async with sessions() as busy, sessions() as worker, sessions() as observer:
+            assert (await claim(busy, first)).user_id == first
+            await worker.execute(text("SET LOCAL lock_timeout = '1s'"))
+            skipped = await purge_one_account_page(worker, settings, owner_id=first)
+            assert not skipped.found
+
+            found = await purge_one_account_page(worker, settings)
+            assert found.found and found.user_id == second and found.backlog
+            assert await claim(observer, second) is None
+            assert (await claim(observer, third)).user_id == third
+    finally:
+        await engine.dispose()
+        async with admin.begin() as connection:
+            await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         await admin.dispose()

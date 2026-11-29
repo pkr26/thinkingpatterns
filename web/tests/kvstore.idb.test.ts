@@ -18,8 +18,8 @@ function installFakeIdb(): { dump: () => Map<string, string>; failNext: () => vo
     }
     return req;
   };
-  const fire = (tx: { oncomplete: ((e: Event) => void) | null; onerror: ((e: Event) => void) | null }): void => {
-    queueMicrotask(() => fail ? tx.onerror?.(new Event("error")) : tx.oncomplete?.(new Event("complete")));
+  const fire = (tx: { oncomplete: ((e: Event) => void) | null; onabort: ((e: Event) => void) | null }): void => {
+    queueMicrotask(() => fail ? tx.onabort?.(new Event("abort")) : tx.oncomplete?.(new Event("complete")));
   };
   const db = {
     objectStoreNames: { contains: () => true },
@@ -28,11 +28,11 @@ function installFakeIdb(): { dump: () => Map<string, string>; failNext: () => vo
         objectStore: () => ({
           get: (key: string) => request(store.has(key) ? store.get(key) : undefined),
           put: (value: string, key: string) => {
-            store.set(key, value);
+            if (!fail) store.set(key, value);
             return request(undefined);
           },
           delete: (key: string) => {
-            store.delete(key);
+            if (!fail) store.delete(key);
             return request(undefined);
           },
         }),
@@ -40,7 +40,7 @@ function installFakeIdb(): { dump: () => Map<string, string>; failNext: () => vo
         onerror: null,
         onabort: null,
       } as unknown as { oncomplete: ((e: Event) => void) | null };
-      queueMicrotask(() => fire(tx as unknown as { oncomplete: ((e: Event) => void) | null; onerror: ((e: Event) => void) | null }));
+      queueMicrotask(() => fire(tx as unknown as { oncomplete: ((e: Event) => void) | null; onabort: ((e: Event) => void) | null }));
       return tx;
     },
     onclose: null,
@@ -98,5 +98,6 @@ describe("kvstore over IndexedDB", () => {
     await expect(kv.setItem("k", "v2")).rejects.toThrow("not saved");
     fake.failNext();
     await expect(kv.removeItem("k")).rejects.toThrow("did not finish");
+    expect(fake.dump().get("k")).toBe("v");
   });
 });

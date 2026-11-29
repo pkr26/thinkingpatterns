@@ -22,16 +22,16 @@ def test_empty_is_baseline():
 @pytest.mark.parametrize(
     "days,expected_phase",
     [
-        (1, Phase.BASELINE),
-        (29, Phase.BASELINE),
-        (30, Phase.INSIGHT),
-        (31, Phase.INSIGHT),
-        (100, Phase.INSIGHT),
+        (1, "baseline"),
+        (29, "baseline"),
+        (30, "insight"),
+        (31, "insight"),
+        (100, "insight"),
     ],
 )
 def test_phase_boundary(days, expected_phase):
     dates = [BASE + timedelta(days=i) for i in range(days)]
-    assert evaluate(dates).phase is expected_phase
+    assert evaluate(dates).phase.value == expected_phase
 
 
 def test_duplicate_dates_count_once():

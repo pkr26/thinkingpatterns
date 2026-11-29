@@ -123,8 +123,21 @@ class TestWrapConstruction:
 
     def test_wrong_data_key_size_rejected(self):
         _, t_pub, _ = _keypair(0x6234)
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(sharing.SharingError, match=r"^data_key must be 32 bytes$"):
             sharing.wrap_data_key(b"short", t_pub, "u1", "t1")
+
+    def test_caseload_summary_preserves_the_portal_context_and_exact_limit(self):
+        private, public, _ = _keypair(0x6235)
+        summary = b"a" * 512
+        ephemeral, wrapped = sharing.wrap_summary_payload(summary, public, "u1", "t1")
+        assert (
+            sharing._ecies_unwrap(
+                private, ephemeral, base64.b64decode(wrapped), "u1", "t1", "caseload-summary"
+            )
+            == summary
+        )
+        with pytest.raises(sharing.SharingError, match=r"^summary payload too large$"):
+            sharing.wrap_summary_payload(summary + b"a", public, "u1", "t1")
 
 
 class TestKeyValidation:
@@ -134,13 +147,15 @@ class TestKeyValidation:
         assert len(der) == sharing.SPKI_P256_DER_BYTES
 
     def test_not_base64_rejected(self):
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(sharing.SharingError, match=r"^public key must be base64$"):
             sharing.validate_public_key_b64("!!not-base64!!")
 
     def test_wrong_curve_rejected(self):
         priv = ec.generate_private_key(ec.SECP384R1())
         der = priv.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(
+            sharing.SharingError, match=r"^public key must be P-256 \(prime256v1\)$"
+        ):
             sharing.validate_public_key_b64(base64.b64encode(der).decode("ascii"))
 
     def test_non_ec_key_rejected(self):
@@ -149,18 +164,18 @@ class TestKeyValidation:
 
         priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         der = priv.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(sharing.SharingError, match=r"^public key must be elliptic-curve$"):
             sharing.validate_public_key_b64(base64.b64encode(der).decode("ascii"))
 
     def test_garbage_der_rejected(self):
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(sharing.SharingError, match=r"^not a valid SPKI public key$"):
             sharing.validate_public_key_b64(base64.b64encode(b"\x30\x03\x02\x01\x05").decode())
 
     def test_private_key_pkcs8_roundtrip_and_rejection(self):
         priv, _, pkcs8_b64 = _keypair(0x8234)
         loaded = sharing.load_private_key_pkcs8(base64.b64decode(pkcs8_b64))
         assert loaded.curve.name == "secp256r1"
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(sharing.SharingError, match=r"^not a valid PKCS8 private key$"):
             sharing.load_private_key_pkcs8(b"not a key")
         # A PKCS8 RSA key parses but is not P-256.
         from cryptography.hazmat.primitives.asymmetric import rsa
@@ -168,11 +183,17 @@ class TestKeyValidation:
         rsa_der = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
             Encoding.DER, PrivateFormat.PKCS8, NoEncryption()
         )
-        with pytest.raises(sharing.SharingError):
+        with pytest.raises(
+            sharing.SharingError, match=r"^private key must be P-256 \(prime256v1\)$"
+        ):
             sharing.load_private_key_pkcs8(rsa_der)
 
 
 class TestPairingCodes:
+    def test_sas_keeps_the_six_digit_protocol_value(self):
+        _, public, _ = _keypair(0x6235)
+        assert sharing.pairing_sas("AB2C4D6F", base64.b64decode(public), "u1") == "915 840"
+
     def test_generate_format(self):
         for _ in range(20):
             code = sharing.generate_pairing_code()
@@ -180,6 +201,10 @@ class TestPairingCodes:
             assert all(c in sharing.PAIRING_ALPHABET for c in code)
 
     def test_digest_deterministic_and_secret_dependent(self):
+        # A server restart must still match the digest of an issued code.
+        assert sharing.pairing_code_digest("AB2C4D6F", "s1") == (
+            "a80fd5dda09c43778903acaa432bb30c46c3dd0a7ec0401ea4898eacb964ff1c"
+        )
         assert (
             sharing.pairing_code_digest("AB2C4D6F", "s1")
             == sharing.pairing_code_digest("ab2c4d6f", "s1")  # case-insensitive

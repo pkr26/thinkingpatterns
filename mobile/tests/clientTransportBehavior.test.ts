@@ -90,9 +90,15 @@ it("refuses a late headers response that ignored an already expired fetch signal
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
   const result = observe(api.meta());
   try {
-    await settle(); await vi.advanceTimersByTimeAsync(15000); release(json({ secret: "late response" })); await settle();
+    await settle();
+    await vi.advanceTimersByTimeAsync(14999);
+    expect(result.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     expect(result).toMatchObject({ settled: true, error: { name: "ApiError", status: 0, message: "request timed out after 15s" } });
-    expect(result.value).toBeUndefined(); expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    release(json({ secret: "late response" }));
+    await settle();
+    expect(result.value).toBeUndefined();
   } finally { release(json({})); await settle(); }
 });
 

@@ -51,6 +51,12 @@ export function advanceLocalWriteScope(): number { const ownEpoch = ++scopeEpoch
 export function changeLocalSessionOwner(userId: string | null): void {
   scopeEpoch++; sessionOwner = userId; notifyScopeListeners();
 }
+/** Retire a known deleted owner while preserving any replacement session. */
+export function retireLocalSessionOwner(userId: string): boolean {
+  if (typeof sessionOwner === "string" && sessionOwner !== userId) return false;
+  changeLocalSessionOwner(null);
+  return true;
+}
 /** Cold-start credential hydration establishes the owner that was already
  * durably authenticated. Unlike a fresh login transition, rereading the
  * same owner is a no-op so routine auth checks do not retire valid permits. */

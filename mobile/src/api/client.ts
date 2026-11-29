@@ -12,6 +12,7 @@ import type { KdfParams } from "../crypto/keyEnvelope";
 import {
   changeLocalOrigin,
   changeLocalSessionOwner,
+  retireLocalSessionOwner,
   hydrateLocalSessionOwner,
   advanceLocalWriteScope,
   localWriteScopeEpoch,
@@ -834,7 +835,7 @@ async function request(
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let response: Response;
   // TRANSPORT TRUST POSTURE (2026-09-26 audit MEDIUM, accepted risk):
   // this fetch trusts the PLATFORM TLS stack — system CAs, no SPKI pinning.
@@ -851,7 +852,7 @@ async function request(
   try {
     assertOwnership();
     dispatched = true;
-    response = await fetch(`${base}${path}`, {
+    const pendingResponse = fetch(`${base}${path}`, {
       method,
       headers,
       // JSON.stringify(undefined) is undefined: GETs send no body.
@@ -862,8 +863,17 @@ async function request(
       // below remains a defense for React Native stacks that ignore it.
       redirect: "error",
     });
+    // Some Native transports can finish after abort or ignore it entirely.
+    // Settle the caller's deadline independently of the fetch promise.
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(controller.signal.reason);
+      }, REQUEST_TIMEOUT_MS);
+    });
+    response = await Promise.race([pendingResponse, deadline]);
   } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
+    if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
       throw new ApiError(
         0,
         `request timed out after ${REQUEST_TIMEOUT_MS / 1000}s`,
@@ -1341,7 +1351,8 @@ export const api = {
    * replacement account. All tuple slots are attempted even if one native
    * delete fails; token+valid-owner is the authentication invariant. */
   retireDeletedSession: async (expectedUserId: string): Promise<void> => {
-    changeLocalSessionOwner(null);
+    const replacementOwner = () => new ApiError(0, "A replacement account owns this session", "stale_operation");
+    if (!retireLocalSessionOwner(expectedUserId)) throw replacementOwner();
     const epoch = localWriteScopeEpoch();
     return serializedCredentials(async () => {
       assertCredentialEpoch(epoch);
@@ -1350,11 +1361,7 @@ export const api = {
       const currentOwner = await secureStore.getItem(USER_ID_KEY);
       assertCredentialEpoch(epoch);
       if (currentOwner !== null && currentOwner !== expectedUserId) {
-        throw new ApiError(
-          0,
-          "A replacement account owns this session",
-          "stale_operation",
-        );
+        throw replacementOwner();
       }
       let firstFailure: unknown = null;
       for (const slot of [TOKEN_KEY, USER_ID_KEY, USERNAME_KEY]) {
@@ -1789,7 +1796,7 @@ export const api = {
           pageOffset: number,
         ): Promise<ListedMeasuresPage> => {
           const result = await api.listMeasuresPage({
-            limit: pageSize,
+            limit: Math.min(pageSize, MAX_MEASURES - pageOffset),
             offset: pageOffset,
             pageBytes: MEASURE_PAGE_BYTES,
             ...(revisionMode === "snapshot" && revision !== null
@@ -1810,7 +1817,7 @@ export const api = {
           }
           return result;
         };
-        for (; offset < MAX_MEASURES;) {
+        for (let page = 0; page < MAX_MEASURES && offset < MAX_MEASURES; page += 1) {
           const result = await getPage(offset);
           for (const row of result.measures) {
             if (row && typeof row.id === "string") {

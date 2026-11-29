@@ -102,9 +102,10 @@ vi.mock("../src/crypto", async (importOriginal) => {
 
 const {api}=await import("../src/api");
 const {PatientsView,resetScanConfirmation}=await import("../src/views/PatientsView");
+const {verifyInsightsGeneration}=await import("../src/views/PatientView");
 const provider=vi.mocked(await import("../src/crypto"));
 const {render,flush,textOf,press}=await import("./helpers/rtr");
-const {act}=await import("react");
+const {act, StrictMode}=await import("react");
 const session={username:"drportal",userId:"therapist-1",noteKey:new Uint8Array(32),noteKeyV2:new Uint8Array(32),privateKey:{} as CryptoKey,publicKeyB64:"public"};
 const row=(id:string,name:string,date:string,extra:Partial<import("../src/api").Patient>={}):import("../src/api").Patient=>({user_id:id,username:name,status:"active",granted_at:date,revoked_at:null,ephemeral_pub:"public",wrapped_key:"sealed",summary_blob:"summary",summary_eph_pub:"public",summary_updated_at:"2026-09-30T00:00:00Z",...extra});
 const patients=[row("a","Zulu","2026-09-02",{share_voice:true}),row("b","Alpha","2026-09-04",{share_voice:false}),row("c","Middle","2026-09-03"),row("d","Dormant","2026-09-01",{status:"revoked",revoked_at:null,share_voice:true})];
@@ -139,6 +140,51 @@ it("shows scanning progress and stops further patient reads when the clinician l
  const root=await caseload();await press(root,"Scan caseload for triage");await press(root,"Start the triage scan");await flush();output(root,"scan pending");
  await act(async()=>root.unmount());release({phase:"insight",active_days:1,streak:0,days_remaining:0,blob:"sealed",state_seq:7});await flush(8);expect(api.patientInsights).toHaveBeenCalledTimes(1);expect(provider.decryptInsights).not.toHaveBeenCalled();
 });
+
+it("wipes a late patient key without decrypting after leaving the triage scan", async () => {
+  const key = new Uint8Array(32).fill(11);
+  let releaseKey!: (value: typeof key) => void;
+  provider.unwrapPatientDataKey.mockImplementationOnce(() => new Promise(resolve => {
+    releaseKey = resolve;
+  }));
+
+  const root = await caseload();
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  await flush();
+  expect(provider.unwrapPatientDataKey).toHaveBeenCalledTimes(1);
+
+  await act(async () => root.unmount());
+  await act(async () => releaseKey(key));
+  expect(key).toEqual(new Uint8Array(32));
+  expect(provider.decryptInsights).not.toHaveBeenCalled();
+  expect(api.patientInsights).toHaveBeenCalledTimes(1);
+});
+
+it("does not advance the patient snapshot after leaving a triage scan during decryption", async () => {
+  const patientId = "retired-triage";
+  vi.mocked(api.patients).mockResolvedValueOnce([
+    { ...patients[0]!, user_id: patientId },
+    ...patients,
+  ]);
+  vi.mocked(api.patientInsights).mockResolvedValueOnce({
+    phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "sealed", state_seq: 8,
+  });
+  let releasePayload!: (value: Awaited<ReturnType<typeof provider.decryptInsights>>) => void;
+  provider.decryptInsights.mockImplementationOnce(() => new Promise(resolve => {
+    releasePayload = resolve;
+  }));
+
+  const root = await caseload();
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  await flush();
+  expect(provider.decryptInsights).toHaveBeenCalledTimes(1);
+
+  await act(async () => root.unmount());
+  await act(async () => releasePayload({ state_seq: 8, stats: { patterns: [] } }));
+  expect(() => verifyInsightsGeneration(patientId, 7, 7)).not.toThrow();
+});
 it.each(["invalid",null])("uses authenticated payload date when summary update timestamp is %s",async date=>{
  vi.mocked(api.patients).mockResolvedValueOnce(patients.map(p=>({...p,summary_updated_at:date})));output(await caseload(),"invalid timestamp falls back to authenticated date");
 });
@@ -167,6 +213,133 @@ it("reports an authenticated summary with no supplied date as unknown",async()=>
 
 it("uses the requested search spelling only after trimming it in the empty-results message",async()=>{
  const root=await caseload();const input=root.root.findAllByType("input").find(n=>n.props["aria-label"]==="Search patients by username")!;await act(async()=>input.props.onChange({target:{value:"  Nobody  "}}));expect(textOf(root)).toContain("No patients match “Nobody”.");output(root,"trimmed empty-results search spelling");
+});
+
+it.each(["same account", "different account"] as const)(
+  "reloads the caseload and retires the pairing code when a new session serves the %s",
+  async account => {
+    const root = await caseload();
+    await press(root, "Generate pairing code");
+    expect(textOf(root)).toContain("7X2KQM4N");
+
+    const nextSession = {
+      ...session,
+      userId: account === "same account" ? session.userId : "another-therapist",
+    };
+    vi.mocked(api.patients).mockResolvedValueOnce([row("new", "Replacement patient", "2026-09-05")]);
+    await act(async () => root.update(
+      <PatientsView displayName="Dr. Portal" session={nextSession} onOpen={() => {}} onSignOut={() => {}} />,
+    ));
+
+    expect(textOf(root)).toContain("Replacement patient");
+    expect(textOf(root)).not.toContain("Zulu");
+    expect(textOf(root)).not.toContain("7X2KQM4N");
+    expect(api.patients).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("keeps the current caseload when a retired mount request completes last", async () => {
+  let releaseOldList!: (rows: typeof patients) => void;
+  vi.mocked(api.patients)
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOldList = resolve; }))
+    .mockResolvedValueOnce([row("new", "Current patient", "2026-09-05")]);
+  const root = await render(
+    <StrictMode>
+      <PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />
+    </StrictMode>,
+  );
+  expect(api.patients).toHaveBeenCalledTimes(2);
+  expect(textOf(root)).toContain("Current patient");
+
+  await act(async () => releaseOldList(patients));
+  expect(textOf(root)).toContain("Current patient");
+  expect(textOf(root)).not.toContain("Zulu");
+});
+
+it.each(["new patients", "empty caseload"] as const)(
+  "keeps retired summaries out of the %s after a second retry",
+  async replacement => {
+    const previous = row("retired-summary", "Former patient", "2026-09-01");
+    const current = row("current-summary", "Current patient", "2026-09-05");
+    const sensitive = { patterns: 5, sensitive: true, newest: null, forDate: "2026-09-29" };
+    let releaseList!: (rows: Awaited<ReturnType<typeof api.patients>>) => void;
+    let releaseSummary!: (summary: typeof sensitive) => void;
+    vi.mocked(api.patients)
+      .mockRejectedValueOnce(new Error("network unavailable"))
+      .mockResolvedValueOnce([previous])
+      .mockImplementationOnce(() => new Promise(resolve => { releaseList = resolve; }));
+    provider.decryptCaseloadSummary.mockImplementation(async (_key, _public, _ephemeral, _blob, id) => {
+      if (id === previous.user_id && replacement === "new patients") {
+        return new Promise(resolve => { releaseSummary = resolve; });
+      }
+      if (id === previous.user_id) return sensitive;
+      return { ...sensitive, patterns: 2, sensitive: false };
+    });
+    const root = await render(
+      <PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />,
+    );
+    await act(() => {
+      const retry = root.root.findAllByType("button").find(button => button.props.children === "Retry loading patients");
+      if (!retry) throw new Error("retry control missing");
+      retry.props.onClick();
+      retry.props.onClick();
+    });
+    expect(api.patients).toHaveBeenCalledTimes(3);
+    expect(textOf(root)).toContain("Former patient");
+    if (replacement === "empty caseload") expect(textOf(root)).toContain("has a sensitive card");
+
+    await act(async () => releaseList(replacement === "new patients" ? [current] : []));
+    if (replacement === "new patients") {
+      expect(textOf(root)).toContain("2 patterns as of");
+      await act(async () => releaseSummary(sensitive));
+      expect(textOf(root)).toContain("2 patterns as of");
+    }
+    expect(textOf(root)).not.toContain("Former patient");
+    expect(textOf(root)).not.toContain("has a sensitive card");
+  },
+);
+
+it("keeps the replacement triage scan running when the previous scan retires", async () => {
+  type Insights = Awaited<ReturnType<typeof api.patientInsights>>;
+  type Roster = Awaited<ReturnType<typeof api.patients>>;
+  const previous = [row("old-first", "Former patient", "2026-09-01"), row("old-last", "Former second patient", "2026-09-02")];
+  const current = [row("new-first", "Current patient", "2026-09-03"), row("new-last", "Current second patient", "2026-09-04")];
+  const payload: Insights = { phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "sealed", state_seq: 7 };
+  let releaseList!: (rows: Roster) => void;
+  let releaseOld!: (value: Insights) => void;
+  let releaseCurrent!: (value: Insights) => void;
+  vi.mocked(api.patients)
+    .mockRejectedValueOnce(new Error("network unavailable"))
+    .mockResolvedValueOnce(previous)
+    .mockImplementationOnce(() => new Promise(resolve => { releaseList = resolve; }));
+  vi.mocked(api.patientInsights)
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { releaseCurrent = resolve; }));
+
+  const root = await render(
+    <PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />,
+  );
+  await act(() => {
+    const retry = root.root.findAllByType("button").find(button => button.props.children === "Retry loading patients");
+    if (!retry) throw new Error("retry control missing");
+    retry.props.onClick();
+    retry.props.onClick();
+  });
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  expect(api.patientInsights).toHaveBeenLastCalledWith("old-first");
+
+  await act(async () => releaseList(current));
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  expect(api.patientInsights).toHaveBeenLastCalledWith("new-first");
+
+  await act(async () => releaseOld(payload));
+  expect(textOf(root)).toContain("Scanning caseload…");
+  expect(provider.unwrapPatientDataKey).not.toHaveBeenCalled();
+  await act(async () => releaseCurrent(payload));
+  expect(textOf(root)).toContain("patterns (scanned just now)");
+  expect(api.patientInsights).toHaveBeenLastCalledWith("new-last");
 });
 
 it("keeps the triage scan's server access footprint limited to actively sharing patients",async()=>{

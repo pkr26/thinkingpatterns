@@ -46,6 +46,31 @@ describe("verifyPasswordForVault", () => {
     expect(result).toEqual({ ok: true, verifierB64: freshKeys().authKey.toString("base64") });
   });
 
+  it("reads the entire fixed-width authentication key during verification", async () => {
+    const crypto = await import("../src/crypto/journalCrypto");
+    const derived = freshKeys();
+    const positions: number[] = [];
+    const observedKey = new Proxy(derived.authKey, {
+      get(target, property) {
+        if (typeof property === "string" && /^-?\d+$/.test(property)) {
+          const index = Number(property);
+          if (index < 0 || index >= target.length) throw new Error("Verifier comparison exceeded its finite operation budget");
+          positions.push(index);
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const derive = vi.spyOn(crypto, "deriveKeysAsync").mockResolvedValue({ ...derived, authKey: observedKey });
+    const verifierB64 = derived.authKey.toString("base64");
+    try {
+      await expect(verifyPasswordForVault(PASSWORD)).resolves.toEqual({ ok: true, verifierB64 });
+      expect(positions).toEqual(Array.from({ length: derived.authKey.length }, (_, i) => i));
+    } finally {
+      derive.mockRestore();
+    }
+  });
+
   it("refuses a wrong password without leaking the verifier", async () => {
     const result = await verifyPasswordForVault("wrong password");
     expect(result).toEqual({ ok: false, reason: "wrong-password" });
@@ -101,12 +126,23 @@ describe("verifyPasswordForVault", () => {
   });
 
   it("pads a local wrong-password attempt with the same pause as UnlockScreen (L-49)", async () => {
-    // The pause is a floor on top of PBKDF2's own cost: every attempt takes
-    // at least LOCAL_MISMATCH_DELAY_MS however fast the derivation ran.
     expect(LOCAL_MISMATCH_DELAY_MS).toBe(500);
-    const before = Date.now();
-    expect(await verifyPasswordForVault("wrong password")).toEqual({ ok: false, reason: "wrong-password" });
-    expect(Date.now() - before).toBeGreaterThanOrEqual(LOCAL_MISMATCH_DELAY_MS);
+    const crypto = await import("../src/crypto/journalCrypto");
+    const derive = vi.spyOn(crypto, "deriveKeysAsync").mockResolvedValue(deriveKeys("wrong password", SALT));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let result: Awaited<ReturnType<typeof verifyPasswordForVault>> | undefined;
+      void verifyPasswordForVault("wrong password").then(value => { result = value; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(derive).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(LOCAL_MISMATCH_DELAY_MS - 1);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toEqual({ ok: false, reason: "wrong-password" });
+    } finally {
+      derive.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 

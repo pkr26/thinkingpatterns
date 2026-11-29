@@ -7,11 +7,13 @@ deterministic reflective question per day.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import date, timedelta
 
 import pytest
 
+from app.locks import lifecycle_locks
 from app.security import crypto
 from tests.helpers import ClientEmulator, daterange
 
@@ -99,6 +101,37 @@ async def test_full_pipeline_unlocks_at_threshold(client, monkeypatch):
     question = await emu.decrypt_question(client, fake_today)
     assert question["for_date"] == fake_today.isoformat()
     assert question["question"].endswith("?")
+
+
+async def test_recompute_releases_the_account_lifecycle_fence(client, settings, monkeypatch):
+    settings.unlock_threshold_days = 1
+    emu = ClientEmulator("recompute-release", "deep-password")
+    await emu.register(client)
+    await emu.create_entry(client, CALM, TODAY)
+    hold = lifecycle_locks.hold
+    live_contexts = []
+
+    def retain_until_verified(lock_key):
+        context = hold(lock_key)
+        live_contexts.append(context)
+        return context
+
+    # Keep the context alive after the request so a destructor cannot hide
+    # a missing explicit exit on a long-lived worker.
+    monkeypatch.setattr(lifecycle_locks, "hold", retain_until_verified)
+
+    async def next_operation():
+        async with lifecycle_locks.hold(f"llm-lifecycle:{emu.user_id}"):
+            return True
+
+    try:
+        response = await emu.recompute(client)
+        assert response["phase"] == "insight"
+        contender = asyncio.create_task(next_operation())
+        assert await asyncio.wait_for(contender, timeout=3)
+    finally:
+        for context in live_contexts:
+            await context.__aexit__(None, None, None)
 
 
 async def test_baseline_phase_before_threshold(client, app):

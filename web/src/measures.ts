@@ -67,8 +67,7 @@ export function measureScore(id: MeasureId, responses: readonly (number | null)[
   const instrument = instrumentOf(id);
   const maxOption = Math.max(...instrument.options);
   let total = 0;
-  for (let i = 0; i < instrument.items; i++) {
-    const value = responses[i];
+  for (const value of responses.slice(0, instrument.items)) {
     if (typeof value === "number" && Number.isFinite(value)) {
       total += Math.max(0, Math.min(maxOption, Math.round(value)));
     }

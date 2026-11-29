@@ -1,0 +1,793 @@
+{
+  "AccountDeleteRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "verifier": {"anyOf": [{"maxLength": 64, "minLength": 1, "type": "string"}, {"type": "null"}]}
+    },
+    "type": "object"
+  },
+  "AudioAttachmentCreate": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 6000000, "minLength": 1, "type": "string"},
+      "client_entry_id": {"pattern": "^[A-Za-z0-9_-]{1,64}$", "type": "string"},
+      "duration_seconds": {"maximum": 86400.0, "minimum": 1.0, "type": "integer"},
+      "mime": {"maxLength": 64, "minLength": 3, "type": "string"}
+    },
+    "required": ["client_entry_id", "blob", "mime", "duration_seconds"],
+    "type": "object"
+  },
+  "AudioAttachmentCreated": {
+    "properties": {
+      "attachment_id": {"type": "string"},
+      "expires_at": {"format": "date-time", "type": "string"},
+      "size_bytes": {"type": "integer"}
+    },
+    "required": ["attachment_id", "expires_at", "size_bytes"],
+    "type": "object"
+  },
+  "AudioAttachmentMeta": {
+    "properties": {
+      "attachment_id": {"type": "string"},
+      "expires_at": {"format": "date-time", "type": "string"}
+    },
+    "required": ["attachment_id", "expires_at"],
+    "type": "object"
+  },
+  "AudioAttachmentOut": {
+    "properties": {
+      "blob": {"type": "string"},
+      "client_entry_id": {"type": "string"},
+      "created_at": {"format": "date-time", "type": "string"},
+      "duration_seconds": {"type": "integer"},
+      "expires_at": {"format": "date-time", "type": "string"},
+      "id": {"type": "string"},
+      "mime_type": {"type": "string"},
+      "size_bytes": {"type": "integer"}
+    },
+    "required": ["id", "client_entry_id", "blob", "mime_type", "duration_seconds", "size_bytes", "created_at", "expires_at"],
+    "type": "object"
+  },
+  "AudioTranscriptionRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "audio_b64": {"maxLength": 6000000, "minLength": 1, "type": "string"},
+      "duration_seconds": {"maximum": 86400.0, "minimum": 1.0, "type": "integer"},
+      "mime": {"maxLength": 64, "minLength": 3, "type": "string"}
+    },
+    "required": ["audio_b64", "mime", "duration_seconds"],
+    "type": "object"
+  },
+  "AudioTranscriptionResponse": {
+    "properties": {
+      "english_text": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "language": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "language_raw": {"default": "", "type": "string"},
+      "original_text": {"type": "string"},
+      "policy_version": {"default": "", "type": "string"},
+      "provider_name": {"default": "", "type": "string"}
+    },
+    "required": ["original_text"],
+    "type": "object"
+  },
+  "AudioTranslationRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "source_lang": {"anyOf": [{"pattern": "^[a-z]{2}(-[A-Za-z0-9]{2,8})?$", "type": "string"}, {"type": "null"}]},
+      "text": {"maxLength": 100000, "minLength": 1, "type": "string"}
+    },
+    "required": ["text"],
+    "type": "object"
+  },
+  "AudioTranslationResponse": {
+    "properties": {
+      "english_text": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "type": "object"
+  },
+  "Body_recompute_api_insights_recompute_post": {
+    "properties": {
+      "feedback_blob": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "type": "object"
+  },
+  "Body_recompute_api_v1_insights_recompute_post": {
+    "properties": {
+      "feedback_blob": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "type": "object"
+  },
+  "ConsentGrantRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "code": {"maxLength": 32, "minLength": 1, "type": "string"},
+      "disclosure": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "ephemeral_pub": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "wrapped_key": {"maxLength": 512, "minLength": 1, "type": "string"}
+    },
+    "required": ["code", "ephemeral_pub", "wrapped_key", "disclosure"],
+    "type": "object"
+  },
+  "ConsentOut": {
+    "properties": {
+      "display_name": {"type": "string"},
+      "granted_at": {"format": "date-time", "type": "string"},
+      "id": {"type": "string"},
+      "revoked_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]},
+      "share_voice": {"default": false, "type": "boolean"},
+      "status": {"type": "string"},
+      "therapist_id": {"type": "string"},
+      "therapist_wrap_pub_key": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "username": {"type": "string"}
+    },
+    "required": ["id", "therapist_id", "display_name", "username", "status", "granted_at"],
+    "type": "object"
+  },
+  "ConsentRewrapRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "ephemeral_pub": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "wrapped_key": {"maxLength": 512, "minLength": 1, "type": "string"}
+    },
+    "required": ["ephemeral_pub", "wrapped_key"],
+    "type": "object"
+  },
+  "CredentialRotateRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "new_salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "new_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "new_salt", "new_verifier"],
+    "type": "object"
+  },
+  "EntryCreate": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "client_entry_id": {"pattern": "^[A-Za-z0-9_-]{1,64}$", "type": "string"},
+      "content_version": {"default": 1, "maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"},
+      "entry_date": {"format": "date", "type": "string"}
+    },
+    "required": ["client_entry_id", "blob", "entry_date"],
+    "type": "object"
+  },
+  "EntryOut": {
+    "properties": {
+      "audio": {"anyOf": [{"$ref": "#/components/schemas/AudioAttachmentMeta"}, {"type": "null"}]},
+      "blob": {"type": "string"},
+      "client_entry_id": {"type": "string"},
+      "content_version": {"default": 1, "type": "integer"},
+      "entry_date": {"format": "date", "type": "string"},
+      "id": {"type": "string"},
+      "received_at": {"format": "date-time", "type": "string"}
+    },
+    "required": ["id", "client_entry_id", "blob", "entry_date", "received_at"],
+    "type": "object"
+  },
+  "EntryReplace": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "content_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"}, {"type": "null"}]},
+      "entry_date": {"format": "date", "type": "string"}
+    },
+    "required": ["blob", "entry_date"],
+    "type": "object"
+  },
+  "HTTPValidationError": {
+    "properties": {
+      "detail": {"items": {"$ref": "#/components/schemas/ValidationError"}, "type": "array"}
+    },
+    "type": "object"
+  },
+  "InsightsResponse": {
+    "properties": {
+      "active_days": {"type": "integer"},
+      "blob": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "days_remaining": {"type": "integer"},
+      "phase": {"type": "string"},
+      "state_seq": {"default": 0, "type": "integer"},
+      "streak": {"type": "integer"}
+    },
+    "required": ["phase", "active_days", "streak", "days_remaining"],
+    "type": "object"
+  },
+  "KeyEnvelopeResponse": {
+    "properties": {
+      "kdf_params": {"anyOf": [{"additionalProperties": {"anyOf": [{"type": "integer"}, {"type": "string"}]}, "type": "object"}, {"type": "null"}]},
+      "key_scheme": {"type": "string"},
+      "salt": {"type": "string"},
+      "wrapped_data_key": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["key_scheme", "salt"],
+    "type": "object"
+  },
+  "KeyEnvelopeUpgradeRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "kdf_params": {"anyOf": [{}, {"type": "null"}]},
+      "wrapped_data_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["wrapped_data_key"],
+    "type": "object"
+  },
+  "LlmConsentRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {"type": "boolean"},
+      "verifier": {"anyOf": [{"maxLength": 64, "minLength": 1, "type": "string"}, {"type": "null"}]}
+    },
+    "required": ["enabled"],
+    "type": "object"
+  },
+  "LlmConsentResponse": {
+    "properties": {
+      "active_for_current_policy": {"default": false, "type": "boolean"},
+      "enabled": {"type": "boolean"},
+      "llm_consent_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]},
+      "llm_consent_disclosure": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "llm_consent_policy": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["enabled"],
+    "type": "object"
+  },
+  "LocalRecomputeRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "analysis_dates": {"items": {"pattern": "^\\d{4}-\\d{2}-\\d{2}$", "type": "string"}, "maxItems": 366, "minItems": 1, "type": "array"},
+      "base_state_seq": {"type": "integer"},
+      "patterns_blob": {"maxLength": 11453246124, "minLength": 1, "type": "string"},
+      "patterns_count": {"anyOf": [{"maximum": 10000.0, "minimum": 0.0, "type": "integer"}, {"type": "null"}]},
+      "state_blob": {"maxLength": 11453246124, "minLength": 1, "type": "string"}
+    },
+    "required": ["base_state_seq", "state_blob", "patterns_blob", "analysis_dates"],
+    "type": "object"
+  },
+  "LoginRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "totp_code": {"anyOf": [{"maxLength": 16, "minLength": 6, "type": "string"}, {"type": "null"}]},
+      "username": {"pattern": "^[a-zA-Z0-9_.-]{3,64}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["username", "verifier"],
+    "type": "object"
+  },
+  "MeasureCreate": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 8192, "minLength": 1, "type": "string"},
+      "client_measure_id": {"pattern": "^[A-Za-z0-9_-]{1,64}$", "type": "string"},
+      "measure_date": {"format": "date", "type": "string"}
+    },
+    "required": ["client_measure_id", "blob", "measure_date"],
+    "type": "object"
+  },
+  "MeasureDeleteResponse": {
+    "properties": {
+      "measures_revision": {"type": "integer"}
+    },
+    "required": ["measures_revision"],
+    "type": "object"
+  },
+  "MeasureOut": {
+    "properties": {
+      "blob": {"type": "string"},
+      "client_measure_id": {"type": "string"},
+      "id": {"type": "string"},
+      "measure_date": {"format": "date", "type": "string"},
+      "received_at": {"format": "date-time", "type": "string"}
+    },
+    "required": ["id", "client_measure_id", "blob", "measure_date", "received_at"],
+    "type": "object"
+  },
+  "MetaResponse": {
+    "properties": {
+      "api_version": {"type": "string"},
+      "audio_available": {"default": false, "type": "boolean"},
+      "llm_available": {"type": "boolean"},
+      "llm_data_retention": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "llm_disclosure_version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "llm_policy_fingerprint": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "llm_provider_name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "sharing_access_log_retention_days": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+      "sharing_available": {"default": false, "type": "boolean"},
+      "sharing_disclosure_version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "stt_data_retention": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "stt_disclosure_version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "stt_policy_fingerprint": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "stt_provider_name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "unlock_days": {"type": "integer"},
+      "version": {"type": "string"}
+    },
+    "required": ["version", "api_version", "unlock_days", "llm_available"],
+    "type": "object"
+  },
+  "NoteCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "client_note_id": {"pattern": "^[A-Za-z0-9_-]{1,64}$", "type": "string"},
+      "custody_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"}, {"type": "null"}]},
+      "pattern_pid": {"anyOf": [{"maxLength": 200, "minLength": 1, "type": "string"}, {"type": "null"}]}
+    },
+    "required": ["client_note_id", "blob"],
+    "type": "object"
+  },
+  "NoteOut": {
+    "properties": {
+      "blob": {"type": "string"},
+      "client_note_id": {"type": "string"},
+      "created_at": {"format": "date-time", "type": "string"},
+      "id": {"type": "string"},
+      "pattern_pid": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "updated_at": {"format": "date-time", "type": "string"},
+      "version": {"default": 1, "type": "integer"}
+    },
+    "required": ["id", "client_note_id", "pattern_pid", "blob", "created_at", "updated_at"],
+    "type": "object"
+  },
+  "NoteRekeyItem": {
+    "additionalProperties": false,
+    "properties": {
+      "base_version": {"maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"},
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "note_id": {"maxLength": 32, "minLength": 1, "type": "string"},
+      "revision_blobs": {"items": {"$ref": "#/components/schemas/NoteRekeyRevisionItem"}, "maxItems": 50, "type": "array"}
+    },
+    "required": ["note_id", "blob", "base_version"],
+    "type": "object"
+  },
+  "NoteRekeyRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "custody_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"}, {"type": "null"}]},
+      "items": {"items": {"$ref": "#/components/schemas/NoteRekeyItem"}, "maxItems": 50, "minItems": 1, "type": "array"}
+    },
+    "required": ["items"],
+    "type": "object"
+  },
+  "NoteRekeyRevisionItem": {
+    "additionalProperties": false,
+    "properties": {
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "revision_id": {"maxLength": 32, "minLength": 1, "type": "string"}
+    },
+    "required": ["revision_id", "blob"],
+    "type": "object"
+  },
+  "NoteRevisionOut": {
+    "properties": {
+      "blob": {"type": "string"},
+      "created_at": {"format": "date-time", "type": "string"},
+      "id": {"type": "string"}
+    },
+    "required": ["id", "blob", "created_at"],
+    "type": "object"
+  },
+  "NoteUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "base_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"}, {"type": "null"}]},
+      "blob": {"maxLength": 1500000, "minLength": 1, "type": "string"},
+      "custody_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"}, {"type": "null"}]}
+    },
+    "required": ["blob"],
+    "type": "object"
+  },
+  "PairingCodeResponse": {
+    "properties": {
+      "code": {"type": "string"},
+      "expires_in": {"type": "integer"}
+    },
+    "required": ["code", "expires_in"],
+    "type": "object"
+  },
+  "PairingLookupRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "code": {"maxLength": 32, "minLength": 1, "type": "string"}
+    },
+    "required": ["code"],
+    "type": "object"
+  },
+  "PairingLookupResponse": {
+    "properties": {
+      "display_name": {"type": "string"},
+      "sas": {"default": "", "type": "string"},
+      "therapist_id": {"type": "string"},
+      "wrap_key_fingerprint": {"default": "", "type": "string"},
+      "wrap_pub_key": {"type": "string"}
+    },
+    "required": ["therapist_id", "display_name", "wrap_pub_key"],
+    "type": "object"
+  },
+  "PasswordChangeRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "new_kdf_params": {"anyOf": [{}, {"type": "null"}]},
+      "new_salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "new_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrapped_data_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "new_salt", "new_verifier", "wrapped_data_key"],
+    "type": "object"
+  },
+  "PatientAccessLogOut": {
+    "properties": {
+      "action": {"type": "string"},
+      "actor": {"type": "string"},
+      "actor_name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "at": {"format": "date-time", "type": "string"}
+    },
+    "required": ["at", "action", "actor"],
+    "type": "object"
+  },
+  "PatientOut": {
+    "properties": {
+      "ephemeral_pub": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "granted_at": {"format": "date-time", "type": "string"},
+      "revoked_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]},
+      "share_voice": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+      "status": {"type": "string"},
+      "summary_blob": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "summary_eph_pub": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "summary_updated_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]},
+      "user_id": {"type": "string"},
+      "username": {"type": "string"},
+      "wrapped_key": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["user_id", "username", "status", "granted_at"],
+    "type": "object"
+  },
+  "ProcessingSessionRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "data_key": {"maxLength": 44, "minLength": 1, "type": "string"}
+    },
+    "required": ["data_key"],
+    "type": "object"
+  },
+  "ProcessingSessionResponse": {
+    "properties": {
+      "expires_in": {"type": "integer"},
+      "session_token": {"type": "string"}
+    },
+    "required": ["session_token", "expires_in"],
+    "type": "object"
+  },
+  "QuestionResponse": {
+    "properties": {
+      "blob": {"type": "string"},
+      "for_date": {"format": "date", "type": "string"}
+    },
+    "required": ["for_date", "blob"],
+    "type": "object"
+  },
+  "RecomputeResponse": {
+    "properties": {
+      "active_days": {"type": "integer"},
+      "analyzer": {"type": "string"},
+      "days_remaining": {"type": "integer"},
+      "patterns_fading": {"default": 0, "type": "integer"},
+      "patterns_new": {"default": 0, "type": "integer"},
+      "patterns_stored": {"type": "integer"},
+      "phase": {"type": "string"},
+      "question_stored": {"type": "boolean"},
+      "state_seq": {"default": 0, "type": "integer"},
+      "streak": {"type": "integer"}
+    },
+    "required": ["phase", "active_days", "streak", "days_remaining", "patterns_stored", "question_stored", "analyzer"],
+    "type": "object"
+  },
+  "RecoveryLoginRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "scheme": {"enum": ["v1", "v2"], "type": "string"},
+      "username": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["username", "verifier", "scheme"],
+    "type": "object"
+  },
+  "RecoveryLoginResponse": {
+    "properties": {
+      "expires_in": {"type": "integer"},
+      "key_scheme": {"default": "v1", "type": "string"},
+      "recovery_scheme": {"default": "v1", "enum": ["v1", "v2"], "type": "string"},
+      "recovery_wrapped_data_key": {"type": "string"},
+      "role": {"default": "user", "type": "string"},
+      "token": {"type": "string"},
+      "user_id": {"type": "string"},
+      "username": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["token", "user_id", "expires_in", "recovery_wrapped_data_key"],
+    "type": "object"
+  },
+  "RecoveryPasswordResetRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "new_kdf_params": {"anyOf": [{}, {"type": "null"}]},
+      "new_salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "new_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "proof": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrapped_data_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["proof", "new_salt", "new_verifier", "wrapped_data_key"],
+    "type": "object"
+  },
+  "RecoverySetupRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "password_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "scheme": {"enum": ["v1", "v2"], "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrapped_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["password_verifier", "verifier", "wrapped_key", "scheme"],
+    "type": "object"
+  },
+  "RecoveryStatusResponse": {
+    "properties": {
+      "enabled": {"type": "boolean"},
+      "scheme": {"enum": ["v1", "v2"], "type": "string"},
+      "set_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]}
+    },
+    "required": ["enabled", "scheme"],
+    "type": "object"
+  },
+  "RegisterRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "age_attestation": {"const": "minimum_age_confirmed_v1", "type": "string"},
+      "kdf_params": {"anyOf": [{}, {"type": "null"}]},
+      "salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "username": {"pattern": "^[a-zA-Z0-9_.-]{3,64}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrapped_data_key": {"anyOf": [{"maxLength": 128, "minLength": 1, "type": "string"}, {"type": "null"}]}
+    },
+    "required": ["username", "salt", "verifier", "age_attestation"],
+    "type": "object"
+  },
+  "RekeyConsentWrap": {
+    "additionalProperties": false,
+    "properties": {
+      "consent_id": {"pattern": "^[0-9a-f]{32}$", "type": "string"},
+      "ephemeral_pub": {"maxLength": 256, "minLength": 1, "type": "string"},
+      "therapist_wrap_pub_key": {"maxLength": 256, "minLength": 1, "type": "string"},
+      "wrapped_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["consent_id", "therapist_wrap_pub_key", "ephemeral_pub", "wrapped_key"],
+    "type": "object"
+  },
+  "RekeyRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "consent_wraps": {"items": {"$ref": "#/components/schemas/RekeyConsentWrap"}, "maxItems": 1000, "type": "array"},
+      "new_kdf_params": {"anyOf": [{}, {"type": "null"}]},
+      "new_salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "new_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "new_wrapped_data_key": {"anyOf": [{"maxLength": 128, "minLength": 1, "type": "string"}, {"type": "null"}]},
+      "operation_id": {"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "type": "string"}
+    },
+    "required": ["operation_id", "new_salt", "new_verifier"],
+    "type": "object"
+  },
+  "RekeyResponse": {
+    "properties": {
+      "audio": {"default": 0, "type": "integer"},
+      "consents_rewrapped": {"default": 0, "type": "integer"},
+      "credential_rotated": {"default": true, "type": "boolean"},
+      "entries": {"type": "integer"},
+      "insights": {"type": "integer"},
+      "measures": {"type": "integer"},
+      "operation_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "recovery_invalidated": {"default": false, "type": "boolean"}
+    },
+    "required": ["entries", "insights", "measures"],
+    "type": "object"
+  },
+  "SaltLookupRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "username": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["username"],
+    "type": "object"
+  },
+  "SaltResponse": {
+    "properties": {
+      "salt": {"type": "string"}
+    },
+    "required": ["salt"],
+    "type": "object"
+  },
+  "ShareVoiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {"type": "boolean"}
+    },
+    "required": ["enabled"],
+    "type": "object"
+  },
+  "StepUpRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {"enum": ["account_delete", "llm_consent", "voice_consent", "sharing_grant", "sharing_revoke", "sharing_rewrap", "sharing_voice"], "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "action"],
+    "type": "object"
+  },
+  "StepUpResponse": {
+    "properties": {
+      "action": {"enum": ["account_delete", "llm_consent", "voice_consent", "sharing_grant", "sharing_revoke", "sharing_rewrap", "sharing_voice"], "type": "string"},
+      "expires_in": {"type": "integer"},
+      "proof": {"type": "string"}
+    },
+    "required": ["proof", "action", "expires_in"],
+    "type": "object"
+  },
+  "TherapistAccessLogOut": {
+    "properties": {
+      "action": {"type": "string"},
+      "at": {"format": "date-time", "type": "string"},
+      "patient_name": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["at", "action"],
+    "type": "object"
+  },
+  "TherapistCustodyRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "custody_version": {"maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"},
+      "expected_custody_version": {"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"},
+      "notes_keyring_blob": {"maxLength": 87384, "minLength": 1, "type": "string"},
+      "operation_id": {"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "operation_id", "expected_custody_version", "custody_version", "notes_keyring_blob"],
+    "type": "object"
+  },
+  "TherapistMeResponse": {
+    "properties": {
+      "custody_version": {"default": 0, "type": "integer"},
+      "display_name": {"type": "string"},
+      "notes_keyring_blob": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "totp_enabled": {"default": false, "type": "boolean"},
+      "user_id": {"default": "", "type": "string"},
+      "username": {"type": "string"},
+      "wrap_key_blob": {"type": "string"},
+      "wrap_pub_key": {"type": "string"}
+    },
+    "required": ["username", "display_name", "wrap_pub_key", "wrap_key_blob"],
+    "type": "object"
+  },
+  "TherapistPairingSasResponse": {
+    "properties": {
+      "expires_in": {"type": "integer"},
+      "sas": {"type": "string"},
+      "wrap_key_fingerprint": {"type": "string"}
+    },
+    "required": ["sas", "wrap_key_fingerprint", "expires_in"],
+    "type": "object"
+  },
+  "TherapistPasswordRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "custody_version": {"maximum": 9.223372036854776e+18, "minimum": 1.0, "type": "integer"},
+      "expected_custody_version": {"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"},
+      "new_salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "new_verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "notes_keyring_blob": {"maxLength": 87384, "minLength": 1, "type": "string"},
+      "operation_id": {"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrap_key_blob": {"maxLength": 1024, "minLength": 1, "type": "string"},
+      "wrap_pub_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "operation_id", "expected_custody_version", "custody_version", "notes_keyring_blob", "new_salt", "new_verifier", "wrap_pub_key", "wrap_key_blob"],
+    "type": "object"
+  },
+  "TherapistRegisterRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "age_attestation": {"const": "minimum_age_confirmed_v1", "type": "string"},
+      "display_name": {"pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]{1,120}$", "type": "string"},
+      "salt": {"maxLength": 128, "minLength": 1, "type": "string"},
+      "username": {"pattern": "^[a-zA-Z0-9_.-]{3,64}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"},
+      "wrap_key_blob": {"maxLength": 1024, "minLength": 1, "type": "string"},
+      "wrap_pub_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["username", "salt", "verifier", "age_attestation", "display_name", "wrap_pub_key", "wrap_key_blob"],
+    "type": "object"
+  },
+  "TokenResponse": {
+    "properties": {
+      "expires_in": {"type": "integer"},
+      "key_scheme": {"default": "v1", "type": "string"},
+      "mfa_enrollment_required": {"default": false, "type": "boolean"},
+      "role": {"default": "user", "type": "string"},
+      "token": {"type": "string"},
+      "user_id": {"type": "string"}
+    },
+    "required": ["token", "user_id", "expires_in"],
+    "type": "object"
+  },
+  "TotpConfirmRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "code": {"maxLength": 6, "minLength": 6, "pattern": "^\\d{6}$", "type": "string"},
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier", "code"],
+    "type": "object"
+  },
+  "TotpEnableResponse": {
+    "properties": {
+      "backup_codes": {"items": {"type": "string"}, "type": "array"}
+    },
+    "required": ["backup_codes"],
+    "type": "object"
+  },
+  "TotpSetupRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "verifier": {"maxLength": 64, "minLength": 1, "type": "string"}
+    },
+    "required": ["verifier"],
+    "type": "object"
+  },
+  "TotpSetupResponse": {
+    "properties": {
+      "otpauth_uri": {"type": "string"},
+      "secret_base32": {"type": "string"}
+    },
+    "required": ["secret_base32", "otpauth_uri"],
+    "type": "object"
+  },
+  "ValidationError": {
+    "properties": {
+      "ctx": {"type": "object"},
+      "input": {},
+      "loc": {"items": {"anyOf": [{"type": "string"}, {"type": "integer"}]}, "type": "array"},
+      "msg": {"type": "string"},
+      "type": {"type": "string"}
+    },
+    "required": ["loc", "msg", "type"],
+    "type": "object"
+  },
+  "VoiceConsentRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {"type": "boolean"},
+      "verifier": {"anyOf": [{"maxLength": 64, "minLength": 1, "type": "string"}, {"type": "null"}]}
+    },
+    "required": ["enabled"],
+    "type": "object"
+  },
+  "VoiceConsentResponse": {
+    "properties": {
+      "active_for_current_policy": {"default": false, "type": "boolean"},
+      "enabled": {"type": "boolean"},
+      "voice_consent_at": {"anyOf": [{"format": "date-time", "type": "string"}, {"type": "null"}]},
+      "voice_consent_disclosure": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "voice_consent_policy": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    },
+    "required": ["enabled"],
+    "type": "object"
+  },
+  "WrapKeyRotateRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "expected_custody_version": {"anyOf": [{"maximum": 9.223372036854776e+18, "minimum": 0.0, "type": "integer"}, {"type": "null"}]},
+      "wrap_key_blob": {"maxLength": 1024, "minLength": 1, "type": "string"},
+      "wrap_pub_key": {"maxLength": 128, "minLength": 1, "type": "string"}
+    },
+    "required": ["wrap_pub_key", "wrap_key_blob"],
+    "type": "object"
+  }
+}

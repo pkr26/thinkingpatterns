@@ -8,6 +8,32 @@ const bytes = (value: BufferSource) => value instanceof ArrayBuffer ? new Uint8A
 const clear = (value: Uint8Array) => expect(value).toEqual(new Uint8Array(value.length));
 const key = new Uint8Array(32).fill(31);
 
+it("decodes Base64 without reading outside the decoded byte string", () => {
+  const binary = "\x00\x7f\x80\xff";
+  const charCodeAt = String.prototype.charCodeAt;
+  const read = vi.spyOn(String.prototype, "charCodeAt").mockImplementation(function (this: string, position: number) {
+    if (this === binary && (position < 0 || position >= binary.length)) {
+      throw new RangeError("Base64 byte index is outside the decoded input");
+    }
+    return charCodeAt.call(this, position);
+  });
+  let decoded: Uint8Array;
+  try {
+    decoded = fromBase64("AH+A/w==");
+  } finally {
+    read.mockRestore();
+  }
+  expect(decoded).toEqual(Uint8Array.of(0, 127, 128, 255));
+});
+
+it("rejects an incomplete AES envelope before admitting a key to WebCrypto", async () => {
+  const importKey = vi.spyOn(crypto.subtle, "importKey");
+  for (const length of [0, 11, 27]) {
+    await expect(decrypt(key, new Uint8Array(length))).rejects.toBeInstanceOf(TamperError);
+  }
+  expect(importKey).not.toHaveBeenCalled();
+});
+
 it.each([undefined, {}])("reports unavailable browser cryptography through both public crypto surfaces: %s", async provider => {
   vi.stubGlobal("crypto", provider);
   await expect(deriveMasterKey("password", new Uint8Array(16), 100_000)).rejects.toThrow("WebCrypto is unavailable in this browser");

@@ -23,7 +23,7 @@ it.each([{limit:0},{limit:1.5},{limit:501},{pageBytes:0},{pageBytes:1.5},{pageBy
 it("accepts the smallest measure page and the documented byte/page ceilings",async()=>{
   const fetch=serve(()=>answer([]));
   for(const options of [{limit:1,pageBytes:1},{limit:500,pageBytes:2097152}]) {
-    expect(await api.listMeasuresPage(options)).toMatchObject({measures:[],nextOffset:null,revision:null});
+    await expect(api.listMeasuresPage(options)).resolves.toMatchObject({measures:[],nextOffset:null,revision:null});
     const params=new URL(fetch.mock.calls.at(-1)![0]).searchParams;
     expect(params.get("limit")).toBe(String(options.limit));expect(params.get("page_bytes")).toBe(String(options.pageBytes));
   }
@@ -78,6 +78,24 @@ it("stops a complete measures walk at its first terminal page",async()=>{
   expect(await api.listMeasures()).toEqual(rows);expect(fetch).toHaveBeenCalledOnce();
 });
 
+it("requests only the remaining measure capacity on a short-page walk", async () => {
+  const fetch = serve(url => {
+    const params = new URL(url).searchParams;
+    const offset = Number(params.get("offset"));
+    const limit = Number(params.get("limit"));
+    const rows = Array.from({ length: Math.min(limit, 73) }, (_, index) => ({ id: String(offset + index) }));
+    return answer(rows, 200, {
+      "X-Measures-Revision": "7",
+      "X-Next-Offset": String(offset + rows.length),
+    });
+  });
+
+  const rows = await api.listMeasures();
+  expect(rows.map(row => row.id)).toEqual(Array.from({ length: 2000 }, (_, index) => String(index)));
+  expect(fetch).toHaveBeenCalledTimes(28);
+  expect(new URL(fetch.mock.calls.at(-1)![0]).searchParams.get("limit")).toBe("29");
+});
+
 it("keeps a bounded date window ordered, filtered and deduplicated",async()=>{
   let calls=0;const fetch=serve(url=>{
     const params=new URL(url).searchParams;expect(params.get("since")).toBe("2026-10-01 + ?");expect(params.get("until")).toBe("2026-11-01 + ?");
@@ -86,7 +104,7 @@ it("keeps a bounded date window ordered, filtered and deduplicated",async()=>{
     expect(params.get("expected_revision")).toBe("7");expect(params.get("offset")).toBe("1");
     return answer([entry("one"),entry("two")],200,{"X-Entries-Revision":"7"});
   });
-  expect(await api.listEntriesWindow("2026-10-01 + ?","2026-11-01 + ?",2)).toEqual([entry("one"),entry("two")]);expect(fetch).toHaveBeenCalledTimes(2);
+  await expect(api.listEntriesWindow("2026-10-01 + ?","2026-11-01 + ?",2)).resolves.toEqual([entry("one"),entry("two")]);expect(fetch).toHaveBeenCalledTimes(2);
 });
 it("refuses to retain a date-window row beyond the caller's bound",async()=>{
   serve(()=>answer([entry("one"),entry("two")],200,{"X-Entries-Revision":"7"}));

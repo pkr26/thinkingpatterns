@@ -29,6 +29,7 @@ it.each([[undefined, 3], [null, 3], ["unavailable", 3], [NaN, 3], [Infinity, 3],
 it.each(["ios", "android"])("supplies the linked %s provider with a mono AAC speech recording contract", async platform => {
   Object.assign(Platform, { OS: platform }); const root = await render(<Consumer />); const native = AudioModule.AudioRecorder.mock.calls[0]![0] as Record<string, unknown>;
   expect(native).toMatchObject({ extension: ".m4a", sampleRate: 16000, numberOfChannels: 1, bitRate: 24000, isMeteringEnabled: true });
+  expect(native.web).toEqual({ mimeType: "audio/mp4", bitsPerSecond: 24000 });
   expect(native).toMatchObject(platform === "ios" ? { audioQuality: 96 } : { outputFormat: "mpeg4", audioEncoder: "aac" });
   await start(); expect(AudioModule.setAudioModeAsync).toHaveBeenCalledWith({ allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false });
   expect(recorderControls.prepareToRecordAsync).toHaveBeenCalledWith(expect.objectContaining({ extension: ".m4a", sampleRate: 16000, numberOfChannels: 1, bitRate: 24000, isMeteringEnabled: true }));

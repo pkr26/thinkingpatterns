@@ -4,7 +4,7 @@
  * changes require verifier-gated routes; recovery also supports interrupted
  * legacy password changes.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, auth, ApiError, type AccessLogRow, type Patient } from "../api";
 import {
   decryptCaseloadSummary,
@@ -80,6 +80,7 @@ export function validServerFingerprint(value: string): string | null {
  *  sessionStorage is locked away. */
 const interruptedSaltKey = (userId: string): string =>
   `mindpattern.interruptedRotateSalt.${userId}`;
+const MAX_PASSWORD_COMMIT_ATTEMPTS = 4;
 
 /** Per-patient caseload triage summary (2026-09-17): pattern count,
  *  sensitive-card presence, and new-since-reviewed — derived by fetching
@@ -98,7 +99,11 @@ export interface CaseloadScanRow {
  * wipeKeys idiom — audit P-1: the verifier never outlives its send). */
 type PortalKeySet = Awaited<ReturnType<typeof derivePortalKeys>>;
 
-export function PatientsView(props: {
+type TotpState =
+  | { enabled: boolean | null; recoveryCodes: null }
+  | { enabled: true; recoveryCodes: string[] };
+
+type PatientsViewProps = {
   onOpen: (patient: Patient) => void;
   onSignOut: () => void;
   /** NEW-3 / F.4 (2026-09-22): fired after a successful password change —
@@ -108,8 +113,21 @@ export function PatientsView(props: {
   onSessionsEnded?: () => void;
   displayName: string;
   session?: PortalSession;
-}): React.JSX.Element {
+};
+
+export function PatientsView(props: PatientsViewProps): React.JSX.Element {
+  const [scope, setScope] = useState(() => ({ session: props.session, revision: 0 }));
+  if (scope.session !== props.session) {
+    // React retries this render before committing. The old session's
+    // caseload, pairing code and security inputs stay in the retired view.
+    setScope({ session: props.session, revision: scope.revision + 1 });
+  }
+  return <PatientsSessionView key={scope.revision} {...props} />;
+}
+
+function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, CaseloadSummary | null>>({});
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,13 +147,13 @@ export function PatientsView(props: {
    *  "don't ask again" checkbox. */
   const [confirmScan, setConfirmScan] = useState(false);
   const [scanNoAsk, setScanNoAsk] = useState(false);
-  /** Generation token for the manual scan (2026-09-26 audit round, M):
+  /** Ownership token for the manual scan (2026-09-26 audit round, M):
    *  navigation/unmount (or a newer scan) invalidates an in-flight loop
    *  before every further fetch, decrypt, and setState — the scan used to
    *  keep fetching + decrypting every remaining patient's pattern blob
    *  after the view was gone. */
-  const scanGeneration = useRef(0);
-  useEffect(() => () => { scanGeneration.current += 1; }, []);
+  const scanOwner = useRef<object | null>(null);
+  useLayoutEffect(() => () => { scanOwner.current = null; }, []);
   /** This therapist's own wrap-key fingerprint (shown beside the pairing
    *  code so the patient can verify it after lookup — 2026-09-17 audit). */
   const [fingerprint, setFingerprint] = useState<string | null>(null);
@@ -165,10 +183,7 @@ export function PatientsView(props: {
     setSasError("");
     setSasBusy(false);
   }, []);
-  useEffect(() => {
-    invalidateSas();
-    return () => { sasGeneration.current += 1; };
-  }, [props.session, invalidateSas]);
+  useLayoutEffect(() => () => { sasGeneration.current += 1; }, []);
   /** Audit B-4 (2026-09-21): the accountability view of this therapist's
    *  own portal actions, fetched on demand from the server's access log. */
   const [auditRows, setAuditRows] = useState<AccessLogRow[] | null>(null);
@@ -177,17 +192,14 @@ export function PatientsView(props: {
 
   // Account-security continuations belong to the view and session that
   // started them. In particular, salt/KDF work may finish after sign-out.
-  const securityGeneration = useRef(0);
-  const securitySession = useRef(props.session);
-  securitySession.current = props.session;
-  useEffect(() => {
-    securityGeneration.current += 1;
-    return () => { securityGeneration.current += 1; };
-  }, [props.session]);
+  const viewLifetime = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    viewLifetime.current = {};
+    return () => { viewLifetime.current = null; };
+  }, []);
   const securityCurrent = (): (() => boolean) => {
-    const generation = securityGeneration.current;
-    const owner = props.session;
-    return () => owner !== undefined && securitySession.current === owner && securityGeneration.current === generation;
+    const owner = viewLifetime.current;
+    return () => owner !== null && viewLifetime.current === owner;
   };
   const requireSecurityCurrent = (current: () => boolean): void => {
     if (!current()) throw new Error("This account security action ended with its session.");
@@ -223,7 +235,10 @@ export function PatientsView(props: {
   // totpStatus: null = not yet asked, then the server's answer via /me
   // once the panel opens. totpPending holds the setup response — the
   // secret is shown exactly once, until confirmed or the panel closes.
-  const [totpStatus, setTotpStatus] = useState<boolean | null>(null);
+  const [{ enabled: totpStatus, recoveryCodes: totpBackupCodes }, setTotpState] = useState<TotpState>({
+    enabled: null,
+    recoveryCodes: null,
+  });
   const [totpPending, setTotpPending] = useState<{ secretBase32: string; otpauthUri: string } | null>(null);
   /** independent audit 2026-09-27: the pending setup secret is MASKED by
    *  default and revealed only through the explicit show/hide toggle — it
@@ -241,7 +256,9 @@ export function PatientsView(props: {
    *  affordances through the platform seam, and the codes leave React
    *  state the moment their block loses focus (or the panel closes) —
    *  shown-once material never idles on screen. */
-  const [totpBackupCodes, setTotpBackupCodes] = useState<string[] | null>(null);
+  const clearTotpRecoveryCodes = (): void => {
+    setTotpState(state => state.recoveryCodes === null ? state : { enabled: true, recoveryCodes: null });
+  };
   /** Honest feedback for the copy affordances ("copied" / why not). */
   const [totpCopyNote, setTotpCopyNote] = useState("");
 
@@ -374,11 +391,18 @@ export function PatientsView(props: {
           wrap_pub_key: me.wrap_pub_key, wrap_key_blob: resealedBlob, notes_keyring_blob: notesBlob };
         // Identical operation IDs/payloads make lost-response retries safe;
         // backend commits credential/privatewrap/custody/epoch together.
-        for (let attempt = 0; ; attempt += 1) {
+        for (let attempt = 1; attempt <= MAX_PASSWORD_COMMIT_ATTEMPTS; attempt += 1) {
           // An acknowledged credential commit ends this bearer epoch even if
           // navigation retired its form. The API rejects a replaced session.
-          try { requireSecurityCurrent(current); await api.changePasswordAtomic(payload); break; }
-          catch (err) { if (attempt >= 3 || !(err instanceof ApiError) || (err.status !== 0 && err.status < 500)) throw err; }
+          try {
+            requireSecurityCurrent(current);
+            await api.changePasswordAtomic(payload);
+            break;
+          } catch (err) {
+            if (attempt === MAX_PASSWORD_COMMIT_ATTEMPTS || !(err instanceof ApiError) || (err.status !== 0 && err.status < 500)) {
+              throw err;
+            }
+          }
         }
       } finally { identityKey.fill(0); wipeNotesKeyring(ring); }
       // Success: the server bumped the token epoch — every bearer,
@@ -600,9 +624,8 @@ export function PatientsView(props: {
       requireSecurityCurrent(current);
       const { backup_codes: backupCodes } = await api.totpEnable(verifier, totpCode);
       requireSecurityCurrent(current);
-      setTotpStatus(true);
       setTotpPending(null);
-      setTotpBackupCodes(backupCodes?.length ? backupCodes : null);
+      setTotpState({ enabled: true, recoveryCodes: backupCodes?.length ? backupCodes : null });
       setSecNotice(
         "Two-factor authentication is on: sign-in now asks for a 6-digit code from your authenticator "
           + "(or one of the recovery codes below). Save the recovery codes now — they are shown exactly once, "
@@ -630,8 +653,7 @@ export function PatientsView(props: {
       requireSecurityCurrent(current);
       await api.totpDisable(verifier, totpCode);
       requireSecurityCurrent(current);
-      setTotpStatus(false);
-      setTotpBackupCodes(null);
+      setTotpState({ enabled: false, recoveryCodes: null });
       setSecNotice("Two-factor authentication is off. Sign-in is password-only again (the recovery-code set was destroyed with it).");
     } catch (err) {
       if (current()) setSecError(displayError(err, "could not disable two-factor"));
@@ -651,8 +673,8 @@ export function PatientsView(props: {
     if (!securityOpen || totpStatus !== null || !props.session) return;
     let cancelled = false;
     api.me()
-      .then((me) => { if (!cancelled) setTotpStatus(me.totp_enabled === true); })
-      .catch(() => { if (!cancelled) setTotpStatus(false); });
+      .then((me) => { if (!cancelled) setTotpState({ enabled: me.totp_enabled === true, recoveryCodes: null }); })
+      .catch(() => { if (!cancelled) setTotpState({ enabled: false, recoveryCodes: null }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [securityOpen, props.session]);
@@ -686,15 +708,31 @@ export function PatientsView(props: {
     return () => { cancelled = true; };
   }, [props.session]);
 
+  const listGeneration = useRef(0);
+  const publishedListGeneration = useRef(0);
   const refresh = useCallback(() => {
+    const owner = viewLifetime.current;
+    if (owner === null) return;
+    const operation = ++listGeneration.current;
+    const canPublish = (): boolean => {
+      if (viewLifetime.current !== owner || operation <= publishedListGeneration.current) return false;
+      publishedListGeneration.current = operation;
+      return true;
+    };
     setError("");
     setLoadFailed(false);
     api.patients()
       .then((rows) => {
+        if (!canPublish()) return;
+        scanOwner.current = null;
+        setScanning(false);
+        setScan(null);
+        setSummaries({});
         setPatients(rows);
         setLoaded(true);
       })
       .catch((err) => {
+        if (!canPublish()) return;
         setError(displayError(err, "could not load patients"));
         setLoadFailed(true);
       });
@@ -707,9 +745,9 @@ export function PatientsView(props: {
   // safety point — surfaces a sensitive card's PRESENCE without opening
   // every chart. Failures degrade to "no summary": the row renders "—"
   // and the manual scan below remains the fallback.
-  const [summaries, setSummaries] = useState<Record<string, CaseloadSummary | null>>({});
   useEffect(() => {
     if (!props.session || patients.length === 0) return;
+    const session = props.session;
     let cancelled = false;
     void (async () => {
       const next: Record<string, CaseloadSummary | null> = {};
@@ -723,12 +761,12 @@ export function PatientsView(props: {
           continue;
         }
         next[patient.user_id] = await decryptCaseloadSummary(
-          props.session!.privateKey,
-          props.session!.publicKeyB64,
+          session.privateKey,
+          session.publicKeyB64,
           patient.summary_eph_pub,
           patient.summary_blob,
           patient.user_id,
-          props.session!.userId,
+          session.userId,
         );
       }
       if (!cancelled) setSummaries(next);
@@ -811,26 +849,28 @@ export function PatientsView(props: {
   };
 
   const scanCaseload = async () => {
-    if (scanning || !props.session) return;
+    if (scanOwner.current !== null || !props.session) return;
     // 2026-09-26 audit round (M): this run owns a generation token. The
     // unmount effect (and every later scan) bumps the ref, so a stale loop
     // bails before each further fetch/decrypt and before every setState —
     // navigating away mid-scan no longer keeps fetching + decrypting every
     // remaining patient's pattern blob (each of which writes a server
     // audit row) into a dead component.
-    const operation = ++scanGeneration.current;
+    const operation = {};
+    scanOwner.current = operation;
+    const current = () => scanOwner.current === operation;
     setScanning(true);
     setError("");
     const rows: Record<string, CaseloadScanRow> = {};
     try {
       for (const patient of patients.filter((p) => p.status === "active")) {
-        if (operation !== scanGeneration.current) return;
+        if (!current()) return;
         try {
           const summary = await api.patientInsights(patient.user_id);
           // Re-check after the await: the fetch may have parked long enough
           // for the view to die (or a newer scan to start) — do not unwrap
           // and decrypt this patient's blob into a dead screen.
-          if (operation !== scanGeneration.current) return;
+          if (!current()) return;
           // Same L-75 anchor store the chart uses (sessionStorage first,
           // lock-scrubbed localStorage fallback): the scan and the chart
           // must agree on which stamp the delta counts from.
@@ -856,7 +896,9 @@ export function PatientsView(props: {
                 props.session.userId,
                 props.session.publicKeyB64,
               );
+              if (!current()) return;
               const payload = await decryptInsights(dataKey, patient.user_id, summary.blob);
+              if (!current()) return;
               // 2026-09-26 audit follow-up (portal N-1): the same
               // freshness guard the chart applies — a replayed older blob
               // must degrade this row to the error marker, not feed stale
@@ -877,15 +919,19 @@ export function PatientsView(props: {
           }
           rows[patient.user_id] = row;
         } catch {
+          if (!current()) return;
           rows[patient.user_id] = {
             userId: patient.user_id, patterns: -1, sensitive: false,
             newSinceReviewed: -1, lastReviewed: null,
           }; // -1 = could not scan (revoked mid-scan, dead key): honest blank
         }
       }
-      if (operation === scanGeneration.current) setScan(rows);
+      setScan(rows);
     } finally {
-      if (operation === scanGeneration.current) setScanning(false);
+      if (current()) {
+        scanOwner.current = null;
+        setScanning(false);
+      }
     }
   };
 
@@ -1440,7 +1486,7 @@ export function PatientsView(props: {
                       onBlur={(event) => {
                         const next = event.relatedTarget as Node | null;
                         if (next && event.currentTarget.contains(next)) return;
-                        setTotpBackupCodes(null);
+                        clearTotpRecoveryCodes();
                         setTotpCopyNote("");
                       }}
                     >
@@ -1514,7 +1560,7 @@ export function PatientsView(props: {
                 // fresh setup mints a fresh secret; the codes have no
                 // re-display, ever).
                 setTotpPending(null);
-                setTotpBackupCodes(null);
+                clearTotpRecoveryCodes();
                 setTotpCopyNote("");
                 setTotpPw("");
                 setTotpCode("");

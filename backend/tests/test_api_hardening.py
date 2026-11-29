@@ -606,6 +606,10 @@ def test_numeric_upper_bounds_abort_startup():
         Settings(**base, auth_rate_window=3601)
     with pytest.raises(RuntimeError, match="read_rate_limit must be <="):
         Settings(**base, read_rate_limit=100_001)
+    with pytest.raises(RuntimeError, match="max_user_blob_bytes must be <="):
+        Settings(**base, max_user_blob_bytes=8 * 1024**3 + 1)
+    with pytest.raises(RuntimeError, match="audio_max_body_bytes must be <="):
+        Settings(**base, audio_max_body_bytes=64 * 1024**2 + 1, body_buffer_concurrency=1)
     # Exactly at the maxima: valid.
     Settings(
         **base,
@@ -614,6 +618,9 @@ def test_numeric_upper_bounds_abort_startup():
         body_read_timeout_seconds=120,
         export_rate_limit=100_000,
         export_rate_window=3600,
+        max_user_blob_bytes=8 * 1024**3,
+        audio_max_body_bytes=64 * 1024**2,
+        body_buffer_concurrency=1,
     )
 
 

@@ -6,7 +6,7 @@
  * Unsent completed responses persist encrypted with a stable id for retry.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, sessionAbortSignal } from "../api/client";
 import { decrypt, encrypt, fromBase64, toBase64, zeroize, type Bytes } from "../crypto/core";
 import { buildAad } from "../crypto/aad";
 import { INSTRUMENTS, MEASURE_IDS, maxScoreForMeasure, measureComplete, measurePayload, optionSelected, safetyItemEndorsed, type MeasureId } from "../measures";
@@ -131,7 +131,6 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
   // the questionnaire currently in flight, and a mount-once guard for the
   // restore+retry effect below.
   const pendingRef = useRef<PendingMeasure | null>(null);
-  const retriedRef = useRef(false);
   // When the restore path seeds responses for a specific instrument, the
   // [active]-reset effect must not wipe them one commit later.
   const restoreSeedRef = useRef<MeasureId | null>(null);
@@ -150,14 +149,18 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
     }
     setError("");
     const keys = vault.get();
+    const signal = sessionAbortSignal();
+    const current = (): boolean => generation.current === run && sessionAbortSignal() === signal &&
+      !signal?.aborted && (!vault.isUnlocked() || (vault.ownerUserId() === owner && vault.get().dataKey === keys.dataKey));
     const decoded: DecodedMeasure[] = [];
     try {
       let revision: string | undefined;
       let offset = 0;
       let complete = false;
       for (let page = 0; page < MAX_MEASURE_PAGES; page += 1) {
+        if (!current()) return;
         const result = await api.listMeasuresPage({ offset, ...(revision !== undefined ? { expectedRevision: revision } : {}) });
-        if (generation.current !== run) return;
+        if (!current()) return;
         revision = result.revision;
         for (const row of result.measures) {
           // 2026-09-28 audit (LOW): re-check the lock inside the per-row
@@ -176,6 +179,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
             let plain: Bytes | null = null;
             try {
               plain = await decrypt(keys.dataKey, fromBase64(row.blob), buildAad("measure", owner, row.client_measure_id));
+              if (!current()) return;
               const payload = JSON.parse(new TextDecoder().decode(plain)) as { measure?: unknown; score?: unknown };
               if (typeof payload.measure === "string" && (MEASURE_IDS as readonly string[]).includes(payload.measure) && typeof payload.score === "number") {
                 // Score-ceiling honesty (mobile contract): a phq2 row must
@@ -206,19 +210,20 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
       // listEntriesWalk): one extra page decides "complete" vs "lying
       // continuation" (loud error, terminal handler above renders it).
       if (!complete) {
+        if (!current()) return;
         const probe = await api.listMeasuresPage({ offset, ...(revision !== undefined ? { expectedRevision: revision } : {}) });
-        if (generation.current !== run) return;
+        if (!current()) return;
         if (probe.measures.length !== 0 || probe.nextOffset !== null) {
           // A plain Error (not ApiError): the terminal handler below must
           // render THIS text verbatim, not classify it as offline/5xx.
           throw new Error(t("measures.walkLimit"));
         }
       }
-      if (generation.current !== run) return;
+      if (!current()) return;
       decoded.sort((a, b) => a.date.localeCompare(b.date));
       setHistory(decoded);
     } catch (err) {
-      if (generation.current !== run) return;
+      if (!current()) return;
       // M-W1 (audit 2026-09-26): EVERY terminal failure leaves the screen
       // honest — history becomes [] with the error, never a permanent
       // "Loading…" (a 500/429/409 used to wedge the view; mirrors
@@ -381,14 +386,12 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
     }
   };
 
-  // 2026-09-26 audit LOW: restore + retry a persisted pending questionnaire
-  // once per mount. The answers come back on screen (the honest restore)
-  // and the send uses the SAME client_measure_id (idempotent by contract).
+  // Restore and retry a persisted questionnaire for the current view lifetime.
+  // A replaced effect retires its patient operation before applying the read.
+  // The send reuses the persisted client_measure_id for server idempotency.
   // Offline again → the record simply stays for the next mount; the
   // restored picks keep the flow resumable either way.
   useEffect(() => {
-    if (retriedRef.current) return;
-    retriedRef.current = true;
     void (async () => {
       try {
         const operation = beginOperation();

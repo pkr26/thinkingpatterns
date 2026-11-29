@@ -97,6 +97,59 @@ it.each(["upload","removal","export","parent release"])("refuses an admitted nat
  await keep("recording",{parentPending:operation==="parent release"});const row=await descriptor(),read=storage.getItem;let first=true,release:()=>void=()=>{},ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});vi.spyOn(storage,"getItem").mockImplementation(async key=>{const value=await read(key);if(key===slot("recording")&&first){first=false;ready();await new Promise<void>(resolve=>{release=resolve;});}return value;});let pending:Promise<unknown>;if(operation==="upload")pending=flushAudioQueue();else if(operation==="removal")pending=removeSavedAudio(USER,"recording",row.revision);else if(operation==="export")pending=exportSavedAudio(USER,"recording");else pending=releaseAudioParent(USER,"recording",captureLocalWritePermit(USER,KEY));const observed=pending.catch(error=>error);await Promise.race([started,observed]);abortInFlightAudioFlush();try{release();await observed;expect(await storage.getItem(slot("recording"))).toBe(JSON.stringify(row));expect(await fs.readAsStringAsync(row.uri)).toBeDefined();expect(uploads).toEqual([]);expect(sharing.shareAsync.mock.calls).toEqual([]);}finally{release();await observed;}
 });
 
+it.each(["credential refresh", "recording queue cancellation"])("a refreshed account flush after %s can upload while a retired native descriptor is held", async retirement => {
+  await keep();
+  const read = storage.getItem.bind(storage);
+  let releaseOld!: () => void;
+  let releaseUpload!: () => void;
+  let descriptorEntered!: () => void;
+  let held = false;
+  let requests = 0;
+  const oldReceipt = new Promise<void>(resolve => { releaseOld = resolve; });
+  const uploadReceipt = new Promise<void>(resolve => { releaseUpload = resolve; });
+  const oldReady = new Promise<void>(resolve => { descriptorEntered = resolve; });
+  const storageRead = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    const value = await read(key);
+    if (key === slot("recording") && !held) {
+      held = true;
+      descriptorEntered();
+      await oldReceipt;
+    }
+    return value;
+  });
+  const transport = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (new URL(url).pathname.endsWith("/audio/attachments") && ++requests === 1) await uploadReceipt;
+    return transport(url, init);
+  });
+  const retired = flushAudioQueue();
+  let current: Promise<number> | undefined;
+  let joined: Promise<number> | undefined;
+  try {
+    await Promise.race([oldReady, retired]);
+    expect(held).toBe(true);
+    if (retirement === "credential refresh") await api.setSession("refreshed-native-bearer", USER, "alice");
+    else abortInFlightAudioFlush();
+    current = flushAudioQueue();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(requests).toBe(1);
+
+    releaseOld();
+    expect(await retired).toBe(0);
+    joined = flushAudioQueue();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(requests).toBe(1);
+    releaseUpload();
+    expect(await Promise.all([current, joined])).toEqual([1, 1]);
+    expect(await audioQueueCount(USER)).toBe(0);
+  } finally {
+    releaseOld();
+    releaseUpload();
+    await Promise.allSettled([retired, current, joined]);
+    storageRead.mockRestore();
+  }
+});
+
 it("retains the public error identities used to explain device recording capacity",()=>{expect(new AudioTooLargeError()).toMatchObject({name:"AudioTooLargeError",message:"kept-recording queue: take exceeds the on-device bound"});expect(new AudioQueueFullError()).toMatchObject({name:"AudioQueueFullError",message:"kept-recording queue is full — sync or remove a saved take first"});});
 
 it("preserves a legacy take's rejected status and retry receipt during native file migration after another server failure",async()=>{

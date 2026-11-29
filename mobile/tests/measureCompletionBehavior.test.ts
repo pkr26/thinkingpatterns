@@ -32,6 +32,19 @@ it.each(instruments)("keeps guarded %s scoring separate from the strict completi
   expect(measureScore(id, [...Array(count).fill(0), 3])).toBe(0);
 });
 
+it("never reads before the first response when scoring a measure", () => {
+  const responses = new Proxy([1, 2], {
+    get(target, property, receiver) {
+      if (typeof property === "string" && /^-\d+$/.test(property)) {
+        throw new Error("Measure scoring read before the first response");
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  expect(() => measureScore("phq2", responses)).not.toThrow();
+  expect(measureScore("phq2", responses)).toBe(3);
+});
+
 it("keeps unknown measure names out of the patient's recorded-score scale", () => {
   for (const name of ["constructor", "toString", "__proto__", "future", null, 3, {}, { toString: null }, new String("phq9")]) expect(maxScoreForMeasure(name)).toBeNull();
   for (const [id, , ceiling] of instruments) expect(maxScoreForMeasure(id)).toBe(ceiling);

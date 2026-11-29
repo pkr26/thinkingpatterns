@@ -10,6 +10,7 @@ import {
 } from "../src/localWriteGuard";
 import {
   forgetAllEntryVersions,
+  forgetEntryVersion,
   isV2Bound,
   knownEntryVersion,
   noteV2Bound,
@@ -112,5 +113,65 @@ it("lookups begun during an admitted erasure reflect the completed reset", async
     await Promise.allSettled([erasing, known, bound]);
     await waitLocalWriteCommits(user);
     remove.mockRestore();
+  }
+});
+
+it("late native reads cannot restore version and binding marks for a deleted entry", async () => {
+  const user = openOwner();
+  const entry = "deleted-and-recreated-entry";
+  const retained = "second-entry-retains-its-marks";
+  const versionSlot = "mindpattern.entryVersions." + user;
+  const bindingSlot = "mindpattern.entryV2Bound." + user;
+  await observeEntryVersions(user, KEY, [
+    { clientEntryId: entry, contentVersion: 8 },
+    { clientEntryId: retained, contentVersion: 6 },
+  ]);
+  await noteV2Bound(user, KEY, entry);
+  await noteV2Bound(user, KEY, retained);
+
+  const read = storage.getItem.bind(storage);
+  const heldSlots = new Map([[versionSlot, 2], [bindingSlot, 2]]);
+  let release!: () => void;
+  let captured!: () => void;
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  const ready = new Promise<void>(resolve => { captured = resolve; });
+  const observe = vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    const remaining = heldSlots.get(slot);
+    if (remaining !== undefined) {
+      if (remaining === 1) heldSlots.delete(slot);
+      else heldSlots.set(slot, remaining - 1);
+      if (heldSlots.size === 0) captured();
+      await receipt;
+    }
+    return value;
+  });
+  const lateVersion = knownEntryVersion(user, KEY, entry);
+  const lateBinding = isV2Bound(user, KEY, entry);
+  const lateObservation = observeEntryVersions(user, KEY, [{ clientEntryId: entry, contentVersion: 9 }]);
+  const lateNote = noteV2Bound(user, KEY, entry);
+  const late = [lateVersion, lateBinding, lateObservation, lateNote] as const;
+  try {
+    await ready;
+    await forgetEntryVersion(user, KEY, entry);
+    release();
+    expect(await Promise.all(late)).toEqual([null, false, { rolledBack: [], advanced: false }, undefined]);
+
+    expect(await knownEntryVersion(user, KEY, entry)).toBeNull();
+    expect(await isV2Bound(user, KEY, entry)).toBe(false);
+    expect(await observeEntryVersions(user, KEY, [{ clientEntryId: entry, contentVersion: 1 }]))
+      .toEqual({ rolledBack: [], advanced: true });
+    expect(await knownEntryVersion(user, KEY, entry)).toBe(1);
+    await noteV2Bound(user, KEY, entry);
+    expect(await isV2Bound(user, KEY, entry)).toBe(true);
+    runTestControl(resetEntryVersionMirrors);
+    expect(await knownEntryVersion(user, KEY, entry)).toBe(1);
+    expect(await knownEntryVersion(user, KEY, retained)).toBe(6);
+    expect(await isV2Bound(user, KEY, entry)).toBe(true);
+    expect(await isV2Bound(user, KEY, retained)).toBe(true);
+  } finally {
+    release();
+    await Promise.allSettled(late);
+    observe.mockRestore();
   }
 });

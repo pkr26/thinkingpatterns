@@ -69,8 +69,34 @@ it("reports a failed draft restoration, retains the sealed record, and retries b
 it("discards all edited check-in fields and the actual sealed draft, and revokes recorded playback", async () => {
   await drafts.saveActiveDraft(key, owner, { text: "Discard this", mood: -0.5, energy: 2, sleep: 2, tags: ["work"] }); const root = await mount(); await take(root); await press(root, t("entry.discard")); await flush(); expect(root.root.findAllByType("textarea")[0]!.props.value).toBe(""); expect(await drafts.loadActiveDraft(key, owner)).toBeNull(); expect(root.root.findAllByType("audio")).toHaveLength(0); expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:actual-recorded-take"); expect(publicSurface(root.toJSON())).toMatchSnapshot();
 });
+
+it("explains a draft discard refused by a cryptographic provider without error detail", async () => {
+  const saved = { text: "Retained encrypted draft", mood: null, energy: null, sleep: null, tags: [] };
+  await drafts.saveActiveDraft(key, owner, saved);
+  const root = await mount();
+  const provider = vi.spyOn(crypto.subtle, "deriveBits").mockRejectedValueOnce(new DOMException("", "OperationError"));
+  try {
+    await press(root, t("entry.discard"));
+    await flush();
+    expect(provider).toHaveBeenCalled();
+    expect(textOf(root)).toContain(t("entry.draftFailed"));
+    expect(await drafts.loadActiveDraft(key, owner)).toEqual(saved);
+  } finally { provider.mockRestore(); }
+});
 it.each(["retained", "failed"] as const)("honestly reports the outcome of actual automatic draft persistence: %s", async state => {
   const root = await mount(); if (state === "failed") vi.spyOn(kv, "setItem").mockRejectedValue(new StorageCommitError("Keep this draft open; storage commit failed")); await typeArea(root, t("entry.question"), "New unsaved writing"); await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); }); await flush(); if (state === "retained") { expect((await drafts.loadActiveDraft(key, owner))?.text).toBe("New unsaved writing"); expect(textOf(root)).toContain(t("entry.draftSaved")); } else expect(textOf(root)).toContain("Keep this draft open; storage commit failed");
+});
+it("leaves an existing sealed draft intact when the session ends before an automatic save is scheduled", async () => {
+  const retained = { text: "Previously stored writing", mood: null, energy: null, sleep: null, tags: [] };
+  await drafts.saveActiveDraft(key, owner, retained);
+  const root = await mount();
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  clearSession();
+  await typeArea(root, t("entry.question"), "Writing still visible while signing out");
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(await drafts.loadActiveDraft(key, owner)).toEqual(retained);
+  expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("Writing still visible while signing out");
 });
 it.each(["unavailable", "no-consent", "stale-consent", "metadata-error", "consent-error", "permission-denied"] as const)("honestly refuses microphone acquisition before the relevant privacy prerequisite: %s", async state => {
   if (state === "unavailable") vi.mocked(api.meta).mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v3", audio_available: false });
@@ -99,10 +125,36 @@ it.each([403, 404, 413])("warns once after a terminal kept-recording refusal %i 
   vi.mocked(api.uploadAudioAttachment).mockRejectedValue(new ApiError(status, "terminal recording refusal")); const saved = vi.fn(), root = await mount(saved); await take(root); await pressSwitch(root); await press(root, t("entry.save")); await flush(); expect(api.uploadAudioAttachment).toHaveBeenCalledTimes(1); expect(saved).toHaveBeenCalledWith("sent", "2026-10-05"); expect(textOf(root)).toContain(t("entry.voiceAudioNotKept"));
 });
 it.each(["recovers", "exhausted"] as const)("finishes the actual kept-recording retry ladder without duplicating the saved entry: %s", async outcome => {
-  const upload = vi.mocked(api.uploadAudioAttachment); upload.mockRejectedValueOnce(new ApiError(503, "temporary audio failure"));
+  const upload = vi.mocked(api.uploadAudioAttachment);
+  const firstUpload = deferred<void>(), entrySaved = deferred<void>();
+  upload.mockImplementationOnce(async () => {
+    firstUpload.resolve();
+    throw new ApiError(503, "temporary audio failure");
+  });
   if (outcome === "exhausted") upload.mockRejectedValue(new Error("audio connection unavailable"));
-  const saved = vi.fn(), root = await mount(saved); await take(root); await pressSwitch(root); await press(root, t("entry.save"));
-  for (let i = 0; i < 150 && saved.mock.calls.length === 0; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  const saved = vi.fn(() => entrySaved.resolve()), root = await mount(saved);
+  await take(root);
+  await pressSwitch(root);
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date(2026, 9, 5, 10, 11, 12));
+  await press(root, t("entry.save"));
+  await act(async () => { await Promise.race([firstUpload.promise, entrySaved.promise]); });
+  expect(upload).toHaveBeenCalledTimes(1);
+  const advance = async (milliseconds: number) => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
+  };
+  await advance(399);
+  expect(upload).toHaveBeenCalledTimes(1);
+  await advance(1);
+  expect(upload).toHaveBeenCalledTimes(2);
+  if (outcome === "exhausted") {
+    await advance(2);
+    expect(upload).toHaveBeenCalledTimes(2);
+    await advance(797);
+    expect(upload).toHaveBeenCalledTimes(2);
+    await advance(1);
+  }
   expect(saved).toHaveBeenCalledWith("sent", "2026-10-05"); expect(api.createEntry).toHaveBeenCalledTimes(1); expect(upload).toHaveBeenCalledTimes(outcome === "recovers" ? 2 : 3);
   for (const wire of upload.mock.calls) expect(await decryptAudio(key, owner, wire[0], wire[1])).toEqual(audioBytes);
   expect(textOf(root).includes(t("entry.voiceAudioNotKept"))).toBe(outcome === "exhausted"); expect(isDisabled(root, t("entry.save"))).toBe(false);

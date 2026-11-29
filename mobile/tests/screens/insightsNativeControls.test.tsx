@@ -24,3 +24,34 @@ afterEach(async()=>{if(root){await act(async()=>root!.unmount());root=undefined;
 it("a held Native unmute gesture retires with its row when a new pattern order replaces that control",async()=>{
  await act(async()=>{root=ReactTestRenderer.create(<ThemeProvider><InsightsScreen/></ThemeProvider>);});await flush();const disclosure=root!.root.findAllByType("NativeTouchableView" as any).find(n=>n.props.accessibilityLabel?.startsWith("Show muted patterns"))!;expect(disclosure).toBeDefined();await act(async()=>{const release=grantedTouchable(disclosure.props);release();});await flush();const first=host("Unmute this pattern — First Native muted topic");expect(first).toBeDefined();let release!:()=>void;await act(async()=>{release=grantedTouchable(first.props);});patterns=[patterns[1],patterns[0]];const scroll=root!.root.findAll(n=>n.props.refreshControl?.props?.onRefresh).at(0)!;await act(async()=>{await scroll.props.refreshControl.props.onRefresh();});await flush();expect(host("Unmute this pattern — Second Native muted topic")).toBeDefined();await act(async()=>release());await flush();expect(await storage.getItem(accountStorageKey.feedback(USER))).toBeNull();expect(host("Unmute this pattern — First Native muted topic")).toBeDefined();expect(host("Unmute this pattern — Second Native muted topic")).toBeDefined();
 });
+
+it("refuses a completed patterns response after credentials change for the same account", async () => {
+  const readOwner = api.getUserId;
+  let releaseCheck!: () => void;
+  let announceCheck!: () => void;
+  const checkStarted = new Promise<void>(resolve => { announceCheck = resolve; });
+  const check = new Promise<void>(resolve => { releaseCheck = resolve; });
+  vi.spyOn(api, "getUserId").mockImplementationOnce(async () => {
+    const owner = await readOwner();
+    announceCheck();
+    await check;
+    return owner;
+  });
+  patterns = [{ kind: "topic", label: "Retired session patterns", occurrences: 5, confidence: 0.4 }];
+  const screenText = () => JSON.stringify(root!.toJSON());
+  try {
+    await act(async () => { root = ReactTestRenderer.create(<ThemeProvider><InsightsScreen /></ThemeProvider>); });
+    await checkStarted;
+    await api.setSession("replacement insights bearer", USER, "alice");
+    await act(async () => releaseCheck());
+    await flush();
+    expect(screenText()).not.toContain("Retired session patterns");
+
+    patterns = [{ kind: "topic", label: "Current session patterns", occurrences: 6, confidence: 0.5 }];
+    const scroll = root!.root.findAll(node => node.props.refreshControl?.props?.onRefresh).at(0)!;
+    await act(async () => { await scroll.props.refreshControl.props.onRefresh(); });
+    expect(screenText()).toContain("Current session patterns");
+  } finally {
+    releaseCheck();
+  }
+});

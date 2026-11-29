@@ -271,7 +271,7 @@ export function App(): React.JSX.Element {
       // while the encrypted wrap key was being fetched/decrypted.  Never
       // resurrect a completed session after that boundary.
       if (attempt !== loginAttempt.current || startedAt !== lifecycle.current || !hasSession()) {
-        wipePortalSession(keys); noteKeyV2.fill(0); custody?.active.fill(0); for (const key of custody?.historical ?? []) key.fill(0);
+        wipePortalSession(keys);
         return;
       }
       replacePortalSession({

@@ -14,7 +14,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import account as account_api, insights as insights_api
-from app.models import Consent, Entry, Insight, User
+from app.models import Consent, ConsentEvent, Entry, Insight, User
 from tests.test_account_api import test_delete_account_hard_cascades as _check_account_erasure
 from tests.test_api_pins import _measure_blob
 from tests.test_audit_2026_09_21_backend import (
@@ -72,10 +72,9 @@ async def test_finite_export_advances_every_page_and_finishes(client, app, setti
     async with app.state.sessionmaker() as session:
         # Both cursor keys are needed when independent entries share one
         # timestamp (bulk imports and coarse database clocks can do this).
+        timestamp = datetime.now(timezone.utc) - timedelta(minutes=1)
         await session.execute(
-            update(Entry)
-            .where(Entry.user_id == emu.user_id)
-            .values(received_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+            update(Entry).where(Entry.user_id == emu.user_id).values(received_at=timestamp)
         )
         for index in range(2):
             therapist_id = f"finite-therapist-{index}"
@@ -106,8 +105,20 @@ async def test_finite_export_advances_every_page_and_finishes(client, app, setti
                     blob=b"x" * (60 + index),
                 )
             )
+            session.add(
+                ConsentEvent(
+                    id=f"finite-consent-event-{index}",
+                    user_id=emu.user_id,
+                    kind="voice",
+                    action="enabled",
+                    occurred_at=timestamp,
+                )
+            )
         await session.commit()
     monkeypatch.setattr(account_api, "EXPORT_METADATA_PAGE_SIZE", 1)
+    # A valid oversized first item still has to be emitted alone so the
+    # cursor can advance after an operator lowers the per-page budget.
+    monkeypatch.setattr(account_api, "EXPORT_PAGE_BLOB_BYTES", 32)
     execute = AsyncSession.execute
     reads = 0
     seen = set()
@@ -173,7 +184,10 @@ async def test_finite_export_advances_every_page_and_finishes(client, app, setti
         "finite-entry-1",
     }
     assert {row["id"] for row in bundle["shares"]} == {"finite-consent-0", "finite-consent-1"}
-    assert bundle["consent_events"], "voice consent evidence must survive export"
+    assert [row["id"] for row in bundle["consent_events"] if row["id"].startswith("finite-")] == [
+        "finite-consent-event-0",
+        "finite-consent-event-1",
+    ]
     assert (
         len(bundle["entries"])
         == len(bundle["measures"])

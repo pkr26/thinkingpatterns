@@ -56,7 +56,7 @@ it.each(["exact origin","unspecified origin","legacy unspecified origin","foreig
 });
 it("renders every safe session default and permits its public no-op callbacks outside a provider",async()=>{
  root=await render(<Probe/>);expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:30,erasure:false});
- await act(async()=>{session.markLoggedIn();session.setUnlockDays(99);session.touchActivity();await session.refreshActiveDays();expect(await session.beginProgressRead()).toBeNull();session.finishProgressRead({owner:USER,generation:0,request:0});session.applyActiveDays(12,{owner:USER,generation:0,request:0});await session.signOut();});
+ await act(async()=>{session.markLoggedIn();session.setUnlockDays(99);session.touchActivity();await session.refreshActiveDays();expect(await session.beginProgressRead()).toBeNull();session.finishProgressRead({owner:USER,generation:0,request:0,scope:0});session.applyActiveDays(12,{owner:USER,generation:0,request:0,scope:0});await session.signOut();});
  expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:30,erasure:false});
 });
 it.each([0,0.75,7.9,3650,3651,10000])("renders an authoritative public progress value %s with its bounded integer semantics",async days=>{
@@ -90,6 +90,67 @@ it("finishes a failed native credential read while retaining the last authoritat
 it("locks the rendered vault at the exact native inactivity deadline",async()=>{
  await mount();vi.useFakeTimers();await act(async()=>vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,2),dataKey:Buffer.alloc(32,3)},USER));expect(state().unlocked).toBe(true);
  await act(async()=>vi.advanceTimersByTimeAsync(299999) as unknown as Promise<void>);expect(state().unlocked).toBe(true);await act(async()=>vi.advanceTimersByTimeAsync(1) as unknown as Promise<void>);expect(state().unlocked).toBe(false);
+});
+
+it("refreshes progress after verified unlock and does not refresh on lock", async () => {
+  await mount();
+  const insights = vi.spyOn(api, "insights");
+  await act(async () => vault.unlock({
+    masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: Buffer.alloc(32, 3),
+  }, USER));
+  await vi.waitFor(() => expect(insights).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(state().loading).toBe(false));
+
+  await act(async () => vault.lock());
+  expect(state().unlocked).toBe(false);
+  expect(insights).toHaveBeenCalledTimes(1);
+});
+
+it("refuses an old progress response after a credential replacement for the same account", async () => {
+  await mount();
+  const readUser = api.getUserId;
+  let checks = 0;
+  let finishOwnerCheck!: () => void;
+  let admitOwnerCheck!: () => void;
+  const checkingOwner = new Promise<void>(resolve => { admitOwnerCheck = resolve; });
+  vi.spyOn(api, "getUserId").mockImplementation(async () => {
+    const owner = await readUser();
+    if (++checks === 2) {
+      admitOwnerCheck();
+      await new Promise<void>(resolve => { finishOwnerCheck = resolve; });
+    }
+    return owner;
+  });
+  serverDays = 37;
+  let refreshing!: Promise<void>;
+  await act(async () => {
+    refreshing = session.refreshActiveDays();
+    await checkingOwner;
+  });
+  try {
+    await api.setSession("replacement-bearer", USER, "alice");
+    await act(async () => {
+      finishOwnerCheck();
+      await refreshing;
+    });
+    expect(state()).toMatchObject({ days: 5, known: true, loading: false });
+  } finally {
+    finishOwnerCheck();
+    await refreshing;
+  }
+});
+
+it("refuses a screen's progress receipt after its credentials are replaced", async () => {
+  await mount();
+  let previous!: Awaited<ReturnType<typeof session.beginProgressRead>>;
+  await act(async () => { previous = await session.beginProgressRead(); });
+  expect(previous?.owner).toBe(USER);
+  await api.setSession("replacement-bearer", USER, "alice");
+  await act(async () => {
+    session.applyActiveDays(37, previous!);
+    session.finishProgressRead(previous!);
+  });
+  expect(state()).toMatchObject({ days: 5, known: true, loading: false });
 });
 it("restarts the native inactivity countdown from actual interaction",async()=>{
  await mount();vi.useFakeTimers();await act(async()=>vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,2),dataKey:Buffer.alloc(32,3)},USER));await act(async()=>vi.advanceTimersByTimeAsync(120000) as unknown as Promise<void>);await act(async()=>session.touchActivity());await act(async()=>vi.advanceTimersByTimeAsync(180000) as unknown as Promise<void>);expect(state().unlocked).toBe(true);await act(async()=>vi.advanceTimersByTimeAsync(120000) as unknown as Promise<void>);expect(state().unlocked).toBe(false);

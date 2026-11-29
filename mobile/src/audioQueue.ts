@@ -118,7 +118,12 @@ export async function audioQueueStatus(userId?: string): Promise<{ total: number
   }
   return { total: keys.length, needsAttention };
 }
-const inFlight = new Map<string, Promise<number>>();
+interface AudioFlush {
+  generation: number;
+  ownershipEpoch: number;
+  task: Promise<number>;
+}
+const inFlight = new Map<string, AudioFlush>();
 export async function flushAudioQueue(): Promise<number> {
   const epoch = generation, ownershipEpoch = localWriteScopeEpoch();
   const userId = await api.getUserId(); if (!userId) return 0;
@@ -127,9 +132,19 @@ export async function flushAudioQueue(): Promise<number> {
   const origin = await getBaseUrl(); if (epoch !== generation) return 0;
   assertLocalWritePermit(permit);
   const scope = keyFor(origin, userId, "");
-  const running = inFlight.get(scope); if (running) return running;
-  const task = flush(origin, userId, epoch, permit).finally(() => { if (inFlight.get(scope) === task) inFlight.delete(scope); });
-  inFlight.set(scope, task); return task;
+  const running = inFlight.get(scope);
+  if (running?.generation === epoch && running.ownershipEpoch === ownershipEpoch) return running.task;
+  // A retired native receipt can stay pending after a login or reconnect.
+  // It must no longer own the coalescing slot for the active queue.
+  const active: AudioFlush = {
+    generation: epoch,
+    ownershipEpoch,
+    task: flush(origin, userId, epoch, permit).finally(() => {
+      if (inFlight.get(scope) === active) inFlight.delete(scope);
+    }),
+  };
+  inFlight.set(scope, active);
+  return active.task;
 }
 async function flush(origin: string, userId: string, epoch: number, permit: LocalWritePermit): Promise<number> {
   const eraseEpoch = await AsyncStorage.getItem(erasedKey(origin, userId));

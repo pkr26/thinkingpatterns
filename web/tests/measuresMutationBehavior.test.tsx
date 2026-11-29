@@ -1,4 +1,4 @@
-import { act, useState } from "react";
+import { act, StrictMode, useState } from "react";
 import { IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MeasuresView } from "../src/views/Measures";
@@ -46,6 +46,22 @@ beforeEach(() => {
   installSession(OWNER); vault.unlock({ authKey: key(), dataKey: key() }, OWNER);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); setKvBackendForTests(null); __setLocaleForTests("en"); });
+
+it("submits a persisted questionnaire once when the first mounted effect is replayed", async () => {
+  const clientMeasureId = "strict-mount-pending";
+  await savePendingMeasure(key(), OWNER, { kind: "phq2", picks: [1, 2], clientMeasureId, date: "2026-10-05" });
+  const submitted: string[] = [];
+  server([], (init) => {
+    submitted.push((JSON.parse(String(init.body)) as { client_measure_id: string }).client_measure_id);
+    return jsonResponse({ id: "restored" }, { status: 201 });
+  });
+  const root = await render(<StrictMode><MeasuresView onCrisis={() => {}} /></StrictMode>);
+  try {
+    await settle(30, 4);
+    expect(submitted).toEqual([clientMeasureId]);
+    await vi.waitFor(async () => expect(await loadPendingMeasure(key(), OWNER)).toBeNull());
+  } finally { await act(async () => root.unmount()); }
+});
 
 it.each([1, 2, 8])("renders %i real authenticated history rows per instrument with quantitative trend geometry", async count => {
   const originalConsoleError = console.error.bind(console), duplicateKeyErrors: unknown[][] = [];
@@ -661,6 +677,35 @@ it("a lock during native row decryption retains only the completed rows, sorted 
   expect(chart!.props["aria-label"]).toContain("2026-09-01 to 2026-09-30");
   expect(root.root.findAllByType("rect")).toHaveLength(2);
   expect(textOf(root)).not.toContain("2026-09-20");
+});
+
+it("does not publish a completed decryption from a replaced measure-history owner", async () => {
+  const oldDate = "2026-08-19";
+  server([await row("retired-owner", { measure: "phq2", score: 4 }, oldDate)]);
+  const native = crypto.subtle.decrypt.bind(crypto.subtle);
+  let release!: () => void;
+  let decrypted!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const readyToReplace = new Promise<void>((resolve) => { decrypted = resolve; });
+  const reading = vi.spyOn(crypto.subtle, "decrypt").mockImplementation(async (...args) => {
+    const result = await native(...args);
+    decrypted();
+    await gate;
+    return result;
+  });
+  const root = await render(<MeasuresView onCrisis={() => undefined} />);
+  try {
+    await readyToReplace;
+    installSession("current-measures-owner");
+    vault.unlock({ authKey: key(), dataKey: key() }, "current-measures-owner");
+    await act(async () => release());
+    await settle(8, 3);
+    expect(root.root.findAll(n => n.props.role === "img" && String(n.props["aria-label"]).includes(oldDate))).toHaveLength(0);
+  } finally {
+    release();
+    reading.mockRestore();
+    await act(async () => root.unmount());
+  }
 });
 
 it("a late decrypted initial history cannot overwrite the current history loaded after a successful save", async () => {

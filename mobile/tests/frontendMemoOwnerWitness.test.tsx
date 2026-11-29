@@ -9,10 +9,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Text, TextInput, TouchableOpacity, Switch } from "./helpers/rnMock";
 import { ThemeProvider } from "../src/theme";
 import { SessionProvider, useSession } from "../src/store";
-import { api, getBaseUrl } from "../src/api/client";
+import { api, canonicalOrigin, getBaseUrl } from "../src/api/client";
 import { vault } from "../src/vault";
 import { secureStore } from "../src/secureStore";
 import { accountStorageKey } from "../src/accountStorage";
+import { retryPendingAccountErasures } from "../src/accountErasure";
 import { localWriteScopeEpoch } from "../src/localWriteGuard";
 import { rotatePassword } from "../src/rotation";
 import { flushQueue, rejectedEntryCount, queueLength, MAX_QUEUE_BYTES, MAX_QUEUE_LENGTH, MAX_REJECTED_LENGTH } from "../src/offlineQueue";
@@ -226,12 +227,15 @@ it("a retiring account cannot erase the replacement registration's unseen memo u
   await until(() => { expect(state).toEqual({ auth: "loggedIn", unlocked: true }); expect(vault.ownerUserId()).toBe(B); expect(words()).toContain("Write each day"); expect(onboardingSeenCached(B)).toBe(false); });
   expect(vault.get().dataKey).toEqual(registeredData); expect(onboardingSeenCached(B)).toBe(false);
   const publication = events.length; event("B-real-navigator-unseen-memo-published", { scopeB });
-  // A's physical third deletion must happen AFTER the actual B navigator's
-  // first unpublished-to-published unseen read, not just after api.setSession.
+  // A's retired cleanup must defer to its durable checkpoint. Explicitly
+  // retry the old records after B has published the unseen onboarding memo.
   const legacy = "@mindpattern/onboarding_panel";
   if (events.slice(0, publication).some(e => e.name === "native-removeItem" && e.key === legacy && e.phase === "FIFO-interleaving")) {
     event("producer-barrier-schedule-missed"); throw new Error("MemoWitnessScheduleFault: A cleanup preceded B navigator publication");
   }
+  const deletion = accountStorageKey.erasure(canonicalOrigin(await getBaseUrl()), A);
+  expect(await secureStore.getItem(deletion)).not.toBeNull();
+  expect(await retryPendingAccountErasures()).toBe(0);
   await until(() => expect(events.some(e => e.name === "native-removeItem" && e.key === legacy && e.order > publication)).toBe(true));
   if (localWriteScopeEpoch() !== scopeB) throw new Error("MemoWitnessScheduleFault: B ownership changed before A cleanup completed");
   event("A-late-cleanup-observable-replacement-memo", { replacementMemo: onboardingSeenCached(B), scopeB });

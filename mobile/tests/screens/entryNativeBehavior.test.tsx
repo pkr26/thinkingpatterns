@@ -239,8 +239,45 @@ it("a held Native transcription cannot replace newly typed words after the same 
  await mount();const held=hold();transcriptionBoundary=held.run;await recordNativeVoice(false);await vi.waitFor(()=>expect(held.entered()).toBe(true));const next=Buffer.alloc(32,79);vault.unlock({masterKey:Buffer.alloc(32,77),authKey:Buffer.alloc(32,78),dataKey:next},USER);installLocalDataKey(USER,next);await type("The replacement-key editor still owns these new words");vi.mocked(Alert.alert).mockClear();held.release();await flush();await vi.waitFor(()=>expect(words()).not.toContain(tr("entry.voiceTranscribing")));expect(editor().props.value).toBe("The replacement-key editor still owns these new words");expect(words()).not.toContain(ENGLISH);expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);expect(vault.get().dataKey).toEqual(next);
 });
 
-it("an asynchronous Native bridge restores the authentic draft and completes the public loading state",async()=>{
- const scope=await journalDraftScope(USER),draft={...newJournalDraft(),revision:1,text:"My authentic Native draft reaches the ready editor"};await saveJournalDraft(KEY,scope,draft);await mount();await flush();expect(editor().props.value).toBe(draft.text);expect(words()).not.toContain(tr("entry.deviceDraft.unreadable"));expect(words()).not.toContain(tr("entry.deviceDraft.loading"));expect(words()).toContain(tr("entry.deviceDraft.saved"));
+it("reappearing with the same reviewed recording does not send its transcription twice", async () => {
+  const navigation = { navigate: () => {}, addListener: () => () => {} };
+  const screen = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><EntryScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  let requests = 0;
+  transcriptionBoundary = async () => { requests += 1; };
+  await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+  await flush();
+  await recordNativeVoice();
+  expect(requests).toBe(1);
+
+  await act(async () => root!.update(screen("hidden")));
+  await act(async () => root!.update(screen("visible")));
+  await flush();
+  expect(requests).toBe(1);
+});
+
+it("an asynchronous Native bridge restores the authentic draft from one read when the editor stays current", async () => {
+  const scope = await journalDraftScope(USER);
+  const draft = { ...newJournalDraft(), revision: 1, text: "My authentic Native draft reaches the ready editor" };
+  await saveJournalDraft(KEY, scope, draft);
+  const read = storage.getItem.bind(storage);
+  let draftReads = 0;
+  const observe = vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    if (slot === scope.slot && ++draftReads > 1) throw new Error("Unexpected repeated device draft read");
+    return read(slot);
+  });
+  try {
+    await mount();
+    await flush();
+    expect(editor().props.value).toBe(draft.text);
+    expect(words()).not.toContain(tr("entry.deviceDraft.unreadable"));
+    expect(words()).not.toContain(tr("entry.deviceDraft.loading"));
+    expect(words()).toContain(tr("entry.deviceDraft.saved"));
+    expect(draftReads).toBe(1);
+  } finally {
+    observe.mockRestore();
+  }
 });
 it("an untouched RAM-restored Native editor remains recoverable through a second unmount while device storage is held",async()=>{
  const scope=await journalDraftScope(USER),ram={...newJournalDraft(),revision:4,text:"The RAM fallback remains mine across another Native unmount",mood:.5,energy:2,sleep:4,tags:["family"]};stashDraft(USER,ram.text,ram,scope.origin);const held=hold(),get=storage.getItem.bind(storage);let released=false;vi.spyOn(storage,"getItem").mockImplementation(async slot=>{const value=await get(slot);if(slot===scope.slot&&!released)await held.run();return value;});await act(async()=>{root=ReactTestRenderer.create(<ThemeProvider><EntryScreen navigation={{navigate:()=>{},addListener:()=>()=>{}}}/></ThemeProvider>);});await vi.waitFor(()=>expect(editor().props.value).toBe(ram.text));expect(words()).toContain(tr("entry.draftRestored"));await act(async()=>root!.unmount());root=undefined;released=true;held.release();await flush();await mount();expect(editor().props.value).toBe(ram.text);expect(words()).toContain(tr("entry.draftRestored"));await act(async()=>emitAppState("background"));await waitJournalDraftWrites();await flush();expect((await loadJournalDraft(KEY,scope))!.draft).toEqual(ram);

@@ -76,3 +76,89 @@ it("rejects array owners in sealed cleanup checkpoints without erasing the match
     key.fill(0);
   }
 });
+
+it("retains a pending erasure when its native credential read finishes after replacement login", async () => {
+  const replacement = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  const origin = canonicalOrigin(await getBaseUrl());
+  const moodSlot = accountStorageKey.moodLog(USER);
+  const marker = accountStorageKey.erasure(origin, USER);
+  await storage.setItem(moodSlot, "[]");
+
+  const read = secureStore.getItem.bind(secureStore);
+  let release!: () => void;
+  let entered!: () => void;
+  let held = false;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  const observer = vi.spyOn(secureStore, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    if (slot === "@mindpattern/user_id" && !held) {
+      held = true;
+      entered();
+      await receipt;
+    }
+    return value;
+  });
+  const erasing = eraseDeletedAccountLocals(USER, "alice", { origin });
+  let replacing: ReturnType<typeof api.setSession> | undefined;
+  try {
+    await Promise.race([ready, erasing]);
+    expect(held).toBe(true);
+    replacing = api.setSession("replacement-session", replacement, "bob");
+    release();
+    expect(await erasing).toEqual(["account scope changed"]);
+    await replacing;
+
+    expect(await api.getUserId()).toBe(replacement);
+    expect(await storage.getItem(moodSlot)).toBe("[]");
+    expect(JSON.parse((await secureStore.getItem(marker))!)).toEqual({ userId: USER, username: "alice", origin });
+    expect(native.cancelDailyReminder).not.toHaveBeenCalled();
+    expect(native.cancelMeasureReminder).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await Promise.allSettled([erasing, replacing]);
+    observer.mockRestore();
+  }
+});
+
+it("keeps the active account writable while retrying a checkpoint for a different account", async () => {
+  const replacement = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  const key = Buffer.alloc(32, 17);
+  const replacementSalt = Buffer.alloc(16, 7).toString("base64");
+  await api.setSession("replacement-session", replacement, "alice");
+  await api.cacheSalt("alice", replacementSalt);
+  const origin = canonicalOrigin(await getBaseUrl());
+  const marker = accountStorageKey.erasure(origin, USER);
+  await secureStore.setItem(marker, JSON.stringify({ userId: USER, username: "alice", origin }));
+
+  const plan = { ...emptySafetyPlan(), warningSigns: "My active account can save its plan" };
+  try {
+    await expect(retryPendingAccountErasures()).resolves.toBe(0);
+    expect(await secureStore.getItem(marker)).toBeNull();
+    expect(await api.getUserId()).toBe(replacement);
+    expect(await api.getCachedSalt("alice")).toBe(replacementSalt);
+    await expect(saveSafetyPlan(key, replacement, plan)).resolves.toBeUndefined();
+    expect(await loadSafetyPlan(key, replacement)).toEqual(plan);
+    expect(native.cancelDailyReminder).not.toHaveBeenCalled();
+    expect(native.cancelMeasureReminder).not.toHaveBeenCalled();
+  } finally {
+    key.fill(0);
+  }
+});
+
+it("retains a checkpoint while the active native account cannot be identified", async () => {
+  const origin = canonicalOrigin(await getBaseUrl());
+  const marker = accountStorageKey.erasure(origin, USER);
+  await api.setSession("replacement-session", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "bob");
+  await secureStore.setItem(marker, JSON.stringify({ userId: USER, username: "alice", origin }));
+  const read = vi.spyOn(api, "getUserId").mockRejectedValue(new Error("Credential storage unavailable"));
+
+  await expect(retryPendingAccountErasures()).resolves.toBe(1);
+  expect(await secureStore.getItem(marker)).not.toBeNull();
+  expect(native.cancelDailyReminder).not.toHaveBeenCalled();
+  expect(native.cancelMeasureReminder).not.toHaveBeenCalled();
+
+  read.mockRestore();
+  await expect(retryPendingAccountErasures()).resolves.toBe(0);
+  expect(await secureStore.getItem(marker)).toBeNull();
+});

@@ -110,6 +110,26 @@ it.each([200, 401])("a Native %s save while device draft initialization is pendi
   receipt.release(); await flush();
 });
 
+it("does not re-stash a 401 draft after the next consumer has taken it", async () => {
+  await mount();
+  await type(ORIGINAL);
+  status = 401;
+  let restored: string | null = null;
+  let retired = false;
+  vi.mocked(Alert.alert).mockImplementationOnce(() => {
+    const editor = root as typeof root & { unstable_flushSync: (operation: () => void) => void };
+    editor!.unstable_flushSync(() => editor!.unmount());
+    try { void editor!.root; } catch { retired = true; }
+    restored = takeStashedDraft(USER);
+    root = undefined;
+  });
+
+  await press("Save entry");
+  expect(retired).toBe(true);
+  expect(restored).toBe(ORIGINAL);
+  expect(takeStashedDraft(USER)).toBeNull();
+});
+
 it("restoring a physical device draft accepts a subsequently delivered initial RAM fallback without an authored conflict", async () => {
   const scope = await journalDraftScope(USER), device = { ...newJournalDraft(), revision: 1, text: "The actual device draft" }, ram = { ...newJournalDraft(), revision: 1, text: "The interrupted RAM draft" };
   await saveJournalDraft(KEY, scope, device);

@@ -102,7 +102,8 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
 
   const confirmDiscardPlan = (leave: () => void) => {
     const lifetime = screenLifetime.current;
-    const ownsPublication = () => lifetime !== null && screenLifetime.current === lifetime;
+    if (lifetime === null) return;
+    const ownsPublication = () => screenLifetime.current === lifetime;
     if (!planIsDirty()) {
       leave();
       return;
@@ -227,8 +228,8 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
 
   const save = async () => {
     const lifetime = screenLifetime.current;
-    const ownsPublication = () => lifetime !== null && screenLifetime.current === lifetime;
-    if (busy) return;
+    if (lifetime === null || busy) return;
+    const ownsPublication = () => screenLifetime.current === lifetime;
     touchActivity();
     setBusy(true);
     const savedSnapshot = { ...planRef.current };
@@ -262,7 +263,7 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
       });
       await draftWrites.current;
       if (!matchesSavedSnapshot()) persistDraft();
-      if (lifetime !== null && screenLifetime.current === lifetime && matchesSavedSnapshot()) showStatus(tr("safetyplan.saved"), "ok", true);
+      if (ownsPublication() && matchesSavedSnapshot()) showStatus(tr("safetyplan.saved"), "ok", true);
     } catch {
       // Nothing was lost: the fields are still on screen exactly as typed.
       if (ownsPublication()) Alert.alert(tr("safetyplan.saveFailedTitle"), tr("safetyplan.saveFailedBody"));

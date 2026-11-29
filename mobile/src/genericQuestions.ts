@@ -87,8 +87,8 @@ export const GENERIC_QUESTIONS: readonly string[] = [
  *  on adjacent pool slots — which is exactly the desired behavior.) */
 function seedFromDate(date: string): number {
   let hash = 5381;
-  for (let i = 0; i < date.length; i++) {
-    hash = ((hash * 33) ^ date.charCodeAt(i)) >>> 0;
+  for (const codeUnit of date.split("")) {
+    hash = ((hash * 33) ^ codeUnit.charCodeAt(0)) >>> 0;
   }
   return hash;
 }

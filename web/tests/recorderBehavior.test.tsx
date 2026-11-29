@@ -145,6 +145,70 @@ it("ignores a late browser error from a discarded recorder after a fresh take ha
   expect(current.state).toBe("recording"); expect(current.error).toBeNull(); expect(tracks[1]!.stop).not.toHaveBeenCalled();
   await act(async () => current.stop()); await act(async () => root.unmount());
 });
+it("returns to an actionable state when the browser fails to stop recording", async () => {
+  deferTrackEnd = true;
+  const root = await render(<Probe />);
+  await act(async () => current.start());
+  recorder.stop = vi.fn(() => { throw new DOMException("Unable to stop", "InvalidStateError"); });
+  await act(async () => current.stop());
+  expect(current.state).toBe("idle");
+  expect(current.error).toBe("Recording failed");
+  expect(current.recording).toBeNull();
+  expect(tracks[0]!.stop).toHaveBeenCalledOnce();
+  await act(async () => { for (const end of trackEndEvents.splice(0)) end(); });
+  expect(current.recording).toBeNull();
+  await act(async () => current.start());
+  expect(current.state).toBe("recording");
+  expect(current.error).toBeNull();
+  await act(async () => root.unmount());
+});
+it("keeps the recording when the browser had already queued its final event", async () => {
+  deferStops = true;
+  const root = await render(<Probe />);
+  await act(async () => current.start());
+  const stop = vi.spyOn(recorder, "stop");
+  await act(async () => {
+    recorder.ondataavailable?.({ data: new Blob(["recorded take"]) });
+    recorder.streamEnded();
+    current.stop();
+    stoppedEvents.shift()!();
+  });
+  expect(stop).not.toHaveBeenCalled();
+  expect(current.state).toBe("stopped");
+  expect(await current.recording?.blob.text()).toBe("recorded take");
+  expect(tracks[0]!.stop).toHaveBeenCalledOnce();
+  await act(async () => root.unmount());
+});
+it("retires a microphone request from the first StrictMode effect before its replacement", async () => {
+  const requests: ((stream: MediaStream) => void)[] = [];
+  pending = () => new Promise((resolve) => { requests.push(resolve); });
+  const starts: Promise<void>[] = [];
+  function StartInLayout(): null {
+    current = useRecorder({ unsupported: "Recording unavailable", permissionDenied: "Permission denied", failed: "Recording failed" });
+    useLayoutEffect(() => { starts.push(current.start()); }, []);
+    return null;
+  }
+  const retired = vi.fn();
+  const live = vi.fn();
+  const root = await render(<StrictMode><StartInLayout /></StrictMode>);
+  const stream = (stop: () => void) => ({ getTracks: () => [{ stop }] }) as unknown as MediaStream;
+  try {
+    await act(async () => { starts.push(current.start()); });
+    expect(requests).toHaveLength(2);
+    await act(async () => { requests[0]!(stream(retired)); await starts[0]; });
+    expect(retired).toHaveBeenCalledOnce();
+    expect(current.state).toBe("idle");
+    await act(async () => { requests[1]!(stream(live)); await Promise.all(starts); });
+    expect(current.state).toBe("recording");
+    expect(live).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => {
+      for (const resolve of requests) resolve(stream(vi.fn()));
+      await Promise.allSettled(starts);
+      root.unmount();
+    });
+  }
+});
 it("releases the level meter and elapsed clock when the browser ends the recorded stream itself", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] }); vi.setSystemTime(0);
   const root = await render(<Probe />); await act(async () => current.start()); sample = 160; await frame(); expect(current.level).toBeGreaterThan(0);

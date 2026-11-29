@@ -45,19 +45,20 @@ export interface CalendarDay {
 /** One month grid: leading blanks for the weekday offset, then every day.
  *  Weeks start Monday (matches the engine's weekday semantics). */
 export function monthGrid(year: number, month1to12: number): CalendarDay[] {
-  const first = new Date(Date.UTC(year, month1to12 - 1, 1));
-  const daysInMonth = new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
+  // Setting the year explicitly preserves calendar years 0000–0099.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month1to12 - 1, 1);
   // JS getUTCDay: Sunday=0 … Saturday=6; Monday-first offset:
-  const lead = (first.getUTCDay() + 6) % 7;
-  const cells: CalendarDay[] = [];
-  for (let i = 0; i < lead; i++) cells.push({ iso: null, day: 0 });
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({
-      iso: `${year}-${String(month1to12).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-      day: d,
-    });
-  }
-  return cells;
+  const lead = (date.getUTCDay() + 6) % 7;
+  date.setUTCFullYear(year, month1to12, 0);
+  const monthPrefix = `${String(year).padStart(4, "0")}-${String(month1to12).padStart(2, "0")}`;
+  return [
+    ...Array.from({ length: lead }, () => ({ iso: null, day: 0 })),
+    ...Array.from({ length: date.getUTCDate() }, (_, index) => {
+      const day = index + 1;
+      return { iso: `${monthPrefix}-${String(day).padStart(2, "0")}`, day };
+    }),
+  ];
 }
 
 /** "September 2026" / "septiembre 2026" per the app locale (en → en-US

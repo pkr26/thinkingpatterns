@@ -36,10 +36,21 @@ it.each(["signin", "retired bearer"])("reports a body deadline to an unauthentic
  void promise.then(value=>{outcome.settled=true;outcome.value=value;},error=>{outcome.settled=true;outcome.error=error;});for(let step=0;step<80;step++)await Promise.resolve();expect(outcome.settled).toBe(false);vi.advanceTimersByTime(15_000);for(let step=0;step<200;step++)await Promise.resolve();expect(outcome.settled).toBe(true);expect(outcome.value).toBeUndefined();expect(outcome.error).toMatchObject({name:"ApiError",status:0});expect(vi.getTimerCount()).toBe(0);
 });
 
-it("settles an already expired late fetch before attempting its held alternate body",async()=>{
- let finishFetch!:(response:Response)=>void,finishBody!:(value:unknown)=>void;const body=new Promise(resolve=>{finishBody=resolve;});vi.stubGlobal("fetch",vi.fn(()=>new Promise<Response>(resolve=>{finishFetch=resolve;})));
- const outcome:{settled:boolean,error?:unknown}={settled:false};void api.me().then(()=>{outcome.settled=true;},error=>{outcome.settled=true;outcome.error=error;});vi.advanceTimersByTime(15_000);
- try{finishFetch({status:200,ok:true,url:"https://clinic.example.com/api/v1/me",headers:new Headers(),json:()=>body} as unknown as Response);for(let step=0;step<100;step++)await Promise.resolve();expect(outcome.settled).toBe(true);expect(outcome.error).toMatchObject({name:"ApiError",status:0,message:"request timed out while reading response"});expect(vi.getTimerCount()).toBe(0);}finally{finishBody({late:true});for(let step=0;step<20;step++)await Promise.resolve();}
+it("never reads the alternate body of a response that arrives after the header deadline",async()=>{
+  let finishFetch!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { finishFetch = resolve; })));
+  const request = api.me();
+  const observed = expect(request).rejects.toMatchObject({ name: "ApiError", status: 0, message: "request timed out after 15s" });
+  const json = vi.fn(async () => ({ late: true }));
+  await vi.advanceTimersByTimeAsync(15_000);
+  try {
+    finishFetch({ status: 200, ok: true, url: "https://clinic.example.com/api/v1/me", headers: new Headers(), json } as unknown as Response);
+    await observed;
+    expect(json).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    await request.catch(() => undefined);
+  }
 });
 
 it.each(["salt","logout"])("preserves the typed origin rejection before parsing an unauthenticated %s response",async mode=>{

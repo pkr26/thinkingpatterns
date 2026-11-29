@@ -50,7 +50,19 @@ async function type(value=PASSWORD){await act(async()=>password().props.onChange
 function button(label="Unlock"){return root!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel===label)!;}
 async function unlock(){expect(button()).toBeDefined();expect(button().props.disabled).not.toBe(true);await act(async()=>{await button().props.onPress();});}
 it("opens a fresh native legacy account on the independently derived data key and clears old failure count",async()=>{await recordUnlockFailure("alice",USER);await mount();await type();await unlock();expect(vault.ownerUserId()).toBe(USER);expect(vault.get()).toMatchObject({dataKey:known.dataKey,authKey:known.authKey,authKeyKnown:true});expect(await unlockFailureCount("alice")).toBe(0);expect(await secureStore.getItem("@mindpattern/token")).toBe("fresh-native-bearer");expect(password().props.value).toBe("");expect(await verifyUnlockProof(known.dataKey,USER)).toBe("ok");expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);});
-it.each([600000,800000])("opens the native random-data envelope with its declared %s derivation cost",async cost=>{envelopeStatus=200;envelopeValue=envelope(cost);await mount();await type();await unlock();expect(vault.get()).toMatchObject({dataKey:RANDOM_DATA,authKey:known.authKey,authKeyKnown:true});expect(await verifyUnlockProof(RANDOM_DATA,USER)).toBe("ok");expect(password().props.value).toBe("");expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);});
+it.each([600000,800000])("opens the native random-data envelope with its declared %s derivation cost", async cost => {
+  envelopeStatus = 200;
+  envelopeValue = envelope(cost);
+  await mount();
+  await type();
+  const derive = vi.spyOn(engine, "pbkdf2");
+  await unlock();
+  expect(vault.get()).toMatchObject({ dataKey: RANDOM_DATA, authKey: known.authKey, authKeyKnown: true });
+  expect(derive).toHaveBeenCalledTimes(cost === 600000 ? 1 : 2);
+  expect(await verifyUnlockProof(RANDOM_DATA, USER)).toBe("ok");
+  expect(password().props.value).toBe("");
+  expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);
+});
 it.each(["legacy","v2"])("opens a verified native %s account offline while retaining its existing bearer",async scheme=>{saltStatus=500;if(scheme==="v2"){const row=envelope();await cacheEnvelope("alice",{scheme:"v2",saltB64:row.salt,kdfParams:row.kdf_params as any,wrappedB64:row.wrapped_data_key});}await mount();await type();await unlock();expect(vault.get().dataKey).toEqual(scheme==="v2"?RANDOM_DATA:known.dataKey);expect(await secureStore.getItem("@mindpattern/token")).toBe("native-bearer");expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);});
 it("keeps the real password input private and refuses empty accessible unlock activation",async()=>{await mount();expect(password().props).toMatchObject({secureTextEntry:true,textContentType:"password",autoComplete:"current-password",value:""});expect(button().props.disabled).toBe(true);await act(async()=>{await password().props.onSubmitEditing();});expect(vault.isUnlocked()).toBe(false);expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);});
 it.each(["missing username","missing owner","missing offline salt","missing offline proof","unconfirmed scheme","invalid scheme"])("refuses native unlock with %s and leaves its key vault locked",async failure=>{if(failure==="missing username")await secureStore.removeItem("@mindpattern/username");if(failure==="missing owner")await secureStore.removeItem("@mindpattern/user_id");if(failure==="missing offline salt"){saltStatus=500;await api.clearCachedSalt("alice");}if(failure==="missing offline proof"){saltStatus=500;await storage.removeItem(accountStorageKey.unlockProof(USER));}if(failure==="unconfirmed scheme")envelopeStatus=500;if(failure==="invalid scheme"){envelopeStatus=200;envelopeValue={key_scheme:"v3",salt:SALT.toString("base64"),kdf_params:null,wrapped_data_key:null};}await mount();await type();await unlock();expect(vault.isUnlocked()).toBe(false);expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toHaveLength(1);expect(password().props.value).toBe(PASSWORD);});
@@ -65,9 +77,37 @@ it("erases native derived authentication and data allocations delivered after th
 function nativeDerivationDelivery(){
  const derive=engine.pbkdf2;let delivered!:()=>void;const complete=new Promise<void>(resolve=>{delivered=resolve;});vi.spyOn(engine,"pbkdf2").mockImplementation(((...args:any[])=>{const callback=args.pop();return (derive as(...values:any[])=>unknown)(...args,(error:Error|null,key:Buffer)=>{callback(error,key);delivered();});}) as any);return complete;
 }
-it.each(["online","offline"])("keeps an actual native %s wrong-password attempt busy until its exact retry floor",async mode=>{
- if(mode==="online")loginStatus=401;else saltStatus=500;await mount();await type("another password");const delivered = nativeDerivationDelivery();vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});let pending!:Promise<void>;await act(async()=>{pending=button().props.onPress();await Promise.race([delivered,pending]);for(let i=0;i<256;i++)await Promise.resolve();});
- try{expect(await unlockFailureCount("alice")).toBe(1);expect(button().props.accessibilityState).toMatchObject({disabled:true,busy:true});expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);await act(async()=>vi.advanceTimersByTimeAsync(499) as unknown as Promise<void>);expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);await act(async()=>{await vi.advanceTimersByTimeAsync(1);await pending;});expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toHaveLength(1);expect(button().props.accessibilityState).toMatchObject({disabled:false,busy:false});expect(vault.isUnlocked()).toBe(false);}finally{await vi.runAllTimersAsync();await pending;}
+it.each(["online","offline"])("keeps an actual native %s wrong-password attempt busy until its exact retry floor", async mode => {
+  if (mode === "online") loginStatus = 401;
+  else saltStatus = 500;
+  await mount();
+  await type("another password");
+  const delivered = nativeDerivationDelivery();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let pending!: Promise<void>;
+  let settled = false;
+  await act(async () => {
+    pending = button().props.onPress();
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+    await Promise.race([delivered, pending]);
+    for (let i = 0; i < 256; i++) await Promise.resolve();
+  });
+  try {
+    expect(await unlockFailureCount("alice")).toBe(1);
+    expect(button().props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(settled).toBe(false);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(settled).toBe(true);
+    expect(Alert.alert).toHaveBeenCalledOnce();
+    expect(button().props.accessibilityState).toMatchObject({ disabled: false, busy: false });
+    expect(vault.isUnlocked()).toBe(false);
+  } finally {
+    await vi.runAllTimersAsync();
+    if (settled) await pending;
+  }
 });
 it("retains a replacement vault and suppresses old feedback when the native wrong-password retry timer finishes",async()=>{
  loginStatus=401;await mount();await type();const delivered = nativeDerivationDelivery();vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});let pending!:Promise<void>;await act(async()=>{pending=button().props.onPress();await Promise.race([delivered,pending]);for(let i=0;i<256;i++)await Promise.resolve();});await api.setSession("replacement-bearer",OTHER,"bob");vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,12),dataKey:Buffer.alloc(32,13)},OTHER);try{await act(async()=>{await vi.advanceTimersByTimeAsync(500);await pending;});expect((Alert.alert as MockedFunction<typeof Alert.alert>).mock.calls).toEqual([]);expect(vault.ownerUserId()).toBe(OTHER);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));}finally{await vi.runAllTimersAsync();await pending;}

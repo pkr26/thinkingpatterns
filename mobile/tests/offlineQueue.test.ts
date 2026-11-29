@@ -87,6 +87,13 @@ beforeEach(() => {
 });
 
 describe("offline queue scope", () => {
+  it("refuses implicit queue access when no account is signed in", async () => {
+    vi.mocked(api.getUserId).mockResolvedValue(null);
+    await expect(queueLength()).rejects.toThrow("cannot access an offline queue without an account id");
+    await expect(rejectedEntries()).rejects.toThrow("cannot access an offline queue without an account id");
+    expect(await scopedKeys("items")).toHaveLength(0);
+  });
+
   it("uses physically separate origin/account stores and never uploads a foreign scope", async () => {
     await enqueue(entry("alice", "a-1"));
     await enqueue(entry("bob", "b-1"));

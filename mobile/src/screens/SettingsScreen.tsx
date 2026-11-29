@@ -153,10 +153,14 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
 
 
   React.useEffect(() => {
+    let active = true;
+    const scope = localWriteScopeEpoch();
+    const current = () => active && scope === localWriteScopeEpoch();
     // Leave the field empty if the stored origin cannot be read.
-    getBaseUrl().then(setUrl).catch(() => {});
+    getBaseUrl().then((value) => { if (current()) setUrl(value); }).catch(() => {});
     api.meta()
       .then((m) => {
+        if (!current()) return;
         setLlmAvailable(Boolean(m?.llm_available));
         setLlmProvider(typeof m?.llm_provider_name === "string" ? m.llm_provider_name : "");
         setLlmRetention(typeof m?.llm_data_retention === "string" ? m.llm_data_retention : "");
@@ -175,9 +179,9 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         setVoiceFingerprint(typeof m?.stt_policy_fingerprint === "string" ? m.stt_policy_fingerprint : "");
         if (typeof m?.version === "string") setServerVersion(m.version);
       })
-      .catch(() => setSharingAvailable(null));
+      .catch(() => { if (current()) setSharingAvailable(null); });
     api.getLlmConsent().then((c) => {
-      if (acknowledgedPreferences.current.llm) return;
+      if (!current() || acknowledgedPreferences.current.llm) return;
       setLlmEnabled(c?.enabled === true && c.active_for_current_policy === true);
       setLlmStale(c?.enabled === true && c.active_for_current_policy !== true);
     }).catch(() => {});
@@ -186,7 +190,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     // the stale note hidden — never a guessed state.
     api.getVoiceConsent()
       .then((c) => {
-        if (acknowledgedPreferences.current.voice) return;
+        if (!current() || acknowledgedPreferences.current.voice) return;
         setVoiceEnabled(c?.enabled === true && c.active_for_current_policy === true);
         setVoiceStale(c != null && c.enabled === true && c.active_for_current_policy !== true);
       })
@@ -194,13 +198,14 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     // Sync-recovery surfaces are scoped to the authenticated account and
     // configured server; no account can learn another's queued metadata.
     api.getUserId().then((userId) => {
-      if (!userId) return;
-      rejectedEntryCount(userId).then(setRejectedCount).catch(() => {});
-      quarantinedQueueExists(userId).then(setQuarantined).catch(() => {});
+      if (!current() || !userId) return;
+      rejectedEntryCount(userId).then((count) => { if (current()) setRejectedCount(count); }).catch(() => {});
+      quarantinedQueueExists(userId).then((exists) => { if (current()) setQuarantined(exists); }).catch(() => {});
       // The reminder preference (non-sensitive, per account) and the
       // biometric-wrap existence (quiet Keychain read, never prompts).
       getReminderPrefs(userId)
         .then((prefs) => {
+          if (!current()) return;
           if (!acknowledgedPreferences.current.dailyEnabled) setReminderOn(prefs.enabled);
           if (!acknowledgedPreferences.current.dailyTime) setReminderTimeState({ hour: prefs.hour, minute: prefs.minute });
         })
@@ -208,23 +213,25 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
       // The check-in reminder preference (non-sensitive, per account).
       getMeasureReminderPrefs(userId)
         .then((prefs) => {
+          if (!current()) return;
           if (!acknowledgedPreferences.current.measureEnabled) setMeasureReminderOn(prefs.enabled);
           if (!acknowledgedPreferences.current.measureInterval) setMeasureIntervalState(prefs.intervalWeeks);
         })
         .catch(() => {});
       // The Health mirror opt-in (non-sensitive, per account) — the
       // preference reads back even while the Health module is absent.
-      getMoodMirrorPref(userId).then(enabled => { if (!acknowledgedPreferences.current.health) setMirrorHealthOn(enabled); }).catch(() => {});
-      hasBiometricUnlock(userId).then(enabled => { if (!acknowledgedPreferences.current.biometric) setBioEnabled(enabled); }).catch(() => {});
+      getMoodMirrorPref(userId).then(enabled => { if (current() && !acknowledgedPreferences.current.health) setMirrorHealthOn(enabled); }).catch(() => {});
+      hasBiometricUnlock(userId).then(enabled => { if (current() && !acknowledgedPreferences.current.biometric) setBioEnabled(enabled); }).catch(() => {});
     }).catch(() => {});
-    hasLegacyQueueRecovery().then(setLegacyQueueRecovery).catch(() => {});
-    biometricsSupported().then(setBioSupported).catch(() => {});
+    hasLegacyQueueRecovery().then((exists) => { if (current()) setLegacyQueueRecovery(exists); }).catch(() => {});
+    biometricsSupported().then((supported) => { if (current()) setBioSupported(supported); }).catch(() => {});
     // One envelope read selects the upgrade card and password-rotation copy.
     fetchEnvelope()
       .then((fetched) => {
-        if (fetched.status === "ok") setKeyScheme(fetched.envelope.scheme);
+        if (current() && fetched.status === "ok") setKeyScheme(fetched.envelope.scheme);
       })
       .catch(() => {});
+    return () => { active = false; };
   },
      []);
 

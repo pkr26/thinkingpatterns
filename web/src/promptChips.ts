@@ -69,11 +69,7 @@ export function promptChipsFor(day: Date, count = 3, locale: Locale = "en"): str
   const ordinal = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86_400_000);
   // A small odd multiplier spreads consecutive days across the pool.
   const offset = ((ordinal * 7) % pool.length + pool.length) % pool.length;
-  const chips: string[] = [];
   const total = Math.min(count, pool.length);
-  for (let i = 0; i < total; i++) {
-    const chip = pool[(offset + i) % pool.length];
-    if (chip !== undefined) chips.push(chip);
-  }
-  return chips;
+  return Array.from({ length: Math.ceil(total) }, (_, index) => pool[(offset + index) % pool.length])
+    .filter(chip => chip !== undefined);
 }

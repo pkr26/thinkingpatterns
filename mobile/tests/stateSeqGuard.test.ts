@@ -105,6 +105,15 @@ describe("checkAnalysisGeneration", () => {
     await expect(checkAnalysisGeneration("u6", 2, Number.POSITIVE_INFINITY)).resolves.toBeUndefined();
   });
 
+  it.each([1.5, Number.MAX_SAFE_INTEGER + 1])("rejects malformed generation %s without persisting it", async (generation) => {
+    const userId = "malformed-generation";
+    const key = `mindpattern.stateSeq.${userId}`;
+    await expect(checkAnalysisGeneration(userId, generation, generation)).rejects.toThrow(FRESHNESS_ERROR);
+    expect(store.has(key)).toBe(false);
+    await expect(checkAnalysisGeneration(userId, 1, 1)).resolves.toBeUndefined();
+    expect(await secureStore.getItem(key)).toBe("1");
+  });
+
   it("device-local pins are per user", async () => {
     await checkAnalysisGeneration("u7", 4, 4);
     await checkAnalysisGeneration("u8", 1, 1); // lower generation, other user
@@ -151,5 +160,17 @@ describe("sealed persistence (2026-09-26 audit LOW)", () => {
     // Adopted AND re-written sealed: no plaintext decimal remains on disk.
     expect(await secureStore.getItem("mindpattern.stateSeq.t3")).toBe("9");
     expect(store.get("mindpattern.stateSeq.t3")).toMatch(/^\{"v":1,"c":"/);
+  });
+
+  it.each(["plain", "sealed"])("replaces an out-of-range %s mark with a valid generation", async (format) => {
+    const userId = `oversized-${format}`;
+    const key = `mindpattern.stateSeq.${userId}`;
+    const oversized = String(Number.MAX_SAFE_INTEGER + 1);
+    if (format === "plain") store.set(key, oversized);
+    else await secureStore.setItem(key, oversized);
+
+    await expect(checkAnalysisGeneration(userId, 1, 1)).resolves.toBeUndefined();
+    expect(await secureStore.getItem(key)).toBe("1");
+    await expect(checkAnalysisGeneration(userId, 0, 0)).rejects.toThrow(FRESHNESS_ERROR);
   });
 });

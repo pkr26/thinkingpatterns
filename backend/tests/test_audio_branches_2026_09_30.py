@@ -141,6 +141,7 @@ class TestUploadEdgeBranches:
             },
         )
         assert bad_mime.status_code == 422
+        assert bad_mime.json() == {"code": "validation_error", "detail": "unsupported audio format"}
         bad_dur = await client.post(
             "/api/v1/audio/attachments",
             headers=emu.headers,

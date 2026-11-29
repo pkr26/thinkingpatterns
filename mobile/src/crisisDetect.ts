@@ -113,9 +113,9 @@ const HOMOGLYPHS: Record<string, string> = {
  * ("5uicide" -> "suicide") — a leading digit is never part of a number
  * the way a trailing one can be. The regex classes list EXACTLY the
  * mapped characters: 2, 6 and 9 are deliberately unmapped (ambiguous
- * leet: 2=z, 6=b/g, 9=g/q), and a wider class would look an unmapped
- * digit up and splice "undefined" into the normalized text (2026-09-17
- * audit — the Python twin of that bug raised KeyError instead). */
+ * leet: 2=z, 6=b/g, 9=g/q). The replacement callbacks also preserve an
+ * unmapped character if the class and table ever drift (the 2026-09-17
+ * audit found that such a mismatch could corrupt normalization). */
 const LEET: Record<string, string> = {
   "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b",
   "@": "a", "!": "i", $: "s",
@@ -188,8 +188,9 @@ const SINGLE_LETTER_JOIN = 4;
 
 function leetFold(text: string): string {
   // Loop until stable: "su1c1de" needs two passes (each replacement makes
-  // the next digit newly adjacent to letters).
-  for (;;) {
+  // the next digit newly adjacent to letters). A changing pass consumes
+  // at least one mapped character, so the original length bounds the work.
+  for (let remaining = text.length; remaining > 0; remaining -= 1) {
     // 2026-09-28 deep audit: "1" is contextually ambiguous — "i" in
     // "k1ll" but "l" in "myse1f". The between-letters rule maps a "1" to
     // "l" when the letter it feeds is "f"; every other mapped char keeps
@@ -197,16 +198,17 @@ function leetFold(text: string): string {
     let folded = text.replace(
       LEET_RE,
       (_m, a: string, d: string, b: string) =>
-        a + (d === "1" && b === "f" ? "l" : LEET[d]) + b,
+        a + (d === "1" && b === "f" ? "l" : LEET[d] ?? d) + b,
     );
-    folded = folded.replace(LEET_EDGE_RE, (_m, ws: string, d: string, c: string) => ws + LEET[d] + c);
+    folded = folded.replace(LEET_EDGE_RE, (_m, ws: string, d: string, c: string) => ws + (LEET[d] ?? d) + c);
     folded = folded.replace(
       LEET_TRAIL_RE,
-      (_m, a: string, run: string) => a + [...run].map((d) => LEET[d]).join(""),
+      (_m, a: string, run: string) => a + [...run].map((d) => LEET[d] ?? d).join(""),
     );
     if (folded === text) return text;
     text = folded;
   }
+  return text;
 }
 
 /** é -> e, but only for Latin: a mark folded off a Devanagari letter would

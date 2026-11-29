@@ -1,14 +1,15 @@
 import React from "react";
 import ReactTestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TextInput, TouchableOpacity } from "react-native";
+import { Alert, Text, TextInput, TouchableOpacity } from "react-native";
 import { api } from "../../src/api/client";
 import { vault } from "../../src/vault";
 import { SafetyPlanScreen } from "../../src/screens/SafetyPlanScreen";
-import { loadSafetyPlan, loadSafetyPlanDraft } from "../../src/safetyPlan";
+import { emptySafetyPlan, loadSafetyPlan, loadSafetyPlanDraft, saveSafetyPlanDraft } from "../../src/safetyPlan";
 import { accountStorageKey } from "../../src/accountStorage";
 import { installLocalDataKey, waitLocalWriteCommits, __resetLocalKeyLifecycleForTests } from "../../src/localWriteGuard";
 import { setSecureStoreBackend } from "../../src/secureStore";
+import { t } from "../../src/strings";
 import { runTestControl } from "../helpers/testControl";
 import storage from "../helpers/storageMock";
 
@@ -30,6 +31,21 @@ async function edit(value: string) {
   await act(async () => field!.props.onChangeText(value));
   await flush();
 }
+async function mount(goBack = () => {}) {
+  await act(async () => {
+    root = ReactTestRenderer.create(<SafetyPlanScreen navigation={{ goBack, navigate() {} }} />);
+  });
+  await flush();
+}
+function showsStatus(message: string): boolean {
+  return root!.root.findAllByType(Text).some(node => node.props.children === message);
+}
+async function save() {
+  const action = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Save my safety plan");
+  expect(action).toBeDefined();
+  await act(async () => { void action!.props.onPress(); });
+  await flush();
+}
 beforeEach(async () => {
   vi.restoreAllMocks(); storage.__reset(); releases = [];
   runTestControl(setSecureStoreBackend, null);
@@ -48,8 +64,7 @@ afterEach(async () => {
 });
 
 it("a later edit remains recoverable when an admitted draft write outlives Save and one native retry refuses", async () => {
-  await act(async () => { root = ReactTestRenderer.create(<SafetyPlanScreen navigation={{ goBack() {}, navigate() {} }} />); });
-  await flush();
+  await mount();
   const firstDraft = gate(), savedPlan = gate(), write = storage.setItem;
   let draftStarted = false, saveStarted = false, draftWrites = 0;
   vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
@@ -64,9 +79,7 @@ it("a later edit remains recoverable when an admitted draft write outlives Save 
   await edit("The explicitly saved earlier plan");
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
   expect(draftStarted, "an admitted autosave must reach encrypted native persistence").toBe(true);
-  const save = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Save my safety plan");
-  expect(save).toBeDefined();
-  await act(async () => { void save!.props.onPress(); }); await flush();
+  await save();
   expect(saveStarted, "the explicit save uses its independent encrypted slot").toBe(true);
   await edit("The newer unfinished plan must remain recoverable");
   savedPlan.release(); await flush();
@@ -74,4 +87,115 @@ it("a later edit remains recoverable when an admitted draft write outlives Save 
   firstDraft.release(); await flush(); await waitLocalWriteCommits(); await flush();
   expect((await loadSafetyPlan(KEY, USER))?.warningSigns).toBe("The explicitly saved earlier plan");
   expect((await loadSafetyPlanDraft(KEY, USER))?.warningSigns).toBe("The newer unfinished plan must remain recoverable");
+});
+
+it("keeps the draft-restored status visible while an unfinished plan is edited", async () => {
+  await saveSafetyPlanDraft(KEY, USER, { ...emptySafetyPlan(), warningSigns: "Earlier notes" });
+  await mount();
+  const restored = t("safetyplan.draftRestored");
+  expect(showsStatus(restored)).toBe(true);
+  await edit("Updated notes");
+  expect(showsStatus(restored)).toBe(true);
+});
+
+it("gives the second save its own status duration after an intervening edit", async () => {
+  await mount();
+  const saved = t("safetyplan.saved");
+  await edit("First edit");
+  await save();
+  expect(showsStatus(saved)).toBe(true);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  await edit("Second edit");
+  expect(showsStatus(saved)).toBe(false);
+  await save();
+  expect(showsStatus(saved)).toBe(true);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+  expect(showsStatus(saved)).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  expect(showsStatus(saved)).toBe(false);
+});
+
+it.each(["save", "back"] as const)("ignores a pending native %s press after the safety-plan editor retires", async action => {
+  const goBack = vi.fn();
+  const notify = vi.mocked(Alert.alert);
+  notify.mockClear();
+  await mount(goBack);
+  await edit("Unfinished local notes");
+  const label = action === "save" ? t("safetyplan.save") : t("common.back");
+  const button = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === label);
+  expect(button).toBeDefined();
+  const pendingPress = button!.props.onPress;
+
+  await act(async () => { root!.unmount(); root = undefined; });
+  await flush();
+  await waitLocalWriteCommits();
+  await act(async () => { await pendingPress(); });
+  await flush();
+  await waitLocalWriteCommits();
+
+  expect((await loadSafetyPlanDraft(KEY, USER))?.warningSigns).toBe("Unfinished local notes");
+  expect(await loadSafetyPlan(KEY, USER)).toBeNull();
+  expect(goBack).not.toHaveBeenCalled();
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it("keeps a current hydration loading when a retired draft read settles", async () => {
+  const earlier = gate(), current = gate();
+  const read = storage.getItem.bind(storage);
+  let starts = 0;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    if (slot === accountStorageKey.safetyPlan(USER)) {
+      starts++;
+      await (starts === 1 ? earlier.promise : current.promise);
+    }
+    return read(slot);
+  });
+  const render = (mode: "visible" | "hidden") => (
+    <React.Activity mode={mode}><SafetyPlanScreen navigation={{ goBack() {}, navigate() {} }} /></React.Activity>
+  );
+  await act(async () => { root = ReactTestRenderer.create(render("visible")); });
+  await flush();
+  expect(starts).toBe(1);
+  await act(async () => root!.update(render("hidden")));
+  await act(async () => root!.update(render("visible")));
+  await flush();
+  expect(starts).toBe(2);
+
+  earlier.release();
+  await flush();
+  expect(root!.root.findAllByType(TextInput)).toHaveLength(0);
+
+  current.release();
+  await flush();
+  expect(root!.root.findAllByType(TextInput).length).toBeGreaterThan(0);
+});
+
+it("an earlier discard confirmation cannot delete a draft edited after reappearance", async () => {
+  const goBack = vi.fn();
+  const render = (mode: "visible" | "hidden") => (
+    <React.Activity mode={mode}><SafetyPlanScreen navigation={{ goBack, navigate() {} }} /></React.Activity>
+  );
+  await act(async () => { root = ReactTestRenderer.create(render("visible")); });
+  await flush();
+  await edit("Prior draft");
+  const back = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === t("common.back"));
+  expect(back).toBeDefined();
+  await act(async () => back!.props.onPress());
+  const discard = vi.mocked(Alert.alert).mock.lastCall?.[2]?.find(action => action.text === t("safetyplan.discardConfirm"));
+  expect(discard?.onPress).toBeTypeOf("function");
+
+  await act(async () => root!.update(render("hidden")));
+  await flush();
+  await act(async () => root!.update(render("visible")));
+  await flush();
+  await edit("Current draft");
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  await waitLocalWriteCommits();
+
+  await act(async () => { await discard!.onPress!(); });
+  await flush();
+  expect((await loadSafetyPlanDraft(KEY, USER))?.warningSigns).toBe("Current draft");
+  expect(goBack).not.toHaveBeenCalled();
 });

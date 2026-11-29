@@ -34,6 +34,10 @@ function storageKey(userId: string): string {
   return accountStorageKey.stateSequence(userId);
 }
 
+function isPersistedMark(raw: string | null): raw is string {
+  return raw !== null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw));
+}
+
 /** Read the persisted mark (sealed lane first, one-time v1 plaintext
  *  migration second). See the module header for the tamper-evidence
  *  design; `readable` is false only when the secure-store seam itself is
@@ -43,7 +47,7 @@ async function readPersistedMark(userId: string, permit: LocalWritePermit, asser
   try {
     const sealed = await secureStore.getItem(storageKey(userId));
     assertCurrent();
-    if (sealed !== null && /^\d+$/.test(sealed)) {
+    if (isPersistedMark(sealed)) {
       return { stored: Number(sealed), readable: true };
     }
   } catch {
@@ -61,7 +65,7 @@ async function readPersistedMark(userId: string, permit: LocalWritePermit, asser
     assertCurrent();
     const raw = await AsyncStorage.getItem(storageKey(userId));
     assertCurrent();
-    if (raw !== null && /^\d+$/.test(raw)) {
+    if (isPersistedMark(raw)) {
       const value = Number(raw);
       // A failed sealed write leaves the plaintext for a later retry; the
       // value is still adopted for this check either way.
@@ -158,10 +162,7 @@ async function checkGeneration(userId: string, payloadSeq: number | undefined, e
   }
   const payload = payloadSeq as number;
   const echoed = echoedSeq as number;
-  if (payload !== echoed) {
-    throw new Error(FRESHNESS_ERROR);
-  }
-  if (payload < highWater) {
+  if (!Number.isSafeInteger(payload) || payload !== echoed || payload < highWater) {
     throw new Error(FRESHNESS_ERROR);
   }
   if (payload > highWater) {

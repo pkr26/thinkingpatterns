@@ -101,7 +101,7 @@ function sanitizeUnlockDays(value: unknown): number | null {
   return value;
 }
 
-export interface ProgressRead { owner: string; generation: number; request: number }
+export interface ProgressRead { owner: string; generation: number; request: number; scope: number }
 interface SessionState {
   authStatus: AuthStatus;
   /** True only while the key vault holds this session's derived keys. */
@@ -302,19 +302,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const refreshActiveDays = useCallback(async (): Promise<void> => {
     const generation = accountGeneration.current;
+    const scope = localWriteScopeEpoch();
     const request = ++progressRequest.current;
+    const current = () => generation === accountGeneration.current &&
+      request === progressRequest.current && scope === localWriteScopeEpoch();
     setActiveDaysLoading(true);
     try {
       const owner = await api.getUserId();
-      if (generation !== accountGeneration.current || request !== progressRequest.current) return;
+      if (!current()) return;
       if (!owner) { progressOwner.current = null; setActiveDays(0); setActiveDaysKnown(false); return; }
       if (progressOwner.current !== null && progressOwner.current !== owner) {
         setActiveDays(0); setActiveDaysKnown(false);
       }
       progressOwner.current = owner;
-      const insights = await api.insights();
+      const insights = await api.insights(current);
       const currentOwner = await api.getUserId();
-      if (generation !== accountGeneration.current || request !== progressRequest.current || currentOwner !== owner) return;
+      if (!current() || currentOwner !== owner) return;
       if (typeof insights?.active_days === "number" && Number.isFinite(insights.active_days) && insights.active_days >= 0) {
         setActiveDays(Math.min(3650, Math.floor(insights.active_days)));
         setActiveDaysKnown(true);
@@ -339,15 +342,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   /** Capture ownership and ordering before a screen fetches metadata. */
   const beginProgressRead = useCallback(async (): Promise<ProgressRead | null> => {
     const generation = accountGeneration.current, request = ++progressRequest.current;
+    const scope = localWriteScopeEpoch();
     setActiveDaysLoading(true);
     let read: ProgressRead | null = null;
     try {
       const owner = await api.getUserId();
-      if (generation !== accountGeneration.current || request !== progressRequest.current) return null;
+      if (generation !== accountGeneration.current || request !== progressRequest.current || scope !== localWriteScopeEpoch()) return null;
       if (!owner) { progressOwner.current = null; setActiveDays(0); setActiveDaysKnown(false); return null; }
       if (progressOwner.current !== null && progressOwner.current !== owner) { setActiveDays(0); setActiveDaysKnown(false); }
       progressOwner.current = owner;
-      read = { owner, generation, request }; return read;
+      read = { owner, generation, request, scope }; return read;
     } catch { return null; }
     finally { if (!read && generation === accountGeneration.current && request === progressRequest.current) setActiveDaysLoading(false); }
   }, []);
@@ -357,7 +361,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   /** Adopt only the response belonging to the captured account/request.
    * Server-controlled values still receive the same type/range refusal. */
   const applyActiveDays = useCallback((days: unknown, read: ProgressRead): void => {
-    if (!read || read.generation !== accountGeneration.current || read.request !== progressRequest.current || read.owner !== progressOwner.current) return;
+    if (!read || read.generation !== accountGeneration.current || read.request !== progressRequest.current ||
+      read.scope !== localWriteScopeEpoch() || read.owner !== progressOwner.current) return;
     if (typeof days !== "number" || !Number.isFinite(days) || days < 0) return;
     progressRequest.current++;
     setActiveDays(Math.min(3650, Math.floor(days)));

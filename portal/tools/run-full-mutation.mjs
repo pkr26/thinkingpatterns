@@ -35,15 +35,28 @@ if (!['perTest', 'off'].includes(coverageAnalysis)) throw new Error('Coverage an
 const suppliedRunnerModules = option('--runner-node-modules', '');
 const testControlsOnly = args.includes('--test-controls-only');
 const onlyFiles = option('--only-files', '').split(',').filter(Boolean).map(file => file.replace(/^src\//, ''));
+const fixtureControls = {
+  'src/kvstore.ts': ['export function setKvBackendForTests(', 'export function resetKvConnectionForTests('],
+  'src/noteDrafts.ts': ['export async function drainPortalDraftWritesForTests('],
+  'src/views/PatientView.tsx': ['export function resetInsightsFreshness('],
+};
 const replayRanges = new Map();
 if (replayReportPath) {
   const report = JSON.parse(await readFile(resolve(replayReportPath), 'utf8'));
   for (const [file, data] of Object.entries(report.files)) {
     if (data.source !== await readFile(join(portalRoot, file), 'utf8')) throw new Error(`Replay report has stale source: ${file}`);
-    for (const mutant of data.mutants) {
-      if (testControlsOnly) {
-        const controls = { 'src/kvstore.ts': [[62,64],[69,71]], 'src/noteDrafts.ts': [[27,30]], 'src/views/PatientView.tsx': [[575,577]] };
-        if (!controls[file]?.some(([first,last]) => mutant.location.start.line >= first && mutant.location.end.line <= last)) throw new Error('Pristine async controls require a replay limited to reviewed fixture-control operators.');
+    if (testControlsOnly) {
+      const lines = data.source.split(/\r?\n/);
+      const ranges = (fixtureControls[file] ?? []).map(declaration => {
+        const first = lines.findIndex(line => line.startsWith(declaration));
+        const last = lines.findIndex((line, index) => index > first && line === '}');
+        if (first < 0 || last < 0) throw new Error(`Unable to locate fixture control ${declaration} in ${file}.`);
+        return [first + 1, last + 1];
+      });
+      for (const mutant of data.mutants) {
+        if (!ranges.some(([first, last]) => mutant.location.start.line >= first && mutant.location.end.line <= last)) {
+          throw new Error('Pristine async controls require a replay limited to reviewed fixture-control operators.');
+        }
       }
     }
     const ranges = residualMutationRanges(file, data.mutants);

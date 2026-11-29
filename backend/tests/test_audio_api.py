@@ -95,12 +95,21 @@ async def test_transcription_503_when_stt_unconfigured(client, settings):
 
 
 async def test_meta_reports_audio_availability(client, voice_settings):
+    voice_settings.stt_provider_name = "  Test Voice  "
+    voice_settings.stt_data_retention = "  30 days  "
     response = await client.get("/api/meta")
     assert response.status_code == 200
     body = response.json()
     assert body["audio_available"] is True
     assert body["stt_disclosure_version"] == "v2"
     assert body["stt_policy_fingerprint"]
+    assert body["stt_provider_name"] == "Test Voice"
+    assert body["stt_data_retention"] == "30 days"
+    voice_settings.stt_provider_name = "  "
+    voice_settings.stt_data_retention = "  "
+    blank = (await client.get("/api/meta")).json()
+    assert blank["stt_provider_name"] is None
+    assert blank["stt_data_retention"] is None
     # L-31 discipline: with the flag off, every stt_* field is falsy.
     voice_settings.audio_enabled = False
     response = await client.get("/api/meta")
@@ -141,7 +150,10 @@ async def test_consent_requires_stt_configured(client, settings):
         json={"enabled": True, "verifier": emu.auth_key_b64},
     )
     assert response.status_code == 409
-    assert response.json()["code"] == "stt_unavailable"
+    assert response.json() == {
+        "code": "stt_unavailable",
+        "detail": "voice transcription is not configured on this server",
+    }
 
 
 async def test_consent_requires_correct_verifier(client, voice_settings):
@@ -183,6 +195,8 @@ async def test_consent_state_roundtrip_and_withdraw(client, voice_settings):
     assert cleared["enabled"] is False
     assert cleared["active_for_current_policy"] is False
     assert cleared["voice_consent_at"] is None
+    assert cleared["voice_consent_disclosure"] is None
+    assert cleared["voice_consent_policy"] is None
 
 
 async def test_policy_change_makes_consent_inert(client, voice_settings):

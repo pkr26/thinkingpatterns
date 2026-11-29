@@ -189,7 +189,9 @@ const SINGLE_LETTER_JOIN = 4;
 function leetFold(text: string): string {
   // Loop until stable: "su1c1de" needs two passes (each replacement makes
   // the next digit newly adjacent to letters).
-  for (;;) {
+  // Each change replaces at least one mapped character with a letter
+  // and preserves length, so this many passes can exhaust all mappings.
+  for (let remaining = text.length; remaining > 0; remaining--) {
     // 2026-09-28 deep audit: "1" is contextually ambiguous — "i" in
     // "k1ll" but "l" in "myse1f". The between-letters rule maps a "1" to
     // "l" when the letter it feeds is "f"; every other mapped char keeps
@@ -204,9 +206,10 @@ function leetFold(text: string): string {
       LEET_TRAIL_RE,
       (_m, a: string, run: string) => a + [...run].map((d) => LEET[d]).join(""),
     );
-    if (folded === text) return text;
+    if (folded === text || folded.length !== text.length) break;
     text = folded;
   }
+  return text;
 }
 
 /** é -> e, but only for Latin: a mark folded off a Devanagari letter would
@@ -414,8 +417,7 @@ const isLiteralChar = (ch: string): boolean =>
 function interleaveOptionalMarks(src: string): string {
   const out: string[] = [];
   let depth = 0;
-  for (let i = 0; i < src.length; i += 1) {
-    const ch = src[i]!;
+  for (const [i, ch] of src.split("").entries()) {
     out.push(ch);
     if (ch === "(" || ch === "[") {
       depth += 1;
@@ -639,12 +641,13 @@ function tierMatches(
   concatPatterns: readonly RegExp[],
   variants: readonly string[],
 ): boolean {
-  for (let i = 0; i + 2 < variants.length; i += 3) {
-    const primary = variants[i] as string;
-    const orphan = variants[i + 1] as string;
-    const concat = variants[i + 2] as string;
-    if (patterns.some((p) => p.test(primary) || p.test(orphan))) return true;
-    if (concatPatterns.some((p) => p.test(concat))) return true;
+  const remaining = variants.values();
+  for (const primary of remaining) {
+    const orphan = remaining.next();
+    const concat = remaining.next();
+    if (orphan.done || concat.done) break;
+    if (patterns.some((p) => p.test(primary) || p.test(orphan.value))) return true;
+    if (concatPatterns.some((p) => p.test(concat.value))) return true;
   }
   return false;
 }

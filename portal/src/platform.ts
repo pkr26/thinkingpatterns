@@ -62,6 +62,14 @@ export function downloadTextFile(filename: string, text: string): void {
   }
 }
 
+function removeStoredPrefix(storage: Storage, prefix: string): void {
+  // Reading the keys first keeps deletion from shifting the remaining slots.
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const key of keys) {
+    if (key?.startsWith(prefix)) storage.removeItem(key);
+  }
+}
+
 export const localStore = {
   get(key: string): string | null {
     try {
@@ -81,12 +89,7 @@ export const localStore = {
   removePrefix(prefix: string): void {
     try {
       if (typeof window === "undefined") return;
-      const keys: string[] = [];
-      for (let index = 0; index < window.localStorage.length; index += 1) {
-        const key = window.localStorage.key(index);
-        if (key?.startsWith(prefix)) keys.push(key);
-      }
-      keys.forEach((key) => window.localStorage.removeItem(key));
+      removeStoredPrefix(window.localStorage, prefix);
     } catch {
       // Storage is optional; never make sign-out fail on a private-mode DOM.
     }
@@ -115,12 +118,7 @@ export const sessionStore = {
   removePrefix(prefix: string): void {
     try {
       if (typeof window === "undefined") return;
-      const keys: string[] = [];
-      for (let index = 0; index < window.sessionStorage.length; index += 1) {
-        const key = window.sessionStorage.key(index);
-        if (key?.startsWith(prefix)) keys.push(key);
-      }
-      keys.forEach((key) => window.sessionStorage.removeItem(key));
+      removeStoredPrefix(window.sessionStorage, prefix);
     } catch {
       // Storage is optional; never make sign-out fail on a hostile DOM.
     }

@@ -142,6 +142,81 @@ it("a completed persisted Native GAD-7 is restored and retried under its exact i
   expect(JSON.parse(envelope.decrypt(KEY, Buffer.from(sent[0]!.blob, "base64"), envelope.buildAad("measure", USER, pending.clientMeasureId)).toString())).toEqual({ v: 1, measure: "gad7", score: 9, completed_at: pending.date });
   await vi.waitFor(() => expect(words()).toContain("Recorded")); expect(button("GAD-7 (anxiety, 7 items)").props.accessibilityState.selected).toBe(true); expect(button("Record this check-in").props.disabled).toBe(true); inspect();
 });
+it("does not automatically retry the same restored draft when its retained screen reappears", async () => {
+  const pending: PendingMeasure = { kind: "phq2", clientMeasureId: "m-retained-draft", picks: [0, 1], date: "2026-09-20" };
+  await savePendingMeasure(KEY, USER, pending);
+  serverStatus = 503;
+  const render = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><MeasuresScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  await act(async () => { root = ReactTestRenderer.create(render("visible")); });
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  await flush();
+  expect(await storage.getItem(accountStorageKey.pendingMeasure(USER))).not.toBeNull();
+
+  await act(async () => root!.update(render("hidden")));
+  await act(async () => root!.update(render("visible")));
+  await flush();
+  expect(sent.map(request => request.client_measure_id)).toEqual([pending.clientMeasureId]);
+  expect(button("Record this check-in").props.disabled).toBe(false);
+});
+
+it.each([
+  { boundary: "pending draft read", revealBeforeRelease: false },
+  { boundary: "check-in response", revealBeforeRelease: false },
+  { boundary: "check-in response", revealBeforeRelease: true },
+] as const)(
+  "a retained questionnaire releases its $boundary after hiding (early reveal=$revealBeforeRelease)",
+  async ({ boundary, revealBeforeRelease }) => {
+    const held = gate();
+    if (boundary === "pending draft read") {
+      const read = storage.getItem;
+      vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+        const value = await read(slot);
+        if (slot === accountStorageKey.pendingMeasure(USER)) {
+          held.enter();
+          await held.promise;
+        }
+        return value;
+      });
+    } else {
+      const create = api.createMeasure;
+      vi.spyOn(api, "createMeasure").mockImplementationOnce(async (...args) => {
+        const result = await create(...args);
+        held.enter();
+        await held.promise;
+        return result;
+      });
+    }
+    const screen = (mode: "visible" | "hidden") => (
+      <ThemeProvider><React.Activity mode={mode}><MeasuresScreen navigation={navigation} /></React.Activity></ThemeProvider>
+    );
+    const answer = async () => {
+      for (const label of ["PHQ-2 (brief, 2 items)", "Question 1: Not at all", "Question 2: Not at all"]) {
+        await act(async () => button(label).props.onPress());
+      }
+    };
+    try {
+      await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+      await vi.waitFor(() => expect(words()).toContain("Nothing recorded yet."));
+      if (boundary === "check-in response") {
+        await answer();
+        await act(async () => { void button("Record this check-in").props.onPress(); });
+      }
+      await vi.waitFor(() => expect(held.entered()).toBe(true));
+      await act(async () => root!.update(screen("hidden")));
+      if (revealBeforeRelease) await act(async () => root!.update(screen("visible")));
+      await act(async () => held.release());
+      await flush();
+      if (!revealBeforeRelease) await act(async () => root!.update(screen("visible")));
+      if (boundary === "pending draft read") await answer();
+      expect(words()).not.toContain("Recorded —");
+      expect(button("Record this check-in").props.disabled).toBe(false);
+    } finally {
+      held.release();
+    }
+  },
+);
 it("changed Native picks survive an accepted save and the next completed response gets a new id", async () => {
   await mount(); await complete(); const hold = gate(), original = api.createMeasure;
   vi.spyOn(api, "createMeasure").mockImplementationOnce(async (...args) => { const result = await original(...args); hold.enter(); await hold.promise; return result; });

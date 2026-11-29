@@ -16,8 +16,8 @@ describe("filterEntries", () => {
   ];
 
   it("empty query returns everything unchanged", () => {
-    expect(filterEntries(entries, "")).toEqual(entries);
-    expect(filterEntries(entries, "   ")).toEqual(entries);
+    expect(filterEntries(entries, "")).toBe(entries);
+    expect(filterEntries(entries, "   ")).toBe(entries);
   });
 
   it("matches case-insensitively over the text", () => {
@@ -74,6 +74,17 @@ describe("monthGrid", () => {
     expect(cells[0]).toEqual({ iso: null, day: 0 });
     expect(cells[1]).toEqual({ iso: "2028-02-01", day: 1 });
     expect(cells).toHaveLength(30);
+  });
+
+  it("keeps the actual calendar year and ISO dates for early four-digit years", () => {
+    const cells = monthGrid(96, 2);
+    expect(cells.slice(0, 3)).toEqual([
+      { iso: null, day: 0 },
+      { iso: null, day: 0 },
+      { iso: "0096-02-01", day: 1 },
+    ]);
+    expect(cells.at(-1)).toEqual({ iso: "0096-02-29", day: 29 });
+    expect(cells).toHaveLength(31);
   });
 
   it("labels and stepping wrap the year", () => {

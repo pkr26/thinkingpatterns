@@ -26,6 +26,9 @@ it("returns the normalized base's canonical origin/path while preserving deploym
   expect(normalizeApiBaseUrl("  https://clinic.example.com/path///  ")).toBe(base + "/path");
   for (const candidate of [base + "/", " " + base, ""]) expect(() => setSession("bearer", candidate)).toThrow("use an HTTPS server URL (or an explicit local development server)");
 });
+it.each(["", "   ", "///"])("returns the empty sentinel when the API base has no address (%j)", candidate => {
+  expect(normalizeApiBaseUrl(candidate)).toBe("");
+});
 it("accepts explicit development IPv6 loopback without permitting a lookalike", () => {
   expect(normalizeApiBaseUrl("http://[::1]:5173/")).toBe("http://[::1]:5173");
   expect(normalizeApiBaseUrl("http://[::2]:5173/")).toBe("");
@@ -48,7 +51,7 @@ it("drops fetch-failure deadlines and links even when the host rejects before re
   expect(vi.getTimerCount()).toBe(0);clearSession();expect(signal.aborted).toBe(false);
 });
 
-it("rejects body consumption immediately when a late response arrives after its deadline",async()=>{
+it("rejects a header-pending request at its deadline and releases any late response",async()=>{
   vi.useFakeTimers();
   const nativeAdd = AbortSignal.prototype.addEventListener;
   const signals: AbortSignal[] = [];
@@ -68,16 +71,15 @@ it("rejects body consumption immediately when a late response arrives after its 
       vi.stubGlobal("fetch", vi.fn(async () => await new Promise<Response>(resolve => { releaseFetch = resolve; })));
       const request = api.me(); const result = observe(request); await settle();
       try {
-        expect(signals).toHaveLength(1);
         const sessionSignal = signals[0]!;
         expect(getEventListeners(sessionSignal, "abort")).toHaveLength(1);
         vi.advanceTimersByTime(15_000); await settle();
+        expect(result).toMatchObject({ settled: true, error: { status: 0, message: "request timed out after 15s" } });
         expect(getEventListeners(sessionSignal, "abort"), "expired header-pending request releases its original session cancellation link").toHaveLength(0);
         releaseFetch(nativeBody
           ? new Response(new ReadableStream<Uint8Array>({ start(target) { source = target; }, cancel: cancelled }))
           : {status:200,ok:true,headers:new Headers(),url:"",json:async()=>await body} as Response);
-        await settle(); expect(result.settled).toBe(true);
-        expect(result.error).toMatchObject({status:0,message:"request timed out while reading response"});
+        await settle();
         if (nativeBody) expect(cancelled, "a native body arriving after the deadline releases its original reader").toHaveBeenCalledOnce();
       } finally {
         releaseFetch(json({})); releaseBody({});
@@ -91,8 +93,40 @@ it("rejects body consumption immediately when a late response arrives after its 
 it("cleans a retired request's deadline immediately even while its host fetch is still pending",async()=>{
   vi.useFakeTimers();let release!:(response:Response)=>void;
   vi.stubGlobal("fetch",vi.fn(async()=>await new Promise<Response>(resolve=>{release=resolve;})));
-  const request=api.me();await settle();
-  try{clearSession();expect(vi.getTimerCount()).toBe(0);}finally{release(json({}));await request.catch(()=>{});}
+  const request = api.me();
+  const result = observe(request);
+  await settle();
+  try {
+    clearSession();
+    await settle();
+    expect(result).toMatchObject({ settled: true, error: { status: 0, message: "session ended" } });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    release(json({}));
+    await request.catch(() => {});
+  }
+});
+
+it("keeps a new request from reaching transport during a synchronous session abort", async () => {
+  let reentrant: ReturnType<typeof observe<unknown>> | undefined;
+  const transport = vi.fn((_url: string, init: RequestInit) => {
+    if (transport.mock.calls.length > 1) return Promise.resolve(json({}));
+    return new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => {
+        reentrant = observe(api.me());
+        reject(new DOMException("Retired", "AbortError"));
+      }, { once: true });
+    });
+  });
+  vi.stubGlobal("fetch", transport);
+  const first = observe(api.me());
+  await settle();
+  clearSession();
+  await settle();
+
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(first).toMatchObject({ settled: true, error: { status: 0, message: "session ended" } });
+  expect(reentrant).toMatchObject({ settled: true, error: { status: 0, message: "session ended" } });
 });
 
 it("consumes a successful JSON logout acknowledgement with its HTTP content type",async()=>{
@@ -131,6 +165,24 @@ it("allows the unauthorized callback to be cleared and still rejects a later 401
   await expect(api.me()).rejects.toMatchObject({ status: 401, message: "expired" });
   expect(handler).not.toHaveBeenCalled();
 });
+it("settles the request without reading a 401 body when the expiry callback clears the session", async () => {
+  const retireSession = vi.fn(clearSession);
+  const readBody = vi.fn(async () => ({ detail: "expired" }));
+  setUnauthorizedHandler(retireSession);
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    status: 401, ok: false, headers: new Headers(), url: "", json: readBody,
+  }) as unknown as Response));
+
+  const result = observe(api.me());
+  await settle();
+
+  expect(retireSession).toHaveBeenCalledOnce();
+  expect(readBody).not.toHaveBeenCalled();
+  expect(result).toMatchObject({
+    settled: true,
+    error: { status: 0, message: "session ended" },
+  });
+});
 it("keeps per-device logout alive while the caller immediately retires its local session", async () => {
   vi.stubGlobal("fetch", vi.fn(async (_url, init) => { clearSession(); expect(init?.signal?.aborted).toBe(false); return new Response(null, { status: 204 }); }));
   await expect(api.logout()).resolves.toBeNull();
@@ -143,14 +195,15 @@ it("cleans the deadline and session cancellation link after successful response 
   expect(vi.getTimerCount()).toBe(0);
   clearSession(); expect(signal.aborted).toBe(false);
 });
-it.each(["success", "parse failure"])("releases pending-body callbacks and deadlines for an alternate body after %s", async outcome => {
+it.each(["success", "parse failure", "synchronous failure"])("releases pending-body callbacks and deadlines for an alternate body after %s", async outcome => {
   vi.useFakeTimers(); let signal!: AbortSignal;
   const failure = new Error("alternate body failed");
   vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
     signal = init!.signal!;
-    return { status: 200, ok: true, headers: new Headers(), url: "", json: async () => {
-      if (outcome === "parse failure") throw failure;
-      return { complete: true };
+    return { status: 200, ok: true, headers: new Headers(), url: "", json: () => {
+      if (outcome === "synchronous failure") throw failure;
+      if (outcome === "parse failure") return Promise.reject(failure);
+      return Promise.resolve({ complete: true });
     } } as Response;
   }));
   if (outcome === "success") await expect(api.me()).resolves.toEqual({ complete: true });
@@ -228,10 +281,27 @@ it("accepts exactly the native sixteen-MiB budget and rejects one extra byte", a
   const size = 16 * 1024 * 1024;
   vi.stubGlobal("fetch", vi.fn(async () => new Response('"' + "x".repeat(size - 2) + '"')));
   await expect(api.me()).resolves.toHaveLength(size - 2);
-  const cancelled = vi.fn(); let sent = false;
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(new ReadableStream<Uint8Array>({ pull(target) { if (!sent) { sent = true; target.enqueue(new Uint8Array(size + 1)); } }, cancel: cancelled }))));
-  await expect(api.me()).rejects.toMatchObject({ status: 0, message: "Server response exceeded this client's safe size limit." });
-  expect(cancelled).toHaveBeenCalledOnce();
+  const cancelled = vi.fn();
+  let source!: ReadableStreamDefaultController<Uint8Array>;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+    start(target) {
+      source = target;
+      target.enqueue(new Uint8Array(size + 1));
+    },
+    cancel: cancelled,
+  }))));
+  const observed = observe(api.me());
+  try {
+    await settle();
+    expect(observed).toMatchObject({
+      settled: true,
+      error: { status: 0, message: "Server response exceeded this client's safe size limit." },
+    });
+    expect(cancelled).toHaveBeenCalledOnce();
+  } finally {
+    if (!cancelled.mock.calls.length) source.close();
+    await settle();
+  }
 });
 it("propagates a native source read failure while releasing the request deadline", async () => {
   vi.useFakeTimers(); const failure = new Error("source disconnected");

@@ -311,6 +311,8 @@ it.each(["cancel setup", "failed handoff", "cancel after failure"])("retires cal
  const root=await render(<LoginView onReady={async()=>{throw new Error("shell failed");}}/>);await credentials(root);await press(root,"Sign in");await flush();
  if(mode!=="cancel setup"){await typeInto(root,"Authenticator code","123456");await press(root,"Enable two-factor authentication");await flush();await press(root,"I saved the codes — continue");await flush();output(root,"failed handoff preserves only recovery codes");}
  if(mode!=="failed handoff"){await press(root,mode==="cancel setup"?"Cancel and sign out":"I saved the codes — return to sign in");await flush();output(root,"cancelled enrollment returns to clean sign-in");}
+ expect(auth.logoutBearer).toHaveBeenCalledTimes(1);
+ expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), token.token);
  expect(hasSession()).toBe(false);for(const key of Object.values(keys))expect(key.every(byte=>byte===0)).toBe(true);
 });
 

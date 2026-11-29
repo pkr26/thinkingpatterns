@@ -14,6 +14,73 @@ function observe<T>(request: Promise<T>) {
   return result;
 }
 
+it("retires the expiry timer of a session installed by a synchronous signout listener", () => {
+  vi.useFakeTimers();
+  const notify = vi.fn();
+  setSessionExpiredHandler(notify);
+  let intervening: AbortSignal | null = null;
+  sessionAbortSignal()!.addEventListener("abort", () => {
+    setSession("intervening-token", "intervening", "intervening", 90);
+    intervening = sessionAbortSignal();
+  }, { once: true });
+
+  setSession("final-token", "final", "final");
+
+  expect(sessionUserId()).toBe("final");
+  expect(intervening).toMatchObject({ aborted: true });
+  expect(vi.getTimerCount()).toBe(0);
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it("retires an expired session even when its notification callback throws", () => {
+  vi.useFakeTimers();
+  const failure = new Error("Session-expiry notification failed");
+  setSessionExpiredHandler(() => { throw failure; });
+  setSession("expiring", "expiring-owner", "expiring-user", 15);
+  const signal = sessionAbortSignal();
+  expect(() => vi.runOnlyPendingTimers()).toThrow(failure);
+  expect(signal?.aborted).toBe(true);
+  expect(hasSession()).toBe(false);
+});
+
+it("returns successful export headers while the download body is still open", async () => {
+  let upstream!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: controller => { upstream = controller; } });
+  stubFetch(() => new Response(body, { status: 200 }));
+
+  const exported = observe(api.exportAccountRaw());
+  await settle();
+  expect(exported.settled).toBe(true);
+  expect(exported.error).toBeUndefined();
+  expect(exported.value?.status).toBe(200);
+
+  const reader = exported.value!.body!.getReader();
+  const bytes = new Uint8Array([1, 2, 3]);
+  upstream.enqueue(bytes);
+  upstream.close();
+  await expect(reader.read()).resolves.toEqual({ done: false, value: bytes });
+  await expect(reader.read()).resolves.toMatchObject({ done: true });
+});
+
+it("delivers a failed export producer to the active download reader", async () => {
+  let upstream!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: controller => { upstream = controller; } });
+  stubFetch(() => new Response(body));
+  const exported = observe(api.exportAccountRaw());
+  await settle();
+  expect(exported.value).toBeInstanceOf(Response);
+  const reader = exported.value!.body!.getReader();
+  const pending = observe(reader.read());
+  await settle();
+  expect(pending.settled).toBe(false);
+
+  const failure = new Error("Export producer failed");
+  upstream.error(failure);
+  await settle();
+  expect(pending.settled).toBe(true);
+  expect(pending.error).toBe(failure);
+});
+
 it.each([[false, "production", false], [false, "test", true], [true, "development", true]] as const)("applies the build's loopback transport policy (DEV=%s MODE=%s)", (dev, mode, allowed) => {
   vi.stubEnv("DEV", dev); vi.stubEnv("MODE", mode);
   for (const candidate of ["http://localhost:5173", "http://127.0.0.1:8000", "http://[::1]:5173"]) expect(normalizeApiBaseUrl(candidate)).toBe(allowed ? candidate : "");
@@ -27,6 +94,11 @@ it("preserves path separators while trimming only trailing base slashes", () => 
   expect(normalizeApiBaseUrl(" ")).toBe("");
 });
 
+it("rejects query and fragment content made entirely of slashes", () => {
+  expect(normalizeApiBaseUrl("https://clinic.example.com/base?///")).toBe("");
+  expect(normalizeApiBaseUrl("https://clinic.example.com/base#///")).toBe("");
+});
+
 it("rejects a loopback address carried by an unsupported protocol", () => {
   vi.stubEnv("DEV", true);
   for (const url of ["ftp://localhost:21", "ws://localhost:5173", "file://localhost/api"]) expect(normalizeApiBaseUrl(url)).toBe("");
@@ -37,6 +109,7 @@ it("sanitizes untrusted error text while keeping readable word boundaries", () =
     ["keep\u0000word", "keep word"],
     ["keep\u007fword", "keep word"],
     ["  keep clean copy  ", "keep clean copy"],
+    ["visit http://example.test/status next", "visit next"],
     ["look sub.api.evil.example:9999/path/tail end", "look end"],
     ["look evil.example:9999/path/tail end", "look end"],
     ["look evil.example:9999 end", "look end"],
@@ -69,6 +142,21 @@ it("refuses a missing or unsafe page origin before replacing an established sess
   expect(() => setSession("next", "next-user", "next")).toThrow("this app must be served over HTTPS (or a local development server)");
   expect(sessionAbortSignal()).toBe(active); expect(active?.aborted).toBe(false);
   vi.stubGlobal("window", undefined); expect(() => apiBaseUrl()).toThrow("this app must be served over HTTPS (or a local development server)");
+});
+
+it("retires every displaced session when sign-in is reentered during replacement", () => {
+  const first = sessionAbortSignal()!;
+  let displaced: AbortSignal | null = null;
+  first.addEventListener("abort", () => {
+    setSession("intermediate-token", "intermediate-user", "intermediate");
+    displaced = sessionAbortSignal();
+  }, { once: true });
+
+  setSession("final-token", "final-user", "final");
+  expect(first.aborted).toBe(true);
+  expect(displaced).toMatchObject({ aborted: true });
+  expect(sessionUserId()).toBe("final-user");
+  expect(sessionAbortSignal()?.aborted).toBe(false);
 });
 
 it("exposes the active account and cancellation signal, then retires both on logout", async () => {

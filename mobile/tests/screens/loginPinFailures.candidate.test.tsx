@@ -8,8 +8,9 @@ import storage from "../helpers/storageMock";
 import * as keychain from "../helpers/keychainMock";
 import { runTestControl } from "../helpers/testControl";
 import { secureStore, setSecureStoreBackend } from "../../src/secureStore";
-import { __resetLocalKeyLifecycleForTests } from "../../src/localWriteGuard";
-import { api, getBaseUrl, setBaseUrl } from "../../src/api/client";
+import { __resetLocalKeyLifecycleForTests, advanceLocalWriteScope } from "../../src/localWriteGuard";
+import * as localWriteGuard from "../../src/localWriteGuard";
+import { api, ApiError, getBaseUrl, setBaseUrl } from "../../src/api/client";
 
 vi.mock("../../src/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/store")>();
@@ -72,12 +73,94 @@ it("post-save read failure keeps committed URL but clears credentials and shows 
   expect(vi.mocked(Alert.alert)).not.toHaveBeenCalledWith("Invalid URL", expect.any(String));
   expect(inputByPlaceholder(root, "password").props.value).toBe("");
   expect(root.root.findAll((node) => node.props.accessibilityRole === "alert").some(node => node.props.children === "Could not verify the saved server address. Check the address before entering credentials.")).toBe(true);
+  expect(root.root.findAllByType(Text).filter(node => node.props.accessibilityLabel === "Selected server address")).toHaveLength(0);
+  expect(root.root.findAllByType(TextInput).filter(node => node.props.accessibilityLabel === "Selected server address")).toHaveLength(0);
   await act(async () => root.unmount());
 });
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 function host(mode: "visible" | "hidden") { return <Activity mode={mode}><LoginScreen navigation={{ navigate: () => undefined }} /></Activity>; }
 function changedWarning(root: ReturnType<typeof RTR.create>) { return root.root.findAll((node) => node.props.accessibilityLabel === "Warning: server address changed").length > 0; }
+
+function controlScopeNotices() {
+  const subscribe = localWriteGuard.subscribeLocalWriteScope;
+  const pending = new Set<() => void>();
+  let held = false;
+  vi.spyOn(localWriteGuard, "subscribeLocalWriteScope").mockImplementation(listener => subscribe(() => {
+    if (held) pending.add(listener);
+    else listener();
+  }));
+  return {
+    hold: () => { held = true; },
+    release: () => {
+      held = false;
+      for (const listener of pending) listener();
+      pending.clear();
+    },
+  };
+}
+
+it.each(["continue without verification", "trust the latest check", "validate a new address"] as const)(
+  "an older server verification cannot publish when asked to %s",
+  async (action) => {
+    const oldest = deferred<boolean>();
+    const latest = deferred<boolean>();
+    const confirmation = deferred<void>();
+    const validation = deferred<void>();
+    const check = vi.spyOn(api, "originPinChanged")
+      .mockReturnValueOnce(oldest.promise)
+      .mockReturnValueOnce(latest.promise)
+      .mockResolvedValue(false);
+    vi.spyOn(api, "confirmCurrentOrigin").mockReturnValue(confirmation.promise);
+    const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+    const says = (copy: string) => root.root.findAllByType(Text).some(node => node.props.children === copy);
+    try {
+      await flush();
+      await pressLabel(root, "Retry server check");
+      expect(check).toHaveBeenCalledTimes(2);
+      if (action === "continue without verification") {
+        await pressLabel(root, "Continue without verification");
+      } else if (action === "trust the latest check") {
+        await act(async () => latest.resolve(true));
+        const trust = root.root.findAllByType(Text).find(node => node.props.children === "I trust this server");
+        expect(trust).toBeDefined();
+        await act(async () => trust!.props.onPress());
+      } else {
+        await pressLabel(root, "Change server");
+        const field = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+        expect(field).toBeDefined();
+        await act(async () => field!.props.onChangeText("http://server.example.test"));
+        const write = storage.setItem.bind(storage);
+        let entered = false;
+        vi.spyOn(storage, "setItem").mockImplementation(async (slot, value) => {
+          if (slot === "@mindpattern/insecure_http_ok") { entered = true; await validation.promise; }
+          return write(slot, value);
+        });
+        await pressLabel(root, "Save server");
+        expect(entered).toBe(true);
+      }
+
+      await act(async () => oldest.resolve(true));
+      await flush();
+      expect(changedWarning(root)).toBe(false);
+      if (action === "continue without verification") {
+        expect(says("Could not verify the saved server address. Check the address before entering credentials.")).toBe(true);
+      } else {
+        expect(says("Checking the saved server address…")).toBe(true);
+      }
+      if (action === "validate a new address") {
+        await act(async () => validation.resolve());
+        await flush();
+        expect(await getBaseUrl()).toBe(oldUrl);
+        expect(check).toHaveBeenCalledTimes(3);
+        expect(says("Checking the saved server address…")).toBe(false);
+      }
+    } finally {
+      await act(async () => { oldest.resolve(false); latest.resolve(false); confirmation.resolve(); validation.resolve(); });
+      await act(async () => root.unmount());
+    }
+  },
+);
 
 it("an old Activity-hosted check cannot erase a newer warning", async () => {
   const old = deferred<boolean>();
@@ -91,10 +174,75 @@ it("an old Activity-hosted check cannot erase a newer warning", async () => {
   await act(async () => root.unmount());
 });
 
-it("an old confirmation cannot dismiss a later Activity-hosted check", async () => {
-  const confirmation = deferred<void>();
+it.each(["accepted", "refused"] as const)("an older post-save server check (%s) cannot change a verified retry", async result => {
+  let reject!: (error: Error) => void;
+  let resolve!: (value: boolean) => void;
+  const held = new Promise<boolean>((done, fail) => { resolve = done; reject = fail; });
+  const check = vi.spyOn(api, "originPinChanged").mockResolvedValueOnce(false).mockReturnValueOnce(held).mockResolvedValue(true);
+  const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  try {
+    await flush();
+    await pressLabel(root, "Change server");
+    const field = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(field).toBeDefined();
+    await act(async () => field!.props.onChangeText(nextUrl));
+    await pressLabel(root, "Save server");
+    await flush(8);
+    expect(check).toHaveBeenCalledTimes(2);
+    await pressLabel(root, "Retry server check");
+    await flush();
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(changedWarning(root)).toBe(true);
+
+    await act(async () => {
+      if (result === "accepted") resolve(false);
+      else reject(new Error("Previous server pin read unavailable"));
+    });
+    await flush();
+    expect(changedWarning(root)).toBe(true);
+    expect(root.root.findAllByType(Text).some(node => node.props.children === "I trust this server")).toBe(true);
+    expect(await getBaseUrl()).toBe(nextUrl);
+  } finally {
+    await act(async () => resolve(false));
+    await act(async () => root.unmount());
+  }
+});
+
+it("a retired invalid address validation cannot alert the revealed sign-in view", async () => {
+  const validation = deferred<void>();
+  const write = storage.setItem.bind(storage);
+  let held = false;
+  const root = await render(host("visible"));
+  try {
+    await flush();
+    await pressLabel(root, "Change server");
+    const field = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(field).toBeDefined();
+    await act(async () => field!.props.onChangeText("http://server.example.test"));
+    vi.spyOn(storage, "setItem").mockImplementation(async (slot, value) => {
+      if (slot === "@mindpattern/insecure_http_ok") { held = true; await validation.promise; }
+      return write(slot, value);
+    });
+    await pressLabel(root, "Save server");
+    expect(held).toBe(true);
+    await act(async () => root.update(host("hidden")));
+    await act(async () => root.update(host("visible")));
+    await act(async () => validation.resolve());
+    await flush();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(await getBaseUrl()).toBe(oldUrl);
+  } finally {
+    await act(async () => validation.resolve());
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["accepted", "refused"] as const)("an old confirmation (%s) cannot dismiss a later Activity-hosted check", async result => {
+  let confirm!: () => void;
+  let refuse!: (error: Error) => void;
+  const confirmation = new Promise<void>((resolve, reject) => { confirm = resolve; refuse = reject; });
   vi.spyOn(api, "originPinChanged").mockResolvedValue(true);
-  vi.spyOn(api, "confirmCurrentOrigin").mockReturnValue(confirmation.promise);
+  vi.spyOn(api, "confirmCurrentOrigin").mockReturnValue(confirmation);
   const root = await render(host("visible")); await flush();
   expect(changedWarning(root)).toBe(true);
   const trust = root.root.findAllByType(Text).find(node => node.props.children === "I trust this server");
@@ -103,9 +251,212 @@ it("an old confirmation cannot dismiss a later Activity-hosted check", async () 
   await act(async () => root.update(host("hidden")));
   await act(async () => root.update(host("visible"))); await flush();
   expect(changedWarning(root)).toBe(true);
-  await act(async () => confirmation.resolve()); await flush();
+  await act(async () => {
+    if (result === "accepted") confirm();
+    else refuse(new Error("Previous confirmation storage unavailable"));
+  });
+  await flush();
   expect(changedWarning(root)).toBe(true);
+  expect(root.root.findAllByType(Text).some(node => node.props.children === "I trust this server")).toBe(true);
   await act(async () => root.unmount());
+});
+
+it("a stale trust receipt commits an empty unverified form before a delayed scope notice", async () => {
+  const notices = controlScopeNotices();
+  const confirmation = deferred<void>();
+  const replacementCheck = deferred<boolean>();
+  vi.spyOn(api, "originPinChanged").mockResolvedValueOnce(true).mockReturnValue(replacementCheck.promise);
+  vi.spyOn(api, "confirmCurrentOrigin").mockReturnValue(confirmation.promise);
+  let root: ReturnType<typeof RTR.create> | undefined;
+  let observe = false;
+  const disclosures: Array<{ password: string; confirmation: string; addressShown: boolean; warningShown: boolean }> = [];
+  const record = () => {
+    if (!observe || !root) return;
+    const texts = root.root.findAllByType(Text);
+    if (!texts.some(node => node.props.children === "Could not verify the saved server address. Check the address before entering credentials.")) return;
+    disclosures.push({
+      password: inputByPlaceholder(root, "password").props.value,
+      confirmation: inputByPlaceholder(root, "confirm password").props.value,
+      addressShown: texts.some(node => node.props.accessibilityLabel === "Selected server address"),
+      warningShown: changedWarning(root),
+    });
+  };
+  root = await render(<React.Profiler id="sign-in" onRender={record}><LoginScreen navigation={{ navigate: () => undefined }} /></React.Profiler>);
+  try {
+    await flush();
+    await pressLabel(root, "New here? Create an account");
+    await typeInto(root, "password", "the previous password");
+    await typeInto(root, "confirm password", "the previous password");
+    const trust = root.root.findAllByType(Text).find(node => node.props.children === "I trust this server");
+    expect(trust).toBeDefined();
+    await act(async () => trust!.props.onPress());
+
+    notices.hold();
+    observe = true;
+    await act(async () => { confirmation.resolve(); advanceLocalWriteScope(); });
+    await flush();
+    expect(disclosures).toEqual([{ password: "", confirmation: "", addressShown: false, warningShown: false }]);
+  } finally {
+    observe = false;
+    await act(async () => { confirmation.resolve(); replacementCheck.resolve(false); notices.release(); });
+    await act(async () => root!.unmount());
+  }
+});
+
+it("a retired retry button cannot replace a newer verified address", async () => {
+  const oldest = deferred<boolean>();
+  const check = vi.spyOn(api, "originPinChanged").mockReturnValueOnce(oldest.promise)
+    .mockResolvedValueOnce(true).mockResolvedValue(false);
+  const root = await render(host("visible"));
+  try {
+    await flush();
+    const retry = root.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Retry server check");
+    expect(retry).toBeDefined();
+    const retiredPress = retry!.props.onPress;
+    await act(async () => root.update(host("hidden")));
+    await act(async () => root.update(host("visible")));
+    await flush();
+    expect(changedWarning(root)).toBe(true);
+    await act(async () => retiredPress());
+    await flush();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(changedWarning(root)).toBe(true);
+  } finally {
+    await act(async () => oldest.resolve(false));
+    await act(async () => root.unmount());
+  }
+});
+
+it("a retained server save cannot interrupt a pending sign-in", async () => {
+  const pendingSalt = deferred<void>();
+  const salt = vi.spyOn(api, "saltFor").mockImplementation(async () => {
+    await pendingSalt.promise;
+    throw new Error("Controlled salt receipt ended");
+  });
+  const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  try {
+    await flush();
+    await pressLabel(root, "Change server");
+    const address = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(address).toBeDefined();
+    await act(async () => address!.props.onChangeText(nextUrl));
+    const save = root.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Save server");
+    expect(save).toBeDefined();
+    const priorSavePress = save!.props.onPress;
+    await typeInto(root, "username", "alice");
+    await typeInto(root, "password", "the pending credential");
+    await pressLabel(root, "Sign in");
+    await flush();
+    expect(salt).toHaveBeenCalledTimes(1);
+    await act(async () => priorSavePress());
+    await flush();
+    expect(await getBaseUrl()).toBe(oldUrl);
+    expect(inputByPlaceholder(root, "password").props.value).toBe("the pending credential");
+  } finally {
+    await act(async () => pendingSalt.resolve());
+    await act(async () => root.unmount());
+  }
+});
+
+it("an unmounted sign-in completion cannot start another server address check", async () => {
+  const response = deferred<{ salt: string }>();
+  const salt = vi.spyOn(api, "saltFor").mockReturnValueOnce(response.promise);
+  const check = vi.spyOn(api, "originPinChanged").mockResolvedValue(false);
+  const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  await flush();
+  await typeInto(root, "username", "alice");
+  await typeInto(root, "password", "the retired credential");
+  await pressLabel(root, "Sign in");
+  expect(salt).toHaveBeenCalledOnce();
+  await act(async () => root.unmount());
+
+  advanceLocalWriteScope();
+  await act(async () => response.resolve({ salt: Buffer.alloc(16, 2).toString("base64") }));
+  await flush();
+  expect(check).toHaveBeenCalledOnce();
+});
+
+it("an address write from a retired view cannot start a post-save storage probe", async () => {
+  const nativeReceipt = deferred<void>();
+  const read = storage.getItem.bind(storage);
+  const write = storage.setItem.bind(storage);
+  let committed = false;
+  let received = false;
+  let retired = false;
+  let retiredReads = 0;
+  const root = await render(host("visible"));
+  try {
+    await flush();
+    vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === BASE && retired) retiredReads += 1;
+      return read(key);
+    });
+    vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+      await write(key, value);
+      if (key === BASE && value === nextUrl) committed = true;
+      if (key === "@mindpattern/insecure_http_ok" && committed) { received = true; await nativeReceipt.promise; }
+    });
+    await pressLabel(root, "Change server");
+    const address = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(address).toBeDefined();
+    await act(async () => address!.props.onChangeText(nextUrl));
+    await pressLabel(root, "Save server");
+    await vi.waitFor(() => expect(received).toBe(true));
+    await act(async () => root.update(host("hidden")));
+    await act(async () => root.update(host("visible")));
+    retired = true;
+    await act(async () => nativeReceipt.resolve());
+    await flush();
+
+    expect(await read(BASE)).toBe(nextUrl);
+    expect(retiredReads).toBe(0);
+  } finally {
+    await act(async () => nativeReceipt.resolve());
+    await act(async () => root.unmount());
+  }
+});
+
+it("a server address receipt retired by a new credential scope starts only the replacement check", async () => {
+  const notices = controlScopeNotices();
+  const response = deferred<void>();
+  const read = storage.getItem.bind(storage);
+  const write = storage.setItem.bind(storage);
+  const check = vi.spyOn(api, "originPinChanged").mockResolvedValue(false);
+  let stored = false;
+  let held = false;
+  const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  try {
+    await flush();
+    vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+      await write(key, value);
+      if (key === BASE && value === nextUrl) stored = true;
+    });
+    vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      const value = await read(key);
+      if (key === BASE && stored && !held) {
+        held = true;
+        await response.promise;
+        advanceLocalWriteScope();
+      }
+      return value;
+    });
+    await pressLabel(root, "Change server");
+    const address = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(address).toBeDefined();
+    await act(async () => address!.props.onChangeText(nextUrl));
+    await pressLabel(root, "Save server");
+    await vi.waitFor(() => expect(held).toBe(true));
+    expect(check).toHaveBeenCalledTimes(1);
+    notices.hold();
+    await act(async () => response.resolve());
+    await flush();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(await getBaseUrl()).toBe(nextUrl);
+  } finally {
+    response.resolve();
+    await act(async () => notices.release());
+    await act(async () => root.unmount());
+  }
 });
 
 it("strict pin reads distinguish absence, unreadable values, and keystore failure while legacy reads stay tolerant", async () => {
@@ -299,7 +650,9 @@ it("an old verification cannot release the fence for a newer in-flight server wr
     expect(secondWriteHeld).toBe(true);
     await act(async () => firstReadGate.resolve()); await flush();
     expect(inputByPlaceholder(root, "password").props.editable).toBe(false);
-    expect(field.props.editable).toBe(false);
+    const currentField = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+    expect(currentField).toBeDefined();
+    expect(currentField!.props.editable).toBe(false);
     const save = root.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Save server");
     if (!save) throw new Error("SetupError: newer save button missing");
     expect(save.props.disabled).toBe(true);
@@ -452,6 +805,11 @@ it("a retained Activity login releases its retired attempt and clears credential
   if (!button) throw new Error("SetupError: no sign-in action");
   expect(button.props.disabled).not.toBe(true);
   expect(inputByPlaceholder(root, "password").props.value).toBe("");
+  await typeInto(root, "password", "a fresh sign-in password");
+  await act(async () => root.update(host("hidden")));
+  await act(async () => root.update(host("visible")));
+  await flush();
+  expect(inputByPlaceholder(root, "password").props.value).toBe("a fresh sign-in password");
   await act(async () => root.unmount());
 });
 
@@ -488,11 +846,141 @@ it("a retired dispatched registration immediately offers honest sign-in recovery
     await vi.waitFor(() => expect(requests).toBe(1), { timeout: 15000, interval: 20 });
     await act(async () => root.update(host("hidden"))); await act(async () => root.update(host("visible"))); await flush();
     expect(root.root.findAllByType(Text).some(node => node.props.children === "The previous account creation may have completed on the server used for that attempt. Return to that server and try signing in there before creating the account again.")).toBe(true);
+    expect(inputByPlaceholder(root, "confirm password").props.value).toBe("");
+    const priorRecovery = root.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Try signing in");
+    expect(priorRecovery).toBeDefined();
+    const retiredRecoveryPress = priorRecovery!.props.onPress;
+    await act(async () => root.update(host("hidden")));
+    await act(async () => root.update(host("visible")));
+    await flush();
+    await act(async () => retiredRecoveryPress());
+    expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Create account")).toBe(true);
     expect(requests).toBe(1); await pressLabel(root, "Try signing in");
     expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Sign in")).toBe(true);
+    expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Try signing in")).toBe(false);
     await act(async () => gate.resolve()); await flush(8); expect(requests).toBe(1); expect(await api.isLoggedIn()).toBe(false);
   } finally { gate.resolve(); await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 }, 30_000);
+
+it("reactivating a view after a definitive registration refusal does not invent an uncertain registration", async () => {
+  const register = vi.spyOn(api, "register").mockRejectedValueOnce(new ApiError(409, "Registration unavailable", "username_taken"));
+  const root = await render(host("visible"));
+  try {
+    await flush();
+    await pressLabel(root, "New here? Create an account");
+    await typeInto(root, "username", "alice");
+    await typeInto(root, "password", "Synthetic Passphrase 2026!");
+    await typeInto(root, "confirm password", "Synthetic Passphrase 2026!");
+    await act(async () => root.root.findByType(Switch).props.onValueChange(true));
+    await pressLabel(root, "Create account");
+    await vi.waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(register).toHaveBeenCalledOnce();
+
+    await act(async () => root.update(host("hidden")));
+    await act(async () => root.update(host("visible")));
+    await flush();
+    expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Try signing in")).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("a registration response retired at delivery clears its form while the replacement address is unreadable", async () => {
+  const notices = controlScopeNotices();
+  const response = deferred<void>();
+  const address = deferred<void>();
+  const read = storage.getItem.bind(storage);
+  let retired = false;
+  const register = vi.spyOn(api, "register").mockImplementation(async () => {
+    await response.promise;
+    retired = true;
+    advanceLocalWriteScope();
+    return { token: "previous-registration-token", user_id: "a".repeat(32), role: "user" };
+  });
+  const check = vi.spyOn(api, "originPinChanged").mockResolvedValueOnce(false)
+    .mockRejectedValue(new Error("Replacement pin storage unavailable"));
+  let root: ReturnType<typeof RTR.create> | undefined;
+  let observe = false;
+  const settledFrames: Array<{ password: string; confirmation: string; hasCurrentCheck: boolean }> = [];
+  const record = () => {
+    if (!observe || !root) return;
+    const submit = root.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Create account");
+    if (!submit || submit.props.accessibilityState.busy) return;
+    const alerts = root.root.findAllByType(Text).filter(node => node.props.accessibilityRole === "alert");
+    settledFrames.push({
+      password: inputByPlaceholder(root, "password").props.value,
+      confirmation: inputByPlaceholder(root, "confirm password").props.value,
+      hasCurrentCheck: alerts.some(node => node.props.children === "Checking the saved server address…" ||
+        node.props.children === "Could not verify the saved server address. Check the address before entering credentials."),
+    });
+  };
+  root = await render(<React.Profiler id="registration" onRender={record}><LoginScreen navigation={{ navigate: () => undefined }} /></React.Profiler>);
+  try {
+    await flush();
+    vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === BASE && retired) await address.promise;
+      return read(key);
+    });
+    await pressLabel(root, "New here? Create an account");
+    await typeInto(root, "username", "alice");
+    await typeInto(root, "password", "Synthetic Passphrase 2026!");
+    await typeInto(root, "confirm password", "Synthetic Passphrase 2026!");
+    await act(async () => root.root.findByType(Switch).props.onValueChange(true));
+    await pressLabel(root, "Create account");
+    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce());
+    notices.hold();
+    observe = true;
+    await act(async () => response.resolve());
+    await flush();
+
+    expect(settledFrames.length).toBeGreaterThan(0);
+    for (const frame of settledFrames) expect(frame).toEqual({ password: "", confirmation: "", hasCurrentCheck: true });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+    expect(inputByPlaceholder(root, "confirm password").props.value).toBe("");
+    expect(root.root.findAllByType(Text).filter(node => node.props.accessibilityLabel === "Selected server address")).toHaveLength(0);
+    expect(changedWarning(root)).toBe(false);
+    expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Try signing in")).toBe(true);
+    expect(await api.isLoggedIn()).toBe(false);
+  } finally {
+    observe = false;
+    await act(async () => { response.resolve(); address.resolve(); notices.release(); });
+    await act(async () => root!.unmount());
+  }
+});
+
+it("a stale native edit retires an active registration before the scope notice is delivered", async () => {
+  const notices = controlScopeNotices();
+  const response = deferred<{ token: string; user_id: string; role: string }>();
+  const register = vi.spyOn(api, "register").mockReturnValueOnce(response.promise);
+  const root = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  try {
+    await flush();
+    await pressLabel(root, "New here? Create an account");
+    await typeInto(root, "username", "alice");
+    await typeInto(root, "password", "Synthetic Passphrase 2026!");
+    await typeInto(root, "confirm password", "Synthetic Passphrase 2026!");
+    const oldInput = inputByPlaceholder(root, "password").props.onChangeText;
+    await act(async () => root.root.findByType(Switch).props.onValueChange(true));
+    await pressLabel(root, "Create account");
+    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce());
+    notices.hold();
+    advanceLocalWriteScope();
+    await act(async () => oldInput("a secret from the earlier rendered input"));
+    await flush();
+
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+    expect(inputByPlaceholder(root, "confirm password").props.value).toBe("");
+    expect(root.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Try signing in")).toBe(true);
+    expect(await api.isLoggedIn()).toBe(false);
+  } finally {
+    await act(async () => {
+      response.resolve({ token: "previous-registration-token", user_id: "a".repeat(32), role: "user" });
+      notices.release();
+    });
+    await act(async () => root.unmount());
+  }
+});
 
 it("a retired registration completion cannot release a newer pending registration", async () => {
   const first = deferred<void>(), second = deferred<void>(); let requests = 0;

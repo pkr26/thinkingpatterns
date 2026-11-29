@@ -309,6 +309,13 @@ it("preserves a valid formatted retained queue across local key rotation", async
   const migrated = JSON.parse((await storage.getItem(queueKey!))!);
   expect(migrated.items).toHaveLength(1);
   expect(migrated.items[0].clientEntryId).toBe(id);
+  const openRetainedEntry = () => envelopeCrypto.decrypt(
+    NEXT,
+    Buffer.from(migrated.items[0].blobB64, "base64"),
+    Buffer.from(JSON.stringify(["entry", USER, id])),
+  ).toString("utf8");
+  expect(openRetainedEntry).not.toThrow();
+  expect(openRetainedEntry()).toBe("retained entry");
 });
 
 

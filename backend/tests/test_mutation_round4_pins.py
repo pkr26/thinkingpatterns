@@ -272,7 +272,10 @@ async def test_measure_page_fails_closed_when_the_collection_moves_mid_read(clie
     monkeypatch.setattr(measures_api, "current_measures_revision", moving_revision)
     page = await client.get("/api/measures", headers=emu.headers)
     assert page.status_code == 409, page.text
-    assert page.json()["code"] == "collection_changed"
+    assert page.json() == {
+        "code": "collection_changed",
+        "detail": "measures changed while paging; retry the request",
+    }
 
 
 async def test_therapist_measure_mirror_fails_closed_when_the_collection_moves(client, monkeypatch):

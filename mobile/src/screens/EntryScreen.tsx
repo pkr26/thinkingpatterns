@@ -629,6 +629,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
         void Promise.resolve().then(refreshActiveDays).catch(() => {});
       } catch (err) {
         if (!canPublishSaveFailure()) return;
+        // A retired request may already have committed. Keep the draft
+        // available and let the current owner determine what to do with it.
+        if (err instanceof ApiError && err.code === "stale_operation") return;
         if (err instanceof ApiError && err.status === 401) {
           // Session expired: the client's unauthorized hook has already
           // locked the vault app-wide (vault.lock() here is belt-and-braces

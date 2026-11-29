@@ -14,8 +14,8 @@ export function pearson(xs: number[], ys: number[]): number | null {
   let sxx = 0;
   let syy = 0;
   let sxy = 0;
-  for (let i = 0; i < xs.length; i++) {
-    const dx = xs[i]! - mx;
+  for (const [i, x] of xs.entries()) {
+    const dx = x - mx;
     const dy = ys[i]! - my;
     sxx += dx * dx;
     syy += dy * dy;
@@ -24,6 +24,9 @@ export function pearson(xs: number[], ys: number[]): number | null {
   if (sxx <= 0 || syy <= 0) return null;
   return sxy / Math.sqrt(sxx * syy);
 }
+
+const seriesTerms = Array.from({ length: 39 }, (_, index) => index + 1);
+const continuedFractionLevels = Array.from({ length: 60 }, (_, index) => 60 - index);
 
 /**
  * Complementary error function, implemented from first principles so the
@@ -49,7 +52,7 @@ export function erfc(x: number): number {
     const x2 = ax * ax;
     let term = ax; // n = 0: x/(0!·1)
     let sum = term;
-    for (let n = 1; n < 40; n++) {
+    for (const n of seriesTerms) {
       term *= -x2 / n; // x^{2n+1}/(n!·(2n+1)) from the previous term: × x²/n, × (2n−1)/(2n+1)
       term *= (2 * n - 1) / (2 * n + 1);
       sum += term;
@@ -59,7 +62,7 @@ export function erfc(x: number): number {
   } else {
     // Backward recurrence of the A&S 7.1.14 continued fraction.
     let f = 0.0;
-    for (let k = 60; k >= 1; k--) {
+    for (const k of continuedFractionLevels) {
       f = (k / 2.0) / (ax + f);
     }
     result = Math.exp(-ax * ax) / ((ax + f) * Math.sqrt(Math.PI));

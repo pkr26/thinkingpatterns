@@ -12,6 +12,7 @@ import { recordMood } from "../src/moodLog";
 import { setKvBackendForTests } from "../src/kvstore";
 import { vault } from "../src/vault";
 import { __setLocaleForTests, t } from "../src/strings";
+import * as strings from "../src/strings";
 import { resetTestState, installSession } from "./helpers/api";
 import { isDisabled, press, pressAria, render, textOf, textOfNode, typeArea, typeInto } from "./helpers/rtr";
 import { publicSurface } from "./helpers/publicSurface";
@@ -50,6 +51,20 @@ it.each([0, 0.49, 0.5, -0.5])("uses the public calendar's non-color mood underli
   await recordMood(reference, owner, "2026-10-06", value); const root = await mount([]), day = root.root.findAllByType("button").find(node => String(node.props["aria-label"]).startsWith("2026-10-06"))!;
   expect(day.props["aria-label"]).toContain("2026-10-06");
   if (Math.abs(value) < 0.5) expect(day.props.style.borderBottom).toBeUndefined(); else expect(day.props.style.borderBottom).toMatch(/^1px solid /);
+});
+
+it("keeps the calendar's weekday initials within three characters for longer native abbreviations", async () => {
+  const monday = new Date(Date.UTC(2023, 0, 2));
+  const frenchMonday = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" }).format(monday);
+  expect(frenchMonday.length).toBeGreaterThan(3);
+  const locale = vi.spyOn(strings, "dateLocaleTag").mockReturnValue("fr-FR");
+  try {
+    const root = await mount([]);
+    const labels = root.root.findAllByType("span").filter((node) => node.props.className === "cal-weekday").map(textOfNode);
+    expect(labels).toHaveLength(7);
+    expect(labels[0]).toBe(frenchMonday.slice(0, 3));
+    expect(labels.every((label) => label.length <= 3)).toBe(true);
+  } finally { locale.mockRestore(); }
 });
 it.each(["new", "shown today", "read failure", "write failure", "retired during stamp"] as const)("provides calm crisis support after committing an edited entry: %s", async state => {
   if (state === "shown today") await crisis.recordCrisisDialogShown(owner, "2026-10-05");

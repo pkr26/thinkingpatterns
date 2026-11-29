@@ -27,6 +27,7 @@ def test_backup_oracle_executes_helper_independent_of_formatting(tmp_path):
 
 def test_complete_staging_boot_and_single_fault_refusals(monkeypatch):
     rows = []
+    monkeypatch.setattr(infra, "VENV_PY", Path(sys.executable))
     monkeypatch.setattr(infra, "verdict", lambda *row: rows.append(row))
     infra.g3_config_and_hygiene()
     config_rows = [
@@ -50,6 +51,7 @@ def test_complete_staging_boot_and_single_fault_refusals(monkeypatch):
 
 def test_unrelated_config_failure_cannot_satisfy_expected_refusal(monkeypatch):
     rows = []
+    monkeypatch.setattr(infra, "VENV_PY", Path(sys.executable))
     monkeypatch.setattr(infra, "verdict", lambda *row: rows.append(row))
     infra._boot_check(
         "wrong-fault",

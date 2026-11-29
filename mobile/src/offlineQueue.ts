@@ -207,7 +207,9 @@ function normalizeEntry(raw: unknown): QueuedEntry | null {
     blobB64: item.blobB64,
     entryDate: item.entryDate,
   };
-  if (typeof item.attempts === "number" && Number.isFinite(item.attempts)) normalized.attempts = item.attempts;
+  if (typeof item.attempts === "number" && Number.isSafeInteger(item.attempts) && item.attempts >= 0) {
+    normalized.attempts = item.attempts;
+  }
   if (typeof item.notBefore === "number" && Number.isFinite(item.notBefore)) normalized.notBefore = item.notBefore;
   return normalized;
 }
@@ -263,7 +265,7 @@ async function appendQuarantine(scope: QueueScope, raw: string, generation: numb
   // quarantined bytes the promise above exists to keep. An oversize retained
   // record cannot wedge the scope either: readItems' catch already degrades
   // an unreadable quarantine row to a silent drop without rejecting.
-  while (records.length > MAX_QUARANTINE_RECORDS) records.shift();
+  records.splice(0, Math.max(0, records.length - MAX_QUARANTINE_RECORDS));
   while (records.length > 1 && quarantineBytes(records) > MAX_QUEUE_BYTES) records.shift();
   await AsyncStorage.setItem(scope.quarantine, JSON.stringify({ v: 1, records }));
 }
@@ -351,7 +353,7 @@ async function appendRejected(scope: QueueScope, items: QueuedEntry[], generatio
   // exceeds the cap (possible through a restored/tampered queue row, which
   // readItems does not re-cap on read) stays recoverable instead of being
   // silently destroyed by the very loop promising to keep it.
-  while (existing.length > MAX_REJECTED_LENGTH) existing.shift();
+  existing.splice(0, Math.max(0, existing.length - MAX_REJECTED_LENGTH));
   while (existing.length > 1 && serializedBytes(existing) > MAX_QUEUE_BYTES) existing.shift();
   if (!wipedSince(generation)) await writeItems(scope.rejected, existing);
 }

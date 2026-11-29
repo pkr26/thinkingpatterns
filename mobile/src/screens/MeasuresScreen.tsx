@@ -130,16 +130,23 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
   const [status, setStatus] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<InlineStatusTone>("ok");
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mounted = useRef(true);
+  const viewLifetime = useRef<object | null>(null);
   const loadGeneration = useRef(0);
   // A completed provider receipt still belongs to the view, account and
   // exact vault generation that admitted it. Unmounting cannot authorize
   // a follow-up request, write or dialog in a later session.
   const beginOperation = () => {
-    if (!mounted.current || !vault.isUnlocked()) return null;
+    const lifetime = viewLifetime.current;
+    if (lifetime === null || !vault.isUnlocked()) return null;
     const owner = vault.ownerUserId(), key = vault.get().dataKey, epoch = localWriteScopeEpoch();
+    const keyGeneration = vault.dataKeyGeneration();
     if (!owner) return null;
-    return { owner, key, current: () => mounted.current && epoch === localWriteScopeEpoch() && vault.isUnlocked() && vault.ownerUserId() === owner && vault.get().dataKey === key };
+    return {
+      owner,
+      key,
+      current: () => viewLifetime.current === lifetime && epoch === localWriteScopeEpoch() &&
+        vault.dataKeyGeneration() === keyGeneration,
+    };
   };
   /** The pending record the current in-progress answers belong to (audit
    *  LOW, 2026-09-26): completed answers are persisted BEFORE their send
@@ -166,10 +173,10 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
     statusTimer.current = setTimeout(() => setStatus(null), STATUS_MS);
   };
 
-  useEffect(() => {
-    mounted.current = true;
+  React.useLayoutEffect(() => {
+    viewLifetime.current = {};
     return () => {
-      mounted.current = false;
+      viewLifetime.current = null;
       if (statusTimer.current) clearTimeout(statusTimer.current);
     };
   }, []);
@@ -395,7 +402,9 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
       // The snapshot dies with the submit, success or failure.
       if (keyCopy) keyCopy.fill(0);
       submitting.current = false;
-      if (mounted.current) setBusy(false);
+      // A hidden Activity can retain its state. Finish the only submitted
+      // operation's busy indicator even if its result was retired.
+      setBusy(false);
     }
   };
 
@@ -428,7 +437,7 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
       } catch {
         // Locked vault / dead storage: the record stays; nothing to show.
       } finally {
-        if (mounted.current) setRestoring(false);
+        setRestoring(false);
       }
     })();
   },

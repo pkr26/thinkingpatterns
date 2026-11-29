@@ -89,8 +89,26 @@ it("matches the independent server fingerprint and treats unsupported legacy rep
   const der = Buffer.from(encoded, "base64");
   const honest = nodeCrypto.createHash("sha256").update(der).digest("hex").slice(0, 16);
   expect(honest).toBe("5cd252fb0ce89324");
+  const mismatch = `0${honest.slice(1)}`;
+  const charCodeAt = String.prototype.charCodeAt;
+  const positions: number[] = [];
+  const observe = vi.spyOn(String.prototype, "charCodeAt").mockImplementation(function (this: string, index: number) {
+    const chars = String(this);
+    if (chars === mismatch) {
+      if (index < 0 || index >= mismatch.length) throw new Error("Fingerprint comparison exceeded its finite operation budget");
+      positions.push(index);
+    }
+    return Reflect.apply(charCodeAt, this, [index]) as number;
+  });
+  let matches: boolean | null;
+  try {
+    matches = serverFingerprintMatches(encoded, mismatch);
+  } finally {
+    observe.mockRestore();
+  }
+  expect(matches).toBe(false);
+  expect(positions).toEqual(Array.from({ length: mismatch.length }, (_, i) => i));
   expect(serverFingerprintMatches(encoded, honest)).toBe(true);
-  expect(serverFingerprintMatches(encoded, honest === "0000000000000000" ? "1111111111111111" : "0000000000000000")).toBe(false);
   for (const unsupported of ["", honest.toUpperCase(), `x${honest}`, `${honest}x`, honest.slice(1), `${honest}${honest}`]) expect(serverFingerprintMatches(encoded, unsupported)).toBeNull();
 });
 

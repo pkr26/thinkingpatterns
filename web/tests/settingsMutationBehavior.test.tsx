@@ -10,9 +10,10 @@ import { kv, setKvBackendForTests, StorageCommitError, StorageReadError } from "
 import { vault } from "../src/vault";
 import { __setLocaleForTests, applyLanguagePref, getLanguagePref, t } from "../src/strings";
 import { readMeasureCadence, writeMeasureCadence } from "../src/measureCadence";
+import * as cadenceService from "../src/measureCadence";
 import { readThemePref } from "../src/theme";
 import { installSession, resetTestState, stubFetch, jsonResponse } from "./helpers/api";
-import { isDisabled, press, pressSwitch, render, textOf, textOfNode, typeInto } from "./helpers/rtr";
+import { buttonByLabel, isDisabled, press, pressSwitch, render, textOf, textOfNode, typeInto } from "./helpers/rtr";
 import { publicSurface } from "./helpers/publicSurface";
 import { pendingLocalErasures } from "../src/localErasure";
 
@@ -607,11 +608,16 @@ it.each(["fresh", "failed"] as const)("refreshes access history from its first n
   if (outcome === "fresh") vi.mocked(api.accessLogPage).mockResolvedValueOnce({ rows: [row("fresh-completed-access")], nextCursor: null }); else vi.mocked(api.accessLogPage).mockRejectedValueOnce(new ApiError(503, "First access page unavailable")); await press(root, t("settings.llmRetry")); await flush(); expect(textOf(root)).not.toContain("old-completed-access"); expect(root.root.findAllByType("button").some(node => textOfNode(node) === t("settings.showMore"))).toBe(false); if (outcome === "fresh") expect(textOf(root)).toContain("fresh-completed-access");
 });
 
-it("consumes the old export receipt while the user's accepted native upgrade proof is still being obtained", async () => {
+it("consumes the old export receipt while upgrading without restoring a stale v1 reminder", async () => {
+  const hintKey = `mindpattern.rekeyHint.${owner}`;
+  await kv.setItem(hintKey, "1");
   vi.spyOn(api, "exportAccountTicket").mockResolvedValue({ ticket: "actual-one-time-export", expires_in: 60 }); vi.spyOn(platform, "requestAccountDownload").mockReturnValue(true); const root = await mount(); await press(root, t("settings.export")); await flush(); expect(textOf(root)).toContain(t("settings.exportOk")); const gate = deferred<{ salt: string }>(); vi.spyOn(auth, "saltFor").mockReturnValue(gate.promise); vi.spyOn(api, "openProcessingSession").mockResolvedValue({ session_token: "native-upgrade-proof", expires_in: 300 }); vi.spyOn(api, "upgradeKeyEnvelope").mockResolvedValue(null); await typeInto(root, t("settings.upgradePasswordField"), "a-fresh-long-passphrase-7"); await press(root, t("settings.upgradeButton"));
   try { expect(textOf(root)).not.toContain(t("settings.exportOk")); }
   finally { await act(async () => { gate.resolve({ salt: Buffer.alloc(16, 23).toString("base64") }); }); for (let i = 0; i < 300 && root.root.findAllByType("button").some(node => textOfNode(node) === t("settings.working")); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 2)); }); await flush(); }
   expect(api.upgradeKeyEnvelope).toHaveBeenCalledTimes(1);
+  expect(textOf(root)).toContain(t("settings.upgradeDoneNote"));
+  expect(await kv.getItem(hintKey)).toBeNull();
+  expect(textOf(root)).not.toContain(t("settings.rekeyHintNote"));
 });
 
 it("keeps the newer public retry's cadence when an earlier native preference read returns late in the same account", async () => {
@@ -716,14 +722,112 @@ it.each(["llm accepted", "voice accepted", "llm failed", "voice failed"] as cons
   await act(async () => { boundary.endsWith("accepted") ? gate.resolve(llmAction ? llm(true) : voice(true)) : gate.reject(new ApiError(503, "Retired native consent failure")); }); await flush(); expect(textOf(root)).not.toContain(t(llmAction ? "settings.llmEnabledNote" : "settings.voiceEnabledNote")); expect(textOf(root)).not.toContain(t(llmAction ? "settings.llmToggleFailed" : "settings.voiceToggleFailed")); expect(root.root.findAllByType("button").find(button => button.props.role === "switch" && String(button.props["aria-label"] ?? "").includes(t(llmAction ? "settings.llmStatusOff" : "settings.voiceStatusOff")))?.props["aria-checked"]).toBe(false);
 });
 
-it.each(["v2 read", "v1 sweep"] as const)("keeps old native policy loading after a retired durable hint %s receipt", async boundary => {
-  const hintKey = `mindpattern.rekeyHint.${owner}`; await kv.setItem(hintKey, "1"); vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: boundary === "v2 read" ? "v2" : "v1", salt: "", kdf_params: null, wrapped_data_key: null });
+it.each(["v2 read", "v2 fault", "v1 sweep"] as const)("keeps old native policy loading after a retired durable hint %s receipt", async boundary => {
+  const hintKey = `mindpattern.rekeyHint.${owner}`; await kv.setItem(hintKey, "1"); vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: boundary.startsWith("v2") ? "v2" : "v1", salt: "", kdf_params: null, wrapped_data_key: null });
   const gate = deferred<void>(), began = deferred<void>(), actualRead = kv.getItem.bind(kv), actualRemove = kv.removeItem.bind(kv); let paused = false;
-  if (boundary === "v2 read") vi.spyOn(kv, "getItem").mockImplementation(async (...args) => { const value = await actualRead(...args); if (!paused && args[0] === hintKey) { paused = true; began.resolve(); await gate.promise; } return value; });
+  if (boundary.startsWith("v2")) vi.spyOn(kv, "getItem").mockImplementation(async (...args) => { const value = await actualRead(...args); if (!paused && args[0] === hintKey) { paused = true; began.resolve(); await gate.promise; if (boundary === "v2 fault") throw new StorageReadError("Retired key-reminder read failed"); } return value; });
   else vi.spyOn(kv, "removeItem").mockImplementation(async (...args) => { await actualRemove(...args); if (!paused && args[0] === hintKey) { paused = true; began.resolve(); await gate.promise; } });
   const root = await render(<SettingsView onLockdown={() => {}} />);
   try { await began.promise; await flush(); const before = publicSurface(root.toJSON()); clearSession(); installSession("replacement-native-hint-owner", "replacement-native-hint-user"); vault.unlock({ authKey: new Uint8Array(32).fill(73), dataKey: new Uint8Array(32).fill(75) }, "replacement-native-hint-owner"); await act(async () => { gate.resolve(); }); await flush(); expect(publicSurface(root.toJSON())).toBe(before); }
   finally { await act(async () => { gate.resolve(); }); await flush(); }
+});
+
+it("does not show a cadence read error while the first preference read is pending", async () => {
+  const gate = deferred<Awaited<ReturnType<typeof readMeasureCadence>>>();
+  const called = deferred<void>();
+  const read = vi.spyOn(cadenceService, "readMeasureCadence").mockImplementation(() => { called.resolve(); return gate.promise; });
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  const preference = { enabled: false, intervalWeeks: 4, snoozedUntil: null } as const;
+  try {
+    await called.promise;
+    expect(textOf(root)).not.toContain(t("settings.cadenceReadFailed"));
+    await act(async () => gate.resolve(preference));
+    await flush();
+    expect(textOf(root)).toContain(t("settings.remindMeasures"));
+  } finally { gate.resolve(preference); read.mockRestore(); }
+});
+
+it("keeps an older owner's key hint when its write permit finishes after replacement", async () => {
+  const slot = `mindpattern.rekeyHint.${owner}`;
+  await kv.setItem(slot, "1");
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v2", salt: "", kdf_params: null, wrapped_data_key: null });
+  const root = await mount();
+  const permit = kv.captureWritePermit.bind(kv);
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const capture = vi.spyOn(kv, "captureWritePermit").mockImplementation(async (...args) => {
+    const original = await permit(...args);
+    entered.resolve();
+    await gate.promise;
+    return original;
+  });
+  try {
+    await press(root, t("settings.rekeyHintDismiss"));
+    await entered.promise;
+    installSession("current-hint-owner");
+    vault.unlock({ authKey: new Uint8Array(32).fill(13), dataKey: new Uint8Array(32).fill(14) }, "current-hint-owner");
+    await act(async () => gate.resolve());
+    await flush();
+    expect(await kv.getItem(slot)).toBe("1");
+  } finally { gate.resolve(); capture.mockRestore(); }
+});
+
+it("does not update replacement settings after an older owner's reminder deletion succeeds", async () => {
+  const previousSlot = `mindpattern.rekeyHint.${owner}`;
+  const nextOwner = "successor-hint-owner";
+  const nextSlot = `mindpattern.rekeyHint.${nextOwner}`;
+  await kv.setItem(previousSlot, "1");
+  await kv.setItem(nextSlot, "1");
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v2", salt: "", kdf_params: null, wrapped_data_key: null });
+  vi.mocked(api.meta).mockRejectedValue(new ApiError(503, "Metadata unavailable"));
+  const root = await mount();
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const remove = kv.removeItem.bind(kv);
+  const deletion = vi.spyOn(kv, "removeItem").mockImplementation(async (...args) => {
+    await remove(...args);
+    if (args[0] === previousSlot) { entered.resolve(); await gate.promise; }
+  });
+  try {
+    await press(root, t("settings.rekeyHintDismiss"));
+    await entered.promise;
+    installSession(nextOwner);
+    vault.unlock({ authKey: new Uint8Array(32).fill(25), dataKey: new Uint8Array(32).fill(26) }, nextOwner);
+    await press(root, t("settings.llmRetry"));
+    await flush();
+    const reads = vi.mocked(api.meta).mock.calls.length;
+    await act(async () => gate.resolve());
+    await flush();
+    expect(vi.mocked(api.meta)).toHaveBeenCalledTimes(reads);
+    expect(await kv.getItem(previousSlot)).toBeNull();
+    expect(await kv.getItem(nextSlot)).toBe("1");
+    expect(textOf(root)).toContain(t("settings.rekeyHintNote"));
+  } finally { gate.resolve(); deletion.mockRestore(); }
+});
+
+it("hides v2 key hints while a v1 retry is still resolving its local reminder", async () => {
+  const slot = `mindpattern.rekeyHint.${owner}`;
+  await kv.setItem(slot, "1");
+  vi.mocked(api.meta).mockRejectedValueOnce(new ApiError(503, "Metadata temporarily unavailable"));
+  vi.mocked(api.keyEnvelope)
+    .mockResolvedValueOnce({ key_scheme: "v2", salt: "", kdf_params: null, wrapped_data_key: null })
+    .mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null });
+  const root = await mount();
+  expect(textOf(root)).toContain(t("settings.rekeyHintNote"));
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const get = kv.getItem.bind(kv);
+  const read = vi.spyOn(kv, "getItem").mockImplementation(async (name) => {
+    if (name === slot) { entered.resolve(); await gate.promise; }
+    return get(name);
+  });
+  try {
+    await press(root, t("settings.llmRetry"));
+    await entered.promise;
+    await flush();
+    expect(textOf(root)).not.toContain(t("settings.rekeyHintNote"));
+    expect(buttonByLabel(root, t("settings.rekeyHintDismiss"))).toBe(false);
+  } finally { await act(async () => gate.resolve()); await flush(); read.mockRestore(); }
 });
 
 it("continues the live v1 policy load after actually sweeping its durable stale rekey hint", async () => {

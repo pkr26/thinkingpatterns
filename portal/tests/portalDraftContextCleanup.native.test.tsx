@@ -105,3 +105,38 @@ it("commits the old patient's visible writing before a same-view context handoff
     }
   }
 });
+
+it("keeps drafts and encryption keys scoped when one mounted view changes context", async () => {
+  const oldKey = new Uint8Array(32).fill(17);
+  const newKey = new Uint8Array(32).fill(29);
+  const newState: DraftState = { text: { general: "Replacement context writing" }, editing: null, pending: {} };
+  const rows = new Map([
+    [slot(previous), sealed(oldKey, previous, storedState)],
+    [slot(replacement), sealed(newKey, replacement, newState)],
+  ]);
+  runTestControl(setKvBackendForTests, {
+    getItem: async id => rows.get(id) ?? null,
+    setItem: async (id, value) => { rows.set(id, value); },
+    removeItem: async id => { rows.delete(id); },
+  });
+  function Harness({ context, keyBytes }: { context: Context; keyBytes: Uint8Array<ArrayBuffer> }) {
+    const draft = usePortalDrafts(context.owner, context.patient, keyBytes, []);
+    return <output>{draft.restored ? draft.state.text.general : "Loading"}</output>;
+  }
+  const root = await render(<Harness context={previous} keyBytes={oldKey} />);
+  const displayed = () => root.root.findByType("output").children.join("");
+  try {
+    await vi.waitFor(() => expect(displayed()).toBe(storedState.text.general));
+    await act(async () => { root.update(<Harness context={replacement} keyBytes={newKey} />); });
+    expect(displayed()).not.toBe(storedState.text.general);
+    await vi.waitFor(() => expect(displayed()).toBe(newState.text.general));
+  } finally {
+    try { await act(async () => root.unmount()); }
+    finally {
+      await drainPortalDraftWritesForTests();
+      runTestControl(setKvBackendForTests, null);
+    }
+  }
+  expect(opened(oldKey, previous, rows.get(slot(previous))!)).toEqual({ v: 1, state: storedState });
+  expect(opened(newKey, replacement, rows.get(slot(replacement))!)).toEqual({ v: 1, state: newState });
+});

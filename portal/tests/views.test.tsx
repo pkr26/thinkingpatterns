@@ -2368,6 +2368,31 @@ describe("PatientView idempotent note creation (2026-09-26 audit round, L)", () 
     }
   });
 
+  it("shows the local storage failure when recording a note conflict fails", async () => {
+    const { kv } = await import("../src/kvstore");
+    const write = vi.spyOn(kv, "setItem");
+    const failure = "Keep this note open until local storage is available.";
+    mockedApi.createNote.mockImplementationOnce(async () => {
+      write.mockRejectedValueOnce(new Error(failure));
+      throw new ApiError(409, "note ID already used", "conflict");
+    });
+    const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
+    try {
+      await flush();
+      await typeTextarea(root, "Note about this patient…", "Writing that still needs saving.");
+      await saveNoteToCompletion(root);
+      const alerts = root.root.findAllByProps({ role: "alert" }).map(rtr.textOfNode);
+      expect(alerts).toContain(failure);
+      expect(root.root.findByType("textarea").props.value).toBe("Writing that still needs saving.");
+    } finally {
+      try { await act(async () => root.unmount()); }
+      finally {
+        await drainPortalDraftWritesForTests();
+        write.mockRestore();
+      }
+    }
+  });
+
   it("M-2 (2026-09-28): a 409 version_conflict burns the id too — the retry mints a FRESH client_note_id and succeeds", async () => {
     // A manual re-press re-encrypts with a fresh GCM nonce, so the uploaded
     // bytes differ from the stored note and the backend (commit 7b7337a)

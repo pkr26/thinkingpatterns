@@ -382,8 +382,11 @@ it("a superseded authentication cleanup reports its original failure before unav
   expect(await api.getUserId()).toBe(OTHER); expect(await api.isLoggedIn()).toBe(true);
 });
 it("reports transition retirement before a mismatched native owner can choose different public copy", async () => {
-  await api.setSession("existing-token", OTHER, "bob"); const read = secureStore.getItem; let retired = false;
-  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => { const value = await read(slot); if (slot === OWNER) { retired = true; changeLocalSessionOwner(USER); } return value; });
+  await api.setSession("existing-token", OTHER, "bob");
+  // The local owner can have been admitted before its native tuple is published.
+  changeLocalSessionOwner(USER);
+  const read = secureStore.getItem; let retired = false;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => { const value = await read(slot); if (slot === OWNER) { retired = true; changeLocalSessionOwner(OTHER); } return value; });
   await expect(api.retireDeletedSession(USER)).rejects.toMatchObject({ status: 0, code: "stale_operation", message: "A newer account/server transition superseded this operation" }); expect(retired).toBe(true);
 });
 

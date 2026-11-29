@@ -373,6 +373,7 @@ async def test_ownerless_audio_tombstone_blocks_account_purge_completion(
     async with architecture_sessionmaker() as session:
         blocked = await purge_one_account_page(session, settings, owner_id=owner)
         await session.commit()
+        assert blocked.found
         assert blocked.backlog
         assert await session.get(AccountDeletionJob, owner) is not None
 
@@ -388,7 +389,7 @@ async def test_ownerless_audio_tombstone_blocks_account_purge_completion(
 
 @pytest.mark.parametrize(
     ("deleted_role", "counterpart_revision"),
-    [("user", "patients_revision"), (ROLE_THERAPIST, "consents_revision")],
+    [("user", "patients_revision"), ("therapist", "consents_revision")],
 )
 async def test_consent_purge_bumps_counterpart_snapshot_in_both_directions(
     architecture_sessionmaker,
@@ -399,7 +400,7 @@ async def test_consent_purge_bumps_counterpart_snapshot_in_both_directions(
     counterpart = new_id()
     patient_id = owner if deleted_role == "user" else counterpart
     therapist_id = counterpart if deleted_role == "user" else owner
-    counterpart_role = ROLE_THERAPIST if deleted_role == "user" else "user"
+    counterpart_role = "therapist" if deleted_role == "user" else "user"
     settings = Settings(environment="development")
     async with architecture_sessionmaker() as session:
         deleted_user = _user(owner, f"deleted-{owner}", role=deleted_role)
@@ -440,7 +441,7 @@ async def test_consent_purge_bumps_counterpart_snapshot_in_both_directions(
 
 @pytest.mark.parametrize(
     ("deleted_role", "counterpart_revision"),
-    [("user", "patients_revision"), (ROLE_THERAPIST, "consents_revision")],
+    [("user", "patients_revision"), ("therapist", "consents_revision")],
 )
 async def test_consent_purge_fails_before_delete_when_counterpart_revision_is_exhausted(
     architecture_sessionmaker,
@@ -451,7 +452,7 @@ async def test_consent_purge_fails_before_delete_when_counterpart_revision_is_ex
     counterpart = new_id()
     patient_id = owner if deleted_role == "user" else counterpart
     therapist_id = counterpart if deleted_role == "user" else owner
-    counterpart_role = ROLE_THERAPIST if deleted_role == "user" else "user"
+    counterpart_role = "therapist" if deleted_role == "user" else "user"
     consent_id = new_id()
     async with architecture_sessionmaker() as session:
         deleted_user = _user(owner, f"deleted-max-{owner}", role=deleted_role)

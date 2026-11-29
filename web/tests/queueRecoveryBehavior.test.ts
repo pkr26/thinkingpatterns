@@ -85,7 +85,7 @@ it("keeps exactly fifty evidence records and accepts an exact 250KB evidence dra
   const { queue, quarantine } = await slots(); const prior = Array.from({ length: 49 }, (_, i) => `evidence-${i}`), newest = "new corrupt ciphertext";
   records.set(quarantine, JSON.stringify({ v: 1, records: prior })); records.set(queue, newest); await queueLength();
   expect(JSON.parse(records.get(quarantine)!).records).toEqual([...prior, newest]); expect(await queueEvictionSummary()).toEqual({ rejected: 0, quarantine: 0 });
-  const large = Array.from({ length: 8 }, (_, i) => `${i}`.repeat(31_000));
+  const large = Array.from({ length: 8 }, (_, i) => `${i}${"é".repeat(15_499)}`);
   const overhead = new TextEncoder().encode(JSON.stringify({ v: 1, records: [...large, "", newest] })).length;
   const padded = [...large, "p".repeat(250_000 - overhead)]; records.set(quarantine, JSON.stringify({ v: 1, records: padded })); records.set(queue, newest);
   await queueLength(); expect(new TextEncoder().encode(records.get(quarantine)!).length).toBe(250_000); expect(JSON.parse(records.get(quarantine)!).records).toEqual([...padded, newest]);
@@ -124,6 +124,22 @@ it("applies a real jittered pause and increases it after another failed attempt"
   const post = vi.spyOn(api, "createEntry").mockRejectedValue(new ApiError(503, "temporary")); await flushQueue(owner);
   vi.setSystemTime(1_022_499); await flushQueue(owner); expect(post).toHaveBeenCalledTimes(1); vi.setSystemTime(1_022_500); await flushQueue(owner); expect(post).toHaveBeenCalledTimes(2);
   vi.setSystemTime(1_067_499); await flushQueue(owner); expect(post).toHaveBeenCalledTimes(2); vi.setSystemTime(1_067_500); await flushQueue(owner); expect(post).toHaveBeenCalledTimes(3);
+});
+it.each([-100, 0.5, Number.MAX_VALUE])("uses the ordinary first retry interval for an invalid restored attempt count: %s", async attempts => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(1_000_000);
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
+  await enqueue(entry("restored-attempt", { attempts }));
+  const post = vi.spyOn(api, "createEntry").mockRejectedValue(new ApiError(503, "temporary"));
+  await flushQueue(owner);
+
+  vi.setSystemTime(1_022_499);
+  await flushQueue(owner);
+  expect(post).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(1_022_500);
+  await flushQueue(owner);
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(await queueLength(owner)).toBe(1);
 });
 it("does not begin a flush without a live session, and refuses queue access without an explicit account", async () => {
   clearSession(); expect(await flushQueue(owner)).toBe(0);

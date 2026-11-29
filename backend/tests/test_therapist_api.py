@@ -96,6 +96,7 @@ async def test_therapist_register_login_me(client):
     th = TherapistEmulator("dromega", "pw-therapist", "Dr. Omega")
     body = await th.register(client)
     assert body["role"] == "therapist"
+    assert body["mfa_enrollment_required"] is True
 
     login = await th.login(client)
     assert login["role"] == "therapist"
@@ -164,7 +165,7 @@ async def test_therapist_username_namespace_shared_with_patients(client):
     }
     response = await client.post("/api/therapist/register", json=payload)
     assert response.status_code == 409
-    assert response.json()["code"] == "conflict"
+    assert response.json() == {"code": "conflict", "detail": "username already taken"}
 
 
 async def test_therapist_register_conflict_counts_against_name_bucket(client):
@@ -1239,6 +1240,10 @@ class TestAuditAndCascades:
         await th.register(client)
         response = await client.request("DELETE", "/api/therapist/account", headers=th.headers)
         assert response.status_code == 422
+        assert response.json() == {
+            "code": "validation_error",
+            "detail": "account verifier required (X-Account-Verifier header)",
+        }
 
     async def test_therapist_account_delete_survives_a_sharing_shutdown(self, client, app):
         """2026-09-26 audit follow-up (deletion-availability reversal):

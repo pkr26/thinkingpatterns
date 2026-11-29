@@ -6,6 +6,7 @@ import {Alert,Switch,Text,TextInput,TouchableOpacity} from "react-native";
 import {TherapistShareScreen} from "../../src/screens/TherapistShareScreen";
 import {api,getBaseUrl,setBaseUrl,SHARING_DISCLOSURE_VERSION} from "../../src/api/client";
 import {vault} from "../../src/vault";
+import {t as tr} from "../../src/strings";
 import {SessionProvider,useSession} from "../../src/store";
 import {emitAppState} from "../helpers/rnMock";
 import {setSecureStoreBackend} from "../../src/secureStore";
@@ -55,6 +56,11 @@ function installServer(){vi.stubGlobal("fetch",async(url:string,init:RequestInit
 async function flush(){await act(async()=>{for(let turn=0;turn<80;turn++)await Promise.resolve();});}
 function NativeProtectedRoute(){const session=useSession();return session.authStatus==="loggedIn"&&session.unlocked?<TherapistShareScreen navigation={nav}/>:<Text>Native sharing route locked</Text>;}
 async function mount(protectedRoute=false){await act(async()=>{root=ReactTestRenderer.create(protectedRoute?<SessionProvider><NativeProtectedRoute/></SessionProvider>:<TherapistShareScreen navigation={nav}/>);});await flush();}
+async function showSharing(visible: boolean) {
+ const screen = <React.Activity mode={visible ? "visible" : "hidden"}><TherapistShareScreen navigation={nav} /></React.Activity>;
+ await act(async () => { if (root) root.update(screen); else root = ReactTestRenderer.create(screen); });
+ await flush();
+}
 function text(){return root!.root.findAllByType(Text).map(node=>node.props.children).flat(Infinity).filter(value=>typeof value==="string"||typeof value==="number").join(" ");}
 function button(label:string){const result=root!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel===label);if(!result)throw Error(`missing Native action ${label}: ${text()}`);return result;}
 function nativeTap(node:ReactTestRenderer.ReactTestInstance){let result:unknown;const touch=nativeGrantedPress({disabled:node.props.disabled,onPress:()=>{result=node.props.onPress();}});touch.release();touch.dispose();return result;}
@@ -71,6 +77,112 @@ beforeEach(async()=>{
 });
 afterEach(async()=>{if(root){await act(async()=>{root!.unmount();root=undefined;});}vi.restoreAllMocks();vault.lock();await api.clearSession();vi.unstubAllGlobals();});
 describe("Native therapist sharing completion",()=>{
+ it("keeps sharing status unknown while the first consent receipt is pending", async () => {
+  let deliver!: (value: Consent[]) => void;
+  const firstReceipt = new Promise<Consent[]>((resolve) => { deliver = resolve; });
+  const read = vi.spyOn(api, "listConsents").mockReturnValue(firstReceipt);
+  try {
+   await mount();
+   expect(read).toHaveBeenCalledOnce();
+   expect(text()).not.toContain(tr("share.notSharingNote"));
+   await act(async () => deliver([]));
+   expect(text()).toContain(tr("share.notSharingNote"));
+  } finally { deliver([]); await flush(); }
+ });
+ it("keeps a consent receipt from a retired account out of the mounted sharing screen", async () => {
+  let deliver!: (value: Consent[]) => void;
+  const firstReceipt = new Promise<Consent[]>((resolve) => { deliver = resolve; });
+  const read = vi.spyOn(api, "listConsents").mockReturnValueOnce(firstReceipt).mockResolvedValue([]);
+  try {
+   await mount();
+   expect(read).toHaveBeenCalledOnce();
+   await act(async () => { await api.setSession("current native bearer", USER, "native-patient"); });
+   await flush();
+   await act(async () => deliver([consent(CONSENT, "Retired therapist receipt")]));
+   await flush();
+   expect(text()).not.toContain("Retired therapist receipt");
+   expect(read).toHaveBeenCalledTimes(2);
+   expect(text()).toContain(tr("share.notSharingNote"));
+  } finally { deliver([]); await flush(); }
+ });
+ it("retains the newer consent refresh when an earlier same-account receipt finishes after a grant", async () => {
+  let deliver!: (value: Consent[]) => void;
+  const firstReceipt = new Promise<Consent[]>((resolve) => { deliver = resolve; });
+  const read = vi.spyOn(api, "listConsents").mockReturnValueOnce(firstReceipt)
+    .mockResolvedValue([consent(CONSENT, "Current therapist receipt")]);
+  try {
+   await mount();
+   expect(read).toHaveBeenCalledOnce();
+   await grantCard();
+   await confirm();
+   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+   expect(text()).toContain("Current therapist receipt");
+   await act(async () => deliver([consent(SECOND, "Obsolete therapist receipt")]));
+   await flush();
+   expect(text()).toContain("Current therapist receipt");
+   expect(text()).not.toContain("Obsolete therapist receipt");
+  } finally { deliver([]); await flush(); }
+ });
+ it("keeps a preserved sharing view busy until its previous lookup settles without an alert", async () => {
+  let reject!: (reason: Error) => void;
+  const lookupReceipt = new Promise<never>((_resolve, fail) => { reject = fail; });
+  const lookup = vi.spyOn(api, "pairingLookup").mockReturnValue(lookupReceipt);
+  await showSharing(true);
+  try {
+   await fill("e.g. 7X2KQM4N", "7X2KQM4N");
+   await press("Find my therapist");
+   expect(lookup).toHaveBeenCalledOnce();
+   await showSharing(false);
+   await showSharing(true);
+   const waiting = root!.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === tr("share.lookingUp"));
+   expect(waiting).toBeDefined();
+   expect(waiting?.props.disabled).toBe(true);
+   Alert.alert.mockClear();
+   await act(async () => { reject(new Error("Previous lookup failed")); await lookupReceipt.catch(() => undefined); });
+   await flush();
+   expect(Alert.alert).not.toHaveBeenCalled();
+   expect(button(tr("share.findTherapist")).props.disabled).toBe(false);
+  } finally { reject(new Error("Lookup fixture ended")); await flush(); }
+ });
+ it("clears only the password proof that finished while sharing was hidden", async () => {
+  let reject!: (reason: Error) => void;
+  const grantReceipt = new Promise<never>((_resolve, fail) => { reject = fail; });
+  const grant = vi.spyOn(api, "grantConsent").mockReturnValue(grantReceipt);
+  const password = () => root!.root.findAllByType(TextInput).find((node) => node.props.placeholder === "password")?.props.value;
+  await showSharing(true);
+  try {
+   await grantCard();
+   await fill("password", "Current typed draft");
+   await showSharing(false);
+   await showSharing(true);
+   expect(password()).toBe("Current typed draft");
+   await fill("password", PASSWORD);
+   await press("Confirm with password");
+   await vi.waitFor(() => expect(grant).toHaveBeenCalledOnce());
+   await showSharing(false);
+   await act(async () => { reject(new Error("Previous confirmation failed")); await grantReceipt.catch(() => undefined); });
+   await showSharing(true);
+   expect(password()).toBe("");
+   await fill("password", "New typed draft");
+   await showSharing(false);
+   await showSharing(true);
+   expect(password()).toBe("New typed draft");
+  } finally { reject(new Error("Confirmation fixture ended")); await flush(); }
+ });
+ it("does not dispatch a retained lookup press after its sharing route unmounts", async () => {
+  await mount();
+  await fill("e.g. 7X2KQM4N", "7X2KQM4N");
+  const old = button("Find my therapist");
+  const invoke = old.props.onPress;
+  const touch = nativeGrantedPress({ disabled: old.props.disabled, onPress: () => { void invoke(); } });
+  const lookup = vi.spyOn(api, "pairingLookup");
+  try {
+   await act(async () => { root!.unmount(); root = undefined; });
+   await act(async () => touch.release());
+   await flush();
+   expect(lookup).not.toHaveBeenCalled();
+  } finally { touch.dispose(); }
+ });
  it("a same-origin Native server save releases a retired lookup so the still-mounted route can retry",async()=>{
   await mount();let entered=false,release!:()=>void;const held=new Promise<void>(resolve=>release=resolve);nativeGate=async path=>{if(path.endsWith("/pairing/lookup")){entered=true;await held;}};await lookup();expect(entered).toBe(true);await setBaseUrl(await getBaseUrl());release();await flush();expect(text()).not.toContain("Looking up");nativeGate=undefined;await press("Find my therapist");expect(text()).toContain("Dr. Native");
  });

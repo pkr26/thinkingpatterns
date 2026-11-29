@@ -228,7 +228,6 @@ const MEASURE_TREND_WINDOW = 60;
 // collection snapshots. Restart once from offset zero; retrying forever lets
 // a busy or hostile server turn a read-only chart into an unbounded request
 // loop.
-const MAX_COLLECTION_CHANGE_RESTARTS = 1;
 
 const lastVisitKey = (therapistId: string, userId: string): string =>
   `mindpattern.lastVisit.${therapistId}.${userId}`;
@@ -481,9 +480,10 @@ export function rawMatchSpans(text: string, label: string): Array<readonly [numb
     offset = next;
   }
   const hay = normalized.join(""); const spans: Array<readonly [number, number]> = [];
-  for (let from = 0; ; ) {
-    const at = hay.indexOf(needle,from); if (at < 0) break;
-    spans.push([starts[at]!,ends[at + needle.length - 1]!]); from = at + needle.length;
+  // normalizeForMatch leaves only ASCII letters, digits and spaces.
+  for (const match of hay.matchAll(new RegExp(needle, "g"))) {
+    const at = match.index;
+    spans.push([starts[at]!, ends[at + needle.length - 1]!]);
   }
   return spans;
 }
@@ -529,15 +529,12 @@ function isRetryableCollectionChange(error: unknown): boolean {  // The backend 
 }
 
 async function loadStableCollection<T>(load: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await load();
-    } catch (error) {
-      if (!isRetryableCollectionChange(error) || attempt >= MAX_COLLECTION_CHANGE_RESTARTS) {
-        throw error;
-      }
-    }
+  try {
+    return await load();
+  } catch (error) {
+    if (!isRetryableCollectionChange(error)) throw error;
   }
+  return load();
 }
 
 /** The initial chart and conflict recovery share the same bounded snapshot traversal. */
@@ -1186,11 +1183,19 @@ export function PatientView(props: {
       setDraftState(snapshot); await persistDraft(snapshot);
     } catch (err) {
       if (!mounted.current) return;
+      let message = displayError(err, "could not save the note");
       if (err instanceof ApiError && err.status === 409 && (err.code === "conflict" || err.code === "version_conflict")) {
-        const pending = { ...latestDraft.current.pending }; delete pending[savedScope];
-        const snapshot = { ...latestDraft.current,pending }; setDraftState(snapshot); await persistDraft(snapshot).catch(error => setError(error instanceof Error ? error.message : "Draft was not saved locally."));
+        const pending = { ...latestDraft.current.pending };
+        delete pending[savedScope];
+        const snapshot = { ...latestDraft.current, pending };
+        setDraftState(snapshot);
+        try {
+          await persistDraft(snapshot);
+        } catch (error) {
+          message = error instanceof Error ? error.message : "Draft was not saved locally.";
+        }
       }
-      setError(displayError(err, "could not save the note"));
+      if (mounted.current) setError(message);
     }
     finally { if (mounted.current) setBusy(false); }
   };

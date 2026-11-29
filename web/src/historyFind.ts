@@ -43,15 +43,12 @@ export function monthGrid(year: number, month1to12: number): CalendarDay[] {
   const daysInMonth = new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
   // JS getUTCDay: Sunday=0 … Saturday=6; Monday-first offset:
   const lead = (first.getUTCDay() + 6) % 7;
-  const cells: CalendarDay[] = [];
-  for (let i = 0; i < lead; i++) cells.push({ iso: null, day: 0 });
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({
-      iso: `${year}-${String(month1to12).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-      day: d,
-    });
-  }
-  return cells;
+  const blanks = Array.from({ length: lead }, () => ({ iso: null, day: 0 }));
+  const days = Array.from({ length: daysInMonth }, (_, index) => {
+    const day = index + 1;
+    return { iso: `${year}-${String(month1to12).padStart(2, "0")}-${String(day).padStart(2, "0")}`, day };
+  });
+  return [...blanks, ...days];
 }
 
 /** "September 2026" / "septiembre 2026" per the app locale (en → en-US

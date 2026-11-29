@@ -78,11 +78,7 @@ export const GENERIC_QUESTIONS: readonly string[] = [
  *  (Day-to-day rotation is not a uniform shuffle — consecutive dates land
  *  on adjacent pool slots — which is exactly the desired behavior.) */
 function seedFromDate(date: string): number {
-  let hash = 5381;
-  for (let i = 0; i < date.length; i++) {
-    hash = ((hash * 33) ^ date.charCodeAt(i)) >>> 0;
-  }
-  return hash;
+  return date.split("").reduce((hash, character) => ((hash * 33) ^ character.charCodeAt(0)) >>> 0, 5381);
 }
 
 /** The day's question for the given LOCAL calendar date (YYYY-MM-DD);

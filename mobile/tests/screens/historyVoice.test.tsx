@@ -9,7 +9,8 @@ import { runTestControl } from "../helpers/testControl";
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
-import { Alert } from "react-native";
+import TestRenderer, { type ReactTestRenderer } from "react-test-renderer";
+import { Alert, FlatList } from "react-native";
 
 vi.mock("../../src/api/client", async (importOriginal) => {
   const actualApi = await importOriginal<typeof import("../../src/api/client")>();
@@ -201,6 +202,38 @@ describe("HistoryScreen.saveEdit preserves v3 voice channels (M4)", () => {
 });
 
 describe("HistoryScreen kept-recording playback failure (audit M1)", () => {
+  it("clears the playback control when a retained History view reappears", async () => {
+    const id = "e-voice-reappears";
+    const { blobB64 } = encryptAudio({ dataKey }, "user-1", id, Buffer.alloc(64, 4));
+    vi.mocked(api.listEntries).mockResolvedValue([{
+      ...voiceRow(id, "Recorded words", null),
+      audio: { attachment_id: "att-active", expires_at: "2026-10-29T00:00:00Z" },
+    }] as never);
+    vi.mocked(api.fetchAudioAttachment).mockResolvedValue({
+      blob: blobB64, mime_type: "audio/m4a", duration_seconds: 4,
+    } as never);
+    const view = (mode: "visible" | "hidden") => (
+      <React.Activity mode={mode}><HistoryScreen navigation={nav} /></React.Activity>
+    );
+    let root!: ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(view("visible")); });
+    try {
+      await flush();
+      await pressLabel(root, "Play recording");
+      const { allText } = await import("../helpers/rtr");
+      expect(allText(root).join(" ")).toContain("Stop playback");
+      await act(async () => root.update(view("hidden")));
+      await flush();
+      expect(playerControls.release).toHaveBeenCalledOnce();
+      await act(async () => root.update(view("visible")));
+      await flush();
+      expect(allText(root).join(" ")).toContain("Play recording");
+      expect(allText(root).join(" ")).not.toContain("Stop playback");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   it("a mounted recording control does not start playback after the vault locks", async () => {
     const { blobB64 } = encryptAudio({ dataKey }, "user-1", "e-voice-locked", Buffer.alloc(64, 9));
     vi.mocked(api.listEntries).mockResolvedValue([
@@ -280,5 +313,45 @@ describe("HistoryScreen kept-recording playback failure (audit M1)", () => {
     expect(api.fetchAudioAttachment).toHaveBeenCalledTimes(2);
     const { allText } = await import("../helpers/rtr");
     expect(allText(root).join(" ")).toContain("Stop playback");
+  });
+});
+
+describe("HistoryScreen kept-recording removal", () => {
+  it.each([false, true])("applies a delete receipt only to its attachment (replacement: %s)", async (replace) => {
+    const row = voiceRow("e-voice-remove", "Texto de voz", null);
+    const withAttachment = (attachmentId: string) => ({
+      ...row,
+      audio: { attachment_id: attachmentId, expires_at: "2026-10-29T00:00:00Z" },
+    });
+    vi.mocked(api.listEntries).mockResolvedValue([withAttachment("att-original")] as never);
+    let completeDeletion!: () => void;
+    vi.mocked(api.deleteAudioAttachment).mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { completeDeletion = resolve; });
+      return {};
+    });
+    let root!: ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<HistoryScreen navigation={nav} />); });
+    try {
+      await flush();
+      await firePress(root, "Delete recording");
+      expect(api.deleteAudioAttachment).toHaveBeenCalledWith("att-original");
+      if (replace) {
+        vi.mocked(api.listEntries).mockResolvedValue([withAttachment("att-replacement")] as never);
+        await act(async () => {
+          root.root.findByType(FlatList).props.refreshControl.props.onRefresh();
+        });
+        await flush();
+      }
+      await act(async () => { completeDeletion(); });
+      await flush();
+      if (replace) {
+        await pressLabel(root, "Delete recording");
+        expect(api.deleteAudioAttachment).toHaveBeenLastCalledWith("att-replacement");
+      } else {
+        expect(root.root.findAllByProps({ accessibilityLabel: "Delete recording" })).toHaveLength(0);
+      }
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 });

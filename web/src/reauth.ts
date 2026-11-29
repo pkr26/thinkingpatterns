@@ -10,7 +10,7 @@ export const LOCAL_MISMATCH_DELAY_MS = 500;
 function keysEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let difference = 0;
-  for (let index = 0; index < a.length; index += 1) difference |= a[index]! ^ b[index]!;
+  for (const [index, byte] of a.entries()) difference |= byte ^ b[index]!;
   return difference === 0;
 }
 

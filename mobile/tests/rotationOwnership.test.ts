@@ -13,6 +13,8 @@ import * as crypto from "../src/crypto/journalCrypto";
 import { rotatePassword } from "../src/rotation";
 import { deriveMasterKey } from "../src/crypto/kdf";
 import { envelopeKek, wrapDataKey, defaultKdfParams } from "../src/crypto/keyEnvelope";
+import * as kdf from "../src/crypto/kdf";
+import * as keyEnvelope from "../src/crypto/keyEnvelope";
 const USER = "11111111111111111111111111111111", OTHER = "22222222222222222222222222222222";
 const PASSWORD = "owned original password", SALT = Buffer.alloc(16, 3), NEW_PASSWORD = "a replacement passphrase 42!";
 const input = { username: "original", userId: USER, oldPassword: PASSWORD, newPassword: NEW_PASSWORD };
@@ -76,6 +78,30 @@ describe("password rotation ownership", () => {
     expect(owned.masterKey.equals(Buffer.alloc(32))).toBe(true); expect(owned.authKey.equals(Buffer.alloc(32))).toBe(true);
     expect(owned.dataKey.equals(Buffer.alloc(32))).toBe(true); expect(vault.get().dataKey).toBe(replacement.dataKey);
   });
+  it("retires a held new-key derivation before serializing its verifier", async () => {
+    stubRouting();
+    const held = deferred<ReturnType<typeof crypto.deriveKeys>>();
+    const started = deferred<void>();
+    const owned = crypto.deriveKeys(NEW_PASSWORD, SALT);
+    const serialize = vi.spyOn(owned.authKey, "toString");
+    vi.spyOn(crypto, "deriveKeysAsync").mockImplementation(async (password, salt) => {
+      if (password !== NEW_PASSWORD) return crypto.deriveKeys(password, salt);
+      started.resolve();
+      return held.promise;
+    });
+    const server = vi.spyOn(api, "rekeyStoredData");
+    const pending = rotatePassword(input);
+    await Promise.race([started.promise, pending]);
+    const replacement = await replace();
+    held.resolve(owned);
+    expect(await pending).toMatchObject({ ok: false, reason: "server" });
+    expect(serialize).not.toHaveBeenCalled();
+    expect(server).not.toHaveBeenCalled();
+    expect(owned.masterKey).toEqual(Buffer.alloc(32));
+    expect(owned.authKey.equals(Buffer.alloc(32))).toBe(true);
+    expect(owned.dataKey).toEqual(Buffer.alloc(32));
+    expect(vault.get().dataKey).toBe(replacement.dataKey);
+  });
   it("keeps a prepared journal and stops a late processing-session result before corpus dispatch", async () => {
     stubRouting(); const held = deferred<{ session_token: string }>(), started = deferred<void>();
     vi.spyOn(api, "openProcessingSession").mockImplementation(async () => { started.resolve(); return held.promise; });
@@ -91,6 +117,35 @@ describe("password rotation ownership", () => {
     vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v2", salt: SALT.toString("base64"), kdf_params: { ...params }, wrapped_data_key: wrapped });
     vi.spyOn(api, "openProcessingSession").mockResolvedValue({ session_token: "current-key-probe", expires_in_seconds: 30 });
   }
+  it.each(["old envelope", "replacement envelope"] as const)("does not use retired %s derivation bytes", async stage => {
+    v2();
+    const started = deferred<void>();
+    const held = deferred<Buffer>();
+    const owned = Buffer.alloc(32, 31);
+    const passwordToHold = stage === "old envelope" ? PASSWORD : NEW_PASSWORD;
+    vi.spyOn(crypto, "deriveKeysAsync").mockImplementation(async (password, salt) => crypto.deriveKeys(password, salt));
+    vi.spyOn(kdf, "deriveMasterKeyAsync").mockImplementation(async (password, salt, iterations) => {
+      if (password !== passwordToHold) return deriveMasterKey(password, salt, iterations);
+      started.resolve();
+      return held.promise;
+    });
+    const derivedEnvelopeKey = vi.spyOn(keyEnvelope, "envelopeKek");
+    const processing = vi.mocked(api.openProcessingSession);
+    const pending = rotatePassword(input);
+    try {
+      await Promise.race([started.promise, pending]);
+      const replacement = await replace();
+      held.resolve(owned);
+      expect(await pending).toMatchObject({ ok: false, reason: "server" });
+      expect(derivedEnvelopeKey.mock.calls.some(([master]) => master === owned)).toBe(false);
+      expect(processing).not.toHaveBeenCalled();
+      expect(owned).toEqual(Buffer.alloc(32));
+      expect(vault.get().dataKey).toBe(replacement.dataKey);
+    } finally {
+      held.resolve(owned);
+      await pending;
+    }
+  });
   it("does not cache, re-login or lock a replacement after an uncertain old credential transaction", async () => {
     v2(); const held = deferred<Record<string, unknown>>(), started = deferred<void>();
     vi.spyOn(api, "changePassword").mockImplementation(async () => { started.resolve(); return held.promise; });

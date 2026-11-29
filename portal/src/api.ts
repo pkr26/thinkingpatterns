@@ -38,7 +38,7 @@ function isExplicitLoopback(hostname: string): boolean {
 }
 
 export function normalizeApiBaseUrl(candidate: string): string {
-  const trimmed = candidate.trim().replace(/\/+$/, "");
+  const trimmed = candidate.trim();
   if (trimmed === "") return "";
   try {
     const url = new URL(trimmed);
@@ -183,6 +183,29 @@ export function detailToMessage(detail: unknown, status: number): string {
   return `request failed (${status})`;
 }
 
+/** Finish the header wait even if an alternate fetch ignores its signal. */
+function waitForResponseHeaders(pending: Promise<Response>, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    void pending.then(
+      (response) => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) {
+          if (response instanceof Response) void response.body?.cancel().catch(() => undefined);
+          return;
+        }
+        resolve(response);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** fetch with a deadline; a timeout surfaces as the same ApiError(0, …)
  * shape as an unreachable server. */
 async function fetchWithTimeout(
@@ -211,7 +234,8 @@ async function fetchWithTimeout(
       once: true,
     });
   try {
-    let response = await fetch(url, {
+    controller.signal.throwIfAborted();
+    const pending = fetch(url, {
       ...init,
       // Credentials are supplied only in Authorization, never ambient
       // cookies.  Refusing redirects means a 30x cannot forward that bearer
@@ -222,6 +246,7 @@ async function fetchWithTimeout(
       referrerPolicy: "no-referrer",
       signal: controller.signal,
     });
+    let response = await waitForResponseHeaders(pending, controller.signal);
     // Browsers normally reject redirect:error before exposing a response.
     // This explicit check also protects alternate fetch implementations and
     // makes the invariant visible in tests.
@@ -265,6 +290,7 @@ async function fetchWithTimeout(
       Object.defineProperty(response, method, {
         configurable: true,
         value: async () => {
+          let detachAbort = () => {};
           try {
             // Race consumption against abort even for alternate fetch implementations that ignore its signal.
             const value = await new Promise<unknown>((resolve, reject) => {
@@ -290,16 +316,14 @@ async function fetchWithTimeout(
               controller.signal.addEventListener("abort", onAbort, {
                 once: true,
               });
-              Promise.resolve(original())
-                .then(resolve, reject)
-                .finally(() =>
-                  controller.signal.removeEventListener("abort", onAbort),
-                );
+              detachAbort = () => controller.signal.removeEventListener("abort", onAbort);
+              void Promise.resolve(original()).then(resolve, reject);
             });
             if (controller.signal.aborted)
               throw new ApiError(0, "session ended or response timed out");
             return value;
           } finally {
+            detachAbort();
             cleanup();
           }
         },
@@ -997,25 +1021,19 @@ export const api = {
         const all: Patient[] = [];
         const seen = new Set<string>();
         let offset = 0;
-        let revision: string | null = null;
-        let revisionMode: "unknown" | "snapshot" | "legacy" = "unknown";
+        // undefined is the initial page, null is the legacy wire format,
+        // and a string pins all remaining pages to one snapshot.
+        let revision: string | null | undefined;
         for (let page = 0; page < MAX_THERAPIST_PATIENT_PAGES; page += 1) {
           const result = await api.patientsPage({
             offset,
-            ...(revisionMode === "snapshot" && revision !== null
-              ? { expectedRevision: revision }
-              : {}),
+            ...(typeof revision === "string" ? { expectedRevision: revision } : {}),
           });
           const receivedRevision = result.revision ?? null;
-          if (revisionMode === "unknown") {
-            revisionMode = receivedRevision === null ? "legacy" : "snapshot";
-            revision = receivedRevision;
-          } else if (
-            (revisionMode === "snapshot" && receivedRevision !== revision) ||
-            (revisionMode === "legacy" && receivedRevision !== null)
-          ) {
+          if (revision !== undefined && receivedRevision !== revision) {
             throw patientsRevisionConflict();
           }
+          revision = receivedRevision;
           for (const patient of result.patients) {
             if (seen.has(patient.user_id)) continue;
             seen.add(patient.user_id);
@@ -1389,18 +1407,26 @@ function guardResponseStream(
   const reader = response.body.getReader();
   let received = 0;
   let finished = false;
+  let detachAbort = () => {};
+  const finish = () => {
+    finished = true;
+    detachAbort();
+    cleanup();
+  };
   const stream = new ReadableStream<Uint8Array>({
     start(target) {
       const abort = () => {
         if (!finished) {
-          finished = true;
+          finish();
           target.error(new ApiError(0, "session ended or response timed out"));
           void reader.cancel().catch(() => undefined);
-          cleanup();
         }
       };
       if (controller.signal.aborted) abort();
-      else controller.signal.addEventListener("abort", abort, { once: true });
+      else {
+        controller.signal.addEventListener("abort", abort, { once: true });
+        detachAbort = () => controller.signal.removeEventListener("abort", abort);
+      }
     },
     async pull(target) {
       if (finished) return;
@@ -1408,9 +1434,8 @@ function guardResponseStream(
         const row = await reader.read();
         if (finished || controller.signal.aborted) return;
         if (row.done) {
-          finished = true;
+          finish();
           target.close();
-          cleanup();
           return;
         }
         received += row.value.byteLength;
@@ -1422,16 +1447,14 @@ function guardResponseStream(
         target.enqueue(row.value);
       } catch (err) {
         if (!finished) {
-          finished = true;
+          finish();
           target.error(err);
           void reader.cancel().catch(() => undefined);
-          cleanup();
         }
       }
     },
     cancel(reason) {
-      finished = true;
-      cleanup();
+      finish();
       return reader.cancel(reason);
     },
   });

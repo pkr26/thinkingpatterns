@@ -55,6 +55,30 @@ it("preserves the honest empty access-history result after a successful request"
  vi.mocked(api.accessLog).mockResolvedValueOnce([]);const root=await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={vi.fn()} onSignOut={vi.fn()} />);await flush();await press(root,"Load access history");await flush();expect(textOf(root)).toContain("No recorded actions yet.");
 });
 
+it("does not retain a previous session's security form or pending authenticator setup", async () => {
+  const root = await render(
+    <PatientsView displayName="Dr. Portal" session={session} onOpen={vi.fn()} onSignOut={vi.fn()} />,
+  );
+  let finishSetup!: (result: Awaited<ReturnType<typeof api.totpSetup>>) => void;
+  vi.mocked(api.totpSetup).mockImplementationOnce(() => new Promise(resolve => { finishSetup = resolve; }));
+  await press(root, "Show account security");
+  await typeInto(root, "Current password (to authorize setup)", "old-session-password");
+  await press(root, "Set up authenticator");
+  expect(api.totpSetup).toHaveBeenCalledTimes(1);
+
+  await act(async () => root.update(
+    <PatientsView displayName="Dr. Portal" session={{ ...session }} onOpen={vi.fn()} onSignOut={vi.fn()} />,
+  ));
+  await act(async () => finishSetup({ secret_base32: fixtures.secret, otpauth_uri: "otpauth://totp/retired" }));
+
+  expect(textOf(root)).toContain("Show account security");
+  await press(root, "Show account security");
+  const password = root.root.findByProps({ label: "Current password (to authorize setup)" });
+  expect(password.findByType("input").props.value).toBe("");
+  expect(textOf(root)).toContain("Set up authenticator");
+  expect(textOf(root)).not.toContain("Show secret");
+});
+
 it("clears the previous pairing code while a replacement request is pending",async()=>{
  const root=await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={vi.fn()} onSignOut={vi.fn()} />);await flush();await press(root,"Generate pairing code");await flush();expect(textOf(root)).toContain("7X2KQM4N");
  let release!:(value:Awaited<ReturnType<typeof api.newPairingCode>>)=>void;vi.mocked(api.newPairingCode).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));await press(root,"Generate pairing code");try{expect(textOf(root)).not.toContain("7X2KQM4N");expect(textOf(root)).toContain("Generating…");}finally{release({code:"NEWCODE1",expires_in:900});await flush();}

@@ -233,7 +233,7 @@ it.each(["daily", "check-in"])("reports an unverified %s notification cancellati
 it("keeps a different active account's scheduled notifications", async () => {
   await api.setSession("other-token", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "bob");
   vi.mocked(native.cancelDailyReminder).mockClear(); vi.mocked(native.cancelMeasureReminder).mockClear();
-  expect(await eraseDeletedAccountLocals(USER, null)).toContain("deleted-account session");
+  expect(await eraseDeletedAccountLocals(USER, null)).toEqual([]);
   expect(native.cancelDailyReminder).not.toHaveBeenCalled(); expect(native.cancelMeasureReminder).not.toHaveBeenCalled();
   expect(await api.getUserId()).toBe("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
 });
@@ -351,8 +351,12 @@ it("fences metadata writes while retrying a durable cleanup before native sessio
   let start!: () => void, release!: () => void;
   const started = new Promise<void>(done => { start = done; });
   const held = new Promise<void>(done => { release = done; });
-  const original = api.retireDeletedSession;
-  vi.spyOn(api, "retireDeletedSession").mockImplementation(async user => { start(); await held; await original(user); });
+  const read = secureStore.getItem.bind(secureStore);
+  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    if (slot === "@mindpattern/user_id") { start(); await held; }
+    return value;
+  });
   const retrying = retryPendingAccountErasures();
   try {
     await Promise.race([started, retrying.then(() => { throw new Error("Durable cleanup skipped native session retirement"); })]);

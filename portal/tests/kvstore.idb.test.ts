@@ -36,7 +36,8 @@ it("reports denied database opening promptly and recovers when the host permits 
 });
 
 it.each(["error", "blocked"] as const)("reports a database-open %s before exposing a saved-data state", async event => {
-  const request = { result: { onclose: null }, onsuccess: null, onerror: null, onblocked: null } as unknown as IDBOpenDBRequest;
+  const close = vi.fn();
+  const request = { result: { onclose: null, close }, onsuccess: null, onerror: null, onblocked: null } as unknown as IDBOpenDBRequest;
   vi.stubGlobal("indexedDB", { open: () => request });
   let settled = false;
   let failure: unknown;
@@ -53,6 +54,19 @@ it.each(["error", "blocked"] as const)("reports a database-open %s before exposi
     request.onsuccess?.call(request, new Event("success"));
     await read;
   }
+  if (event === "blocked") expect(close).toHaveBeenCalledOnce();
+});
+
+it("lets the browser delete the database and reopens clean storage afterwards", async () => {
+  await kv.setItem("saved", "encrypted draft");
+  const deletion = indexedDB.deleteDatabase("mindpattern-portal");
+  await new Promise<void>((resolve, reject) => {
+    deletion.onsuccess = () => resolve();
+    deletion.onerror = () => reject(deletion.error);
+    deletion.onblocked = () => reject(new Error("The portal retained its obsolete storage connection."));
+  });
+  await expect(kv.getItem("saved")).resolves.toBeNull();
+  await expect(kv.setItem("new", "new encrypted draft")).resolves.toBeUndefined();
 });
 
 it.each([

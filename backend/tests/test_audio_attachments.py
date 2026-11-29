@@ -375,7 +375,10 @@ async def test_storage_unconfigured_is_503(client, settings):
         json=_attachment_body("whatever"),
     )
     assert response.status_code == 503
-    assert response.json()["code"] == "audio_storage_unconfigured"
+    assert response.json() == {
+        "code": "audio_storage_unconfigured",
+        "detail": "audio storage is not configured on this server",
+    }
 
 
 # --- therapist gate ----------------------------------------------------------------
@@ -410,7 +413,10 @@ async def test_therapist_audio_requires_share_voice_flag(client, app, settings):
         headers=therapist.headers,
     )
     assert denied.status_code == 403
-    assert denied.json()["code"] == "consent_voice_share_required"
+    assert denied.json() == {
+        "code": "consent_voice_share_required",
+        "detail": "patient has not shared voice recordings",
+    }
     # No audio_access audit row was written for the refusal.
     actions = [
         row.action

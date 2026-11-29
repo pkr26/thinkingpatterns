@@ -71,7 +71,7 @@ export const toBase64 = (bytes: Bytes): string => {
 export const fromBase64 = (text: string): Bytes => {
   const binary = atob(text);
   const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  for (const index of out.keys()) out[index] = binary.charCodeAt(index);
   return out;
 };
 

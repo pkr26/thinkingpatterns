@@ -78,7 +78,7 @@ async function activityFixture(kind: GateKind = "read") {
   await act(async () => { root = RTR.create(view("visible")); });
   await settle(); expect(textOf(root)).toContain(responseText);
   return {
-    root, records, started, release, reject,
+    root, nav, records, started, release, reject,
     settle,
     async press(label: string) { await act(async () => { touchableByLabel(root, label).props.onPress(); }); },
     async setMode(mode: "visible" | "hidden") { await act(async () => root.update(view(mode))); await settle(); },
@@ -86,6 +86,124 @@ async function activityFixture(kind: GateKind = "read") {
     async cleanup() { release(); await Promise.allSettled(records.map(row => row.settled)); await settle(); get.mockRestore(); set.mockRestore(); record.mockRestore(); await act(async () => root.unmount()); },
   };
 }
+
+it.each(["hidden", "visible"] as const)("retires feedback presses captured before the question view was hidden, even when it is %s", async mode => {
+  const { act } = await import("react-test-renderer");
+  const h = await activityFixture();
+  try {
+    const pendingPress = touchableByLabel(h.root, "This resonated").props.onPress;
+    await h.setMode("hidden");
+    if (mode === "visible") await h.setMode("visible");
+
+    await act(async () => pendingPress());
+    await h.settle();
+    expect(h.records).toHaveLength(0);
+    h.release();
+    expect(await storage.getItem(feedbackKey)).toBeNull();
+
+    if (mode === "visible") {
+      await h.press("This resonated");
+      expect(await h.finishRecord(0)).toBe("resolved");
+      expect(await storage.getItem(feedbackKey)).not.toBeNull();
+    }
+  } finally {
+    await h.cleanup();
+  }
+});
+
+it("ignores refresh and draft presses captured before a question view is replaced", async () => {
+  const { act } = await import("react-test-renderer");
+  const { t } = await import("../../src/strings");
+  const h = await activityFixture();
+  try {
+    const refreshLabel = t("question.refresh");
+    const retiredRefresh = touchableByLabel(h.root, refreshLabel).props.onPress;
+    const retiredDraft = touchableByLabel(h.root, t("question.writeAbout")).props.onPress;
+    await h.setMode("hidden");
+    await h.setMode("visible");
+    const previousReads = vi.mocked(api.insights).mock.calls.length;
+
+    await act(async () => { retiredRefresh(); retiredDraft(); });
+    await h.settle();
+    expect(api.insights).toHaveBeenCalledTimes(previousReads);
+    expect(h.nav.navigate).not.toHaveBeenCalled();
+
+    await h.press(refreshLabel);
+    await h.settle();
+    expect(api.insights).toHaveBeenCalledTimes(previousReads + 1);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+it("clears an earlier question while the same account's replacement key is loading", async () => {
+  const { act } = await import("react-test-renderer");
+  const h = await activityFixture();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await h.setMode("hidden");
+    await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: Buffer.from(dataKey) }, "user-1"));
+    vi.mocked(api.insights).mockImplementationOnce(async () => {
+      await pending;
+      return { phase: "insight", active_days: 31, days_remaining: 0 } as never;
+    });
+    await h.setMode("visible");
+    expect(textOf(h.root)).not.toContain(responseText);
+    release();
+    await h.settle();
+    expect(textOf(h.root)).toContain(responseText);
+  } finally { release(); await h.cleanup(); }
+});
+
+it("loads the replacement account while an older first-frame lookup is pending", async () => {
+  const { default: RTR, act } = await import("react-test-renderer");
+  const keys = vault.get().dataKey;
+  const replacementQuestion = "Question for the replacement account";
+  const phase = { phase: "insight", active_days: 31, days_remaining: 0 } as never;
+  let release!: () => void;
+  const previous = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(api.insights).mockImplementationOnce(async () => { await previous; return phase; }).mockResolvedValue(phase);
+  let root!: ReturnType<typeof RTR.create>;
+  function NativeFirstFrame() {
+    React.useLayoutEffect(() => {
+      touchableByLabel(root, "Show today's question").props.onPress();
+      vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: keys }, "user-2");
+      vi.mocked(api.getUserId).mockResolvedValue("user-2");
+      const payload = Buffer.from(JSON.stringify({ for_date: FOR_DATE, question: replacementQuestion, pattern_pid: "pid-new" }));
+      const blob = encrypt(keys, payload, buildAad("question", "user-2", FOR_DATE)).toString("base64");
+      vi.mocked(api.questionToday).mockResolvedValue({ for_date: FOR_DATE, blob } as never);
+    }, []);
+    return <QuestionScreen navigation={{ navigate: vi.fn() }} />;
+  }
+  try {
+    await act(async () => { root = RTR.create(<NativeFirstFrame />); });
+    await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
+    expect(api.insights).toHaveBeenCalledTimes(2);
+    expect(textOf(root)).toContain(replacementQuestion);
+    await act(async () => release());
+    expect(textOf(root)).toContain(replacementQuestion);
+  } finally {
+    release();
+    if (root) await act(async () => root.unmount());
+  }
+});
+
+it("can display authenticated question text when the provider omits its date", async () => {
+  const h = await activityFixture();
+  try {
+    const date = null as unknown as string;
+    const question = "The next question";
+    vi.mocked(api.questionToday).mockResolvedValueOnce({
+      for_date: date,
+      blob: questionBlob(question, date, "pid-new"),
+    } as never);
+    await h.press("Refresh");
+    await h.settle();
+    expect(textOf(h.root)).toContain(question);
+    expect(textOf(h.root)).not.toContain(responseText);
+  } finally { await h.cleanup(); }
+});
 
 it("restores feedback retry when its rejected save settles after Activity reappears", async () => {
   const h = await activityFixture();
@@ -104,16 +222,75 @@ it("restores feedback retry when its rejected save settles after Activity reappe
 
 it("restores feedback retry when its rejected save settles while Activity is hidden", async () => {
   const h = await activityFixture();
+  let releasePhase!: () => void;
+  const phase = new Promise<void>(resolve => { releasePhase = resolve; });
   try {
     await h.press("This resonated"); await h.started;
     await h.setMode("hidden"); h.release(); expect(await h.finishRecord(0)).toBe("rejected");
+    vi.mocked(api.insights).mockImplementationOnce(async () => {
+      await phase;
+      return { phase: "insight", active_days: 31, days_remaining: 0 } as never;
+    });
     await h.setMode("visible");
     expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).not.toContain("This resonated");
+    expect(textOf(h.root)).not.toContain("Not me");
+    releasePhase();
+    await h.settle();
     expect(textOf(h.root)).toContain("This resonated");
     expect(await storage.getItem(feedbackKey)).toBeNull();
     await h.press("Not me"); expect(await h.finishRecord(1)).toBe("resolved");
     expect(await storage.getItem(feedbackKey)).not.toBeNull();
-  } finally { await h.cleanup(); }
+  } finally { releasePhase(); await h.cleanup(); }
+}, 10000);
+
+it.each(["credential scope", "local key"] as const)("does not publish a hidden feedback failure after its %s retires", async retirement => {
+  const { advanceLocalWriteScope, freezeLocalKeyWrites, installLocalDataKey } = await import("../../src/localWriteGuard");
+  const h = await activityFixture();
+  try {
+    await h.press("This resonated");
+    await h.started;
+    await h.setMode("hidden");
+    if (retirement === "credential scope") advanceLocalWriteScope();
+    else freezeLocalKeyWrites("user-1");
+    h.release();
+    expect(await h.finishRecord(0)).toBe("rejected");
+
+    await h.setMode("visible");
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain("This resonated");
+    expect(textOf(h.root)).not.toContain(failureCopyText);
+    expect(await storage.getItem(feedbackKey)).toBeNull();
+  } finally {
+    if (retirement === "local key") installLocalDataKey("user-1", vault.get().dataKey);
+    await h.cleanup();
+  }
+}, 10000);
+
+it.each(["credential scope", "local key", "vault key"] as const)("retires revalidated feedback when its %s changes before settlement", async retirement => {
+  const { act } = await import("react-test-renderer");
+  const { advanceLocalWriteScope, freezeLocalKeyWrites, installLocalDataKey } = await import("../../src/localWriteGuard");
+  const h = await activityFixture("writeThenReject");
+  try {
+    await h.press("This resonated");
+    await h.started;
+    await h.setMode("hidden");
+    await h.setMode("visible");
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+
+    await act(async () => {
+      if (retirement === "credential scope") advanceLocalWriteScope();
+      else if (retirement === "local key") freezeLocalKeyWrites("user-1");
+      else vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: Buffer.from(dataKey) }, "user-1");
+    });
+    h.release();
+    expect(await h.finishRecord(0)).toBe("rejected");
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+  } finally {
+    if (retirement === "local key") installLocalDataKey("user-1", vault.get().dataKey);
+    await h.cleanup();
+  }
 }, 10000);
 
 it("does not restore old feedback or show its failure on a successor question", async () => {
@@ -245,6 +422,33 @@ it("marks write dispatch only immediately before the native storage call", async
       expect(dispatchedWrite.status.dispatched).toBe(true);
     } finally { write.mockRestore(); }
   } finally { read.mockRestore(); }
+});
+
+it("reopens the original account's answer after its hidden attempt settled without a write", async () => {
+  const { act } = await import("react-test-renderer");
+  const h = await activityFixture();
+  try {
+    await h.press("This resonated");
+    await h.started;
+    await h.setMode("hidden");
+
+    vi.mocked(api.getUserId).mockResolvedValue("user-2");
+    await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 3), dataKey: Buffer.alloc(32, 9) }, "user-2"));
+    h.release();
+    expect(await h.finishRecord(0)).toBe("rejected");
+    expect(await storage.getItem(feedbackKey)).toBeNull();
+
+    vi.mocked(api.getUserId).mockResolvedValue("user-1");
+    await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 1), dataKey: Buffer.from(dataKey) }, "user-1"));
+    await h.setMode("visible");
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain("This resonated");
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+
+    await h.press("This resonated");
+    expect(await h.finishRecord(1)).toBe("resolved");
+    expect(await storage.getItem(feedbackKey)).not.toBeNull();
+  } finally { await h.cleanup(); }
 });
 
 it("changes the opaque vault generation on key replacement and lock, but not auth-key adoption", () => {
@@ -417,6 +621,53 @@ it("preserves the ordinary fresh-question reset after an acknowledged feedback s
   } finally { await h.cleanup(); }
 }, 10000);
 
+it("opens a fresh question after an acknowledged answer finishes in a replaced view", async () => {
+  const { ApiError } = await import("../../src/api/client");
+  const h = await activityFixture("write");
+  try {
+    await h.press("This resonated");
+    await h.started;
+    await h.setMode("hidden");
+    await h.setMode("visible");
+    h.release();
+    expect(await h.finishRecord(0)).toBe("resolved");
+    expect(textOf(h.root)).not.toContain("This resonated");
+
+    await storage.setItem("@mindpattern/keyship_consent_user-1", "1");
+    vi.mocked(api.questionToday).mockRejectedValueOnce(new ApiError(404, "no stored question"));
+    await h.press("Refresh");
+    await h.settle();
+    expect(api.recompute).toHaveBeenCalledOnce();
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain("This resonated");
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+  } finally { await h.cleanup(); }
+});
+
+it("does not count a pending account lookup as dispatched feedback on a fresh question", async () => {
+  const { ApiError } = await import("../../src/api/client");
+  const h = await activityFixture();
+  let release!: (owner: string) => void;
+  const accountLookup = new Promise<string>(resolve => { release = resolve; });
+  vi.mocked(api.getUserId).mockReturnValueOnce(accountLookup);
+  try {
+    await h.press("This resonated");
+    expect(h.records).toHaveLength(0);
+    expect(textOf(h.root)).not.toContain("This resonated");
+    h.release();
+    await storage.setItem("@mindpattern/keyship_consent_user-1", "1");
+    vi.mocked(api.questionToday).mockRejectedValueOnce(new ApiError(404, "no stored question"));
+    await h.press("Refresh");
+    await h.settle();
+    expect(api.recompute).toHaveBeenCalledOnce();
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain("This resonated");
+  } finally {
+    release("user-1");
+    await h.cleanup();
+  }
+});
+
 it("keeps an in-flight dispatched answer latched through same-question recompute", async () => {
   const { ApiError } = await import("../../src/api/client"); const h = await activityFixture("write");
   try {
@@ -548,12 +799,17 @@ it("an uncertain undated question stays latched when a later stored response sup
     expect(textOf(h.root)).not.toContain("This resonated");
     const retained = await storage.getItem(feedbackKey);
 
+    await h.press("Refresh"); await h.settle();
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).not.toContain("This resonated");
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+
     const dated = "2026-09-04";
     vi.mocked(api.questionToday).mockResolvedValue({
       for_date: dated, blob: questionBlob(responseText, dated, "pid-1"),
     } as never);
     await h.press("Refresh"); await h.settle();
-    expect(api.questionToday).toHaveBeenCalledTimes(3);
+    expect(api.questionToday).toHaveBeenCalledTimes(4);
     expect(api.recompute).not.toHaveBeenCalled();
     expect(api.openProcessingSession).not.toHaveBeenCalled();
     expect(textOf(h.root)).toContain(responseText);

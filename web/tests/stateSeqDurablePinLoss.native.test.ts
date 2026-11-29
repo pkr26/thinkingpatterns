@@ -13,6 +13,18 @@ async function freshGuardWithStorage(records: Map<string, string>) {
   return { kv, checkAnalysisGeneration, close: () => setKvBackendForTests(null) };
 }
 
+it("checks the retained generation before accepting the first analysis response in a fresh session", async () => {
+  const owner = "first-analysis-generation-owner";
+  const slot = `mindpattern.stateSeq.${owner}`;
+  const guard = await freshGuardWithStorage(new Map([[slot, "9"]]));
+  try {
+    await expect(guard.checkAnalysisGeneration(owner, 8, 8)).rejects.toThrow("freshness check");
+    expect(await guard.kv.getItem(slot)).toBe("9");
+  } finally {
+    guard.close();
+  }
+});
+
 it("retains an observed durable generation when its stored copy disappears", async () => {
   const owner = "previously-stored-generation-owner";
   const slot = `mindpattern.stateSeq.${owner}`;

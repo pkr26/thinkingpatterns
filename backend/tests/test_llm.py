@@ -479,11 +479,12 @@ def test_post_hits_the_configured_endpoint_with_auth(monkeypatch):
     assert calls[2] == {"chunk_size": 64 * 1024}
 
 
-def test_post_rejects_oversized_declared_response_before_reading(monkeypatch):
+@pytest.mark.parametrize("extra_byte", [False, True])
+def test_post_rejects_oversized_declared_response_before_reading(monkeypatch, extra_byte):
     iterated = False
 
     class FakeResponse:
-        headers = {"content-length": str(LLM_MAX_RESPONSE_BYTES + 1)}
+        headers = {"content-length": str(1024 * 1024 + extra_byte)}
 
         async def __aenter__(self):
             return self
@@ -497,7 +498,7 @@ def test_post_rejects_oversized_declared_response_before_reading(monkeypatch):
         async def aiter_bytes(self, *, chunk_size):
             nonlocal iterated
             iterated = True
-            yield b"should-not-be-read"
+            yield b'{"ok":true}'
 
     class FakeClient:
         def __init__(self, **_kwargs):
@@ -513,9 +514,13 @@ def test_post_rejects_oversized_declared_response_before_reading(monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr("httpx.AsyncClient", FakeClient)
-    with pytest.raises(LLMResponseTooLarge, match=r"^LLM response exceeds size limit$"):
-        _make_analyzer()._post({"model": "mini"})
-    assert not iterated
+    if extra_byte:
+        with pytest.raises(LLMResponseTooLarge, match=r"^LLM response exceeds size limit$"):
+            _make_analyzer()._post({"model": "mini"})
+        assert not iterated
+    else:
+        assert _make_analyzer()._post({"model": "mini"}) == {"ok": True}
+        assert iterated
 
 
 def test_post_rejects_malformed_declared_content_length(monkeypatch):

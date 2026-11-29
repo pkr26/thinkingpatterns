@@ -162,9 +162,12 @@ async def test_clinician_custody_cas_and_public_identity_replacement_fail_closed
         wrap_key_blob=b64(os.urandom(60)),
     )
     password.update(operation_id=str(uuid.uuid4()), expected_custody_version=1, custody_version=2)
-    assert (
-        await client.put("/api/therapist/password", headers=therapist.headers, json=password)
-    ).status_code == 422
+    rejected = await client.put("/api/therapist/password", headers=therapist.headers, json=password)
+    assert rejected.status_code == 422
+    assert rejected.json() == {
+        "code": "validation_error",
+        "detail": "password changes must preserve the sharing public key",
+    }
     assert (await client.get("/api/therapist/me", headers=therapist.headers)).json()[
         "custody_version"
     ] == 1
@@ -783,9 +786,17 @@ async def test_installed_note_custody_rejects_legacy_and_stale_writers(client):
     url = "/api/therapist/patients/" + patient.user_id + "/notes"
     note = {"client_note_id": "new-note", "blob": b64(os.urandom(60))}
     legacy = await client.post(url, headers=therapist.headers, json=note)
-    assert legacy.status_code == 409 and legacy.json()["code"] == "upgrade_required"
+    assert legacy.status_code == 409
+    assert legacy.json() == {
+        "code": "upgrade_required",
+        "detail": "upgrade the client before writing notes",
+    }
     stale = await client.post(url, headers=therapist.headers, json={**note, "custody_version": 0})
-    assert stale.status_code == 409 and stale.json()["code"] == "version_conflict"
+    assert stale.status_code == 409
+    assert stale.json() == {
+        "code": "version_conflict",
+        "detail": "notes custody changed; reload account",
+    }
     current = await client.post(url, headers=therapist.headers, json={**note, "custody_version": 1})
     assert current.status_code == 201, current.text
     note_url = "/api/therapist/notes/" + current.json()["id"]

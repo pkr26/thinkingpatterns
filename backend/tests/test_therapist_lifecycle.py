@@ -187,7 +187,10 @@ async def test_wrap_key_rotation_requires_the_current_verifier(client):
     }
     missing = await client.put("/api/therapist/wrap-key", headers=emu.headers, json=body)
     assert missing.status_code == 422
-    assert missing.json()["code"] == "validation_error"
+    assert missing.json() == {
+        "code": "validation_error",
+        "detail": "account verifier required (X-Account-Verifier header)",
+    }
     impostor = TherapistEmulator("ther-wrap-g", "wrong-password")
     wrong = await client.put(
         "/api/therapist/wrap-key",

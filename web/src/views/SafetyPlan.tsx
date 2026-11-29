@@ -58,17 +58,20 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
   const restore = async (): Promise<void> => {
     const run = ++generation.current; const owner = vault.ownerUserId();
     if (!owner || !vault.isUnlocked()) return;
+    const dataKey = vault.get().dataKey;
+    const current = () => generation.current === run && vault.isUnlocked() &&
+      vault.ownerUserId() === owner && vault.get().dataKey === dataKey;
     setError("");
     try {
-      const stored = await loadSafetyPlan(vault.get().dataKey,owner);
-      if (generation.current !== run) return;
-      if (stored !== null) setPlan(current => {
+      const stored = await loadSafetyPlan(dataKey, owner);
+      if (!current()) return;
+      if (stored !== null) setPlan(previous => {
         const restored = {...stored};
-        for (const field of dirtyFields.current) restored[field] = current[field];
+        for (const field of dirtyFields.current) restored[field] = previous[field];
         return restored;
       });
       hydratedRef.current = true; setHydrated(true);
-    } catch (err) { if (generation.current === run) setError(displayError(err, t("plan.saveFailed"))); }
+    } catch (err) { if (current()) setError(displayError(err, t("plan.saveFailed"))); }
   };
   useEffect(() => { void restore(); return () => { generation.current += 1; }; },[]);
 

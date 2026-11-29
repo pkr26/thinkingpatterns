@@ -23,6 +23,7 @@ from app.deps import (
 )
 from app.models import ConsentEvent, User
 from app.schemas import (
+    CredentialRotateRequest,
     KeyEnvelopeUpgradeRequest,
     LlmConsentRequest,
     PasswordChangeRequest,
@@ -422,6 +423,8 @@ def test_account_access_history_public_page_bounds_and_default():
         ("recovery", "verifier", b64(b"r" * 33), "verifier must be exactly 32 bytes"),
         ("recovery", "wrapped_key", b64(b"w" * 59), "wrapped_key must be exactly 60 bytes"),
         ("recovery", "wrapped_key", b64(b"w" * 61), "wrapped_key must be exactly 60 bytes"),
+        ("reset", "proof", b64(b"r" * 31), "proof must be exactly 32 bytes"),
+        ("reset", "proof", b64(b"r" * 33), "proof must be exactly 32 bytes"),
         *[
             (op, field, "!!!!" + b64(value), detail)
             for op, fields, detail in [
@@ -500,6 +503,75 @@ async def test_account_key_envelope_wire_validation_is_strict_and_exact(
         await invoke(db, operation, body)
     envelope(failure, 422, detail, "validation_error")
     assert db.owner.token_epoch == 2 and not db.audit and db.processing_key == bytearray(DATA_KEY)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "detail", "code"),
+    [
+        ("v1", "upgrade the client to atomically rotate keys and credentials", "upgrade_required"),
+        ("v2", "use the atomic envelope password endpoint", "key_scheme_conflict"),
+    ],
+)
+async def test_legacy_credential_change_directs_each_client_to_its_atomic_path(
+    account_db, scheme, detail, code
+):
+    db = account_db
+    db.owner.key_scheme = scheme
+    body = CredentialRotateRequest(
+        verifier=b64(AUTH_KEY), new_salt=b64(b"z" * 16), new_verifier=b64(NEW_AUTH_KEY)
+    )
+    with pytest.raises(ApiError) as failure:
+        await account.rotate_credential(body, db.request, db.owner, db.session)
+    envelope(failure, 409, detail, code)
+    assert db.owner.token_epoch == 2 and not db.audit
+
+
+async def test_recovery_routes_report_obsolete_kit_and_missing_verifier(account_db):
+    db = account_db
+    await prepare(db, "recovery")
+    legacy = RecoverySetupRequest(
+        password_verifier=b64(AUTH_KEY),
+        verifier=b64(RECOVERY_KEY),
+        wrapped_key=b64(b"w" * 60),
+        scheme="v1",
+    )
+    with pytest.raises(ApiError) as failure:
+        await invoke(db, "recovery", legacy)
+    envelope(
+        failure,
+        409,
+        "legacy recovery setup is retired; create a v2 recovery kit",
+        "upgrade_required",
+    )
+
+    with pytest.raises(ApiError) as failure:
+        await account.clear_recovery_envelope(db.request, db.owner, db.session, None)
+    envelope(failure, 422, "verifier header required", "validation_error")
+
+    body = KeyEnvelopeUpgradeRequest(wrapped_data_key=b64(b"e" * 60))
+    with pytest.raises(ApiError) as failure:
+        await account.upgrade_key_envelope(
+            body, db.request, db.owner, db.session, db.processing_token, None
+        )
+    envelope(
+        failure, 422, "account verifier required (X-Account-Verifier header)", "validation_error"
+    )
+    assert not db.audit and db.owner.token_epoch == 2
+
+
+async def test_recovery_password_reset_returns_the_public_invalid_proof_envelope(account_db):
+    db = account_db
+    await prepare(db, "reset")
+    wrong_proof = RecoveryPasswordResetRequest(
+        proof=b64(b"x" * 32),
+        new_salt=b64(b"z" * 16),
+        new_verifier=b64(NEW_AUTH_KEY),
+        wrapped_data_key=b64(b"e" * 60),
+    )
+    with pytest.raises(ApiError) as failure:
+        await invoke(db, "reset", wrong_proof)
+    envelope(failure, 401, "invalid credentials", "invalid_credentials")
+    assert db.owner.token_epoch == 2 and not db.audit
 
 
 @pytest.mark.parametrize("operation", ["password", "reset", "upgrade"])

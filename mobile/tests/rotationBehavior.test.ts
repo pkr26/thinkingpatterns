@@ -217,6 +217,26 @@ it("clears the former offline proof, biometric wrap and pending salt after a com
  expect(await rotatePassword(input)).toMatchObject({ok:true,scheme:"v1"});
  expect(await unlockProofExists(USER)).toBe(false);expect(await hasBiometricUnlock(USER)).toBe(false);expect(await storage.getItem(accountStorageKey.pendingRotationSalt(USER))).toBeNull();
 });
+
+it("retires the lock-era vault generation before cleaning biometric custody after v1 commit", async () => {
+  await enableBiometricUnlock(USER, vault.get().dataKey);
+  const remove = storage.removeItem;
+  let previousGeneration: symbol | undefined;
+  const cleanupGenerations: symbol[] = [];
+  vi.spyOn(storage, "removeItem").mockImplementation(async key => {
+    if (key === accountStorageKey.pendingRotationSalt(USER)) previousGeneration = vault.dataKeyGeneration();
+    if (key === accountStorageKey.biometricOwner(USER) && previousGeneration !== undefined) {
+      cleanupGenerations.push(vault.dataKeyGeneration());
+    }
+    await remove(key);
+  });
+
+  expect(await rotatePassword(input)).toMatchObject({ ok: true, scheme: "v1" });
+  expect(previousGeneration).toBeDefined();
+  expect(cleanupGenerations.length).toBeGreaterThan(0);
+  expect(cleanupGenerations[0]).not.toBe(previousGeneration);
+  expect(vault.isUnlocked()).toBe(false);
+});
 it.each(["v1","v2"] as const)("accepts a native biometric %s unlock after verifying and adopting its real password proof",async target=>{
  if(target==="v2")v2();await enableBiometricUnlock(USER,vault.get().dataKey);vault.lock();const dataKey=await unwrapBiometricDataKey(USER);expect(dataKey).not.toBeNull();
  vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32),dataKey:dataKey!},USER,{authKeyKnown:false});
