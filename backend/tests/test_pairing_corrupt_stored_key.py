@@ -12,7 +12,7 @@ import pytest
 from app.api import consents, therapist
 from app.deps import ApiError
 from app.schemas import PairingLookupRequest
-from tests.test_full_backend_authentication_mutation import (  # noqa: F401
+from tests.test_full_backend_authentication_contracts import (  # noqa: F401
     OWNER,
     authentication_db,
     collection_db,

@@ -1,5 +1,5 @@
 /**
- * Deep-mutation pins for the small modules (2026-09-15 Stryker campaign):
+ * Regression contracts for storage, cryptography and onboarding:
  *  - secureStore: an envelope whose `c` is a byte ARRAY reads as absent (the
  *    typeof-string guard is real), and a v1-path failure falls into the
  *    legacy path — pinned by an envelope whose JSON text itself base64-
@@ -14,10 +14,6 @@
  *  - genericQuestions: the exact per-date pick (djb2 ×33),
  *  - kdf: the async derivation accepts an exactly-8-byte salt,
  *  - envelope: a supplied nonce of the wrong length fails loudly.
- *
- * Equivalents are suppressed at the source (secureStore's deviceKey cache
- * fast path, the utf8 encoding literal; entryId's unreachable padding
- * strip; genericQuestions' loop bound — see those files).
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

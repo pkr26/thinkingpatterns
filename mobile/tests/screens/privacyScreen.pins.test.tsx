@@ -1,11 +1,6 @@
 /**
- * Deep-mutation pins for PrivacyScreen (2026-09-15 Stryker campaign).
- *
- * The screen is static content, so every survivor is a style mutant: base
- * StyleSheet entries, themed overlays, and the style arrays that combine
- * them. Each is pinned to its exact node with exact-array equality (the
- * global expectStyle matcher only proves SOME node renders an object, which
- * is why the overlays survived).
+ * PrivacyScreen tests verify base styles, themed overlays and their order on
+ * each rendered node.
  */
 // @ts-nocheck -- Style assertions inspect nodes exposed by the dynamically typed renderer helper.
 

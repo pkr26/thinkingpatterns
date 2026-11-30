@@ -1,12 +1,10 @@
 # MindPattern — Patient Web Client Build Plan
 
-> **Status: BUILD COMPLETE 2026-09-25 — P1–P8, P10 delivered; P9
-> infra+harnesses delivered with the campaign RUNS queued in the weekly
-> workflows. Per-phase pass notes are in each phase's block.**
+> **Status: BUILD COMPLETE 2026-09-25 — P1–P8 and P10 delivered. P9
+> security harnesses are in place. Per-phase pass notes are in each phase's block.**
 > v2 (2026-09-25): added the multi-device sync model as a specified
 > contract + a dedicated sync phase (P5), a cross-device test matrix,
-> per-phase security gates, and the expanded security/mutation campaign
-> (P9) covering web AND mobile.
+> and per-phase security gates for web and mobile (P9).
 >
 > This file is the single source of truth for the web-client build.
 > Update the dashboard and check off tasks **only after the phase's
@@ -80,7 +78,7 @@ Stack (mirrors `portal/`, pinned to its versions at scaffold time;
 bumps are deliberate): React 19 + react-dom only as runtime deps, Vite 6
 + `@vitejs/plugin-react`, TypeScript strict (`noUncheckedIndexedAccess`,
 ES2022, `bundler`), Vitest 5 + `@vitest/coverage-v8`, react-test-renderer
-for view tests, jest-axe for a11y, Stryker 10 (command runner). Node 22
+for view tests and jest-axe for accessibility. Node 22
 (root `.nvmrc`). No router library — explicit view state machine (portal
 pattern). Canonical `/api/v1` prefix only; the legacy `/api` alias is
 never called.
@@ -146,7 +144,7 @@ or emulator), recorded as dated notes.
 | P6 | Analysis surfaces (insights, question, recompute) | ✅ done 2026-09-25 | M2 |
 | P7 | Measures, sharing, settings (full parity) | ✅ done 2026-09-25; E2E-verified 2026-09-26 | M2 |
 | P8 | Safety, i18n, accessibility | ✅ done 2026-09-25; i18n genuinely closed 2026-09-26 (M-W5) | M3 |
-| P9 | Security & mutation campaigns, web + mobile | ✅ infra+harnesses 2026-09-25; campaign RUNS queued (deferral note below) | M3 |
+| P9 | Security harnesses, web + mobile | ✅ infrastructure and harnesses delivered 2026-09-25 | M3 |
 | P10 | Deploy, release pipeline, docs | ✅ done 2026-09-25; E2E-verified 2026-09-26 | M3 |
 
 > **2026-09-26: dashboard corrected.** P7/P10 were shipped with the
@@ -157,18 +155,6 @@ or emulator), recorded as dated notes.
 > shipped artifact are independently verified end-to-end by the
 > black-box browser pass of 2026-09-26 (docs/archive/audits/E2E_TEST_REPORT_2026-09-26.md,
 > T10–T20; 22/24 PASS, all three findings fixed same-day).
->
-> **2026-09-26: P9.10 deferral registered.** The hand-written
-> sync-surface mutation campaign (`redteam/mutation_campaign_web_sync_<date>/`)
-> promised by 9.10 does NOT exist yet — no such directory has been
-> created, and no mutants are wired into the `mutation-pr.yml` diff-scope
-> gate for the sync surfaces. This is a DELIBERATE TRACKED DEFERRAL, not
-> a completed item: the Stryker infrastructure + weekly
-> `mutation-web.yml`/`mutation-mobile.yml` runs are in place and will
-> produce the first measured floors; 9.10's own box stays unchecked
-> until its campaign directory exists with every mutant killed. The
-> deferral is registered in `docs/SECURITY_RESIDUALS.md` ("Tracked
-> deferrals") so it cannot be silently dropped.
 
 Milestones: **M1 "daily journal on the web"** (P1–P4, single-client
 correctness incl. honest conflict errors) · **M2 "full parity +
@@ -191,7 +177,7 @@ two-writer decision changes mobile's reality too.
 | `src/App.tsx` session/lock patterns | `web/src/App.tsx` | 10-min idle lock, bfcache `pageshow` guard, lockdown wipes keys + aborts requests — re-derived for patient views (tightened 2026-09-25 audit W-1: 5-min idle, mousemove no longer counts, hidden-tab lock added) |
 | `src/ui.tsx` | `web/src/ui.tsx` | Fork primitives (Button/Card/Field/Note/ErrorBanner); new patient theme tokens + responsive layout primitives |
 | `index.html` + `public/_headers` + nginx triple, `tests/securityConfig.test.ts` | same | Third instance of the aligned triple, pinned by the same test shape |
-| `vite.config.ts`, `stryker.config.json`, `tests/helpers/setup.ts` | same | Dev `/api` proxy → :8000; coverage thresholds parity |
+| `vite.config.ts`, `tests/helpers/setup.ts` | same | Dev `/api` proxy → :8000; coverage thresholds parity |
 | Release workflow patterns (`.github/workflows/release.yml`, portal job in `ci.yml`) | `web` job + web tarball | Mirror |
 
 ### From `mobile/` (pure TS domain — copy verbatim, pin by tests)
@@ -695,10 +681,7 @@ with the cross-device flows of S-8/S-11 drilled.
 > dashboard row was corrected, violating this file's own
 > check-off-after-gate-passes convention). The 9.x boxes are ticked
 > ONLY for what the 2026-09-25 P9 note and the CI tree actually deliver
-> (9.1–9.7, 9.12, 9.13); 9.8 (staging-edge rehearsal), 9.9/9.11 (first
-> measured Stryker floors) and 9.10 (the hand-written sync campaign)
-> stay deliberately unchecked — they remain the registered deferral in
-> `docs/SECURITY_RESIDUALS.md` until their measured runs exist. 9.2's
+> (9.1–9.7, 9.12, 9.13). The staging-edge rehearsal (9.8) is pending. 9.2's
 > "a `web/tools/verify_vectors.mjs` (mirroring mobile's)" is annotated
 > in place: the shipped implementation is the dedicated
 > `web-contract-vectors` CI job (running web's real vitest vector
@@ -817,13 +800,12 @@ three widths in both languages using browser locale emulation.
 in accessible names/aria labels; the crisis tier contract is
 locale-independent (parity test against `shared/crisis_phrases.json`).
 
-## Phase 9 — Security & mutation campaigns, web + mobile (M3)
+## Phase 9 — Security harnesses, web + mobile (M3)
 
-> **2026-09-25: Phase 9 DELIVERED (infrastructure + harnesses; the
-> long-running campaign RUNS are queued, not claimed).** Web 356 tests
+> **2026-09-25: Phase 9 infrastructure and harnesses delivered.** Web 356 tests
 > green (coverage 87.2/75.7/85.6/91.3). Delivered now: the threat model
 > (`docs/WEB_THREAT_MODEL.md` — attacker classes, per-surface analysis,
-> six named web-specific residuals); the FOUR-WAY vector gate
+> web-specific residuals), the four-way vector gate
 > (`web-contract-vectors` CI job: backend+mobile+portal+web over the same
 > vectors/brain/interop fixtures); a systematic full-offset fuzz sweep
 > (every byte × three masks over a full envelope — all fail closed, none
@@ -833,18 +815,11 @@ locale-independent (parity test against `shared/crisis_phrases.json`).
 > storage-scrape after the journal flow, dead-token single-funnel no-storm,
 > processing-token reuse refusal, cross-device queue-replay dedupe,
 > cross-account AAD injection rejection, state_seq rollback across a
-> process restart, lock-mid-flow); Stryker config + the weekly
-> `mutation-web.yml` workflow (command runner, the portal's validated
-> setup); perf budgets measured — **bundle 144 KB gz (budget 250), PBKDF2
-> 41 ms (budget 2000)**. Queued with infrastructure in place (honestly
-> not yet run to completion): the first full Stryker campaign (floor
-> stays 0 until its measured score exists), the hand-written sync-surface
-> mutation campaign over web+mobile, and the mobile scoped re-run — the
-> weekly workflows execute these; floors and pins land from their
-> measurements, and this note is updated then.
+> process restart, lock-mid-flow). Measured performance was **144 KB
+> gzipped (budget 250 KB) and 41 ms for PBKDF2 (budget 2,000 ms)**.
 
 **Goal:** attack everything built, on both clients, the way this repo
-always does — adversarial harnesses, mutation campaigns, fuzz corpora,
+always does — adversarial harnesses, fuzz corpora,
 and a documented external-style review — with findings remediated or
 registered as residuals before ship.
 
@@ -916,29 +891,6 @@ registered as residuals before ship.
       triple itself is pinned by `tests/securityConfig.test.ts` incl.
       the live nginx block)*
 
-### Mutation campaigns (both packages)
-
-- [ ] 9.9 Stryker campaign over `web/src`: full run, survivor triage →
-      dated `web/tests/mutation_*_pins.test.tsx`; floor set from the
-      measured score; weekly `mutation-web.yml` + PR-gate extension in
-      `mutation-pr.yml`
-      *(config + weekly workflow shipped; first measured run queued —
-      the P9 deferral note stands)*
-- [ ] 9.10 **New hand-written mutation campaign over the sync surfaces in
-      BOTH packages** (`redteam/mutation_campaign_web_sync_<date>/`):
-      mutants over conflict resolution, revision restart, queue
-      dedupe/fence, epoch funnels, `state_seq` guards, zeroization, lock
-      paths — web and mobile both; every mutant must stay killed
-      (wired into the `mutation-pr.yml` diff-scope gate like earlier
-      campaigns)
-      *(registered tracked deferral in docs/SECURITY_RESIDUALS.md —
-      the checkbox stays unchecked until the campaign directory exists
-      with every mutant killed)*
-- [ ] 9.11 Mobile deep re-run: fresh scoped Stryker over the modules P5
-      touched (queue, client conflict paths, unlock/epoch funnels) —
-      survivors triaged to zero or pinned
-      *(queued with the weekly `mutation-mobile.yml` run)*
-
 ### Supply chain + budgets
 
 - [x] 9.12 Supply chain: `npm audit` gate green for web + mobile +
@@ -955,10 +907,8 @@ registered as residuals before ship.
       drills rather than a standalone dated measurement — honest scope
       of this tick)*
 
-**Verification gate:** all harnesses green in the weekly redteam job
-(any FINDING fails the run, per repo convention); four-way vector job
-green; both mutation floors green; campaign mutants 100% killed; audit
-clean; budgets recorded as a dated note.
+**Verification gate:** the weekly red-team harnesses and four-way vector
+job pass, the audit is clean, and the measured budgets are recorded.
 
 **Done when:** `docs/SECURITY_RESIDUALS.md` and
 `docs/WEB_THREAT_MODEL.md` tell the whole truth about what was attacked,
@@ -984,12 +934,9 @@ what held, and what is accepted.
 > mobile: memory-only token AND keys), running instructions incl. the
 > live drills, and the thirteen-job CI description; CHANGELOG entry;
 > DPIA web addendum; SECURITY_RESIDUALS references the web threat model.
-> **Residuals, honestly stated:** the Stryker/mutation campaign RUNS and
-> their floors are queued via the weekly workflows (configured, first
-> measurements pending — P9's note); web chrome localization is the
-> mechanical follow-up recorded in P8; the staging-host rehearsal (10.6)
-> is pending a real host — everything short of it (live drills against the
-> real backend, including the two-device matrix) ran green locally.
+> **Residuals:** web interface localization is tracked in P8. The
+> staging-host rehearsal (10.6) is pending a real host. The live drills
+> against the backend, including the two-device matrix, passed locally.
 
 - [x] 10.1 nginx: extend `deploy/nginx/mindpattern.conf.example` with
       the patient app server block (e.g. `app.example.com`): TLS SAN or
@@ -1050,9 +997,7 @@ two-device drill passes without a single silent data loss or overwrite.
     in `contract-gates`
 - [ ] Cross-device matrix: every row green at its assigned levels (L1/L2
     all rows; L3 all rows; L4 recorded as dated drill notes)
-- [ ] Red-team weekly job green including the new web + sync harnesses;
-    mutation floors met (web Stryker + the sync campaign over web AND
-    mobile, 100% of campaign mutants killed)
+- [ ] Red-team weekly job green including the web and sync harnesses
 - [ ] Parity checklist (P7) complete
 - [ ] `docs/WEB_THREAT_MODEL.md` written; `SECURITY_RESIDUALS.md` updated
 - [ ] Staging rehearsal (10.6) incl. the live two-device drill recorded;

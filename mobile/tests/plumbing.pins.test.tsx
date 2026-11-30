@@ -1,6 +1,5 @@
 /**
- * Deep-mutation pins for navigation, theme and reauth (2026-09-15 Stryker
- * campaign). Targets:
+ * Regression contracts for navigation, theme and reauthentication:
  *  - navigation: the BootSplash's themed style overlays pinned TO THEIR NODES
  *    (the crisis screen renders the same palette values and masked whole-tree
  *    style asserts), the inMain conjunction (an early consume of the pending

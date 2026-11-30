@@ -1,15 +1,6 @@
-/**
- * Mutation pins for portal/src/crypto.ts (2026-09-18 Stryker campaign).
- *
- * The portal's first Stryker run (2,262 mutants, 1.41% baseline) showed
- * the vector suite pins everything SHARED with the backend, but the
- * portal-only seams survived: the two portal HKDF subkeys (any
- * self-consistent key passes a round-trip), the cross-binding failures
- * (a blob sealed for one identity decrypting under another), and the
- * wrong-key-size guards. These pins close exactly those holes; expected
- * bytes derive from backend kdf.hkdf_sha256 over the shared vector's
- * master key (same standing as the vector corpus).
- */
+/** Portal HKDF subkeys, identity binding, and invalid key lengths.
+ * Expected subkey bytes derive from the backend HKDF implementation and
+ * the master key in the shared vector corpus. */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +36,7 @@ const unb64 = (text: string): Bytes => {
   return out;
 };
 
-describe("portal-only HKDF subkeys (mutation pins)", () => {
+describe("portal-only HKDF subkeys", () => {
   it("the wrap KEK is the backend-derived portal-wrap subkey, byte-for-byte", async () => {
     const master = unb64(VECTOR.master_key);
     const { wrapKek } = await derivePortalKeys(master);
@@ -71,7 +62,7 @@ describe("portal-only HKDF subkeys (mutation pins)", () => {
   });
 });
 
-describe("identity cross-binding (mutation pins)", () => {
+describe("identity cross-binding", () => {
   it("a private key sealed for one therapist does not unlock under another username", async () => {
     const master = unb64(VECTOR.master_key);
     const { wrapKek } = await derivePortalKeys(master);
@@ -108,7 +99,7 @@ describe("identity cross-binding (mutation pins)", () => {
   });
 });
 
-describe("envelope guards (mutation pins)", () => {
+describe("envelope guards", () => {
   it("encrypt refuses a wrong-size key with the size named in the error", async () => {
     const short = new Uint8Array(KEY_SIZE - 1) as Bytes;
     await expect(encrypt(short, new Uint8Array(1))).rejects.toThrow(/32 bytes/);

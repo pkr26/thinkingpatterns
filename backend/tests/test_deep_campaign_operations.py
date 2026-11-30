@@ -1,4 +1,4 @@
-"""Independent behavior oracles for backend operational mutation campaigns."""
+"""Backend lifecycle, persistence, and operational safeguards."""
 
 from __future__ import annotations
 
@@ -674,7 +674,7 @@ async def test_purge_row_budget_is_shared_across_different_child_collections():
 
 
 def test_real_postgresql_upgrade_persists_schema_and_head(monkeypatch):
-    """Use only the campaign's dedicated disposable PostgreSQL database."""
+    """Run the destructive migration check in its dedicated disposable database."""
     from alembic import command
     from alembic.config import Config
 
@@ -682,7 +682,7 @@ def test_real_postgresql_upgrade_persists_schema_and_head(monkeypatch):
 
     url = os.environ.get("DEEP_MUTATION_POSTGRES_URL", "")
     if not url:
-        pytest.skip("dedicated mutation PostgreSQL URL not supplied")
+        pytest.skip("dedicated disposable PostgreSQL URL not supplied")
     assert "mindpattern_mutation_test" in url
     monkeypatch.setenv("MINDPATTERN_DB_URL", url)
 

@@ -24,7 +24,7 @@ from app.security.enclave import InMemoryKeyStore, KeyNotFound
 from app.security.entry_guard import seal_entry_guard, validate_entry_guard
 from app.services import brain, questions, threshold
 from app.services.patterns import Pattern
-from tests.test_full_backend_collection_mutation import (
+from tests.test_full_backend_collection_contracts import (
     NOW,
     OTHER,
     OWNER,

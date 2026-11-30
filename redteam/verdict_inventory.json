@@ -102,7 +102,6 @@
     "G2.npm-audit",
     "G2.lockfile-hashes",
     "G2.actions-pinning",
-    "G2.mutation-gate",
     "G3.prod-default-secret",
     "G3.prod-short-secret",
     "G3.prod-sqlite",

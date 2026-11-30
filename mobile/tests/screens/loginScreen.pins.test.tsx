@@ -1,8 +1,8 @@
 import { runTestControl } from "../helpers/testControl";
 /**
- * Deep-mutation pins for LoginScreen (2026-09-15 Stryker campaign).
+ * LoginScreen regression contracts.
  *
- * Each block kills a specific surviving mutant class:
+ * Coverage includes:
  *  - passwordStrength boundary vectors: the score<=2 / score<=4 band edges,
  *    the length-8/14 points, every Regex character-class mutation, and the
  *    case-variety && gate (|| mutant),
@@ -17,7 +17,7 @@ import { runTestControl } from "../helpers/testControl";
  *    shares {color: muted, fontSize: 14} — so overlays are pinned to their
  *    own Text nodes here.
  */
-// @ts-nocheck -- Mutation cases omit navigation and call Alert mock methods absent from native types.
+// @ts-nocheck -- Tests omit navigation and call Alert mock methods absent from native types.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

@@ -1,4 +1,4 @@
-"""Independent durable-state oracles for audit mutation survivors.
+"""Persisted audit records and integrity validation.
 
 Authenticated negative fixtures isolate structural invariants from MAC/link
 checks. The test signer uses hashlib/hmac directly and never disables a

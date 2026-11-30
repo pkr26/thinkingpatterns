@@ -83,10 +83,7 @@ removed; what remains:
 4. **Single draft slot:** one encrypted draft slot per account; there is
    no cross-tab draft merge (two tabs' concurrent drafts do not
    combine — the slot is last-writer's, at lock time).
-5. **First Stryker floor:** the campaign is wired (workflow + config); the
-   measured floor lands with the first scheduled run — not claimed before
-   it exists.
-6. **The server-side analysis window (inherited, unchanged):** the
+5. **The server-side analysis window (inherited, unchanged):** the
    explicit recompute still ships the data key to the single-use
    processing session — the v1 trade the on-device port (WEB_PLAN /
    `mobile/src/brain/PORT.md`) is the path to removing. Not a web

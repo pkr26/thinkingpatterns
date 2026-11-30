@@ -130,10 +130,11 @@ def test_speech_transport_native_response_cap_and_both_context_closures(
         "https://speech.invalid/v1/", "speech-key", total_timeout_seconds=60.5
     )
     request = speech._post_audio({"file": "private-audio"}, {"model": "whisper-1"})
-    if mode in ("accepted", "empty"):
-        assert asyncio.run(request) == (
-            {} if mode == "empty" else {"text": "private transcript"}
-        )
+    if mode == "accepted":
+        assert asyncio.run(request) == {"text": "private transcript"}
+    elif mode == "empty":
+        with pytest.raises(json.JSONDecodeError):
+            asyncio.run(request)
     else:
         diagnostic = (
             "STT response has invalid Content-Length"

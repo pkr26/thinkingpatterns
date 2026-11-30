@@ -34,7 +34,7 @@ target 'MindPattern' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
-  target 'MindPatternNativeMutationTests' do
+  target 'MindPatternNativeTests' do
     inherit! :search_paths
   end
 

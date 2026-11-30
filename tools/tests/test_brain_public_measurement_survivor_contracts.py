@@ -18,7 +18,7 @@ TODAY = date(2026, 10, 5)
 sys.path.insert(0, str(ROOT / "backend"))
 _CASES_SPEC = importlib.util.spec_from_file_location(
     "released_measurement_corpus_producers",
-    ROOT / "tools/tests/test_full_backend_analysis_mutation.py",
+    ROOT / "tools/tests/test_backend_analysis_behavior_contracts.py",
 )
 assert _CASES_SPEC is not None and _CASES_SPEC.loader is not None
 _cases = importlib.util.module_from_spec(_CASES_SPEC)

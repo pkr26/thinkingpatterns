@@ -25,13 +25,13 @@ from app.schemas import EntryReplace, ProcessingSessionRequest, RekeyConsentWrap
 from app.security import crypto
 from app.security.entry_guard import validate_entry_guard
 from app.services import audio_store
-from tests.test_full_backend_authentication_mutation import (
+from tests.test_full_backend_authentication_contracts import (
     AUTH_KEY,
     PARAMS,
     authentication_db,  # noqa: F401 - imported fixture dependency
     hash_proof,
 )
-from tests.test_full_backend_collection_mutation import (
+from tests.test_full_backend_collection_contracts import (
     NOW,
     OTHER,
     OWNER,

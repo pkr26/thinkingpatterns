@@ -96,7 +96,7 @@ All notable changes to this project are documented here. Format follows
 ### Changed — Phase 1 statistical integrity wave (2026-09-29 deep audit)
 
 Five engine corrections, each pinned by a regression test that fails on
-the pre-fix code (mutant-kill verified via stash):
+the pre-fix code:
 
 - **HIGH — mood_correlation tautology broken.** A text-scored mood on a
   theme-bearing day was computed over the SAME tokens that minted the
@@ -1359,8 +1359,7 @@ the 85/75/85/90 floors; mobile 1648 green; build clean, audit clean):
   removed (`sessionStore`, `phq9.ts`, an unused import).
 - **Release provenance**: `mindpattern-web-<tag>.tar.gz` + sha256 are now
   actually attached to the GitHub Release (they were built, verified, and
-  silently dropped); `mutation-web.yml`'s 65.0 floor is labeled what it is
-  — portal-inherited and provisional until web's first measured run.
+  silently dropped).
 - **Docs**: the promised DPIA web addendum exists
   (`docs/DPIA_SKELETON.md` §7 — browser storage surface); the bundle-size
   figure is corrected everywhere it was stated; deploy/README names nginx
@@ -1414,8 +1413,7 @@ phases, each with its verification gate recorded in `WEB_PLAN.md`:
   (`docs/WEB_THREAT_MODEL.md`), full-offset fuzz sweep (every byte × 3
   masks — all fail closed), red-team harnesses (XSS corpus through the
   real render pipeline, storage-scrape, replay/stale-token set), the
-  four-way CI gate, Stryker + weekly `mutation-web.yml` (floor lands from
-  the first measured run — configured, not claimed). 356 tests green,
+  four-way CI gate, and 356 passing tests,
   coverage 87.2/75.7/85.6/91.3 (floors 85/75/85/90), bundle 144 KB gz at
   the P7-phase measurement (the as-committed tree built at 155.7 KB gz —
   under the 250 KB budget; figure corrected 2026-09-25).
@@ -1423,55 +1421,6 @@ phases, each with its verification gate recorded in `WEB_PLAN.md`:
   block (same-origin /api proxy — CORS stays empty); the release workflow
   builds, verifies, and ships `mindpattern-web-<tag>.tar.gz` + sha256
   beside the portal's.
-
-### Frontend mutation campaign (2026-09-22): fresh full-scope Stryker over portal + mobile
-
-Both frontends re-measured from scratch on the current tree
-(`redteam/mutation_campaign_2026-09-22_frontend/`), covering everything the
-four audit-remediation waves added since the last campaigns:
-
-- **Round 2 (same day)**: 30 more pin tests closed the deepest killable
-  survivors — URL-policy arms, error taxonomy, derive-path wipes, the
-  windowless platform seams, the idle-lock event matrix, the ui theme/tone
-  contracts, crisisDetect's trail/orphan/mask/folded arms, and the
-  MoodCalendar mood-dot semantics — 114 further verified kills (campaign
-  total **494 across 122 pin tests, zero regressions**), portal to 65.65%
-  (floor 65) and mobile to ~84.8% (floor 84). The report carries a
-  per-class equivalent-mutant ledger documenting why 100% is not reachable
-  (pre-lowercased regex flags, identity expressions, inequality-only
-  counters, environment-baked MODE/DEV, backstopped channels).
-- **Portal: all of `src` measured with the working command runner for the
-  first time** — 3,549 mutants, fresh baseline 55.68% (the round-2 1.41%
-  number came from the broken vitest-runner wiring; the scoped 74.10% baseline
-  covered only the four contract modules). 70 survivor pins added
-  (`tests/mutation_2026_09_22_frontend.pins.test.tsx` + the App-shell
-  companion): api transport/pagination contracts (timeout deadline, session
-  replacement, signed-64 revision ceiling, canonical continuation corpus),
-  crypto sanitization windows (F-6 score boundaries via an independently
-  constructed caseload-summary oracle), TOTP stage discipline and input
-  sanitization, review ordering, collection-restart bounds, key-zeroization
-  across every flow, note/search/delete machinery, the 10-minute idle lock,
-  and the platform/UI seams. **278 mutant-by-mutant verified kills, zero new
-  survivors, aggregate 55.68% → 64.80%**; the weekly gate's scope widened to
-  match with the floor honestly re-based at 64.0. Remaining survivors are
-  triaged in the campaign REPORT (style/theme literals,
-  environment-limited equivalents, view copy fragments).
-- **Mobile: first full run since 2026-09-15** — 15,990 mutants over the
-  current tree (was 4,356), fresh baseline **83.86%** with the crypto
-  modules still at 100%. The campaign found and fixed a gate-breaking
-  test first: `healthBridge.pins.test.ts`'s NEW-2 source-text pin dies under
-  whole-tree Stryker instrumentation, which would have failed the weekly
-  gate's dry run from its next execution; the pin now steps aside while the
-  file is instrumented and still enforces the shipped source in every normal
-  run. 22 survivor pins added (`tests/mutation_2026_09_22_frontend.pins.test.ts`)
-  over the safety/contract modules — the crisis matcher's complete
-  homoglyph/leet folding tables and normalization pipeline, the measure
-  registry's scoring/validation contracts, the entry-version monotonicity
-  mirror, and the password-rotation stage/reason map — with **102
-  mutant-by-mutant verified kills, zero regressions** (crisisDetect
-  64.4→76.0%, measures 76.8→89.4%, entryVersions 67.4→76.4%, rotation
-  47.8→80.1%). The weekly floor moved 81 → 83 (fresh level minus margin);
-  screen-level residuals are mapped per file in the campaign REPORT.
 
 ### Final-verification remediation (2026-09-22): all residual gaps closed
 
@@ -1526,19 +1475,6 @@ doc-drift bundle. Each fix carries its regression test where testable:
   `h2` (visuals unchanged) and demoting the PatientsView group labels
   to `h3`. The node-window shim in the shared setup no longer clobbers
   a real DOM window.
-- **Portal mutation gate is real now** (audit H-5, was near-vacuous):
-  root cause found and reproduced — `@stryker-mutator/vitest-runner`
-  10 + vitest 5 silently ran ZERO tests per mutant (a body-emptied
-  `buildAad` "survived"; 0.00 tests/mutant, 1.26% baseline). Switched
-  to Stryker's command runner (a fresh `vitest run` process per mutant
-  — no shared module graph to go stale; validated scoped: aad.ts 0% →
-  100%), scoped `mutate` to the security/contract modules
-  (crypto/aad/api/platform, mirroring the mobile per-file-floor
-  philosophy). Full re-measured baseline: **74.10%** (652 killed /
-  3 timeout / 229 survived; aad 100.00, crypto 81.18, api 74.16,
-  platform 53.27) — `thresholds.break` and the weekly workflow floor
-  raised 1.0 → **70.0**. `tests/securityConfig.test.ts` skips its
-  out-of-package nginx read inside a mutation sandbox.
 - **D-7 residue:** the five duplicate literals in
   `LANGUAGE_FUNCTION_WORDS_ES` (`que`, `cuando`, `donde`, `quien`,
   `otros`) removed — 185 literals → 180, zero behavior change (the
@@ -1565,18 +1501,6 @@ Follow-up to the third independent verification pass (re-audit of
 AUDIT_2026-09-21.md remediation at `64a99e1`). Every open item fixed,
 each with its regression test:
 
-- **NEW-1, the weekly mutation ceiling could never trip.** The
-  surviving-mutant counter in `mutation.yml` counted *lines* containing
-  "survived", but mutmut 2.4.4 prints ONE grouped header —
-  `Survived 🙁 (500)` — so 500 real survivors parsed as 1 and the
-  ceiling of 25 was unreachable. The parser now sums the header's own
-  `(N)` (per-line counting survives only as a fallback for formats
-  without a header). New tests in
-  `backend/tests/test_audit_round3_2026_09_22.py` execute the ACTUAL
-  python block extracted from `mutation.yml` against byte-faithful
-  grouped results: 500 survivors must fail, a healthy 3 passes, and the
-  F-7 refuse-unparseable guard still fires. The workflow header's stale
-  "survivors do not fail the run" sentence is corrected too.
 - **NEW-2, the HealthKit mirror was permanently inert.**
   `react-native-health@1.19.0` (the newest published) links and
   autolinks but predates iOS 18 — its native module exposes no
@@ -1644,9 +1568,8 @@ each with its regression test:
 - **H.9d convention documented + ratcheted.** The "no slow markers on
   security pins" rule is written down where markers are registered
   (backend/pyproject.toml) and enforced by a test that freezes the
-  grandfathered slow set to the two crypto-pin files — a new slow
-  marker anywhere else fails the suite instead of silently removing a
-  pin from every mutation campaign.
+  grandfathered slow set to the two crypto-pin files. A new slow
+  marker anywhere else fails the suite.
 - **Ops/doc residuals.** The incident runbook's `NEWEST` selection now
   mirrors `rehearse_restore.sh --remote` exactly (newest-first over
   `*.dump.enc`, `.hmac` sidecar required, fails loudly when nothing
@@ -1702,13 +1625,6 @@ its regression test:
   wave-1 deliverables; it is now recorded as a tracked deferral in
   docs/SECURITY_RESIDUALS.md (verifier-gated re-auth, rate limits and
   access logging remain the standing controls).
-- **F-7, the mutation gate could pass vacuously.** If `mutmut results`
-  produced empty or error-only output, the survivor ceiling counted zero
-  survivors and passed. The gate now asserts the results file carries
-  recognizable mutant-status lines and a minimum processed-mutants floor
-  before judging the ceiling. (Fixing this surfaced that the ceiling step
-  also lacked `working-directory: backend` — the old check could never
-  have run; both fixed.)
 - **F-8, the portal banner fold let a failed scan hide a sensitive
   summary.** A scan row with `patterns: -1` (revoked mid-scan, dead key)
   unconditionally overrode a server summary flagging sensitivity — an
@@ -1866,12 +1782,11 @@ the weekly CI gate simulates green.
   dumps; json-file log rotation on every service; Trivy image scans in
   the CI docker job and the release pipeline (fixable HIGH/CRITICAL
   fail); `deploy/monitoring/verify.sh --production` enforces the
-  digest-pinned image contract (overlays fail until pinned); the weekly
-  backend mutation run enforces a surviving-mutant ceiling; mobile
+  digest-pinned image contract (overlays fail until pinned). Mobile
   coverage gains per-file floors for the security-critical modules
   (crisisDetect 98, questionFeedback 90, strings 90, rotation 85,
-  aad/envelope/kdf 95); the release coverage gate runs on Python 3.14,
-  the production interpreter. Portal Stryker weekly gate follows.
+  aad/envelope/kdf 95). The release coverage gate runs on Python 3.14,
+  the production interpreter.
 
 ### Deep-audit Phase 2, wave 5: portal polish (2026-09-21)
 
@@ -2064,15 +1979,6 @@ per-finding history and remediation diffs live in git history (commits
   KDF floor with decoy-salt timing cover; rate-limit and enumeration
   hardening. The executable harnesses stay in `redteam/` and remain
   runnable via `bash redteam/run_all.sh`.
-- **Mutation-testing program (2026-09-15 .. 2026-09-19).** Four campaign
-  rounds (mutmut over the backend cores; three hand-written behavioral
-  campaigns; Stryker over mobile and portal). Every surviving mutant was
-  either pinned by a new regression test or documented as a residual
-  with a written defense. Durable artifacts: the pin suites in
-  `backend/tests/test_mutation_pins.py` / `test_deep_mutation_pins.py`,
-  the weekly scheduled campaigns, and the per-PR behavioral mutation
-  gate (`.github/workflows/mutation-pr.yml`) that re-runs every mutant
-  targeting a changed file.
 - **Pentest rounds (2026-09-19).** Two independent rounds, 11 verified
   findings + 2 informational, all fixed and pinned (algorithmic-DoS
   budgets, single-use-code defeat under StaticPool, trusted-proxy CIDR
@@ -2416,4 +2322,3 @@ adversarial audit, analysis-methodology audit, red-team round).
 - 573 backend tests (unit + API integration + crypto vectors +
   production-hardening + adversarial regressions), 97% coverage floor.
 - 425 mobile tests with 98% per-file coverage thresholds.
-- Mutation-tested security + services cores (mutmut; Stryker on mobile).

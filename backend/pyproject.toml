@@ -22,7 +22,6 @@ dev = [
     # Keep development pins aligned with requirements.dev.in.
     "hypothesis==6.168.2",
     "mypy==2.3.1",
-    "mutmut==2.4.4",
     "pip-audit==2.10.1",
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
@@ -64,14 +63,4 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-q"
-# Reserve `slow` for the cross-platform KDF and encryption vectors allowed
-# by tests/test_audit_round3_2026_09_22.py. Mutation runs exclude this marker,
-# so expanding it also requires updating that regression guard deliberately.
-markers = ["slow: slow tests excluded from mutation-testing runs"]
-
-[tool.mutmut]
-# Exclude declarative models: SQLite cannot exercise every production DDL
-# constraint. LLM sanitization remains in scope through its mocked HTTP seam.
-paths_to_mutate = "app/security/,app/services/,app/api/,app/middleware.py,app/cache.py,app/config.py,app/deps.py,app/db.py,app/main.py,app/schemas.py"
-tests_dir = "tests/"
-runner = "bash scripts/mutmut_runner.sh"
+markers = ["slow: expensive cross-platform KDF and encryption vector tests"]

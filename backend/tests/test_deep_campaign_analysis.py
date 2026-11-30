@@ -1,4 +1,4 @@
-"""Behavioral oracles for the deep analysis campaigns.
+"""Longitudinal analysis, preferences, language, and untrusted output.
 
 Small controlled cohorts isolate longitudinal, language, user-preference and
 untrusted-output invariants. They intentionally include positive controls so a

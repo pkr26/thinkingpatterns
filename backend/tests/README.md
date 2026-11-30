@@ -117,9 +117,8 @@ as the database component. See pgserver's own README for its API.
 
 ## Suite layout
 
-The suite combines module tests with regression files grouped by the audit
-or mutation campaign that identified each issue. Module docstrings link
-findings to their source reports; this index groups suites by topic.
+The suite combines module tests with regression tests for observable behavior.
+The table groups suites by topic.
 
 | Layer | Suites | What they pin |
 |---|---|---|
@@ -134,16 +133,14 @@ findings to their source reports; this index groups suites by topic.
 | 2026-09-22 round 3 | `test_audit_round3_2026_09_22` | third independent-audit wave |
 | 2026-09-23 checklists | `test_checklist_round1_crypto_auth` … `test_checklist_round5_sharing_ops` | external verification sweeps (crypto/auth, threshold/tz, brain, crisis, sharing/ops) |
 | 2026-09-26 waves | `test_audit_2026_09_26`, `test_audit_2026_09_26_remediation`, `test_pentest_2026_09_26_fixes` | full-codebase audit, remediation pins, deep-pentest fixes (CORS, TOTP fence/throttle/recovery codes) |
-| Mutation campaigns | `test_mutation_pins`, `test_deep_mutation_pins`, `test_mutation_round4_pins`, `test_mutation_residuals_documented` | survivors of each hand-written campaign pinned by name; the gate's residual allowlist cross-checked against `docs/SECURITY_RESIDUALS.md` |
+| Compatibility and security regressions | `test_backend_compatibility_and_security_regressions`, `test_backend_failure_and_boundary_regressions`, `test_backend_totp_paging_and_aad_regressions` | Behavior checks for authentication, access controls, transaction failures, pagination and encryption |
 | Cross-cutting | `test_hardening`, `test_security_fixes`, `test_contract_pins`, `test_adversarial`, `test_ops_hardening`, `test_api_resilience_coverage`, `test_coverage_gaps`, `test_coverage_services`, `test_infra_coverage`, `test_snapshot_revisions` | production hardening, exact behavioral boundaries, adversarial inputs, cold-branch coverage |
 | Infrastructure | `test_migrations`, `test_pg_profile`, `test_totp` | alembic parity + PG round-trips, the PG profile seam, TOTP ladder |
 | Property-based (2026-09-26) | `test_property_based` | hypothesis-driven adversarial-input properties for `_parse_entries` and `build_aad` (derandomized; see its module docstring) |
 
 ### Regression file names
 
-Audit and mutation harnesses reference these files by name. Preserve their
-finding-to-test links when reorganizing tests; a rename must update the
-corresponding harnesses and report references.
+Update imports and test entry points when renaming a regression file.
 
 ---
 
@@ -157,9 +154,7 @@ corresponding harnesses and report references.
   operations with spies instead of asserting elapsed time; see
   `test_dos_hardening` and `test_attack_resistance`. `test_totp.py` retains
   one documented real-clock smoke test with a generous bound.
-- **The `slow` marker is quarantined** to the grandfathered KDF/vector
-  pins (see `pyproject.toml`); a ratchet test fails if any other file
-  acquires it.
+- **The `slow` marker** identifies the expensive KDF and vector tests.
 - **Property tests are derandomized** (`test_property_based.py`) so CI is
   reproducible; when investigating locally, drop `derandomize=True`
   temporarily to let hypothesis explore.

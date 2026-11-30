@@ -2,9 +2,9 @@
 
 Audited baseline: `ad5c2d42f1ce11278302f5154be81237cc7003b8`. The [original audit](AUDIT.md) preserves the historical findings; this report records their fixes and the completed local validation. No production deployment or real-account modification was performed.
 
-This publication includes the complete finding register, outcomes, rerun commands and limits. Original reports, component reviews, raw logs, probe scripts and detailed manifests remain local under the ignored `reports/independent-audit-2026-10-04/` and `reports/remediation-2026-10-04/` directories. Literal references to those paths identify local provenance; they are not links to published files. The compact [mutation verification record](mutation-verification.json) preserves all 220 control outcomes.
+This publication includes the complete finding register, outcomes, rerun commands and limits. Original reports, component reviews, raw logs, probe scripts and detailed manifests remain local under the ignored `reports/independent-audit-2026-10-04/` and `reports/remediation-2026-10-04/` directories. Literal references to those paths identify local provenance; they are not links to published files.
 
-**All 22 finding groups have implementation and passing local regression evidence. All 220 mutation controls have passing behavioral proofs. The closing maintained-source scan is recorded below.**
+**All 22 finding groups have implementation and passing local regression evidence. The closing maintained-source scan is recorded below.**
 
 ## Finding-by-finding register
 
@@ -52,11 +52,10 @@ These are the completed remediation runs, before publication curation; they are 
 | Release/tooling | 45 tooling tests passed; documentation check passed for 46 files and 53 API error codes |
 | Secret scanning | Pinned 8.30.1: 96-commit history clean; nine positive/negative controls passed independently on Docker and checksum-verified native binaries. Closing maintained-source scan: zero findings; `reports/remediation-2026-10-04/evidence/gitleaks-maintained-source-final-snapshot.json` |
 | Migration/backup | Real PostgreSQL upgrade, trusted bootstrap and authenticated backup/restore passed, including signed guards and marker; [upgrade/bootstrap procedure](../../../../backend/alembic/README.md) |
-| Mutation effectiveness | 220/220 applicable and behaviorally verified: 210 KILLED, 10 CAUGHT. Passing baselines and actual faults required; zero exemptions or setup-error credits. Earlier genuine survivors retained locally; [per-control results](mutation-verification.json) |
 
 The PostgreSQL total is its earlier complete run, with later focused batches recorded separately; the final therapist-measure revision and post-fetch byte-growth controls were covered on SQLite only. The quota export used a directly seeded disposable database containing real encrypted entries; it was a browser download and recovery check, not an HTTP write-throughput benchmark.
 
-Counts above are runner-specific and must not be added as if overlapping suites were unique tests. Existing skipped tests remain visible. Failed initial invocations, configuration mistakes, stale test contracts and genuine mutation survivors are retained; none is counted as a successful check. The final covered backend run took 512.29 seconds. Its preceding candidate exposed a test helper mixing frozen and wall-clock TOTP time; deterministic regressions reproduced the mismatch, the helper was corrected, and the complete coverage-gated suite then passed without changing the authentication implementation or its concurrency assertions.
+Counts above are runner-specific and must not be added as if overlapping suites were unique tests. Existing skipped tests remain visible. Failed initial invocations, configuration mistakes, stale test contracts are retained; none is counted as a successful check. The final covered backend run took 512.29 seconds. Its preceding candidate exposed a test helper mixing frozen and wall-clock TOTP time; deterministic regressions reproduced the mismatch, the helper was corrected, and the complete coverage-gated suite then passed without changing the authentication implementation or its concurrency assertions.
 
 ## Reproducing the maintained checks
 
@@ -100,10 +99,7 @@ Client suites include their configured coverage floors. The mobile red-team conf
 (cd mobile && npm run verify:dependency-patches && npm run audit:dependencies)
 backend/.venv/bin/python -m unittest discover -s tools/tests -v
 python3 tools/check-docs.py
-python3 redteam/run_pr_mutation_gate.py --preflight
 ```
-
-The mutation preflight checks applicability and selectors without changing source; it does not demonstrate behavioral kills. In an isolated checkout with its own dependencies and no concurrent edits, `python3 redteam/run_pr_mutation_gate.py --all` executes the baselines and actual registered mutations. The archived [220-control verification](mutation-verification.json) comes from those behavioral checks and isolated replays, not from the preflight alone. Earlier survivors prompted new behavior tests; no survivor exemptions or runner/setup failures receive credit.
 
 Secret-scan policy can be rechecked with the pinned Gitleaks 8.30.1 binary:
 

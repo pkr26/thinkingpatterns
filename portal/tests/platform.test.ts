@@ -33,13 +33,13 @@ it("keeps both storage namespaces isolated and removes the writable-storage prob
   const session = (realWindow as {sessionStorage: Storage}).sessionStorage;
   for (const [storage, seam] of [[local, localStore], [session, sessionStore]] as const) {
     storage.clear();
-    storage.setItem("Stryker was here", "unrelated saved preference");
+    storage.setItem("other-app.preference", "unrelated saved preference");
     storage.setItem("other.preference", "also keep");
     seam.set("visit.patient.one", "yesterday");
     seam.set("visit.patient.two", "today");
     seam.removePrefix("visit.patient.");
     expect(storage.length).toBe(2);
-    expect(storage.getItem("Stryker was here")).toBe("unrelated saved preference");
+    expect(storage.getItem("other-app.preference")).toBe("unrelated saved preference");
     expect(storage.getItem("other.preference")).toBe("also keep");
   }
   const before = session.length;

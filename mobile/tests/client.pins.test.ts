@@ -1,7 +1,5 @@
 /**
- * Deep-mutation pins for the API client (2026-09-15 Stryker campaign).
- *
- * Each block kills specific surviving mutants (see /tmp/surv_api__client.ts.txt):
+ * API client regression contracts:
  *  - the exact AsyncStorage key names session material lives under,
  *  - queue_quarantine/queue_rejected being origin-bound on a server switch,
  *  - the first-save (previous === null) case keeping the session,

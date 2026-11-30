@@ -1,9 +1,7 @@
 """Contract pins, exhaustive lexicon coverage, and exact behavioral boundaries.
 
-Mutation testing exposed real test gaps: lexicon words could be dropped
-silently, boundary constants could drift, and error-path semantics were
-unpinned. These tests close those gaps — they double as living documentation
-of the cross-platform wire contract (backend <-> mobile/src/crypto).
+These tests cover lexicon entries, boundary constants, and error responses.
+They also document the wire contract shared by the backend and mobile crypto.
 """
 
 from __future__ import annotations

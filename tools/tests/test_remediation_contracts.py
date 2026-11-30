@@ -10,7 +10,6 @@ import base64
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -18,11 +17,6 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-NODE = (
-    str(ROOT / ".tools/node/bin/node")
-    if (ROOT / ".tools/node/bin/node").exists()
-    else shutil.which("node")
-)
 PYTHON = os.sys.executable
 
 
@@ -31,148 +25,6 @@ def module(name: str, path: Path):
     value = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(value)
     return value
-
-
-class MutationEvidenceTests(unittest.TestCase):
-    def setUp(self):
-        self.scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(self.scratch.cleanup)
-        self.path = Path(self.scratch.name)
-
-    def gate(self, statuses, floor=65):
-        report = self.path / "mutation.json"
-        report.write_text(
-            json.dumps(
-                {
-                    "files": {
-                        "web/src/a.ts": {
-                            "mutants": [{"status": status} for status in statuses]
-                        }
-                    }
-                }
-            )
-        )
-        return subprocess.run(
-            [
-                NODE,
-                str(ROOT / "tools/check-mutation-score.mjs"),
-                str(report),
-                str(floor),
-            ],
-            capture_output=True,
-            text=True,
-        )
-
-    def test_floor_is_inclusive_and_failures_are_real(self):
-        for floor in (65, 84):
-            self.assertEqual(
-                self.gate(
-                    ["Killed"] * floor + ["Survived"] * (100 - floor), floor
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                self.gate(
-                    ["Killed"] * (floor - 1) + ["Survived"] * (101 - floor), floor
-                ).returncode,
-                1,
-            )
-            self.assertEqual(self.gate(["Killed"] * 100, floor).returncode, 0)
-
-    def test_empty_pending_unknown_and_runtime_error_cannot_pass(self):
-        for statuses in (
-            [],
-            ["Pending"],
-            ["Unknown"],
-            ["RuntimeError"],
-            ["Killed", "RuntimeError"],
-        ):
-            self.assertNotEqual(self.gate(statuses).returncode, 0)
-
-    def comparison(
-        self,
-        next_status,
-        *,
-        prior_status="Survived",
-        omit=False,
-        source="const a = 1;",
-        replacement="2",
-    ):
-        mutant = {
-            "id": "0",
-            "mutatorName": "NumberLiteral",
-            "replacement": "2",
-            "location": {
-                "start": {"line": 1, "column": 10},
-                "end": {"line": 1, "column": 11},
-            },
-            "status": prior_status,
-        }
-        before = self.path / "before.json"
-        after = self.path / "after.json"
-        before.write_text(
-            json.dumps(
-                {
-                    "files": {
-                        "portal/src/a.ts": {
-                            "source": "const a = 1;",
-                            "mutants": [mutant],
-                        }
-                    }
-                }
-            )
-        )
-        next_mutant = {**mutant, "status": next_status, "replacement": replacement}
-        after.write_text(
-            json.dumps(
-                {
-                    "files": {
-                        "portal/src/a.ts": {
-                            "source": source,
-                            "mutants": [] if omit else [next_mutant],
-                        }
-                    }
-                }
-            )
-        )
-        return subprocess.run(
-            [
-                NODE,
-                str(
-                    ROOT
-                    / "redteam/mutation_campaign_2026-09-22_frontend/verify_kills.js"
-                ),
-                str(before),
-                str(after),
-            ],
-            capture_output=True,
-            text=True,
-        )
-
-    def test_only_actual_terminal_kills_are_credited(self):
-        for status in ("Killed", "Timeout"):
-            result = self.comparison(status)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("killed by the pin batch: 1", result.stdout)
-        for status in ("RuntimeError", "CompileError", "Ignored"):
-            result = self.comparison(status)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("killed by the pin batch: 0", result.stdout)
-        self.assertNotEqual(self.comparison("Killed", omit=True).returncode, 0)
-        self.assertNotEqual(
-            self.comparison("Killed", source="const a = 3;").returncode, 0
-        )
-        self.assertNotEqual(self.comparison("Killed", replacement="4").returncode, 0)
-
-    def test_previous_kills_cannot_become_errors_or_ignored(self):
-        for before in ("Killed", "Timeout"):
-            for after in ("RuntimeError", "CompileError", "Ignored"):
-                self.assertNotEqual(
-                    self.comparison(after, prior_status=before).returncode, 0
-                )
-        self.assertNotEqual(
-            self.comparison("RuntimeError", prior_status="Ignored").returncode, 0
-        )
 
 
 class CampaignEvidenceTests(unittest.TestCase):

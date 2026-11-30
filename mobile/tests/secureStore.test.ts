@@ -72,11 +72,8 @@ describe("secureStore", () => {
   });
 
   it("fails closed when Keychain REJECTS the write (returns false), never falling back to AsyncStorage", async () => {
-    // Mutation-campaign pin (2026-09-18, mutant F8): making writeDeviceKey
-    // park the device key in AsyncStorage on Keychain rejection survived
-    // the whole suite — the false-return seam (vs a thrown error) was never
-    // exercised. Custody must fail closed: no throw-less degradation into
-    // the unencrypted plist/SQLite store.
+    // Keychain can return false on rejection. Both failure forms must leave
+    // the device key and value out of unencrypted storage.
     (Keychain as unknown as { __failWrites: (v: boolean) => void }).__failWrites(true);
     try {
       await expect(secureStore.setItem("k", "v")).rejects.toThrow("device secure storage rejected");

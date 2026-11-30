@@ -16,9 +16,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// The nginx template lives OUTSIDE the web package (../deploy/...), so a
-// Stryker mutation sandbox — a web-only copy — cannot see it. Skip there
-// rather than fail; the full checkout (CI `npm test`) always runs this.
+// The nginx template is available in a full checkout, including CI.
 const nginxPath = resolve(webRoot, "../deploy/nginx/mindpattern.conf.example");
 
 const CSP =

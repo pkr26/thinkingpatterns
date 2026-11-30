@@ -1,19 +1,6 @@
 /**
- * Deep-mutation pins for CrisisScreen (2026-09-15 Stryker campaign).
- *
- * Every block kills specific surviving mutant classes:
- *  - the three /[-_]([A-Za-z]{2})\b/ regex mutants (single-letter capture,
- *    negated separator class, negated letter class) via exact "en-US"→"US"
- *    and "en_GB"→"GB" parses,
- *  - the `effectiveRegion === null → false` mutant (unknown region must keep
- *    the US-first layout on the most safety-critical screen),
- *  - every dropped/emptied style ARRAY and overlay OBJECT on its exact node
- *    (theme colors, the 44pt touch targets, the contentContainer padding),
- *  - every StyleSheet base object and its fontWeight/flexDirection string
- *    literals via exact-object assertions.
- *
- * Only provably-equivalent mutant left to a source suppression: the
- * match?.[1] optional chain (see src/screens/CrisisScreen.tsx).
+ * CrisisScreen regression contracts cover locale parsing, the US-first
+ * layout when the region is unknown, themed styles, and 44-point touch targets.
  */
 // @ts-nocheck -- Assertions use renderer internals and Alert mock methods absent from native types.
 

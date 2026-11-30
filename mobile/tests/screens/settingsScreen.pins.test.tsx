@@ -1,8 +1,8 @@
 import { runTestControl } from "../helpers/testControl";
 /**
- * Deep-mutation pins for SettingsScreen (2026-09-15 Stryker campaign).
+ * SettingsScreen regression contracts.
  *
- * Each block kills a specific surviving mutant class:
+ * Coverage includes:
  *  - mount-state guards (quarantine notice only after the store says so, a
  *    non-string server version never renders),
  *  - the insecure-HTTP consent save (consent records immediately; a secure
@@ -18,7 +18,7 @@ import { runTestControl } from "../helpers/testControl";
  *  - node-exact style contracts (rejected card, re-auth card + title,
  *    left-aligned ghost buttons) and the About else-branch.
  */
-// @ts-nocheck -- Mutation cases replace native APIs and verification outcomes with partial test doubles.
+// @ts-nocheck -- Tests replace native APIs and verification outcomes with partial test doubles.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -193,7 +193,6 @@ describe("SettingsScreen pins: mount-state guards", () => {
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Fathom 1.0.0. Everything");
-    expect(textOf(root)).not.toContain("Stryker was here");
   });
 });
 

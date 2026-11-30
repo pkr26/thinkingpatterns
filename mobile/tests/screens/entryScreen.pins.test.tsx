@@ -1,7 +1,7 @@
 /**
- * Deep-mutation pins for EntryScreen (2026-09-15 Stryker campaign).
+ * EntryScreen regression contracts.
  *
- * Each block kills a specific surviving mutant class:
+ * Coverage includes:
  *  - initial-state guards (no "Draft restored" chip without a restore; no
  *    count below the 90,000-char boundary — the boundary is strict >),
  *  - the transient status line lifecycle under fake timers (re-arm clears
@@ -16,7 +16,7 @@
  *    keyboard-avoiding flex), the crisis-alert button contract,
  *  - operation without a navigation prop (the optional-chained listener).
  */
-// @ts-nocheck -- Mutation cases omit navigation and access native mock-only methods and renderer props.
+// @ts-nocheck -- Tests omit navigation and access native mock-only methods and renderer props.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

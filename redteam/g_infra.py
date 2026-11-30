@@ -245,14 +245,6 @@ def g2_supply_chain() -> None:
         "BLOCKED" if not unpinned else "FINDING",
         f"GitHub Actions refs: {len(uses_lines)} uses, unpinned/floating: {unpinned}",
     )
-    mutation = (ROOT / ".github" / "workflows" / "mutation.yml").read_text()
-    verdict(
-        "G2.mutation-gate",
-        "INFO",
-        f"mutation workflow: survivors do not fail the run "
-        f"({'continue-on-error' in mutation or 'fail_fast' not in mutation}) — "
-        f"quality signal only, documented",
-    )
 
 
 def _boot_check(

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { runInThisContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
-// Execute the shipped CommonJS entry in this process: Stryker's instrumented
-// globals remain available, and these tests assert its effects, not its text.
+// Execute the shipped CommonJS entry with dependency stubs so the tests can
+// inspect module evaluation and registration.
 function execute(file: string, requireModule: (id: string) => unknown): void {
   const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   const executeModule = runInThisContext(`(function(require, module, exports) { ${source}\n })`, { filename: file });

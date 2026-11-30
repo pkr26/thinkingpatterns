@@ -23,7 +23,7 @@ variables retain the original **MindPattern** identifier for compatibility.
 | [deploy/](deploy/) | Production deployment, monitoring, and offsite backup configuration |
 | [backup/](backup/) | Authenticated database backup tooling |
 | [tools/](tools/) | Repository validation and migration checks |
-| [redteam/](redteam/) | Security harnesses and mutation-testing campaigns |
+| [redteam/](redteam/) | Security harnesses |
 | [e2e_gui/](e2e_gui/) | Synthetic accounts for manual browser drills |
 | [docs/](docs/README.md) | Architecture, development, operations, research, and plans |
 | [reports/](reports/README.md) | Dated validation evidence and reproducible simulations |

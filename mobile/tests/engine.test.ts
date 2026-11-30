@@ -1,7 +1,6 @@
 /**
- * engine.ts loader branches, imported lazily inside each test so that a
- * mutant breaking module initialization fails the TEST (a collection-level
- * failure is invisible to mutation runners' kill accounting).
+ * Import the engine inside each test to associate module initialization
+ * failures with the loader behavior under test.
  */
 import { describe, expect, it } from "vitest";
 import nodeCrypto from "node:crypto";

@@ -3,11 +3,10 @@
 An EXECUTABLE checklist for an operator with real iOS and Android
 hardware. Nothing here has been executed as part of the audit remediation
 that produced it — every row below is to be run, in order, on a release
-(or release-configured debug) build before that build ships. Unit and
-mutation suites in `tests/` pin the JS-side contracts; these rows pin
-what only the OS and silicon can answer: Keychain/Keystore custody
-semantics, reinstall behavior, notification delivery, screenshot
-blocking, and reconnect flushing.
+(or release-configured debug) build before that build ships.
+The regression suite in `tests/` covers the JavaScript contracts. Run these
+checks on device to verify Keychain and Keystore custody, reinstall behavior,
+notification delivery, screenshot blocking, and reconnect flushing.
 
 Run the whole file per platform per release candidate. A row that fails
 stops the release: write the observed behavior under "Actual result",

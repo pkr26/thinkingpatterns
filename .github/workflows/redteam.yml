@@ -4,8 +4,7 @@ name: Red-team campaigns
 # API, multi-worker, fake-LLM egress, crisis, brain, infra, privacy, and
 # the mobile vitest campaign) are the repo's only attack-regression
 # signal, and until this workflow they ran ONLY by hand — the attack
-# surface could rot invisibly (audit finding H-1, the same decay mode as
-# mutation-mobile "had NEVER executed"). Weekly cadence, plus
+# surface could rot invisibly (audit finding H-1). Weekly cadence, plus
 # workflow_dispatch for manual runs after touching the harnesses.
 #
 # The run FAILS when any harness records a FINDING verdict (an attack
@@ -44,8 +43,7 @@ name: Red-team campaigns
 
 on:
   schedule:
-    # Saturdays 02:23 UTC — deliberately off the crowded :00/:30 marks
-    # and away from Monday's mutation campaign.
+    # Saturdays 02:23 UTC — deliberately off the crowded :00/:30 marks.
     - cron: "23 2 * * 6"
   workflow_dispatch:
 

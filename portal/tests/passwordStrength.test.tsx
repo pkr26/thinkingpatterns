@@ -4,7 +4,7 @@
  *  mirrors the policy text the form already shows (12+ characters, or
  *  16+ as a passphrase; character classes at 12–15) and stays
  *  display-only — passwordPolicyError remains the enforced contract
- *  (pinned in views.test.tsx and the mutation pins). */
+ *  (covered in views.test.tsx and portalRegressionBehavior.test.tsx). */
 import { describe, expect, it, vi } from "vitest";
 import { PasswordStrengthMeter } from "../src/ui";
 import { passwordPolicyError, passwordStrength } from "../src/views/LoginView";

@@ -1,9 +1,8 @@
-"""Independent behavioral oracles for the ten security mutation campaigns.
+"""Backend cryptographic and credential safety contracts.
 
-Expected authenticated bytes are built with hashlib/hmac/AESGCM rather than
-the application's matching encrypt/decrypt helpers. Clock edges, owned buffer
-references and live credential-withdrawal races exercise externally observable
-contracts; a source digest is never a behavioral oracle here.
+The tests independently construct authenticated bytes with hashlib, hmac,
+and AESGCM. They also exercise clock edges, owned buffers, and concurrent
+credential withdrawal.
 """
 
 from __future__ import annotations

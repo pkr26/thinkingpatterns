@@ -90,7 +90,7 @@ def maintained_documents(root: Path) -> list[Path]:
         path = Path(name)
         if path.suffix != ".md" or not (root / path).is_file():
             continue
-        if name.startswith(("reports/", "docs/archive/", "redteam/mutation_campaign_")):
+        if name.startswith(("reports/", "docs/archive/")):
             if name not in {"reports/README.md", "docs/archive/README.md"}:
                 continue
         if path.name.startswith("GUI_DRILL_REPORT_"):

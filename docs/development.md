@@ -121,9 +121,7 @@ python -m pytest
 python probe_brain.py
 ```
 
-The full suite includes the cross-platform cryptographic vectors. The
-`-m 'not slow'` selection is intended for mutation runs; it excludes the
-expensive vector tests and is not a replacement for the full suite.
+The full suite includes the cross-platform cryptographic vectors.
 
 The same tests can use a disposable PostgreSQL database:
 
@@ -134,24 +132,19 @@ MINDPATTERN_TEST_DB_URL=postgresql+asyncpg://user:password@localhost/mindpattern
 ```
 
 The database name must include `test`. See [backend test documentation](../backend/tests/README.md)
-for isolation and mutation-testing details.
+for isolation details.
 
 For each of `web/`, `portal/`, and `mobile/`, run `npm run typecheck` and
 `npm test`. Run `npm run build` for both browser clients. Mobile also provides
 `npm run verify:vectors`, `npm run verify:native-release`, and
 `npm run verify:dependency-patches`.
 
-Run the repository tooling with the locked backend dependencies. Keep the
-automatic mutation runner tests in a separate interpreter so their fork parent
-does not inherit application modules imported by other tooling tests:
+Run the repository tooling with Python 3.14 and the locked backend dependencies.
+The frontend contract fixtures use Python 3.14's Unicode tables.
 
 ```sh
 cd backend
-.venv/bin/python -m pytest ../tools/tests/test_automatic_backend_mutation.py \
-  ../tools/tests/test_automatic_http_contracts.py -q
-.venv/bin/python -m pytest ../tools/tests \
-  --ignore=../tools/tests/test_automatic_backend_mutation.py \
-  --ignore=../tools/tests/test_automatic_http_contracts.py -q
+.venv/bin/python -m pytest ../tools/tests -q
 MINDPATTERN_ENV=development .venv/bin/python -m pytest \
   ../redteam/automatic_backend_script_oracles.py -q
 ```
@@ -169,5 +162,4 @@ under `tests/live/`. Do not point synthetic drills at a real deployment.
 [CI](../.github/workflows/ci.yml) owns the authoritative coverage floors and
 runs the suite on Python 3.12/3.14 and PostgreSQL, browser builds, native builds,
 shared vectors, authenticated backup restore, monitoring contracts, dependency
-audits, and secret scanning. Scheduled workflows run the deeper red-team and
-mutation campaigns; pull requests also have a scoped mutation gate.
+audits, and secret scanning. A scheduled workflow runs the red-team harnesses.

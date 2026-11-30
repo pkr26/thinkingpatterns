@@ -439,8 +439,7 @@ the transcript text unchanged. LLM enrichment keeps reading decrypted
   order, 5-min auto-stop, teardown); v3 crypto round-trip + back-compat
   vectors; review-sheet state machine (edit ⇒ re-translate call);
   history playback (mocked audio element); crisis scan on transcript;
-  offline mic disabled; jest-axe on the new sheets. Stryker on crypto v3
-  + recorder state machine.
+  offline mic disabled, and jest-axe on the new sheets.
 - **Mobile:** jest units for crypto v3 + api client; native manual matrix
   (permission denied / revoked mid-flow, call interruption, backgrounding,
   iOS + Android emulators).
@@ -455,7 +454,7 @@ the transcript text unchanged. LLM enrichment keeps reading decrypted
 | **P0** Contracts | `shared/audio_vectors.json` schema + fixtures; freeze env names, error codes, payload v3, AAD tuple | Vector file reviewed; contract table above final |
 | **P1** Backend STT | `stt.py`, `/audio/transcriptions` + `/audio/translations`, `voice_transcription` consent, route-scoped body cap, flag | pytest suite green incl. consent-bypass + cap-bypass tests; manual curl against real OpenAI key (optional, env-gated) |
 | **P2** Backend storage | models + migration, `audio_store.py`, attachment endpoints, entries-listing join, sweeper, therapist audio route + audit, MinIO dev service | storage/expiry/IDOR/quota/erasure suites green; docker-compose.dev MinIO round-trip |
-| **P3** Web | recorder + player hooks, v3 crypto, Entry/History/Settings/Share UI, i18n, offline gating | vitest + Stryker green on new code; jest-axe; browser matrix (Chrome/Firefox/Safari incl. iOS Safari mime chain) |
+| **P3** Web | recorder + player hooks, v3 crypto, Entry/History/Settings/Share UI, i18n, offline gating | Vitest, jest-axe, and browser matrix (Chrome/Firefox/Safari incl. iOS Safari mime chain) |
 | **P4** Mobile | expo-audio integration, nativeFeatures wrapper, v3 crypto, screens, permissions, i18n | iOS simulator + Android emulator manual matrix; jest green |
 | **P5** Portal + brain | portal decrypt/play + translation toggle, `brain.py` v3 routing re-pinned, insights E2E with voice fixtures | portal playback with flag on/off verified; brain vector tests re-pinned green |
 | **P6** Hardening & docs | redteam campaign, threat-model + retention/subprocessor/DPIA/privacy updates, disclosure copy, load test on transcription path, README/CHANGELOG | redteam findings triaged to zero highs; docs merged |

@@ -1,7 +1,7 @@
 /**
- * Deep-mutation pins for QuestionScreen (2026-09-15 Stryker campaign).
+ * QuestionScreen regression contracts.
  *
- * Each block kills a specific surviving mutant class:
+ * Coverage includes:
  *  - presence guards (no baseline card before a load, no stale generic card
  *    after the phase moves to insight, notice/day-counter cleared per load),
  *  - the hostile-summary total arm (days_remaining null ⇒ no "Day X of Y"),
@@ -10,7 +10,7 @@
  *    fine print/day counter, insight card, caption, left-aligned ghosts),
  *  - the consent dialog button contract and the bridge's exact failure copy.
  */
-// @ts-nocheck -- Mutation cases omit navigation and call Alert mock methods absent from native types.
+// @ts-nocheck -- Tests omit navigation and call Alert mock methods absent from native types.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

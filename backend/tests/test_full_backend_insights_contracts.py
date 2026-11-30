@@ -22,7 +22,7 @@ from app.schemas import LocalRecomputeRequest, ProcessingSessionRequest, RekeyRe
 from app.security import crypto
 from app.security.enclave import InMemoryKeyStore, KeyNotFound
 from app.services import threshold
-from tests.test_full_backend_collection_mutation import (
+from tests.test_full_backend_collection_contracts import (
     BLOB,
     NOW,
     OTHER,

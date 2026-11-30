@@ -1,5 +1,4 @@
-// Asset integrity is a separate ordinary-suite check. Mutation campaigns use
-// brainBehavior.test.ts consumer outputs; table equality cannot prove runtime kills.
+// This checks asset integrity. brainBehavior.test.ts exercises consumer outputs.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

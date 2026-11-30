@@ -1,9 +1,5 @@
 /**
- * Deep-mutation pins for HistoryScreen (2026-09-15 Stryker campaign).
- *
- * Each block kills a specific surviving mutant class from the campaign
- * listing (matched by code text — line numbers there refer to the
- * pre-suppression source):
+ * HistoryScreen regression contracts:
  *  - snippetOf whitespace normalization and the exact 140-char boundary,
  *  - hostile row shapes (entry_date / received_at / payload text) and both
  *    sort keys (date first, then server arrival) including a null arrival,
@@ -215,7 +211,6 @@ describe("HistoryScreen pins: hostile row shapes", () => {
     await flush();
     expect(entryRows(root)).toHaveLength(1);
     expect(textOf(root)).not.toContain("42");
-    expect(textOf(root)).not.toContain("Stryker was here!");
   });
 
   it("same-day entries order by server arrival, newest first", async () => {

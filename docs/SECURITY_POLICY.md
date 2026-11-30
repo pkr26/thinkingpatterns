@@ -34,7 +34,7 @@ organization's names, and sign. Verified against the tree 2026-09-28.
 - Digest-pinned deployment contract (every compose image is an
   `@sha256` reference; CI's monitoring-verify fails mutable refs);
   multi-job CI incl. gitleaks full-history secret scans, pip-audit,
-  supply-chain pinning, mutation gates, and the red-team weekly job.
+  supply-chain pinning and the red-team weekly job.
 - Security headers on every response (nosniff/DENY/no-referrer/
   no-store + HSTS); 2 MiB body cap with a complete-read deadline;
   offline crisis resources in every client.

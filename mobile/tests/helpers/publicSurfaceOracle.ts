@@ -23,7 +23,6 @@ function surfaceDifference(actual: unknown, expected: unknown, path = "$surface"
 }
 const fixtures = new Map<string, ApprovedSurfaces>();
 const capture = process.env.MOBILE_UPDATE_PUBLIC_SURFACES === "1";
-if (capture && process.env.MOBILE_MUTATION_EVENT_FILE) throw new Error("Mutation runs must never update public UI expectations");
 function writeCapturedSurfaces(): void {
   if (!capture) return;
   for (const [file, approved] of fixtures) {

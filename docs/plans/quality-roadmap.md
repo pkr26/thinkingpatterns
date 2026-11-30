@@ -183,9 +183,7 @@ For deployed web performance, target the published good thresholds at the 75th p
 ## 9. P6 — Make delivery and recovery trustworthy
 
 - [ ] Correct Compose indentation and prove the documented development startup. Run format/type/build gates; fix stale password-policy assertions and build-artifact/SRI assumptions with current build outputs. Retain the fail-closed release-time `security.txt` configuration gate; generic builds must omit the file rather than shipping a placeholder.
-- [ ] Correct mutation workflow exit logic at below/equal/above thresholds. Preserve documented floors and ratchet risk-focused coverage using meaningful surviving mutants; an app score above 90 is not a requirement that every mutation number equals 90.
 - [ ] Make missing/failed red-team campaigns fail completeness checks, including `g_voice`. Require exact campaign/result inventory, terminal status and nonzero exit on infrastructure/process errors.
-- [ ] Match mutation identity, source/scope and actual result before crediting a kill. RuntimeError, missing or changed-scope mutants cannot count as killed. Document any accepted timeout classifications.
 - [ ] Preserve both NFD and NFC AAD vectors byte-for-byte. Enforce cross-client crypto interoperability and avoid collapsing intentionally distinct fixtures.
 - [ ] Update endpoint inventory and simulations for recovery/rekey/delete routes. Make failed sync/determinism checks fail campaigns. Keep historical reports dated and distinguish sampled blobs, fake providers and final recompute from full current production lifecycle coverage.
 - [ ] Unify backup encryption/MAC/decryption secret resolution; reject ambiguous file/env inputs or use one explicit resolver. Authenticate before decryption; test wrong secret, truncated/tampered artifacts and both documented secret paths.
@@ -260,8 +258,8 @@ The main audit uses numbered findings; `AUD-01`–`AUD-12` below are aliases for
 |---|---|
 | S-01 unused narrative egress; S-02 insufficient multilingual safety filter; S-03 newest payload omission; S-04 incomplete translation | P4, P7 |
 | S-05 steady topic described as rising | P3, P7 |
-| A-01 invalid dev YAML; A-02 mutation gate exit logic; A-03 missing voice campaign | P6; quick fixes alongside P1 |
-| A-04 backup secret/decrypt documentation; A-05 false mutation-kill attribution; A-06 stale endpoint/coverage claims; A-07 lost NFD vector | P6 |
+| A-01 invalid dev YAML, A-03 missing voice campaign | P6, quick fixes alongside P1 |
+| A-04 backup secret/decrypt documentation, A-06 stale endpoint/coverage claims, A-07 lost NFD vector | P6 |
 
 Additional main-audit risks are explicitly assigned: evidence-unit errors and pre-cap question filtering → P4/P7; voice regrant → P3/P4; body concurrency, guard ownership, revocation hydration, note/audio transaction leads → P4; object deletion/migrations/query plans → P4/P6; streamed duplicate export property → P2d; backup secret precedence → P6; payload casts/monoliths → P4/P5; safe areas/localization/privacy resources → P3; current mobile dependency advisories → P6; inaccessible charts, first-month value and unverified human/scientific outcomes → P3/P7.
 

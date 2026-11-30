@@ -1,8 +1,7 @@
 """Coverage hardening for branches the main suites leave cold.
 
-Every test here pins a behavior that already exists (middleware edges,
-quota counters, decode failure paths, commit-race 409s, malformed decrypted
-payloads) — they close the gaps mutation testing would otherwise hide in.
+The tests cover middleware edges, quota counters, decode failures,
+commit-race 409 responses, and malformed decrypted payloads.
 """
 
 from __future__ import annotations

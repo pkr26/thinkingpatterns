@@ -8,9 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const portalRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// The nginx template lives OUTSIDE the portal package (../deploy/...), so a
-// Stryker mutation sandbox — a portal-only copy — cannot see it. Skip there
-// rather than fail; the full checkout (CI `npm test`) always runs this.
+// The nginx template is available in a full checkout, including CI.
 const nginxPath = resolve(portalRoot, "../deploy/nginx/mindpattern.conf.example");
 
 describe("static-host security policy", () => {

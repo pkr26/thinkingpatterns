@@ -1,6 +1,5 @@
 /**
- * Deep-mutation pins for the mood log (2026-09-15 Stryker campaign).
- * Targets (see /tmp/surv_moodLog.ts.txt): the year padStart in localDateISO,
+ * Mood-log regressions cover the year padding in localDateISO,
  * the strict ^YYYY-MM-DD$ anchors, the oldest-first sort, the MAX_DAYS=400
  * write cap (boundary: the 401st day drops the oldest), and recentMoods'
  * own -days slice. The localDateISO timezone block lives in moodLog.test.ts

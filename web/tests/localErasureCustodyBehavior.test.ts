@@ -103,11 +103,11 @@ it("a checkpoint removed physically after enumeration is absent from the pending
   });
   expect(await pendingLocalErasures()).toEqual([]);
 });
-it("retains a foreign browser preference even when its name is a mutation marker", async () => {
+it("retains a browser preference belonging to another application", async () => {
   physical.set(id, JSON.stringify(row()));
-  for (const storage of [window.localStorage, window.sessionStorage]) storage.setItem("Stryker was here", "unrelated application preference");
+  for (const storage of [window.localStorage, window.sessionStorage]) storage.setItem("other-app.preference", "unrelated application preference");
   await confirmLocalErasure(owner);
-  for (const storage of [window.localStorage, window.sessionStorage]) expect(storage.getItem("Stryker was here")).toBe("unrelated application preference");
+  for (const storage of [window.localStorage, window.sessionStorage]) expect(storage.getItem("other-app.preference")).toBe("unrelated application preference");
 });
 it.each(["remove", "append"] as const)("handles an independent browser agent's %s between the public storage length and key receipts", async event => {
   // Multi-agent Web Storage boundary. The HTML standard does not grant a

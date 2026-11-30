@@ -1,7 +1,7 @@
 /**
- * Deep-mutation pins for OnboardingScreen (2026-09-15 Stryker campaign).
+ * OnboardingScreen regression contracts.
  *
- * Each block kills a specific surviving mutant class:
+ * Coverage includes:
  *  - the null-user early return on mount (a poisoned null-user seen key must
  *    not route away from the panels),
  *  - the null-user completion (recordOnboardingSeen must NOT be called with

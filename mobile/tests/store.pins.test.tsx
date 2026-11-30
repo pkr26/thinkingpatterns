@@ -1,6 +1,5 @@
 /**
- * Deep-mutation pins for the session store (2026-09-15 Stryker campaign).
- * Targets (see /tmp/surv_store.tsx.txt):
+ * Session store regression contracts:
  *  - sanitizeUnlockDays adopting exactly 1 (the < 1 boundary is strict),
  *  - a fresh vault unlock arming the idle countdown THROUGH the subscriber
  *    (not just via a manual touchActivity call),

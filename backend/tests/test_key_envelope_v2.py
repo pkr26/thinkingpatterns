@@ -12,7 +12,7 @@ Covers, per remediation item:
      TOTP wrap under the dedicated secret across the legacy derivation;
   5. the LOW items that landed as code: rekey plaintext scrubbing, envelope
      vectors in shared/vectors.json, the drift-window change (pinned in
-     test_totp.py), and the scrypt work factor (pinned in test_mutation_pins
+     test_totp.py), and the scrypt work factor (pinned in test_backend_compatibility_and_security_regressions
      .py / test_security_fixes.py).
 """
 

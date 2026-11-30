@@ -1,12 +1,6 @@
 /**
- * Deep-mutation pins for InsightsScreen (2026-09-15 Stryker campaign).
- *
- * Each block kills a specific surviving mutant class, verified mutant-by-
- * mutant with targeted `stryker run --mutate src/screens/InsightsScreen.tsx`
- * passes:
- *  - evidence-row presence guards (a row must be ABSENT when its stat is
- *    missing — `typeof x === "number" → true` used to render
- *    "undefined entries…" rows unchallenged),
+ * InsightsScreen regression contracts:
+ *  - evidence rows appear only when the corresponding statistics exist,
  *  - boundary values (effect-size bands, sparkline trend thresholds, the
  *    n=2 "one day is a point" rule, streak/sparkline gating at 0/1/2),
  *  - the fmt fallback ("—") and sanitizer trust boundaries (label length,
@@ -472,7 +466,6 @@ describe("InsightsScreen pins: card chrome, chips and styles", () => {
     await flush();
     const texts = allText(root);
     expect(texts).toContain("fading");
-    expect(texts.some((t) => t.includes("Stryker"))).toBe(false);
   });
 
   it("the presence flag mutes the KIND chip; a normal card keeps the accent", async () => {

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-/** Native garbage-collection test
- * command, with no Stryker/mutation classification or source modification. */
+/** Runs native garbage-collection tests with isolated process ownership. */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -45,7 +44,7 @@ export function cleanEnvironment(inherited = process.env) {
   const exact = new Set(['NODE_OPTIONS', 'NODE_PATH', 'UPDATE_SNAPSHOTS', 'WEB_API_PROXY',
     'MEMO_OWNER_RECEIPT_FILE', 'SETTLED_SLOT_RETENTION_RECEIPT_FILE', 'LOCAL_REKEY_TAIL_RETENTION_RECEIPT']);
   for (const [key, value] of Object.entries(inherited)) {
-    if (value === undefined || exact.has(key) || /^(?:STRYKER_|FRONTEND_|GEN_|LIVE_)/.test(key)
+    if (value === undefined || exact.has(key) || /^(?:FRONTEND_|GEN_|LIVE_)/.test(key)
         || /UPDATE.*(?:SNAPSHOT|PUBLIC_SURFACE)|(?:SNAPSHOT|PUBLIC_SURFACE).*UPDATE/i.test(key)) continue;
     env[key] = value;
   }

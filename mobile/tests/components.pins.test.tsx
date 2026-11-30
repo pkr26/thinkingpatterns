@@ -1,9 +1,9 @@
 /**
- * Deep-mutation pins for the shared components (2026-09-15 Stryker campaign):
+ * Regression contracts for shared components:
  * buttons.tsx (PrimaryButton / GhostButton / CrisisHelpButton) and
  * InlineStatus.tsx (InlineStatus / NoticeChip).
  *
- * Every survivor is pinned by asserting the EXACT style array on the
+ * These tests assert the exact style array on the
  * TouchableOpacity / View / Text node it belongs to — including the literal
  * `false` entries the `&&` overlays produce — plus the accessibility-label
  * routing (`??` vs `&&`) and InlineStatus's null-message / tone gates.

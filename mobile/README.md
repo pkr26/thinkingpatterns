@@ -21,7 +21,7 @@ npm run verify:native-release
 `npm ci` applies the reviewed dependency patches in
 [tools/dependency-patches](tools/dependency-patches/README.md). Keep their manifest,
 verification tools, and upstream licenses together. `npm test` runs the behavioral
-suite with coverage; `npm run test:mutation` runs the mutation checks separately.
+suite with coverage.
 Typechecking rejects unused locals and parameters as well as type errors.
 
 For iOS, install the Ruby and CocoaPods dependencies before the first native build:
@@ -33,6 +33,8 @@ bundle exec pod install
 cd ..
 npm run ios
 ```
+
+Run the native XCTest suite from Xcode with the `MindPatternNativeTests` scheme.
 
 `ios/Gemfile.lock` and `ios/Podfile.lock` are committed. Pods and build outputs are
 local artifacts. Android development uses `npm run android`; start Metro

@@ -17,7 +17,7 @@ it("hands the ticket as an actual successful form control to the browser downloa
 it("removes the requested public preference without changing another application's value",()=>{
  const dom=new JSDOM("",{url:"https://example.test"});vi.stubGlobal("window",dom.window);
  localStore.set("mindpattern.language.pref","es");expect(localStore.get("mindpattern.language.pref")).toBe("es");localStore.remove("mindpattern.language.pref");expect(localStore.get("mindpattern.language.pref")).toBeNull();
- dom.window.localStorage.setItem("Stryker was here","keep-other-application");dom.window.localStorage.setItem("mindpattern.theme","dark");localStore.removePrefix("mindpattern.");expect(dom.window.localStorage.getItem("mindpattern.theme")).toBeNull();expect(dom.window.localStorage.getItem("Stryker was here")).toBe("keep-other-application");dom.window.close();
+ dom.window.localStorage.setItem("other-app.preference","keep-other-application");dom.window.localStorage.setItem("mindpattern.theme","dark");localStore.removePrefix("mindpattern.");expect(dom.window.localStorage.getItem("mindpattern.theme")).toBeNull();expect(dom.window.localStorage.getItem("other-app.preference")).toBe("keep-other-application");dom.window.close();
 });
 it("continues metadata removal when a native key enumeration reports a concurrent missing slot",()=>{
  const values=new Map([["old-first","a"],["old-second","b"]]);const nativeStorage={get length(){return values.size;},key:(index:number)=>{if(index===0){values.clear();const reported=null;values.set("other.application","keep");values.set("mindpattern.language.pref","es");return reported;}return [...values.keys()][index]??null;},removeItem:(key:string)=>{values.delete(key);}};

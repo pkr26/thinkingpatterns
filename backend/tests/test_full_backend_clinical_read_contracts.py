@@ -16,14 +16,14 @@ from app.api import therapist
 from app.deps import ApiError
 from app.models import AccessLog, Consent, Entry, Insight, Measure, User
 from app.schemas import TherapistRegisterRequest, WrapKeyRotateRequest
-from tests.test_full_backend_authentication_mutation import (
+from tests.test_full_backend_authentication_contracts import (
     AUTH_KEY,
     authentication_db,  # noqa: F401
     hash_proof,
     seed_consent,
     sharing_db,  # noqa: F401
 )
-from tests.test_full_backend_collection_mutation import (
+from tests.test_full_backend_collection_contracts import (
     BLOB,
     NOW,
     OTHER,
@@ -1006,7 +1006,7 @@ async def test_clinician_audio_waits_for_processing_and_returns_the_latest_kept_
     from app.api import audio
     from app.db import build_sessionmaker
     from app.models import AudioAttachment
-    from tests.test_full_backend_collection_mutation import attachment_body, make_entry
+    from tests.test_full_backend_collection_contracts import attachment_body, make_entry
 
     db = sharing_db
     await seed_consent(db, share_voice=True)

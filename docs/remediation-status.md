@@ -12,9 +12,8 @@ evidence. Its assurance limits remain explicit.
 24-track audit have implementation and passing local regression evidence.
 See the [original remediation register](archive/audits/2026-10-04/REMEDIATION.md)
 for the fixes, complete verification counts, remaining assurance limits and
-required trusted database-bootstrap procedure. All 220 behavioral mutation
-controls were verified. The October 3 checkpoint below remains historical
-evidence rather than the latest test count.
+required trusted database-bootstrap procedure. The October 3 checkpoint below
+is a historical record.
 
 October 3 checkpoint. Original baseline: `9c1ba47508f474afc5f70588dd2771d80c2eece7`.
 
@@ -49,7 +48,7 @@ audit evidence is preserved in [docs/archive/audits/AUDIT_2026-10-03.md](archive
 | State/sync | Parent-before-audio ordering, generation and revision guards through checkpoint cleanup, no queue eviction, chunked encrypted native checkpoints, registered-store rekey, retained conflicts and owner-scoped erasure tombstones | Complete physical process-death/permission/fault matrix; ambiguous or competing records remain recoverable and need the documented recovery procedure |
 | Security/privacy | Recovery downgrade and stripped audit-MAC refusal; separately reviewed legacy sealing tool; consent-bound grant transitions; unnecessary narrative provider dispatch removed; fail-closed origins and release checks | Independent adversarial and record-retention/privacy-policy review; real operator values; inherent verifier/password and metadata risks remain documented |
 | Analysis/safety | Empty-group crash fixed; entry/day units distinguished; bounded deterministic copy, signed direction consistency, complete translation checks and pre-cap question filtering; overstated historical evidence corrected | Held-out full-pipeline statistical calibration, supported-language/clinical review and prospective usefulness evidence |
-| Delivery/operations | Fixed dev Compose, mutation-score/kill attribution, exact red-team verdict inventory, complete digest check, shared authenticated backup helper, real alert-rule fault tests and actual Android compilation in CI | All hosted CI/release gates, alert delivery, deployed TLS, signing, production RPO/RTO and forward-repair exercise |
+| Delivery/operations | Fixed dev Compose, exact red-team verdict inventory, complete digest check, shared authenticated backup helper, real alert-rule fault tests and actual Android compilation in CI | All hosted CI/release gates, alert delivery, deployed TLS, signing, production RPO/RTO and forward-repair exercise |
 
 Detailed finding-by-finding implementation evidence is in
 [mobile.md](../reports/remediation-2026-10-03/mobile.md),
@@ -77,7 +76,7 @@ remain in the evidence directory so they cannot be mistaken for fresh passes.
 | Actual Chrome security changes | **PASS** patient full legacy atomic password/key change with journal/draft/safety-plan preservation; clinician password change and separate sharing-identity rotation preserve notes and revision access after fresh login. [Clinician security log](../reports/remediation-2026-10-03/validation-logs/browser-security-latest.log), [final patient generation/preservation](../reports/remediation-2026-10-03/validation-logs/browser-patient-generation-final.log) |
 | PostgreSQL upgrade | **PASS** previous head `a3f7c1d9b5e2`→`d6a0c4e8b213`; exact journal/note/revision ciphertext and full legacy audio row preserved and authenticated. Complete graph has 31 migrations. The utility rejects Python optimization that would disable verification. [Log](../reports/remediation-2026-10-03/validation-logs/postgres-final-upgrade.log) |
 | Real encrypted backup restore | **PASS** current Docker helper encrypts and tags with one resolved secret; authenticated private-snapshot decrypt feeds real pg_restore. All fixture rows and latest schema match; restored ciphertext authenticates. [Log](../reports/remediation-2026-10-03/validation-logs/backup-restore-final.log) |
-| Tooling adversarial contracts | **19 passed**: inclusive mutation floors, incomplete/runtime-error rejection, lost-kill rejection, exact campaign/verdict inventory, skipped-attack refusal, byte-exact AAD vectors, actual OpenSSL round trips, tampering, long-key rejection, in-place replacement and secret-rotation consistency. [Log](../reports/remediation-2026-10-03/validation-logs/tooling-contracts-final.log) |
+| Tooling adversarial contracts | Verified exact campaign and verdict inventories, skipped-attack refusal, byte-exact AAD vectors, OpenSSL round trips, tampering, long-key rejection, in-place replacement, and secret-rotation consistency. [Log](../reports/remediation-2026-10-03/validation-logs/tooling-contracts-final.log) |
 | Current red-team campaigns | **All 11 campaigns/108 expected verdicts complete; zero harness errors**: 89 BLOCKED, 4 FINDING, 13 INFO, 2 PARTIAL in the independent rerun. The original 92/4/10/2 count overstated three unexercised multi-worker probes as BLOCKED. Three architectural findings remain documented; mobile registry advisories remain a fourth finding and fail the hard release/audit policy. Completeness is not a clean-security claim. [Summary](../reports/remediation-2026-10-03/redteam-summary.json) |
 | Monitoring | Pinned real promtool validates the checked-in configuration and ten current alert rules, including audit-journal and audio-deletion failure cases. This proves rule behavior, not delivered pages to an operator; the linked October 3 log predates those added rules. [Historical log](../reports/remediation-2026-10-03/validation-logs/promtool-alert-tests.log) |
 | Development Compose | **PASS** `config --quiet` with documented local image tags, after repairing the dev overlay. Omitted required image inputs still fail as intended; no development stack is claimed deployed. [Log](../reports/remediation-2026-10-03/validation-logs/compose-dev-configured-final.log) |

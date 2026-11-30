@@ -1,5 +1,5 @@
 /**
- * Deep-mutation pins for UnlockScreen (2026-09-15 Stryker campaign).
+ * UnlockScreen regression contracts.
  *
  *  - the vault's ownerUserId binding after a verified online unlock
  *    (`(await api.getUserId()) ?? undefined` → `&& undefined` loses it),
@@ -7,7 +7,7 @@
  *    global expectStyle matcher is satisfied by GhostButton's text, which
  *    shares {color: muted, fontSize: 14}).
  */
-// @ts-nocheck -- Mutation cases omit navigation and call Alert mock methods absent from native types.
+// @ts-nocheck -- Tests omit navigation and call Alert mock methods absent from native types.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

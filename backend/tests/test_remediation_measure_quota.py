@@ -1,4 +1,4 @@
-"""Real quota/revision controls for the V1, V8 and V9 mutation survivors."""
+"""Measure quota, revision limits, and concurrent paging."""
 
 from __future__ import annotations
 

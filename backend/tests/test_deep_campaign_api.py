@@ -1,4 +1,4 @@
-"""Independent committed-state and semantic-input oracles for API campaigns."""
+"""Backend API validation and committed database state."""
 
 from __future__ import annotations
 

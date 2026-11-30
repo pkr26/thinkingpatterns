@@ -20,7 +20,7 @@ from app.models import Insight, RekeyJournal
 from app.schemas import LocalRecomputeRequest, RekeyRequest
 from app.security import crypto
 from app.security.enclave import SecureBuffer
-from tests.test_full_backend_collection_mutation import (
+from tests.test_full_backend_collection_contracts import (
     BLOB,
     NOW,
     OWNER,

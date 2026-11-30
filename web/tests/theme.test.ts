@@ -41,13 +41,8 @@ describe("readThemePref default", () => {
 describe("pre-paint script stays in sync with the module", () => {
   const script = readFileSync(join(__dirname, "../public/theme-init.js"), "utf8");
 
-  // Executing the actual early script in a browser-like global also needs
-  // the mutation runner's activation context, just as an imported module does.
   function runBoot(context: Record<string, unknown>) {
-    const runnerGlobals = Object.fromEntries(Object.getOwnPropertyNames(globalThis)
-      .filter((key) => key.startsWith("__stryker"))
-      .map((key) => [key, (globalThis as Record<string, unknown>)[key]]));
-    return runInNewContext(script, { process, ...runnerGlobals, ...context });
+    return runInNewContext(script, context);
   }
 
   function boot(pref: string | null, prefersDark: boolean, withMedia = true) {

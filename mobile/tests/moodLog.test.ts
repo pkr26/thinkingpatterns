@@ -198,14 +198,9 @@ describe("localDateISO", () => {
   // toISOString().slice(0,10) is the UTC day and is wrong in the evening for
   // every non-UTC timezone.
   //
-  // Pool note: these tests deliberately do NOT switch process.env.TZ. Under
-  // vitest's `threads` pool (Stryker's vitest runner) the assignment never
-  // reaches the process timezone — the Date getters stay on the ambient zone
-  // and the east-of-UTC case deterministically fails there while passing
-  // under the default `forks` pool. Instead, the expected day is derived
-  // from getTimezoneOffset(): the SAME zone state the implementation's Date
-  // getters read, so the assertion is valid under any ambient zone, any
-  // pool, and any runner.
+  // Derive the expected day from getTimezoneOffset(), which uses the same
+  // ambient timezone as Date. This works in both Vitest worker pools, as
+  // worker threads ignore changes to process.env.TZ.
   const localDay = (d: Date): string =>
     new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 

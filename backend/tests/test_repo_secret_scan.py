@@ -147,19 +147,10 @@ def test_gitleaks_false_positive_exceptions_stay_at_reviewed_locations():
         Path("backend/tests/test_repo_secret_scan.py"),
         Path("tools/verify_secret_scan.py"),
     }
-    # Exact SHA-256 of the current therapist source, emitted by the portable
-    # evidence publisher; this is public provenance rather than a credential.
+    # Historical provenance is still allowlisted for Git history scans.
     approved[b"4f2e6ec68674c2cfffb15ece89c5977cd6111725240e6ecf994721950c72342c"] = {
         Path(".gitleaks.toml"),
         Path("backend/tests/test_repo_secret_scan.py"),
-        Path(
-            "reports/mutation-2026-10-05/certificates/current-lock-scheduling-review-causal-review.json"
-        ),
-        Path(
-            "reports/mutation-2026-10-05/certificates/historical-nested-sharing-lock-proof-provenance.json"
-        ),
-        Path("reports/mutation-2026-10-05/manifest.json"),
-        Path("reports/mutation-2026-10-05/summary.json"),
     }
     # Public, deterministic offline vectors reviewed with the exact-match
     # scanner policy. Each key is the value itself so an unauthorized copy

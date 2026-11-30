@@ -18,7 +18,7 @@
 #     a fixture (see the allowlist body for the marker vocabulary and the
 #     condition=and semantics).
 #   - generated/vendored trees — node_modules, coverage, dist, .venv,
-#     .tools, redteam mutation-campaign results: machine-generated
+#     .tools, old generated reports: machine-generated
 #     copies of already-scanned source, or vendored toolchains.
 #     reports/ holds TRACKED hand-written simulation source and reports
 #     (simulate.py, probe_tune.py, SIMULATION_REPORT.md) — only its
@@ -106,14 +106,18 @@ paths = [
   # reports/: generated artifacts ONLY — the directory's tracked .py/.md
   # files are hand-written source and stay scanned (audit 2026-09-26).
   '''reports/[^/]+/(results\.json|sim_run\.log|run\.log)$''',
-  # Stryker's machine-generated mutation report. The mobile/portal/web
-  # report trees are gitignored; this covers its HISTORY copies (the old
-  # whole-tree reports rule exempted them). The generic entropy rule
-  # reads an embedded `therapistPubSpkiB64.length === <num>` assertion as
-  # a key — a copy of already-scanned test source, not a secret.
-  '''reports/mutation/mutation\.json$''',
-  '''redteam/mutation_campaign_[^/]+/results/''',
 ]
+
+[[allowlists]]
+# Two historical generated files contain a public length assertion that the
+# generic API key rule flags. Match only the file in the affected commits.
+description = "historical generated length assertion"
+condition = "and"
+commits = [
+  "481a1ddae07d589cbcb6e3395bf6f559c2c98680",
+  "40ddc9d7181dca3433f442f100920f0e90d2a75e",
+]
+paths = ['''^mobile/reports/mutation/mutation\.json$''']
 
 [[allowlists]]
 description = "ciphertext property names adjacent to variable references"
@@ -158,17 +162,16 @@ regexTarget = "match"
 regexes = ['''^app\.api\.therapist": "a3b747d3c02e9468"$''']
 
 [[allowlists]]
-# Frozen mutation manifests record public SHA-256 hashes of repository files.
+# Historical manifests record public SHA-256 hashes of repository files.
 # The generic API-key heuristic flags filenames containing api/key/token.
 # Each exact filename/digest assignment below was checked against the frozen
 # manifest files map. No paths or arbitrary digest shapes are exempted, so
 # adjacent credentials stay visible in staged, working-tree and history scans.
 # Source changes require separate review before adding new public hashes.
-description = "exact frozen mutation-evidence file hashes"
+description = "exact historical audit file hashes"
 regexTarget = "match"
 regexes = [
-  # Current therapist source hash: verified against production bytes and
-  # restricted by test_repo_secret_scan to the four reviewed evidence files.
+  # Source hashes verified against the historical repository snapshots.
   '''^therapist\.py": "4f2e6ec68674c2cfffb15ece89c5977cd6111725240e6ecf994721950c72342c"$''',
   '''^TherapistShareScreen\.tsx": "930b8c18e347ec648a3cdaa61891a4cd072879b26fb87159a4d7e824769599f1"$''',
   '''^a4e8c1f6b9d3_token_revocation\.py": "1fc7d4774290a9271cc6babfc9605b729d757a90011ad09b4c26de4c11cd59b3"$''',
@@ -265,7 +268,7 @@ regexes = [
 # not authentication material. The heuristic matches api inside therapist.
 # Exempt only these complete field/value matches, never an evidence path or
 # arbitrary UUID, so future credentials and identifiers still get reviewed.
-description = "exact disposable mutation-test therapist identifiers"
+description = "exact historical test therapist identifiers"
 regexTarget = "match"
 regexes = [
   '''^therapist_id': '0df10e361bdc427ca6c65e3b53e2077e'$''',

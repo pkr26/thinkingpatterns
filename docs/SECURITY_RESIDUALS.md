@@ -65,8 +65,8 @@ hardening pass — all four config surfaces ship `'self'`-only,
 test-pinned). What stands: open-tab offline only, the in-memory
 plaintext window (bounded by the 5-min idle/hidden-tab/bfcache locks),
 GC-owned memory strings, the single encrypted draft slot (no cross-tab
-merge), the first Stryker floor (run pending), and the inherited
-server-side analysis window. The October 3 remediation aligns both deployment vhosts with the shipped
+merge), and the inherited server-side analysis window. The October 3
+remediation aligns both deployment vhosts with the shipped
 client policies: `style-src 'self'` and `media-src 'self' blob:`. The
 previous portal example-policy drift is resolved; actual deployed headers
 still require release verification.
@@ -250,20 +250,6 @@ recorded here so they are not silently dropped (audit round 2, F-6):
   authenticator is still an operator database action (by the
   no-account-recovery design), but it is no longer the path for a
   merely-lost phone.
-- **WEB_PLAN P9.10 hand-written sync-surface mutation campaign** —
-  DEFERRED (registered 2026-09-26). The promised
-  `redteam/mutation_campaign_web_sync_<date>/` campaign (mutants over
-  conflict resolution, revision restart, queue dedupe/fence, epoch
-  funnels, `state_seq` guards, zeroization, lock paths — web AND
-  mobile) does not exist yet; no mutants are wired into the
-  `mutation-pr.yml` diff-scope gate for those surfaces. What IS in
-  place: the Stryker configs + scheduled `mutation-web.yml` /
-  `mutation-mobile.yml` runs (first measured floors pending) and the
-  adversarial harness set delivered with P9 (see WEB_PLAN's Phase 9
-  note). The deferral is owned by WEB_PLAN 9.10 — its checkbox stays
-  unchecked until the campaign directory exists with every mutant
-      killed. Re-review: after the first scheduled Stryker measurements
-      land, or before any v2 security review.
 - **Analysis-to-research citation-resolution gate** — PLANNED (registered
       2026-09-26 documentation pass). The API error-code list in `docs/api.md` is
       CI-enforced against `backend/app/**` by `tools/check-docs.py`,

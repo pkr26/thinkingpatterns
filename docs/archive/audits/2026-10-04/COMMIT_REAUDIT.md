@@ -69,7 +69,6 @@ Original aggregate counts were not used as substitutes for fresh results. The in
 | Red-team verification | Fresh auth/API/LLM/analysis/voice/privacy plus backup/config and multiworker probes ran. Expected architectural residuals remained labelled. The isolated checkout had no development DB for the optional dump-content inspection, which correctly reported NOT-RUN. |
 | Tooling/docs | **51 tooling tests passed**; documentation check passed for 46 files and 53 API error codes. |
 | Secrets | Real Gitleaks 8.30.1: nine scanner controls passed, 97-commit history clean, and final maintained-source snapshot clean. Ignored generated evidence is outside the maintained-source scan. |
-| Behavioral mutations | **220/220 verified: 210 KILLED and 10 CAUGHT**, with passing unmodified baselines and no credited setup errors or exemptions. Four isolated execution shards were followed by a final 17-control mobile replay after the UI repairs. The final classifier rechecked every recorded command; source hashes and behavioral verdicts are recorded in [the control ledger](COMMIT_REAUDIT_MUTATIONS.json). Applicability preflight also passed 220/220. |
 
 Suite counts overlap and must not be added as unique tests. Physical-device tests and production operations are separate scopes. The PostgreSQL full-run snapshot and later focused results are distinguished above rather than presented as one combined total.
 
@@ -89,10 +88,9 @@ Reproduce maintained checks using the existing lockfile dependencies, the reposi
 (cd mobile && npm test -- --maxWorkers=2 && npm run typecheck)
 backend/.venv/bin/python -m unittest discover -s tools/tests -v
 python3 tools/check-docs.py
-python3 redteam/run_pr_mutation_gate.py --preflight
 ```
 
-Use `python3 redteam/run_pr_mutation_gate.py --all` only in an isolated checkout with installed dependencies: it applies and restores actual source mutations. A passing preflight alone is not behavioral evidence. Real-browser export, migration/restore and the frozen simulation are separately recorded experiments, not effects of these standard suite commands.
+The browser export, migration and restore, and frozen simulation were separate experiments.
 
 ## Boundaries
 

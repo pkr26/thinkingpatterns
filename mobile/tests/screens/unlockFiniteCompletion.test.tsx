@@ -1,7 +1,5 @@
-/** draft: real UnlockScreen/public native handlers and actual
- * crypto/protocol/storage consumers under the existing Node native seams.
- * Never await an unreachable test producer gate or poll only for success.
- * Promote only after the initial sequential mutation campaigns finish. */
+/** Exercise UnlockScreen's native handlers with the real crypto, protocol
+ * and storage consumers under the Node test harness. */
 
 
 import crypto from "node:crypto";
