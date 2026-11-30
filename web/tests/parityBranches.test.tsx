@@ -171,7 +171,7 @@ describe("MeasuresView branches", () => {
 describe("SettingsView branches", () => {
   function coreStubs(extra?: { llm?: () => Response; export?: () => Response; access?: (cursor?: string) => Response; rekey?: () => Response }) {
     return stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v3" });
       if (url.endsWith("/llm-consent") && init.method === "GET") return (extra?.llm ?? (() => jsonResponse({ enabled: false })))();
       if (url.endsWith("/llm-consent") && init.method === "PUT") {
         return jsonResponse({ detail: "no provider configured", code: "llm_unavailable" }, { status: 409 });

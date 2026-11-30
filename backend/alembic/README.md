@@ -24,6 +24,22 @@ Run this at deploy time, before starting the new app version (the Docker
 image's entrypoint does it automatically before uvicorn starts). SQLite dev
 databases work the same way with `sqlite+aiosqlite:///./mindpattern.db`.
 
+## Credential work-factor upgrade (b8f2c4a6d9e1)
+
+The migration preserves existing hashes and adds nullable cost columns. Upgrade
+with `MINDPATTERN_SCRYPT_N` unchanged and confirm that existing password and
+recovery authentication works. Untagged hashes default to that configured
+factor. Before deliberately changing `MINDPATTERN_SCRYPT_N`, pin the factor
+that produced the untagged hashes in `MINDPATTERN_SCRYPT_LEGACY_N`.
+
+Keep any other factor still recorded on a tagged verifier in
+`MINDPATTERN_SCRYPT_PREVIOUS_NS`. Only remove a factor after its tagged
+credentials have been replaced or erased. The legacy setting stays fixed
+until every pre-upgrade verifier has been replaced or erased. A populated
+database with mixed costs requires this schema and application. Before
+rolling back across this revision, restore a matched pre-upgrade snapshot
+or first complete a reviewed transition to one work factor.
+
 ## Entry AAD guard upgrade (f4a2d8c6b901)
 
 This upgrade adds authenticated per-entry generation metadata. Before opening

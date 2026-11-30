@@ -7225,9 +7225,9 @@
       "phase": "full",
       "locale": "en",
       "key": "settings.llmBody",
-      "plain": "Allow non-English voice transcripts to be sent to the configured external service for English translation. Journal pattern analysis is not active. Off by default; needs your password to change.",
+      "plain": "Allow the external service to translate voice transcripts when the recording is identified as non-English. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Off by default. Your password is required to change this setting.",
       "vars": {},
-      "interpolated": "Allow non-English voice transcripts to be sent to the configured external service for English translation. Journal pattern analysis is not active. Off by default; needs your password to change."
+      "interpolated": "Allow the external service to translate voice transcripts when the recording is identified as non-English. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Off by default. Your password is required to change this setting."
     },
     {
       "phase": "full",
@@ -10233,13 +10233,13 @@
       "phase": "full",
       "locale": "en",
       "key": "settings.llmDisclosure",
-      "plain": "Non-English voice transcripts are sent as soon as they are recorded to {provider} for English translation. Provider retention: {retention}. Policy fingerprint: {fingerprint}. Journal pattern analysis is not active.",
+      "plain": "When a recording is identified as non-English, its transcript is sent to {provider} for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: {retention}. Policy fingerprint: {fingerprint}.",
       "vars": {
         "provider": "value-1",
         "retention": "value-2",
         "fingerprint": "value-3"
       },
-      "interpolated": "Non-English voice transcripts are sent as soon as they are recorded to value-1 for English translation. Provider retention: value-2. Policy fingerprint: value-3. Journal pattern analysis is not active."
+      "interpolated": "When a recording is identified as non-English, its transcript is sent to value-1 for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: value-2. Policy fingerprint: value-3."
     },
     {
       "phase": "full",
@@ -10312,6 +10312,22 @@
       "plain": "Could not confirm whether this server offers transcript translation — check your connection.",
       "vars": {},
       "interpolated": "Could not confirm whether this server offers transcript translation — check your connection."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "settings.consentReviewRequired",
+      "plain": "The provider terms changed. Review the current terms before turning this setting on again.",
+      "vars": {},
+      "interpolated": "The provider terms changed. Review the current terms before turning this setting on again."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "settings.consentTermsUnavailable",
+      "plain": "This setting needs current provider terms. Check your connection or update the app.",
+      "vars": {},
+      "interpolated": "This setting needs current provider terms. Check your connection or update the app."
     },
     {
       "phase": "full",
@@ -11985,6 +12001,14 @@
       "plain": "Voice journaling is off.",
       "vars": {},
       "interpolated": "Voice journaling is off."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "settings.voiceDisable",
+      "plain": "Turn off voice journaling",
+      "vars": {},
+      "interpolated": "Turn off voice journaling"
     },
     {
       "phase": "full",
@@ -16522,9 +16546,9 @@
       "phase": "full",
       "locale": "es",
       "key": "settings.llmBody",
-      "plain": "Permitir que las transcripciones de voz que no estén en inglés se envíen al servicio externo configurado para traducirlas al inglés. El análisis de patrones del diario no está activo. Desactivado por defecto; se necesita su contraseña para cambiarlo.",
+      "plain": "Permita que el servicio externo traduzca la transcripción si se identifica que la grabación está en un idioma distinto del inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Desactivado por defecto. Se necesita su contraseña para cambiar este ajuste.",
       "vars": {},
-      "interpolated": "Permitir que las transcripciones de voz que no estén en inglés se envíen al servicio externo configurado para traducirlas al inglés. El análisis de patrones del diario no está activo. Desactivado por defecto; se necesita su contraseña para cambiarlo."
+      "interpolated": "Permita que el servicio externo traduzca la transcripción si se identifica que la grabación está en un idioma distinto del inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Desactivado por defecto. Se necesita su contraseña para cambiar este ajuste."
     },
     {
       "phase": "full",
@@ -19530,13 +19554,13 @@
       "phase": "full",
       "locale": "es",
       "key": "settings.llmDisclosure",
-      "plain": "Las transcripciones de voz que no estén en inglés se envían a {provider} en cuanto se graban para traducirlas al inglés. Retención del proveedor: {retention}. Huella de la política: {fingerprint}. El análisis de patrones del diario no está activo.",
+      "plain": "Si se identifica que una grabación está en un idioma distinto del inglés, la transcripción se envía a {provider} para traducirla al inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Retención del proveedor: {retention}. Huella de la política: {fingerprint}.",
       "vars": {
         "provider": "value-1",
         "retention": "value-2",
         "fingerprint": "value-3"
       },
-      "interpolated": "Las transcripciones de voz que no estén en inglés se envían a value-1 en cuanto se graban para traducirlas al inglés. Retención del proveedor: value-2. Huella de la política: value-3. El análisis de patrones del diario no está activo."
+      "interpolated": "Si se identifica que una grabación está en un idioma distinto del inglés, la transcripción se envía a value-1 para traducirla al inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Retención del proveedor: value-2. Huella de la política: value-3."
     },
     {
       "phase": "full",
@@ -19609,6 +19633,22 @@
       "plain": "No se pudo confirmar si este servidor ofrece traducción de transcripciones — revise su conexión.",
       "vars": {},
       "interpolated": "No se pudo confirmar si este servidor ofrece traducción de transcripciones — revise su conexión."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "settings.consentReviewRequired",
+      "plain": "Los términos del proveedor han cambiado. Revise los términos actuales antes de volver a activar este ajuste.",
+      "vars": {},
+      "interpolated": "Los términos del proveedor han cambiado. Revise los términos actuales antes de volver a activar este ajuste."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "settings.consentTermsUnavailable",
+      "plain": "Este ajuste requiere los términos vigentes del proveedor. Revise su conexión o actualice la aplicación.",
+      "vars": {},
+      "interpolated": "Este ajuste requiere los términos vigentes del proveedor. Revise su conexión o actualice la aplicación."
     },
     {
       "phase": "full",
@@ -21282,6 +21322,14 @@
       "plain": "El diario por voz está desactivado.",
       "vars": {},
       "interpolated": "El diario por voz está desactivado."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "settings.voiceDisable",
+      "plain": "Desactivar el diario por voz",
+      "vars": {},
+      "interpolated": "Desactivar el diario por voz"
     },
     {
       "phase": "full",

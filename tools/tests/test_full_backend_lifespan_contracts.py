@@ -59,6 +59,10 @@ async def test_lifespan_owns_every_worker_and_releases_resources_on_boot_or_shut
     class GuardConnection:
         closed = False
 
+        async def scalar(self, statement):
+            assert "mindpattern_recovery" in str(statement)
+            return False
+
         async def exec_driver_sql(self, statement):
             class Scalar:
                 @staticmethod

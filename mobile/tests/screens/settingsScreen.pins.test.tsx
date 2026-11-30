@@ -162,7 +162,10 @@ function parentViewStyle(root: Awaited<ReturnType<typeof render>>, fragment: str
 
 /** Renders the screen with the LLM switch available. */
 async function renderWithLlm(): Promise<Awaited<ReturnType<typeof render>>> {
-  vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+  vi.mocked(api.meta).mockResolvedValue({
+    llm_available: true, llm_disclosure_version: "v3", llm_policy_fingerprint: "a".repeat(64),
+    llm_provider_name: "Test translation provider", llm_data_retention: "Test translation retention",
+  } as never);
   const root = await render(<SettingsScreen navigation={nav} />);
   await flush();
   return root;

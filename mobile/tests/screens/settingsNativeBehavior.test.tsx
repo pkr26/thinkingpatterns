@@ -54,6 +54,8 @@ let boundary: ((path: string, method: string) => Promise<void>) | undefined;
 let nativeRouteEvents: { emit(event: { type: string; target: string }): void } | undefined;
 let recoverySealed: string | undefined;
 let consent: boolean, voice: boolean, recovery: boolean, serverAccountPresent: boolean, setupStatus: number, recoveryRemoveStatus: number, consentWriteStatus: number, recoveryReadStatus: number, deleteStatus: number;
+let providerTerms: { provider: string; retention: string; fingerprint: string };
+let consentWrites: Array<{ reviewed_policy_fingerprint?: string; reviewed_disclosure_version?: string }>;
 const releases: Array<() => void> = [];
 function pause() { let entered = false, release!: () => void; const wait = new Promise<void>(resolve => { release = resolve; }); releases.push(release); return { run: async () => { entered = true; await wait; }, entered: () => entered, release }; }
 function text() { const flatten = (value: unknown): string => Array.isArray(value) ? value.map(flatten).join("") : typeof value === "string" || typeof value === "number" ? String(value) : ""; return root!.root.findAllByType(Text).map(node => flatten(node.props.children)).join(" "); }
@@ -163,20 +165,31 @@ beforeEach(async () => {
   installLocalDataKey(USER, vault.get().dataKey);
   abortInFlightAudioFlush(); sharing.isAvailableAsync.mockResolvedValue(true); sharing.shareAsync.mockResolvedValue();
   boundary = undefined; nativeRouteEvents = undefined; recoverySealed = undefined; consent = false; voice = false; recovery = false; serverAccountPresent = true; setupStatus = 200; recoveryRemoveStatus = 200; consentWriteStatus = 200; recoveryReadStatus = 200; deleteStatus = 200; vi.mocked(Alert.alert).mockClear(); notificationDevice.notifications = new Map(); notificationDevice.permission = async () => ({ authorizationStatus: 1 }); healthDevice.authorize = async () => true;
+  providerTerms = { provider: "Original provider", retention: "Original retention", fingerprint: "a".repeat(64) };
+  consentWrites = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname, method = init.method ?? "GET";
     let value: unknown = {}, status = 200;
-    if (path.endsWith("/meta")) value = { unlock_days: 30, llm_available: true, llm_provider_name: "Native LLM", sharing_available: true, audio_available: true, stt_provider_name: "Native transcription" };
+    if (path.endsWith("/meta")) value = {
+      unlock_days: 30, llm_available: true, llm_provider_name: providerTerms.provider,
+      llm_data_retention: providerTerms.retention, llm_policy_fingerprint: providerTerms.fingerprint, llm_disclosure_version: "v3",
+      sharing_available: true, audio_available: true, stt_provider_name: providerTerms.provider,
+      stt_data_retention: providerTerms.retention, stt_policy_fingerprint: providerTerms.fingerprint, stt_disclosure_version: "v2",
+    };
     else if (path.endsWith("/auth/key-envelope")) value = { key_scheme: "v1", salt: SALT.toString("base64"), kdf_params: null, wrapped_data_key: null };
     else if (path.endsWith("/account/llm-consent") || path.endsWith("/account/voice-consent")) {
       const isVoice = path.endsWith("/account/voice-consent");
       if (method === "PUT") {
         const body = JSON.parse(String(init.body));
+        consentWrites.push(body);
         status = consentWriteStatus;
         if (body.verifier !== AUTH.toString("base64")) status = 403;
+        if (status === 200 && body.enabled && (body.reviewed_policy_fingerprint !== providerTerms.fingerprint || body.reviewed_disclosure_version !== (isVoice ? "v2" : "v3"))) status = 409;
         if (status === 200) { if (isVoice) voice = body.enabled; else consent = body.enabled; }
       }
-      value = status === 200 ? { enabled: isVoice ? voice : consent, active_for_current_policy: true } : { error: { code: "verification_failed", message: "Proof rejected" } };
+      value = status === 200 ? { enabled: isVoice ? voice : consent, active_for_current_policy: true }
+        : status === 409 ? { code: "consent_review_required", detail: "Provider terms changed" }
+          : { error: { code: "verification_failed", message: "Proof rejected" } };
     } else if (path.endsWith("/account/recovery")) {
       if (method === "GET") status = recoveryReadStatus;
       if (method === "PUT") { status = setupStatus; if (status === 200) { recovery = true; recoverySealed = JSON.parse(String(init.body)).wrapped_key; } }
@@ -196,6 +209,77 @@ it.each(["llm", "voice"] as const)("a completed native %s consent proof publishe
   await mount(); const label = kind === "llm" ? "Allow third-party transcript translation" : "Allow voice journaling";
   await act(async () => control(label).props.onValueChange(true)); await confirm(); await flush();
   expect(control(label).props.value).toBe(true); expect(text()).not.toContain("Confirm with password");
+});
+
+it.each(["llm", "voice"] as const)("refreshes changed %s terms and requires an explicit new opt-in", async kind => {
+  await mount();
+  const label = kind === "llm" ? "Allow third-party transcript translation" : "Allow voice journaling";
+  const version = kind === "llm" ? "v3" : "v2";
+  const originalFingerprint = providerTerms.fingerprint;
+  expect(text()).toContain(providerTerms.provider);
+  await act(async () => control(label).props.onValueChange(true));
+  providerTerms = { provider: "Updated provider", retention: "Updated retention", fingerprint: "b".repeat(64) };
+  await confirm();
+  await flush();
+  expect(consentWrites).toHaveLength(1);
+  expect(consentWrites[0]).toMatchObject({ reviewed_policy_fingerprint: originalFingerprint, reviewed_disclosure_version: version });
+  expect(alert()?.[0]).toBe("Provider terms changed");
+  expect(text()).toContain("Updated provider");
+  expect(text()).toContain("Updated retention");
+  expect(text()).toContain(providerTerms.fingerprint);
+  expect(text()).not.toContain("Confirm with password");
+  expect(control(label).props.value).toBe(false);
+
+  await act(async () => control(label).props.onValueChange(true));
+  await confirm();
+  await flush();
+  expect(consentWrites).toHaveLength(2);
+  expect(consentWrites[1]).toMatchObject({ reviewed_policy_fingerprint: providerTerms.fingerprint, reviewed_disclosure_version: version });
+  expect(control(label).props.value).toBe(true);
+});
+
+it("does not publish replacement provider terms after consent confirmation loses the screen lifetime", async () => {
+  await mount();
+  const label = "Allow third-party transcript translation";
+  const held = pause();
+  boundary = async (path, method) => { if (method === "GET" && path.endsWith("/meta")) await held.run(); };
+  await act(async () => control(label).props.onValueChange(true));
+  providerTerms = { provider: "Retired provider result", retention: "Retired retention", fingerprint: "c".repeat(64) };
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+  expect(text()).not.toContain("Confirm with password");
+  await act(async () => emitAppState("background"));
+  held.release();
+  await flush();
+  expect(text()).not.toContain("Retired provider result");
+  expect(control(label).props.disabled).toBe(true);
+  expect(consentWrites).toHaveLength(1);
+});
+
+it("a retired consent read cannot replace the receipt for newly displayed provider terms", async () => {
+  const label = "Allow third-party transcript translation";
+  const held = pause();
+  let firstConsentRead = true;
+  consent = true;
+  boundary = async (path, method) => {
+    if (firstConsentRead && method === "GET" && path.endsWith("/account/llm-consent")) {
+      firstConsentRead = false;
+      await held.run();
+    }
+  };
+  await mount();
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+  await act(async () => control(label).props.onValueChange(true));
+  consent = false;
+  providerTerms = { provider: "Current provider result", retention: "Current retention", fingerprint: "d".repeat(64) };
+  await confirm();
+  await flush();
+  expect(text()).toContain("Current provider result");
+  expect(control(label).props.value).toBe(false);
+  held.release();
+  await flush();
+  expect(control(label).props.value).toBe(false);
+  expect(consentWrites).toHaveLength(1);
 });
 it("a second accessible password confirmation cannot interrupt a held Native consent write", async () => {
   await mount(); const held = pause(); let first = true;

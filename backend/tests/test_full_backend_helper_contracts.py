@@ -398,6 +398,7 @@ async def test_password_transaction_changes_credentials_and_evicts_owner_keys(cu
     assert fresh.salt == base64.b64encode(b"s" * 16).decode()
     assert fresh.verifier == hashlib.sha256(b"v" * 32 + fresh.scrypt_salt).digest()
     assert len(fresh.scrypt_salt) >= 16
+    assert fresh.scrypt_verifier_n == req.app.state.settings.scrypt_n
     assert (fresh.wrap_key_blob, fresh.notes_keyring_blob) == (b"w" * 60, b"n" * 60)
     assert (fresh.custody_version, fresh.notes_revision, fresh.token_epoch) == (4, 9, 3)
     assert (

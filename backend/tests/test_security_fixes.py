@@ -34,7 +34,7 @@ from app.security import crypto, enclave, kdf
 from app.security.enclave import InMemoryKeyStore
 from app.services import brain, crisis, llm, phrases, questions, statsig
 from app.services.patterns import JournalEntry, Pattern
-from tests.helpers import ClientEmulator, daterange
+from tests.helpers import ClientEmulator, daterange, reviewed_provider_terms
 
 # ---------------------------------------------------------------------------
 # Pins from test_audit_fixes.py (renamed in the 2026-09-20 production
@@ -962,7 +962,11 @@ async def test_llm_consent_scrypt_runs_behind_the_auth_limiter(client, app, monk
     response = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert response.status_code == 200
     assert app.state.auth_limiter in seen_limiters
@@ -1234,7 +1238,11 @@ async def test_llm_with_consent_runs_and_output_is_sanitized(client, settings, m
     consent = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert consent.status_code == 200 and consent.json()["enabled"] is True
 
@@ -1281,7 +1289,11 @@ async def test_llm_consent_requires_verifier(client, settings):
     enabled = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert enabled.status_code == 200
     reread = await client.get("/api/account/llm-consent", headers=emu.headers)

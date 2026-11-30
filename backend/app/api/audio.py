@@ -12,9 +12,9 @@ privacy contract of this router, enforced here and pinned by tests:
     (the Art. 7 fingerprint check in services/stt.py). Consent is judged
     per-request from the live settings, so an operator policy change
     makes stale consent inert immediately.
-  * Audio bytes exist in this process for the duration of one upstream
-    call and are then dropped. They are never persisted, logged (only
-    their decoded LENGTH is ever compared against the cap), or echoed.
+  * Audio bytes exist in memory for the transcription request. They are
+    never persisted, logged (only their decoded length is compared against
+    the cap), or echoed.
   * Provider output is bounded and control-stripped in services/stt.py
     before it reaches a response.
 """
@@ -31,6 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..cache import make_rate_limiter
+from ..config import Settings
 from ..deps import ApiError, ensure_no_rekey, get_session, require_regular_user
 from ..locks import UserLocks, lifecycle_locks
 from ..models import AudioAttachment, AudioDeletion, Entry, User, new_id, utcnow
@@ -108,6 +109,28 @@ def _decode_audio(value: str, settings) -> bytes:
     return audio
 
 
+async def _translate_transcript(
+    session: AsyncSession,
+    user: User,
+    settings: Settings,
+    text: str,
+    source_lang: str | None,
+) -> str | None:
+    if not stt.translation_input_allowed(text, source_lang) or not stt.translation_dispatch_allowed(
+        user, settings
+    ):
+        return None
+    await append_access_log(
+        session,
+        actor_id=user.id,
+        actor_role=user.role,
+        user_id=user.id,
+        action="translation_dispatch_attempt",
+    )
+    await session.commit()
+    return await stt.translate_to_english(settings, text, source_lang)
+
+
 @router.post(
     "/transcriptions",
     response_model=AudioTranscriptionResponse,
@@ -130,9 +153,10 @@ async def transcribe_recording(
 
     The response carries the original transcript, the detected language
     (ISO 639-1 when recognized, plus the raw provider string), and an
-    English translation produced from the TEXT via the existing LLM
-    client (null when translation is unavailable — degraded, not
-    failed). Audio bytes never outlive this request.
+    English translation when a recognized non-English source language
+    and current translation consent are present. The original text is
+    returned even when translation is skipped or unavailable. Audio
+    bytes never outlive this request.
 
     2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle
     fence): consent withdrawal and account deletion take the same
@@ -205,19 +229,9 @@ async def transcribe_recording(
                 detail="speech-to-text provider failed; try again",
                 code="stt_upstream",
             ) from None
-        english_text = None
-        if result.text and stt.translation_dispatch_allowed(fresh, settings):
-            await append_access_log(
-                session,
-                actor_id=fresh.id,
-                actor_role=fresh.role,
-                user_id=fresh.id,
-                action="translation_dispatch_attempt",
-            )
-            await session.commit()
-            english_text = await stt.translate_to_english(
-                settings, result.text, result.language_iso
-            )
+        english_text = await _translate_transcript(
+            session, fresh, settings, result.text, result.language_iso
+        )
     return AudioTranscriptionResponse(
         original_text=result.text,
         language=result.language_iso,
@@ -254,10 +268,8 @@ async def translate_text(
     same user action (one recording → one transcription + at most a few
     re-translations while editing).
 
-    H4 (audit 2026-09-29): the LLM endpoint is a consent surface of its
-    own — an account that has not accepted the CURRENT LLM policy gets
-    a null translation (degraded mode), never a dispatch of journal
-    text to a provider they declined.
+    A null translation means the text was ineligible, current translation
+    consent was absent, or the translation provider was unavailable.
 
     2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same
     ``llm-lifecycle`` fence as transcription, with the consent re-read
@@ -279,17 +291,9 @@ async def translate_text(
         if fresh.token_epoch != expected_epoch:
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         _require_voice_consent(fresh, settings)
-        if not stt.translation_dispatch_allowed(fresh, settings):
-            return AudioTranslationResponse(english_text=None)
-        await append_access_log(
-            session,
-            actor_id=fresh.id,
-            actor_role=fresh.role,
-            user_id=fresh.id,
-            action="translation_dispatch_attempt",
+        english_text = await _translate_transcript(
+            session, fresh, settings, body.text, body.source_lang
         )
-        await session.commit()
-        english_text = await stt.translate_to_english(settings, body.text, body.source_lang)
     return AudioTranslationResponse(english_text=english_text)
 
 

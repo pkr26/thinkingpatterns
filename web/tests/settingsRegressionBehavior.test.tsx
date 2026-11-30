@@ -22,7 +22,7 @@ type Root = Awaited<ReturnType<typeof render>>;
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 2)); }); };
 const llm = (enabled = false, active = true): LlmConsentState => ({ enabled, active_for_current_policy: active, llm_consent_at: null, llm_consent_disclosure: null, llm_consent_policy: null });
 const voice = (enabled = false, active = true): VoiceConsentState => ({ enabled, active_for_current_policy: active, voice_consent_at: null, voice_consent_disclosure: null, voice_consent_policy: null });
-const meta = { version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Approved translation provider", llm_data_retention: "Transient processing", llm_policy_fingerprint: "translation-policy-3", sharing_available: true, sharing_disclosure_version: "v3", audio_available: true, stt_provider_name: "Approved audio provider", stt_data_retention: "Transient transcription", stt_policy_fingerprint: "audio-policy-3" };
+const meta = { version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Approved translation provider", llm_data_retention: "Transient processing", llm_policy_fingerprint: "translation-policy-3", llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v3", audio_available: true, stt_provider_name: "Approved audio provider", stt_data_retention: "Transient transcription", stt_policy_fingerprint: "audio-policy-3", stt_disclosure_version: "v2" };
 const row = (action: string, actor = "self") => ({ at: "2026-10-05T01:02:03.000Z", action, actor });
 function deferred<T>() { let resolve!: (value: T) => void, reject!: (reason: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { resolve, reject, promise }; }
 async function mount(open?: () => void) { const root = await render(<SettingsView onLockdown={() => undefined} onOpenSafetyPlan={open} />); await flush(); return root; }
@@ -329,7 +329,80 @@ it.each([0, 1, 3])("reports the public recovery result without inventing recover
 });
 it.each(["llm", "voice"] as const)("requires fresh authentication for processing consent and displays the returned policy currency: %s", async kind => {
   const change = kind === "llm" ? vi.spyOn(api, "setLlmConsent").mockResolvedValue(llm(true)) : vi.spyOn(api, "setVoiceConsent").mockResolvedValue(voice(true)); const root = await mount(); await pressSwitch(root, t(kind === "llm" ? "settings.llmStatusOff" : "settings.voiceStatusOff")); expect(publicSurface(root.toJSON())).toMatchSnapshot(); expect(change).not.toHaveBeenCalled(); expect(isDisabled(root, t("settings.reauthConfirm"))).toBe(true); await confirm(root);
-  expect(reauth.freshStepUp).toHaveBeenCalledWith("fresh typed password", kind === "llm" ? "llm_consent" : "voice_consent"); expect(change).toHaveBeenCalledWith(true, "sensitive-proof"); expect(textOf(root)).toContain(t(kind === "llm" ? "settings.llmEnabledNote" : "settings.voiceEnabledNote")); expect(publicSurface(root.toJSON())).toMatchSnapshot();
+  expect(reauth.freshStepUp).toHaveBeenCalledWith("fresh typed password", kind === "llm" ? "llm_consent" : "voice_consent"); expect(change).toHaveBeenCalledWith(true, "sensitive-proof", {
+    reviewed_policy_fingerprint: kind === "llm" ? meta.llm_policy_fingerprint : meta.stt_policy_fingerprint,
+    reviewed_disclosure_version: kind === "llm" ? meta.llm_disclosure_version : meta.stt_disclosure_version,
+  }); expect(textOf(root)).toContain(t(kind === "llm" ? "settings.llmEnabledNote" : "settings.voiceEnabledNote")); expect(publicSurface(root.toJSON())).toMatchSnapshot();
+});
+
+it.each(["llm", "voice"] as const)("requires a new explicit %s approval after provider terms change", async kind => {
+  const oldPolicy = kind === "llm" ? meta.llm_policy_fingerprint : meta.stt_policy_fingerprint;
+  const version = kind === "llm" ? meta.llm_disclosure_version : meta.stt_disclosure_version;
+  const label = t(kind === "llm" ? "settings.llmStatusOff" : "settings.voiceStatusOff");
+  const stale = new ApiError(409, "stale provider review", "consent_review_required");
+  const change = kind === "llm"
+    ? vi.spyOn(api, "setLlmConsent").mockRejectedValueOnce(stale).mockResolvedValue(llm(true))
+    : vi.spyOn(api, "setVoiceConsent").mockRejectedValueOnce(stale).mockResolvedValue(voice(true));
+  const root = await mount();
+  expect(textOf(root)).toContain(oldPolicy);
+  await pressSwitch(root, label);
+  vi.mocked(api.meta).mockResolvedValue(kind === "llm"
+    ? { ...meta, llm_provider_name: "Updated provider", llm_data_retention: "Updated retention", llm_policy_fingerprint: "replacement-policy" }
+    : { ...meta, stt_provider_name: "Updated provider", stt_data_retention: "Updated retention", stt_policy_fingerprint: "replacement-policy" });
+  await confirm(root);
+
+  expect(change).toHaveBeenCalledExactlyOnceWith(true, "sensitive-proof", {
+    reviewed_policy_fingerprint: oldPolicy, reviewed_disclosure_version: version,
+  });
+  expect(api.meta).toHaveBeenCalledTimes(2);
+  expect(reauth.freshStepUp).toHaveBeenCalledTimes(1);
+  expect(textOf(root)).toContain(t("settings.consentReviewRequired"));
+  expect(textOf(root)).toContain("Updated provider");
+  expect(textOf(root)).toContain("Updated retention");
+  expect(textOf(root)).toContain("replacement-policy");
+  expect(textOf(root)).not.toContain(oldPolicy);
+  expect(textOf(root)).not.toContain(t(kind === "llm" ? "settings.reauthLlmTitle" : "settings.reauthVoiceTitle"));
+  expect(root.root.findAllByType("input").some(node => node.props.value === "fresh typed password")).toBe(false);
+
+  await pressSwitch(root, label);
+  await confirm(root);
+  expect(change).toHaveBeenNthCalledWith(2, true, "sensitive-proof", {
+    reviewed_policy_fingerprint: "replacement-policy", reviewed_disclosure_version: version,
+  });
+  expect(reauth.freshStepUp).toHaveBeenCalledTimes(2);
+});
+
+it.each(["llm", "voice"] as const)("blocks %s approval for unrecognized disclosure while allowing withdrawal", async kind => {
+  vi.mocked(api.meta).mockResolvedValue(kind === "llm"
+    ? { ...meta, llm_disclosure_version: "v99" }
+    : { ...meta, stt_disclosure_version: "v99" });
+  if (kind === "llm") vi.mocked(api.getLlmConsent).mockResolvedValue(llm(true, false));
+  else vi.mocked(api.getVoiceConsent).mockResolvedValue(voice(true, false));
+  const change = kind === "llm"
+    ? vi.spyOn(api, "setLlmConsent").mockResolvedValue(llm(false))
+    : vi.spyOn(api, "setVoiceConsent").mockResolvedValue(voice(false));
+  const root = await mount();
+  const toggle = root.root.findByProps({ role: "switch", "aria-label": t(kind === "llm" ? "settings.llmStatusOff" : "settings.voiceStatusOff") });
+  expect(toggle.props.disabled).toBe(true);
+  expect(textOf(root)).toContain(t("settings.consentTermsUnavailable"));
+  expect(change).not.toHaveBeenCalled();
+  await press(root, t(kind === "llm" ? "settings.llmDisable" : "settings.voiceDisable"));
+  await confirm(root);
+  expect(change).toHaveBeenCalledExactlyOnceWith(false, "sensitive-proof");
+});
+
+it("retires a displayed provider approval when the account changes before confirmation", async () => {
+  const change = vi.spyOn(api, "setLlmConsent").mockResolvedValue(llm(true));
+  const root = await mount();
+  await pressSwitch(root, t("settings.llmStatusOff"));
+  await typeInto(root, t("settings.reauthPasswordField"), "fresh typed password");
+  clearSession();
+  installSession("replacement-consent-owner", "replacement-consent-user");
+  vault.unlock({ authKey: new Uint8Array(32).fill(41), dataKey: new Uint8Array(32).fill(47) }, "replacement-consent-owner");
+  await press(root, t("settings.reauthConfirm"));
+  await flush();
+  expect(reauth.freshStepUp).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
 });
 
 it.each(["llm", "voice", "delete"] as const)("does not dispatch a new %s commit after its authenticated view has been retired", async kind => {
@@ -377,7 +450,10 @@ it("shows the sensitive action as working and disables its confirm/cancel contro
   const change = vi.spyOn(api, "setVoiceConsent").mockResolvedValue(voice(true)), root = await mount(); await pressSwitch(root, t("settings.voiceStatusOff")); await typeInto(root, t("settings.reauthPasswordField"), "fresh typed password"); await press(root, t("settings.reauthConfirm")); await flush();
   const prompt = root.root.findAllByType("section").find(section => section.findAllByType("h2").some(title => textOfNode(title) === t("settings.reauthVoiceTitle")))!; expect(prompt.findAllByType("button").map(textOfNode)).toEqual([t("settings.working"), t("common.cancel")]);
   expect(isDisabled(root, t("settings.working"))).toBe(true); expect(isDisabled(root, t("common.cancel"))).toBe(true); expect(isDisabled(root, t("settings.export"))).toBe(true); expect(change).not.toHaveBeenCalled();
-  await act(async () => { answer.resolve({ ok: true, proof: "settled sensitive proof" }); }); await flush(); expect(change).toHaveBeenCalledWith(true, "settled sensitive proof"); expect(textOf(root)).not.toContain(t("settings.working"));
+  await act(async () => { answer.resolve({ ok: true, proof: "settled sensitive proof" }); }); await flush(); expect(change).toHaveBeenCalledWith(true, "settled sensitive proof", {
+    reviewed_policy_fingerprint: meta.stt_policy_fingerprint,
+    reviewed_disclosure_version: meta.stt_disclosure_version,
+  }); expect(textOf(root)).not.toContain(t("settings.working"));
 });
 it.each(["locked", "no-account", "wrong-password", "offline"] as const)("shows fresh authentication refusal while retaining its explicit consent prompt: %s", async reason => {
   vi.mocked(reauth.freshStepUp).mockResolvedValue({ ok: false, reason }); const change = vi.spyOn(api, "setVoiceConsent").mockResolvedValue(voice(true)), root = await mount(); await pressSwitch(root, t("settings.voiceStatusOff")); await confirm(root); const keys = { locked: "common.reauthLocked", "no-account": "common.reauthNoAccount", "wrong-password": "common.wrongPassword", offline: "common.reauthOffline" }; expect(textOf(root)).toContain(t(keys[reason])); expect(change).not.toHaveBeenCalled(); expect(root.root.findAllByType("input").find(n => n.props.autoComplete === "current-password" && n.props.type === "password" && n.props.value === "")).toBeDefined(); expect(publicSurface(root.toJSON())).toMatchSnapshot();

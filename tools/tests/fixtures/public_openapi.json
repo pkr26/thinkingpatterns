@@ -731,11 +731,37 @@
       },
       "LlmConsentRequest": {
         "additionalProperties": false,
-        "description": "Opting into third-party LLM analysis is explicit, per-user, and\nre-authenticated — it gates sending decrypted journal text off-server.",
+        "description": "Explicit, re-authenticated review of third-party transcript translation terms.",
         "properties": {
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
+          },
+          "reviewed_disclosure_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Disclosure Version"
+          },
+          "reviewed_policy_fingerprint": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Policy Fingerprint"
           },
           "verifier": {
             "anyOf": [
@@ -2719,11 +2745,37 @@
       },
       "VoiceConsentRequest": {
         "additionalProperties": false,
-        "description": "Opting into third-party speech-to-text is explicit, per-user, and\nre-authenticated — it gates sending recorded audio off-server\n(docs/plans/voice-plan.md). Same shape as LlmConsentRequest.",
+        "description": "Explicit, re-authenticated review of third-party speech-to-text terms.",
         "properties": {
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
+          },
+          "reviewed_disclosure_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Disclosure Version"
+          },
+          "reviewed_policy_fingerprint": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Policy Fingerprint"
           },
           "verifier": {
             "anyOf": [
@@ -3321,7 +3373,7 @@
         ]
       },
       "put": {
-        "description": "Explicit, re-authenticated per-user opt-in for LLM analysis.\n\nWhen the operator has configured MINDPATTERN_LLM_URL, journal text is\nonly sent to that third-party endpoint for accounts with consent=True.\n\nEnabling also writes the Art. 7 record (timestamp + disclosure\nversion); disabling clears both, so the row never claims a consent it\nno longer holds.",
+        "description": "Grant consent for the reviewed transcript translation terms or withdraw it.",
         "operationId": "set_llm_consent_api_account_llm_consent_put",
         "parameters": [
           {
@@ -3967,7 +4019,7 @@
         ]
       },
       "put": {
-        "description": "Explicit, re-authenticated per-user opt-in for voice transcription.\n\nWhen the operator has configured MINDPATTERN_STT_URL, recorded audio is\nonly sent to that third-party endpoint for accounts with consent=True,\nand the audio is deleted immediately after transcription. Enabling\nwrites the Art. 7 record (timestamp + disclosure version); disabling\nclears it, so the row never claims a consent it no longer holds.\nMirrors set_llm_consent exactly (verifier proof, lifecycle fence,\nfresh re-read, policy fingerprint).",
+        "description": "Grant consent for the reviewed speech-to-text terms or withdraw it.",
         "operationId": "set_voice_consent_api_account_voice_consent_put",
         "parameters": [
           {
@@ -4212,7 +4264,7 @@
     },
     "/api/audio/transcriptions": {
       "post": {
-        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation produced from the TEXT via the existing LLM\nclient (null when translation is unavailable — degraded, not\nfailed). Audio bytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
+        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation when a recognized non-English source language\nand current translation consent are present. The original text is\nreturned even when translation is skipped or unavailable. Audio\nbytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
         "operationId": "transcribe_recording_api_audio_transcriptions_post",
         "parameters": [
           {
@@ -4272,7 +4324,7 @@
     },
     "/api/audio/translations": {
       "post": {
-        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nH4 (audit 2026-09-29): the LLM endpoint is a consent surface of its\nown — an account that has not accepted the CURRENT LLM policy gets\na null translation (degraded mode), never a dispatch of journal\ntext to a provider they declined.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
+        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nA null translation means the text was ineligible, current translation\nconsent was absent, or the translation provider was unavailable.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
         "operationId": "translate_text_api_audio_translations_post",
         "parameters": [
           {
@@ -8181,7 +8233,7 @@
         ]
       },
       "put": {
-        "description": "Explicit, re-authenticated per-user opt-in for LLM analysis.\n\nWhen the operator has configured MINDPATTERN_LLM_URL, journal text is\nonly sent to that third-party endpoint for accounts with consent=True.\n\nEnabling also writes the Art. 7 record (timestamp + disclosure\nversion); disabling clears both, so the row never claims a consent it\nno longer holds.",
+        "description": "Grant consent for the reviewed transcript translation terms or withdraw it.",
         "operationId": "set_llm_consent_api_v1_account_llm_consent_put",
         "parameters": [
           {
@@ -8827,7 +8879,7 @@
         ]
       },
       "put": {
-        "description": "Explicit, re-authenticated per-user opt-in for voice transcription.\n\nWhen the operator has configured MINDPATTERN_STT_URL, recorded audio is\nonly sent to that third-party endpoint for accounts with consent=True,\nand the audio is deleted immediately after transcription. Enabling\nwrites the Art. 7 record (timestamp + disclosure version); disabling\nclears it, so the row never claims a consent it no longer holds.\nMirrors set_llm_consent exactly (verifier proof, lifecycle fence,\nfresh re-read, policy fingerprint).",
+        "description": "Grant consent for the reviewed speech-to-text terms or withdraw it.",
         "operationId": "set_voice_consent_api_v1_account_voice_consent_put",
         "parameters": [
           {
@@ -9072,7 +9124,7 @@
     },
     "/api/v1/audio/transcriptions": {
       "post": {
-        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation produced from the TEXT via the existing LLM\nclient (null when translation is unavailable — degraded, not\nfailed). Audio bytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
+        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation when a recognized non-English source language\nand current translation consent are present. The original text is\nreturned even when translation is skipped or unavailable. Audio\nbytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
         "operationId": "transcribe_recording_api_v1_audio_transcriptions_post",
         "parameters": [
           {
@@ -9132,7 +9184,7 @@
     },
     "/api/v1/audio/translations": {
       "post": {
-        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nH4 (audit 2026-09-29): the LLM endpoint is a consent surface of its\nown — an account that has not accepted the CURRENT LLM policy gets\na null translation (degraded mode), never a dispatch of journal\ntext to a provider they declined.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
+        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nA null translation means the text was ineligible, current translation\nconsent was absent, or the translation provider was unavailable.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
         "operationId": "translate_text_api_v1_audio_translations_post",
         "parameters": [
           {

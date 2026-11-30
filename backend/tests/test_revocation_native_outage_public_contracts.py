@@ -14,19 +14,19 @@ from tests.helpers import ClientEmulator
 
 @pytest.mark.asyncio
 async def test_hydrated_default_revocation_cache_keeps_live_auth_during_owned_partial_outage(
-    client, app
+    sqlite_app, sqlite_client
 ):
-    settings = app.state.settings
-    assert app.state.engine.dialect.name == "sqlite"
+    settings = sqlite_app.state.settings
+    assert sqlite_app.state.engine.dialect.name == "sqlite"
     assert make_url(settings.database_url).database in (None, "", ":memory:")
     owner = ClientEmulator("native-revocation-outage", "native-revocation-password")
-    await owner.register(client)
+    await owner.register(sqlite_client)
     async with AsyncClient(
-        transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+        transport=ASGITransport(app=sqlite_app, raise_app_exceptions=False), base_url="http://test"
     ) as observer:
         healthy = await observer.get("/api/auth/key-envelope", headers=owner.headers)
         assert healthy.status_code == 200, healthy.text
-        async with app.state.engine.begin() as connection:
+        async with sqlite_app.state.engine.begin() as connection:
             # Only this test's already-hydrated fresh in-memory table is
             # removed. Users, credentials, and the actual cache stay live.
             await connection.execute(text("DROP TABLE token_revocation"))

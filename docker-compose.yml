@@ -121,6 +121,9 @@ services:
       # Non-secret identifier persisted on every audit row. Increment it
       # whenever audit_mac_secret changes; never reuse a version.
       MINDPATTERN_AUDIT_MAC_KEY_VERSION: ${MINDPATTERN_AUDIT_MAC_KEY_VERSION:-1}
+      MINDPATTERN_SCRYPT_N: ${MINDPATTERN_SCRYPT_N:-131072}
+      MINDPATTERN_SCRYPT_LEGACY_N: ${MINDPATTERN_SCRYPT_LEGACY_N:-}
+      MINDPATTERN_SCRYPT_PREVIOUS_NS: ${MINDPATTERN_SCRYPT_PREVIOUS_NS:-}
       # Independent audit 2026-09-27: the metrics bearer token was the
       # last secret still delivered as a plain env var (docker-inspect
       # readable). It now rides the same file-mount chain as everything
@@ -395,6 +398,23 @@ services:
           find /backups -name 'mindpattern-*.dump.enc.tmp' -delete
           find /backups -name 'mindpattern-*.dump.enc.hmac.tmp' -delete
         }
+        recovery_allows_backup() {
+          psql -X -q -v ON_ERROR_STOP=1 -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" <<'SQL'
+        DO $$backup_gate$$
+        BEGIN
+          IF EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname = 'mindpattern_recovery') THEN
+            IF NOT EXISTS (
+              SELECT FROM mindpattern_recovery.quarantine
+              WHERE id = 1 AND restored_at IS NOT NULL AND approved_at IS NOT NULL
+              AND evidence_sha256 IS NOT NULL
+            ) THEN
+              RAISE EXCEPTION 'database is quarantined; refusing to publish a recovery snapshot';
+            END IF;
+          END IF;
+        END;
+        $$backup_gate$$;
+        SQL
+        }
         while :; do
           sleep_seconds=86400
           cleanup_backup_artifacts
@@ -403,7 +423,8 @@ services:
           tmp="$$out.tmp"
           mac="$$out.hmac"
           mac_tmp="$$mac.tmp"
-          if pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc \
+          if recovery_allows_backup && \
+              pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc --exclude-schema=mindpattern_recovery \
               | mindpattern-backup-mac encrypt "$$tmp" "$$mac_tmp"; then
             # Sidecar first, ciphertext last: a visible final .dump.enc is
             # therefore never left without its integrity tag if the process

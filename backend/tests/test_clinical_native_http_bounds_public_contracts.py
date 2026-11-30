@@ -56,8 +56,10 @@ def _blob(therapist, patient, client_note_id, size):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["minimum", "malformed", "undersized"])
-async def test_native_note_http_accepts_cipher_floor_and_refuses_invalid_wire(app, client, case):
-    patient, therapist = await _native_pair(app, client)
+async def test_native_note_http_accepts_cipher_floor_and_refuses_invalid_wire(
+    sqlite_app, sqlite_client, case
+):
+    patient, therapist = await _native_pair(sqlite_app, sqlite_client)
     note_id = "native-note-" + case
     native = _blob(therapist, patient, note_id, 28)
     if case == "undersized":
@@ -65,7 +67,7 @@ async def test_native_note_http_accepts_cipher_floor_and_refuses_invalid_wire(ap
     encoded = base64.b64encode(native).decode("ascii")
     if case == "malformed":
         encoded = "!!!!" + encoded
-    response = await client.post(
+    response = await sqlite_client.post(
         f"/api/therapist/patients/{patient.user_id}/notes",
         headers=therapist.headers,
         json={"client_note_id": note_id, "blob": encoded},
@@ -83,8 +85,8 @@ async def test_native_note_http_accepts_cipher_floor_and_refuses_invalid_wire(ap
 
 
 @pytest.mark.asyncio
-async def test_native_note_http_retry_at_full_actual_chart_byte_budget(app, client):
-    patient, therapist = await _native_pair(app, client)
+async def test_native_note_http_retry_at_full_actual_chart_byte_budget(sqlite_app, sqlite_client):
+    patient, therapist = await _native_pair(sqlite_app, sqlite_client)
     unit = 1024 * 1024
     now = datetime.now(timezone.utc)
     notes = []
@@ -110,7 +112,7 @@ async def test_native_note_http_retry_at_full_actual_chart_byte_budget(app, clie
                 updated_at=now,
             )
         )
-    async with app.state.sessionmaker() as session:
+    async with sqlite_app.state.sessionmaker() as session:
         session.add_all(notes)
         await session.flush()
         session.add_all(
@@ -127,7 +129,7 @@ async def test_native_note_http_retry_at_full_actual_chart_byte_budget(app, clie
         await session.commit()
     path = f"/api/therapist/patients/{patient.user_id}/notes"
     original = base64.b64encode(notes[0].blob).decode("ascii")
-    retry = await client.post(
+    retry = await sqlite_client.post(
         path,
         headers=therapist.headers,
         json={"client_note_id": notes[0].client_note_id, "blob": original},
@@ -136,7 +138,7 @@ async def test_native_note_http_retry_at_full_actual_chart_byte_budget(app, clie
     assert retry.json()["blob"] == original
     extra_id = "native-budget-overflow"
     extra = base64.b64encode(_blob(therapist, patient, extra_id, 28)).decode("ascii")
-    refused = await client.post(
+    refused = await sqlite_client.post(
         path,
         headers=therapist.headers,
         json={"client_note_id": extra_id, "blob": extra},

@@ -10,6 +10,16 @@ afterEach(() => { clearSession(); setSessionExpiredHandler(null); vi.useRealTime
 const ORIGIN = "http://localhost:5173";
 const entry = (id: string) => ({ id, client_entry_id: id, blob: "encrypted", entry_date: "2026-10-05", received_at: "2026-10-05T12:00:00Z" });
 const consent = (id: string) => ({ id: id.padStart(32, "a"), therapist_id: "therapist", display_name: "River", status: "active", created_at: "2026-10-05T12:00:00Z" });
+const translationReview = { reviewed_policy_fingerprint: "a".repeat(64), reviewed_disclosure_version: "v3" };
+const voiceReview = { reviewed_policy_fingerprint: "b".repeat(64), reviewed_disclosure_version: "v2" };
+
+it("preserves the provider consent review error from the HTTP response", async () => {
+  stubFetch(() => jsonResponse({ detail: "review changed", code: "consent_review_required" }, { status: 409 }));
+  await expect(api.setLlmConsent(true, "llm-proof", translationReview)).rejects.toMatchObject({
+    status: 409,
+    code: "consent_review_required",
+  });
+});
 
 describe("real HTTP requests", () => {
   const cases: [string, () => unknown, string, string, unknown, Record<string, string>?][] = [
@@ -27,7 +37,7 @@ describe("real HTTP requests", () => {
     ["step-up proof", () => api.stepUp("verifier", "account_delete"), "POST", "/account/step-up", { verifier: "verifier", action: "account_delete" }],
     ["account deletion", () => api.deleteAccount("delete-proof"), "DELETE", "/account", undefined, { "X-Step-Up-Proof": "delete-proof" }],
     ["LLM consent read", () => api.getLlmConsent(), "GET", "/account/llm-consent", undefined],
-    ["LLM consent enable", () => api.setLlmConsent(true, "llm-proof"), "PUT", "/account/llm-consent", { enabled: true }, { "X-Step-Up-Proof": "llm-proof" }],
+    ["LLM consent enable", () => api.setLlmConsent(true, "llm-proof", translationReview), "PUT", "/account/llm-consent", { enabled: true, ...translationReview }, { "X-Step-Up-Proof": "llm-proof" }],
     ["LLM consent disable", () => api.setLlmConsent(false, "llm-proof"), "PUT", "/account/llm-consent", { enabled: false }, { "X-Step-Up-Proof": "llm-proof" }],
     ["credential rotation", () => api.rotateCredential("old-proof", "new-salt", "new-proof"), "PUT", "/account/credential", { verifier: "old-proof", new_salt: "new-salt", new_verifier: "new-proof" }],
     ["password envelope rotation", () => api.changePassword({ verifierB64: "old", newSaltB64: "salt", newVerifierB64: "new", wrappedDataKeyB64: "wrapped", processingToken: "processing", newKdfParams: { iterations: 600000 } }), "PUT", "/account/password", { verifier: "old", new_salt: "salt", new_verifier: "new", wrapped_data_key: "wrapped", new_kdf_params: { iterations: 600000 } }, { "X-Processing-Token": "processing" }],
@@ -49,7 +59,7 @@ describe("real HTTP requests", () => {
     ["recording read", () => api.fetchAudioAttachment("a/b ?"), "GET", "/audio/attachments/a%2Fb%20%3F", undefined],
     ["recording removal", () => api.deleteAudioAttachment("a/b ?"), "DELETE", "/audio/attachments/a%2Fb%20%3F", undefined],
     ["voice consent read", () => api.getVoiceConsent(), "GET", "/account/voice-consent", undefined],
-    ["voice consent enable", () => api.setVoiceConsent(true, "voice-proof"), "PUT", "/account/voice-consent", { enabled: true }, { "X-Step-Up-Proof": "voice-proof" }],
+    ["voice consent enable", () => api.setVoiceConsent(true, "voice-proof", voiceReview), "PUT", "/account/voice-consent", { enabled: true, ...voiceReview }, { "X-Step-Up-Proof": "voice-proof" }],
     ["voice consent disable", () => api.setVoiceConsent(false, "voice-proof"), "PUT", "/account/voice-consent", { enabled: false }, { "X-Step-Up-Proof": "voice-proof" }],
     ["recording sharing", () => api.setShareVoice("a/b ?", true, "share-proof"), "PUT", "/consents/a%2Fb%20%3F/share-voice", { enabled: true }, { "X-Step-Up-Proof": "share-proof" }],
     ["entry read", () => api.getEntry("entry_1"), "GET", "/entries/entry_1", undefined],

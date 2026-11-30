@@ -109,7 +109,7 @@ it.each(["different-wrap-cost", "same-wrap-cost-control", "wrong-password-contro
         if (path === "/api/v1/auth/salt" && method === "POST" && body.username === USERNAME) value = { salt: salt.toString("base64") };
         else if (path === "/api/v1/auth/login" && method === "POST" && body.username === USERNAME && body.verifier === auth.toString("base64")) {
           w.loginAuth600kVerified = true; value = { token: TOKEN, user_id: OWNER, expires_in: 86400, role: "user", key_scheme: "v2" };
-        } else if (path === "/api/v1/meta" && method === "GET") value = { version: "synthetic-native", api_version: "v1", unlock_ttl_minutes: 30, sharing_enabled: true, llm_available: false, audio_available: true, stt_provider_name: "Synthetic native witness", stt_data_retention: "none", stt_policy_fingerprint: "synthetic-policy" };
+        } else if (path === "/api/v1/meta" && method === "GET") value = { version: "synthetic-native", api_version: "v1", unlock_ttl_minutes: 30, sharing_enabled: true, llm_available: false, audio_available: true, stt_provider_name: "Synthetic native witness", stt_data_retention: "none", stt_policy_fingerprint: "synthetic-policy", stt_disclosure_version: "v2" };
         else if (request.headers.authorization !== "Bearer " + TOKEN) { w.faults.push("unexpected unauthenticated route: " + method + " " + path); status = 500; value = { detail: "fixture admission failed", code: "witness_setup_fault" }; }
         else if (path === "/api/v1/auth/key-envelope" && method === "GET") value = { key_scheme: "v2", salt: salt.toString("base64"), kdf_params: params, wrapped_data_key: wrapped };
         else if (path === "/api/v1/account/llm-consent" && method === "GET") value = { enabled: false, active_for_current_policy: false };
@@ -117,7 +117,7 @@ it.each(["different-wrap-cost", "same-wrap-cost-control", "wrong-password-contro
         else if (path === "/api/v1/account/access-log" && method === "GET") value = [];
         else if (path === "/api/v1/account/step-up" && method === "POST" && body.verifier === auth.toString("base64") && body.action === "voice_consent") {
           w.wireStepUpVerifier = String(body.verifier); w.wireAction = String(body.action); value = { proof: "synthetic-voice-one-use-proof", action: "voice_consent", expires_in: 60 };
-        } else if (path === "/api/v1/account/voice-consent" && method === "PUT" && body.enabled === true && request.headers["x-step-up-proof"] === "synthetic-voice-one-use-proof") {
+        } else if (path === "/api/v1/account/voice-consent" && method === "PUT" && body.enabled === true && body.reviewed_policy_fingerprint === "synthetic-policy" && body.reviewed_disclosure_version === "v2" && request.headers["x-step-up-proof"] === "synthetic-voice-one-use-proof") {
           w.wireConsentProof = String(request.headers["x-step-up-proof"]); voiceEnabled = true; value = { enabled: true, active_for_current_policy: true };
         } else { w.faults.push("unknown native receiver route/body: " + method + " " + path); status = 500; value = { detail: "fixture admission failed", code: "witness_setup_fault" }; }
         response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(value));

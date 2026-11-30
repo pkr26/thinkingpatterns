@@ -29,7 +29,7 @@ from app.models import (
     User,
 )
 from app.schemas import RekeyRequest
-from tests.helpers import ClientEmulator, TherapistEmulator
+from tests.helpers import ClientEmulator, TherapistEmulator, reviewed_provider_terms
 
 
 def _b64(value):
@@ -155,10 +155,11 @@ async def test_provider_withdrawal_clears_live_grant_and_preserves_decision_evid
     patient = ClientEmulator(f"deep-provider-withdrawal-{kind}", "password")
     await patient.register(client)
     endpoint = f"/api/account/{kind}-consent"
+    reviewed_terms = await reviewed_provider_terms(client, "stt" if kind == "voice" else "llm")
     grant = await client.put(
         endpoint,
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={"enabled": True, "verifier": patient.auth_key_b64, **reviewed_terms},
     )
     assert grant.status_code == 200, grant.text
     policy = grant.json()[f"{kind}_consent_policy"]

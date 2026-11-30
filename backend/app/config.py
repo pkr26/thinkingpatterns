@@ -28,6 +28,8 @@ from urllib.parse import urlparse
 logger = logging.getLogger("mindpattern")
 
 DEFAULT_INSECURE_SECRET = "dev-insecure-secret-change-me"
+DEFAULT_SCRYPT_N = 2**17
+SUPPORTED_SCRYPT_COSTS = (2**15, 2**16, 2**17, 2**18)
 
 # Upper bounds for the numeric settings (the lower bound is 1, or 1024 for
 # byte counts — see Settings.__post_init__). Past these the value is
@@ -273,6 +275,7 @@ class Settings:
     # secrets from the secret they were derived from.
     auth_token_secret_explicit: str = field(default="", repr=False)
     totp_wrap_secret_explicit: str = field(default="", repr=False)
+    totp_wrap_previous_secret: str = field(default="", repr=False)
     pairing_secret_explicit: str = field(default="", repr=False)
 
     @property
@@ -373,20 +376,19 @@ class Settings:
     # non-development deployment must configure a durable writable target.
     audit_journal_path: str = ""
 
-    # 2026-09-26 remediation (LOW c): server-side scrypt work factor.
-    # Raised 2^16 -> 2^17 as the config default (~70ms and 128 MiB per
-    # hash on current server hardware): the login latency budget stays
-    # comfortably inside the auth admission limiter's 503 boundary, while
-    # an offline attacker who extracts scrypt_salt+verifier pays 2x the
-    # RAM per guess ON TOP of the client-side PBKDF2-600k stretch of the
-    # input. OPERATOR MIGRATION NOTE: scrypt output depends on N, and the
-    # schema stores no per-account work factor — an account whose stored
-    # verifier was hashed under the old 2^16 default fails login after an
-    # upgrade until it re-registers, OR the operator pins
-    # MINDPATTERN_SCRYPT_N=65536 to hold the old factor for existing
-    # fleets. Fresh deployments (and this test suite) create every
-    # account under the configured value.
-    scrypt_n: int = 2**17
+    # The default server-side scrypt factor uses about 128 MiB per hash.
+    # New hashes carry their work factor. Untagged hashes retain the
+    # explicitly selected historical deployment factor across upgrades.
+    scrypt_n: int = DEFAULT_SCRYPT_N
+    scrypt_legacy_n: int | None = None
+    scrypt_previous_ns: list[int] = field(default_factory=list)
+
+    @property
+    def scrypt_verification_costs(self) -> tuple[int, ...]:
+        """Stable KDF work schedule for unauthenticated requests."""
+        legacy_cost = self.scrypt_n if self.scrypt_legacy_n is None else self.scrypt_legacy_n
+        return tuple(sorted({self.scrypt_n, legacy_cost, *self.scrypt_previous_ns}))
+
     # 2026-09-21 audit C-6: decoy salts for unknown usernames derive from
     # the token secret by default, so rotating MINDPATTERN_TOKEN_SECRET
     # changes every decoy salt — a longitudinal observer could distinguish
@@ -667,14 +669,30 @@ class Settings:
                     "MINDPATTERN_METRICS_TOKEN must be at least 32 characters "
                     f"in environment {self.environment!r}"
                 )
-        # scrypt N: a power of two within [2^15, 2^20]. A non-power-of-two N
-        # is legal for hashlib but has no analyzed cost profile, and a
-        # typo'd order of magnitude must fail at boot, not as a login
-        # latency surprise (or an instant OOM at 2^30).
-        if not (2**15 <= self.scrypt_n <= 2**20) or self.scrypt_n & (self.scrypt_n - 1) != 0:
+        previous_totp_secret = self.totp_wrap_previous_secret.strip()
+        if previous_totp_secret and (
+            len(previous_totp_secret) < 32 or previous_totp_secret == self.totp_wrap_secret
+        ):
             raise RuntimeError(
-                f"scrypt_n must be a power of two between 32768 and 1048576 (got {self.scrypt_n})"
+                "MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET must be at least 32 characters "
+                "and differ from the current TOTP wrapping secret"
             )
+        self.totp_wrap_previous_secret = previous_totp_secret
+        # N=2**18 requires about 256 MiB per hash. The next power of two
+        # exceeds the hashing primitive's 512 MiB ceiling including its
+        # overhead and must fail configuration validation.
+        if self.scrypt_legacy_n is None:
+            self.scrypt_legacy_n = self.scrypt_n
+        for name, values in (
+            ("scrypt_n", [self.scrypt_n]),
+            ("scrypt_legacy_n", [self.scrypt_legacy_n]),
+            ("scrypt_previous_ns", self.scrypt_previous_ns),
+        ):
+            for cost in values:
+                if type(cost) is not int or cost not in SUPPORTED_SCRYPT_COSTS:
+                    raise RuntimeError(
+                        f"{name} must be a power of two between 32768 and 262144 (got {cost})"
+                    )
         # Range-validate everything numeric: "invalid values abort startup"
         # must cover 0/negative too, not just non-integers (a TTL of 0 makes
         # every issued token instantly expired; a window of 0 makes the rate
@@ -1043,12 +1061,19 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        current_scrypt_cost = _int_env("MINDPATTERN_SCRYPT_N", DEFAULT_SCRYPT_N)
+        prior_costs = os.getenv("MINDPATTERN_SCRYPT_PREVIOUS_NS", "").replace(",", " ").split()
+        try:
+            previous_scrypt_costs = [int(cost) for cost in prior_costs]
+        except ValueError as exc:
+            raise ValueError("MINDPATTERN_SCRYPT_PREVIOUS_NS must contain integers") from exc
         return cls(
             environment=os.getenv("MINDPATTERN_ENV", "production"),
             database_url=os.getenv("MINDPATTERN_DB_URL", "sqlite+aiosqlite:///./mindpattern.db"),
             token_secret=_secret_env("MINDPATTERN_TOKEN_SECRET", DEFAULT_INSECURE_SECRET),
             auth_token_secret_explicit=_secret_env("MINDPATTERN_AUTH_TOKEN_SECRET"),
             totp_wrap_secret_explicit=_secret_env("MINDPATTERN_TOTP_WRAP_SECRET"),
+            totp_wrap_previous_secret=_secret_env("MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET"),
             pairing_secret_explicit=_secret_env("MINDPATTERN_PAIRING_SECRET"),
             # Independent audit 2026-09-27: same file-mount resolution as
             # every other secret — the metrics bearer token was the last
@@ -1060,7 +1085,9 @@ class Settings:
                 "MINDPATTERN_AUDIT_MAC_PREVIOUS_SECRETS"
             ),
             audit_journal_path=os.getenv("MINDPATTERN_AUDIT_JOURNAL", "").strip(),
-            scrypt_n=_int_env("MINDPATTERN_SCRYPT_N", 2**17),
+            scrypt_n=current_scrypt_cost,
+            scrypt_legacy_n=_int_env("MINDPATTERN_SCRYPT_LEGACY_N", current_scrypt_cost),
+            scrypt_previous_ns=previous_scrypt_costs,
             decoy_secret=_secret_env("MINDPATTERN_DECOY_SECRET"),
             token_ttl_seconds=_int_env("MINDPATTERN_TOKEN_TTL", 86_400),
             processing_session_ttl=_int_env("MINDPATTERN_PROCESSING_TTL", 300),

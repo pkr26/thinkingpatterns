@@ -242,11 +242,11 @@ recorded here so they are not silently dropped (audit round 2, F-6):
   still gets `limit` guesses per window forever (deliberate: an account
   hard-lockout would hand that same attacker a lockout oracle against
   the legitimate user); (2) the wrapped secret and recovery-code digests
-  are keyed to the dedicated production `totp_wrap_secret`, so rotating
-  that purpose key without a rewrap/reset procedure invalidates enrollments
-  (operators must also clear `users.totp_*` AND the
-  `totp_backup_codes` table, which POST /account/totp/disable already
-  does in-transaction); (3) losing every recovery code AND the
+  are keyed to the dedicated production `totp_wrap_secret`. Planned
+  rotation can retain one previous uncompromised verification key during
+  clinician re-enrollment. A compromised key requires immediate
+  credential reset through the [incident runbook](INCIDENT_RUNBOOK.md#rotating-purpose-split-and-audit-keys);
+  (3) losing every recovery code AND the
   authenticator is still an operator database action (by the
   no-account-recovery design), but it is no longer the path for a
   merely-lost phone.

@@ -215,6 +215,11 @@ export interface ThirdPartyConsentState {
   [field: string]: unknown;
 }
 
+export interface ReviewedThirdPartyConsent {
+  reviewed_policy_fingerprint: string;
+  reviewed_disclosure_version: string;
+}
+
 /** A sharing consent as the patient's app renders it (backend ConsentOut).
  *  The server is untrusted; unknown fields pass through untouched. */
 export interface ListedConsent {
@@ -612,6 +617,7 @@ export const API_ERROR_CODES = [
   // sharing consent cannot cover a measures read; TherapistShareScreen
   // branches on it to show the calm "sharing terms updated" state.
   "disclosure_outdated",
+  "consent_review_required",
   // Audit 2026-09-28 (code drift): each verified against backend/app —
   // sanitizeCode erased these to undefined before, degrading every branch
   // that keys on them to status-only matching.
@@ -2293,11 +2299,12 @@ export const api = {
     enabled: boolean,
     verifierB64: string,
     stillCurrent?: () => boolean,
+    reviewed?: ReviewedThirdPartyConsent,
   ): Promise<ThirdPartyConsentState> =>
     request(
       "PUT",
       `${API_PREFIX}/account/voice-consent`,
-      { enabled, verifier: verifierB64 },
+      { enabled, verifier: verifierB64, ...(enabled && reviewed) },
       {},
       { sensitive: true, stillCurrent },
     ),
@@ -2313,11 +2320,12 @@ export const api = {
     enabled: boolean,
     verifierB64: string,
     stillCurrent?: () => boolean,
+    reviewed?: ReviewedThirdPartyConsent,
   ): Promise<ThirdPartyConsentState> =>
     request(
       "PUT",
       `${API_PREFIX}/account/llm-consent`,
-      { enabled, verifier: verifierB64 },
+      { enabled, verifier: verifierB64, ...(enabled && reviewed) },
       {},
       { sensitive: true, stillCurrent },
     ),

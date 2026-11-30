@@ -199,9 +199,9 @@ async def test_transcription_retries_at_most_once(
     assert len(attempts) == 1 + len(expected_delays)
 
 
-@pytest.mark.parametrize(("language", "code"), [(None, "auto"), ("es", "es")])
+@pytest.mark.parametrize("language", ["es", "es-MX"])
 async def test_translation_posts_bounded_text_with_language_context(
-    settings, monkeypatch, language, code
+    settings, monkeypatch, language
 ):
     settings.llm_url = "https://translation.example.test/v1"
     settings.llm_model = "test-translator"
@@ -222,22 +222,24 @@ async def test_translation_posts_bounded_text_with_language_context(
             ),
         }
         assert user["role"] == "user"
-        assert json.loads(user["content"]) == {"source_language": code, "text": text}
+        assert json.loads(user["content"]) == {"source_language": language, "text": text}
         return {"choices": [{"finish_reason": "stop", "message": {"content": " A quiet day. "}}]}
 
     monkeypatch.setattr(LLMAnalyzer, "_post", post)
     assert await stt.translate_to_english(settings, text, language) == "A quiet day."
 
 
-async def test_translation_skips_blank_oversized_and_unconfigured_input(settings, monkeypatch):
+async def test_translation_skips_ineligible_and_unconfigured_input(settings, monkeypatch):
     def post(self, payload):
         pytest.fail("translation must skip the provider")
 
     monkeypatch.setattr(LLMAnalyzer, "_post", post)
     assert await stt.translate_to_english(settings, "Un día tranquilo.", "es") is None
     settings.llm_url = "https://translation.example.test/v1"
-    assert await stt.translate_to_english(settings, " \n ", None) is None
+    assert await stt.translate_to_english(settings, " \n ", "es") is None
     assert await stt.translate_to_english(settings, "x" * 100_001, "es") is None
+    for language in ("en", "en-US", "zz", None):
+        assert await stt.translate_to_english(settings, "Private transcript", language) is None
 
 
 @pytest.mark.parametrize(

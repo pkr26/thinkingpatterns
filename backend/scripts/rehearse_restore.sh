@@ -29,7 +29,7 @@
 # compose via one of the passed --env-file arguments (they are never read by
 # this script itself).
 #
-# Needs: docker and the compose stack running (live counts come from `db`).
+# Needs Docker. Only a local rehearsal compares counts against the live `db`.
 # Crypto tooling comes from the checked-in backup image; this rehearsal never
 # installs packages at runtime.
 set -euo pipefail
@@ -39,11 +39,12 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd -P)
 CALLER_DIR=$(pwd -P)
 COMPOSE=(docker compose -f "$REPO_ROOT/docker-compose.yml")
 REMOTE_MODE=0
+QUARANTINE=0
 FETCH_DIR=""
 
 usage() {
   cat >&2 <<'EOF'
-usage: bash backend/scripts/rehearse_restore.sh [--env-file FILE]... [--dev] [--remote]
+usage: bash backend/scripts/rehearse_restore.sh [--env-file FILE]... [--dev] [--remote] [--quarantine]
 
 Pass each Compose env file explicitly; files are forwarded as arguments and
 are never sourced by this script. For production, pass the owner-only secrets
@@ -51,7 +52,9 @@ file first and the validated release image-ref asset second. Use --dev only
 for a stack started with docker-compose.dev.yml. Use --remote to rehearse the
 off-site (host-gone) recovery: fetch from the BACKUP_OFFSITE remote via the
 overlay's one-shot mode, then verify/decrypt/restore through the /restore
-container path, exactly as docs/INCIDENT_RUNBOOK.md documents it.
+container path without accessing the source database. Add --quarantine only
+on the replacement host, with the empty Compose target database running and
+the API stopped. The restore stays quarantined until recovery approval.
 EOF
   exit 64
 }
@@ -80,6 +83,10 @@ while [ "$#" -gt 0 ]; do
       REMOTE_MODE=1
       shift
       ;;
+    --quarantine)
+      QUARANTINE=1
+      shift
+      ;;
     --help|-h)
       usage
       ;;
@@ -106,14 +113,6 @@ trap cleanup EXIT
 
 cd "$REPO_ROOT"
 
-# Read the live service's role/database rather than sourcing the env files or
-# assuming their defaults. The script already requires this service to be up.
-POSTGRES_USER=$("${COMPOSE[@]}" exec -T db sh -ceu 'printf "%s" "$POSTGRES_USER"')
-POSTGRES_DB=$("${COMPOSE[@]}" exec -T db sh -ceu 'printf "%s" "$POSTGRES_DB"')
-[ -n "$POSTGRES_USER" ] && [ -n "$POSTGRES_DB" ] || {
-  echo "live compose database did not expose POSTGRES_USER/POSTGRES_DB" >&2
-  exit 1
-}
 # Keep the restore target on the exact immutable Postgres image used by the
 # compose service and CI.  A mutable `postgres:16-alpine` tag could otherwise
 # make a rehearsal pass or fail for reasons unrelated to the stored archive.
@@ -137,7 +136,7 @@ if [ "$REMOTE_MODE" = 1 ]; then
   # mounted at /restore. BACKUP_OFFSITE_* interpolation comes from the
   # passed --env-file files, never from this script.
   "${COMPOSE[@]}" -f "$REPO_ROOT/deploy/backup-offsite/docker-compose.yml" \
-    --profile backups-offsite run --rm -T \
+    --profile backups-offsite run --rm --no-deps -T \
     -v "$FETCH_DIR":/restore \
     -e BACKUP_OFFSITE_MODE=fetch -e BACKUP_FETCH_DIR=/restore backup-offsite \
     || {
@@ -148,8 +147,10 @@ if [ "$REMOTE_MODE" = 1 ]; then
   # container-side path from it. A candidate without its sidecar is never a
   # restorable backup.
   NEWEST=""
-  for f in $(ls -1t "$FETCH_DIR"/mindpattern-*.dump.enc 2>/dev/null || true); do
-    [ -f "$f.hmac" ] && { NEWEST=$f; break; }
+  LC_ALL=C
+  export LC_ALL
+  for f in "$FETCH_DIR"/mindpattern-*.dump.enc; do
+    if [ -s "$f" ] && [ -s "$f.hmac" ]; then NEWEST=$f; fi
   done
   [ -n "$NEWEST" ] || {
     echo "no authenticated mindpattern-*.dump.enc + .hmac fetched from the off-site remote" >&2
@@ -164,15 +165,53 @@ else
   # A candidate without its sidecar is never a restorable backup.
   NEWEST=$("${COMPOSE[@]}" --profile backups run --rm --no-deps -T \
     --entrypoint sh backup -ceu '
-    for f in $(ls -1t /backups/mindpattern-*.dump.enc 2>/dev/null || true); do
-      test -f "$f.hmac" && { printf "%s" "$f"; exit 0; }
+    LC_ALL=C; export LC_ALL
+    newest=""
+    for f in /backups/mindpattern-*.dump.enc; do
+      if test -s "$f" && test -s "$f.hmac"; then newest=$f; fi
     done
-    exit 0
+    printf "%s" "$newest"
   ')
   [ -n "$NEWEST" ] || { echo "no authenticated mindpattern-*.dump.enc + .hmac found in compose backup volume" >&2; exit 1; }
 fi
 FILE=$(basename "$NEWEST")
 echo "==> newest backup: $FILE"
+
+if [ "$QUARANTINE" = 1 ]; then
+  case "$FILE" in
+    mindpattern-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump.enc) ;;
+    *) echo "refusing unrecognized backup filename" >&2; exit 1 ;;
+  esac
+  running_services=$("${COMPOSE[@]}" --profile backups ps --status running -q api backup)
+  if [ -n "$running_services" ]; then
+    echo 'stop the API and backup worker before placing the replacement database in quarantine' >&2
+    exit 1
+  fi
+  archive_sha256=$("${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
+    -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" --entrypoint sh backup -ceu \
+    'sha256sum "$SRC_DIR/$FILE" | cut -d " " -f 1')
+  if ! [[ "$archive_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+    echo 'could not obtain the recovery archive identity' >&2
+    exit 1
+  fi
+  target_sql() {
+    "${COMPOSE[@]}" exec -T db sh -ceu \
+      'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+  }
+  target_sql -v "archive_name=$FILE" -v "archive_sha256=$archive_sha256" \
+    < "$REPO_ROOT/backup/recovery_stage.sql"
+  "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
+    -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" -e BACKUP_EXPECTED_SHA256="$archive_sha256" \
+    --entrypoint sh backup -ceu 'mindpattern-backup-mac decrypt "$SRC_DIR/$FILE"' \
+    | "${COMPOSE[@]}" exec -T db sh -ceu \
+      'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --single-transaction --exit-on-error'
+  target_sql <<'SQL'
+UPDATE mindpattern_recovery.quarantine SET restored_at = clock_timestamp() WHERE id = 1
+RETURNING archive_name, archive_sha256, quarantined_at, restored_at;
+SQL
+  echo 'Restore staged in quarantine. Reconcile and verify the recovery evidence before starting the API.'
+  exit 0
+fi
 
 echo "==> authenticating then decrypting $FILE (to /dev/null in backup image)"
 "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
@@ -254,14 +293,13 @@ echo "    alembic_version: $RESTORED_VERSION"
 # informational: a daily dump can be perfectly restorable while current
 # production already contains later writes.
 for t in users entries insights access_log; do
-  LIVE=$("${COMPOSE[@]}" exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from $t") || {
-    echo "cannot read live count for $t — is the compose stack (service db) running?" >&2
-    exit 1
-  }
   RESTORED=$(docker exec "db-$SUFFIX" psql -U postgres -tAc "select count(*) from $t")
-  echo "    $t: live=$LIVE restored=$RESTORED"
-  if [ "$LIVE" != "$RESTORED" ]; then
-    echo "    note: snapshot differs from current live data (expected when writes followed the dump)" >&2
+  if [ "$REMOTE_MODE" = 1 ]; then
+    echo "    $t: restored=$RESTORED"
+  else
+    LIVE=$("${COMPOSE[@]}" exec -T db sh -ceu \
+      'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"' sh "select count(*) from $t")
+    echo "    $t: live=$LIVE restored=$RESTORED"
   fi
 done
 if [ "$REMOTE_MODE" = 1 ]; then

@@ -49,6 +49,7 @@ services:
       BACKUP_OFFSITE_REMOTE: ${BACKUP_OFFSITE_REMOTE:?set BACKUP_OFFSITE_REMOTE (rclone remote:destination, e.g. s3-offsite:mindpattern/backups) in the owner-only operator env}
       # Replication interval in seconds (default hourly; minimum 60).
       BACKUP_OFFSITE_INTERVAL_SECONDS: ${BACKUP_OFFSITE_INTERVAL_SECONDS:-3600}
+      BACKUP_OFFSITE_MAX_AGE_SECONDS: ${BACKUP_OFFSITE_MAX_AGE_SECONDS:-93600}
       # One-shot recovery mode (docs/INCIDENT_RUNBOOK.md, Off-site
       # replication): BACKUP_OFFSITE_MODE=fetch + BACKUP_FETCH_DIR=/restore
       # copies REMOTE -> dir and exits instead of looping.
@@ -64,6 +65,7 @@ services:
       # replication must never be able to alter or delete local dumps, and
       # a leaked rclone config cannot rewrite backup history.
       - pgbackups:/backups:ro
+      - ./deploy/backup-offsite/check-freshness.sh:/usr/local/bin/check-backup-freshness:ro
     # G-5 (2026-09-21 audit): fetch mode is a ONE-SHOT (the runbook's
     # host-gone recovery). `unless-stopped` restarted the exited fetch
     # container forever, hammering the remote. Loop/push deployments set
@@ -100,9 +102,8 @@ services:
     # block was removed — same rule as the production file).
     pids_limit: 256
     healthcheck:
-      # Observability only (Docker does not act on unhealthy by itself):
-      # proves config + credentials + remote reachability.
-      test: ["CMD-SHELL", "rclone lsf --max-depth 1 \"$$BACKUP_OFFSITE_REMOTE\" >/dev/null || exit 1"]
+      # Docker reports this state. The host textfile collector can page on it.
+      test: ["CMD", "sh", "/usr/local/bin/check-backup-freshness", "--health"]
       interval: 10m
       timeout: 2m
       retries: 3
@@ -147,12 +148,16 @@ services:
           exec rclone copy "$$BACKUP_OFFSITE_REMOTE" "$$BACKUP_FETCH_DIR" --progress --exclude "mindpattern-*.tmp"
         fi
         while :; do
+          copy_ok=0
           if rclone copy /backups "$$BACKUP_OFFSITE_REMOTE" \
               --transfers 4 --retries 3 --log-level INFO \
               --exclude "mindpattern-*.tmp"; then
-            echo "backup-offsite: replication pass complete at $$(date -u +%Y-%m-%dT%H:%M:%SZ) (copy semantics — remote files are never deleted)"
+            copy_ok=1
           else
             echo "backup-offsite: rclone copy failed at $$(date -u +%Y-%m-%dT%H:%M:%SZ); retrying in $$interval s" >&2
+          fi
+          if sh /usr/local/bin/check-backup-freshness "$$copy_ok"; then
+            echo "backup-offsite: remote copy checked at $$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
           sleep "$$interval"
         done

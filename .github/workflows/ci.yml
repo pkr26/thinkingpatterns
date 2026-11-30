@@ -102,6 +102,9 @@ jobs:
           MINDPATTERN_DB_URL="$REMEDIATION_UPGRADE_DB_URL" python -m alembic upgrade a3f7c1d9b5e2
           python ../tools/verify-postgres-upgrade.py
 
+  backend-native-postgres:
+    uses: ./.github/workflows/backend-native-postgres.yml
+
   mobile:
     runs-on: ubuntu-latest
     timeout-minutes: 20

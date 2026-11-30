@@ -170,12 +170,23 @@ legacy/root compatibility secret. Rotate only the compromised purpose:
    pairing, decoy, or audit files.
 2. **Pairing compromise:** replace `pairing_secret`; every live 15-minute
    pairing code becomes unusable. Issue new codes.
-3. **TOTP-wrap compromise:** the backend has no dual-key rewrap path. Stop
-   traffic, preserve the incident evidence, clear `users.totp_secret`,
+3. **TOTP-wrap key rotation:** for a planned rotation of an uncompromised
+   key, copy the current secret to `totp_wrap_previous_secret` in the same
+   protected secrets directory and install a new current secret. Add
+   `-f deploy/totp-wrap-rotation.compose.yml` after `-f docker-compose.yml`
+   when configuring and recreating the API. Test an existing authenticator
+   and a single-use backup code on synthetic accounts. New enrollments
+   use the current key. Have each clinician disable and re-enroll with a
+   fresh authenticator code and password, then save the newly issued backup
+   codes. Verify sign-in under the new key before dropping the overlay
+   and retiring the previous secret. Existing backup-code digests cannot
+   be reissued under the current key without re-enrollment.
+
+   For a compromise, stop traffic, preserve the incident evidence, clear `users.totp_secret`,
    `users.totp_enabled`, and `users.totp_last_counter` and delete the matching
    `totp_backup_codes` rows (whose digests use the same key) in one reviewed
    database transaction, then replace
-   `totp_wrap_secret`. Every therapist must sign in and enroll a new factor
+   `totp_wrap_secret`. Leave the previous key unset. Every therapist must sign in and enroll a new factor
    before patient-data routes reopen; retain a test of that fail-closed gate.
 4. **Audit-MAC compromise/rotation:** never overwrite the current key and
    restart blindly. Stop the API, verify every chain and preserve that output
@@ -366,63 +377,39 @@ asset).
 compose stack are all lost):
 
 1. New host: follow deploy/README.md "Deploy a tagged release" through
-   `compose pull`, but do not serve user traffic yet. Recover
-   `/etc/mindpattern/operator.env` plus `/etc/mindpattern/secrets/`; restore
-   the `backup_key` file from its second location (above).
-2. Start only the database: `compose up -d db`.
-3. Fetch the newest ciphertext from object storage with the overlay's
-   one-shot mode (a host with the recovered operator env, mounted secret, and
-   release assets can run it):
+   `compose pull`. Keep the source and replacement APIs offline. Recover
+   the operator configuration and required keys from independent custody.
+   Use a recovery-enabled release and the documented offline migration path
+   for older compatible archives. Start only an empty
+   replacement database with `compose up -d --wait db`.
+2. Restore the remote archive in quarantine. The script selects a complete
+   encrypted pair, records its SHA-256 in the replacement database, and
+   restores the authenticated bytes in one PostgreSQL transaction. A failed
+   restore leaves the target quarantined for investigation.
    ```bash
-   mkdir -p /srv/restore
-   docker compose --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV" \
-     -f "$APP_DIR/docker-compose.yml" \
-     -f "$APP_DIR/deploy/backup-offsite/docker-compose.yml" \
-     --profile backups-offsite run --rm -v /srv/restore:/restore \
-     -e BACKUP_OFFSITE_MODE=fetch -e BACKUP_FETCH_DIR=/restore backup-offsite
+   bash "$APP_DIR/backend/scripts/rehearse_restore.sh" --remote --quarantine \
+     --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV"
    ```
-4. Authenticate before decrypting (the fetch brings the `.hmac` sidecars;
-   a missing or mismatching tag is a hard stop), then pipe the decrypt
-   straight into the running database — plaintext never touches host disk.
-   `$NEWEST` is the bare FILE NAME: `/srv/restore` is the HOST path, the
-   containers see the same directory mounted at `/restore`, so every
-   in-container reference must be `/restore/$NEWEST` (the rehearsal script
-   machine-tests exactly this shape). Select ONLY the dump — never its
-   `.hmac` sidecar — and only a dump that HAS its sidecar: newest-first
-   over `mindpattern-*.dump.enc`, skipping any candidate without the
-   matching `.hmac` (a dump without its sidecar is never a restorable
-   backup). This is the exact selection
-   `backend/scripts/rehearse_restore.sh` performs in `--remote` mode:
-   ```bash
-   SECRET_DIR=/etc/mindpattern/secrets
-   NEWEST=""
-   for f in $(ls -1t /srv/restore/mindpattern-*.dump.enc); do
-     [ -f "$f.hmac" ] && { NEWEST=$(basename "$f"); break; }
-   done
-   [ -n "$NEWEST" ] || { echo "no authenticated mindpattern-*.dump.enc (+ .hmac) in /srv/restore" >&2; exit 1; }
-   set -o pipefail
-   docker run --rm -i -v /srv/restore:/restore \
-     -v "$SECRET_DIR/backup_key:/run/secrets/backup_key:ro" \
-     -e BACKUP_KEY_FILE=/run/secrets/backup_key \
-     --entrypoint mindpattern-backup-mac "$BACKUP_IMAGE" decrypt "/restore/$NEWEST" \
-     | docker compose --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV" \
-     -f "$APP_DIR/docker-compose.yml" \
-     exec -T db pg_restore -U "${POSTGRES_USER:-mindpattern}" -d "${POSTGRES_DB:-mindpattern}" --clean --if-exists
-   ```
-   (The helper authenticates before emitting plaintext and uses the same
-   600,000-iteration KDF and secret resolver as the encryptor; `BACKUP_IMAGE` is the validated `@sha256` reference from the
-   release env asset.)
-5. `compose up -d --wait` — the api entrypoint runs `alembic upgrade head`
-   — then verify `curl http://127.0.0.1:8000/readyz` before serving
-   traffic.
+3. Recover the independent audit checkpoint and audio inventory associated
+   with the selected archive. Restore its exact journal and retained audio
+   ciphertext. Independently reconcile erasures from before the dump began
+   through quarantine, plus credential and sharing changes in that window.
+   The database dump alone cannot establish any of these facts. Follow the
+   [recovery evidence instructions](../backup/README.md#quarantined-recovery)
+   to replay erasures and run approval. If a required independent source is
+   unavailable, leave the restored database quarantined and escalate.
+4. Start the API only after approval is durable. Keep the edge closed until
+   `/readyz`, the protected recovery drill, and the operator review pass.
+   Preserve the approved digest, evidence, outage window, and counts in the
+   incident record.
 
-**Rehearse this quarterly**: `bash backend/scripts/rehearse_restore.sh
---remote --env-file <operator.env> --env-file <release.env>` IS steps 3–4
-— it fetches from the off-site store through the overlay's one-shot mode
-(the `BACKUP_OFFSITE_*` values must live in one of the passed `--env-file`
-arguments), then authenticates, decrypts via the `/restore/$NEWEST`
-container path, and restores into a scratch Postgres, tearing everything
-down. An off-site copy that has never been restored from is a hypothesis,
+**Rehearse this quarterly** with `bash backend/scripts/rehearse_restore.sh
+--remote --env-file <operator.env> --env-file <release.env>`. Without
+`--quarantine`, it uses a throwaway PostgreSQL instance and needs no live
+source database. This tests remote retrieval, authentication, and SQL restore.
+Rehearse the quarantine and approval steps separately with actual recoverable
+checkpoints and a disposable replacement environment. An off-site copy that
+has never been restored from is a hypothesis,
 not a backup.
 
 ## Post-incident

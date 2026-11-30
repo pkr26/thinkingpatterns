@@ -47,6 +47,21 @@ if [ -z "${MINDPATTERN_DB_URL:-}" ] && [ -s /run/secrets/postgres_password ]; th
   export MINDPATTERN_DB_URL="postgresql+asyncpg://${POSTGRES_USER:-mindpattern}:${db_password}@db:5432/${POSTGRES_DB:-mindpattern}"
 fi
 
+case "${1:-}" in
+  --migrate-recovery|--reconcile-recovery|--approve-recovery)
+    recovery_action=${1#--}
+    shift
+    exec python -m app.recovery "${recovery_action%-recovery}" "$@"
+    ;;
+esac
+
+upgrade_database() {
+  case "${MINDPATTERN_DB_URL:-}" in
+    postgresql+asyncpg://*) python -m app.recovery check || return 1 ;;
+  esac
+  alembic upgrade head
+}
+
 # Retry the migration: under compose/k8s a fresh Postgres can accept TCP
 # before it accepts the migration's lock, and a crash-looping container is a
 # worse failure mode than a few seconds of backoff. Persistent failures
@@ -54,7 +69,7 @@ fi
 # container must not start serving against an unmigrated schema.
 attempt=1
 max_attempts=5
-until alembic upgrade head; do
+until upgrade_database; do
   if [ "$attempt" -ge "$max_attempts" ]; then
     echo "entrypoint: alembic upgrade head failed $max_attempts times; aborting" >&2
     exit 1

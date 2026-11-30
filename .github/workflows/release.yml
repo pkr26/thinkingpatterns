@@ -235,6 +235,10 @@ jobs:
         working-directory: backend
         run: python -m pytest tests/
 
+  backend-native-postgres:
+    needs: verify
+    uses: ./.github/workflows/backend-native-postgres.yml
+
   production-integration:
     # Pull and run the exact immutable candidate images built by `image`.
     # This must happen before human-facing release/latest tags are created:
@@ -389,13 +393,10 @@ jobs:
             sleep 1
           done
           docker exec "$restore_name" pg_isready -U postgres >/dev/null
-          # -pass file: (re-audit 2026-09-27, aligned with ci.yml): the key
-          # travels via the mounted /run/secrets/backup_key the compose
-          # contract guarantees, not a container-environment copy.
+          # Authenticate and decrypt the same immutable ciphertext snapshot.
           docker compose --profile backups exec -T backup sh -ceu '
             set -- /backups/mindpattern-*.dump.enc
-            mindpattern-backup-mac verify "$1"
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:/run/secrets/backup_key -in "$1"
+            mindpattern-backup-mac decrypt "$1"
           ' | docker exec -i "$restore_name" pg_restore --no-owner -U postgres -d postgres
           docker exec "$restore_name" psql -U postgres -d postgres -tAc \
             "SELECT count(*) FROM users WHERE username = 'backup-restore-probe'" | grep -qx '1'
@@ -581,7 +582,7 @@ jobs:
     # next heading). Gated on the Postgres suite and the pull-run-restore
     # integration check of the exact candidate digests: the release assets
     # are the deployment contract and must never publish while those fail.
-    needs: [image, postgres, production-integration]
+    needs: [image, postgres, backend-native-postgres, production-integration]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5

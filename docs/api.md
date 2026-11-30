@@ -26,6 +26,25 @@ Therapist reads use `GET /therapist/patients/{id}/measures` under active consent
 Measure ciphertext is bound to its account and object with the `measure` AAD
 context. Deletion requires fresh authentication and records an audit event.
 
+## Voice and transcript translation consent
+
+Clients display the provider and retention terms from `GET /meta`. The
+voice terms use `stt_policy_fingerprint` and `stt_disclosure_version`.
+Transcript translation uses `llm_policy_fingerprint` and
+`llm_disclosure_version`.
+
+For `PUT /account/voice-consent` or `PUT /account/llm-consent` with
+`enabled: true`, send `reviewed_policy_fingerprint` and
+`reviewed_disclosure_version` from the terms the user approved. Capture the
+pair before password confirmation and submit it with the action-bound step-up
+proof or verifier. The fingerprint must be 64 lowercase hexadecimal characters.
+
+If either value is missing or differs from the current policy, the API returns
+`409 consent_review_required` and preserves the existing consent record. Fetch
+and display the current terms, then wait for a fresh approval and reauthenticate
+before submitting again. Authenticated withdrawals use `enabled: false` and
+need no reviewed policy, including after a provider change or shutdown.
+
 ## Pagination and concurrent changes
 
 Entry and measure collections support byte-bounded pages with `page_bytes` and
@@ -73,6 +92,7 @@ status-default mapping. `python tools/check-docs.py` enforces coverage in CI.
 | `totp_required` | Login requires the account's second factor |
 | `totp_code_invalid` | A factor code is invalid, outside the accepted window, or already used |
 | `disclosure_outdated` | The sharing disclosure has changed since acceptance |
+| `consent_review_required` | The voice or translation opt-in omitted the reviewed policy or used a stale policy |
 | `consent_voice_share_required` | Retained audio is outside the current sharing consent |
 | `voice_consent_required` | Speech processing requires separate consent |
 
@@ -107,7 +127,7 @@ status-default mapping. `python tools/check-docs.py` enforces coverage in CI.
 | `recovery_not_configured` | The account has no configured recovery material |
 | `upgrade_required` | This operation requires a supported account or client upgrade |
 | `audit_integrity_error` | Required access-audit integrity verification failed |
-| `llm_unavailable` | The legacy provider-consent path is unavailable in this deployment |
+| `llm_unavailable` | Transcript translation is unavailable in this deployment |
 
 ### Speech and retained audio
 

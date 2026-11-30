@@ -129,6 +129,7 @@ def stage_account_deletion(session: AsyncSession, user: User) -> AccountDeletion
     user.salt = secrets.token_urlsafe(32)
     user.verifier = secrets.token_bytes(32)
     user.scrypt_salt = secrets.token_bytes(16)
+    user.scrypt_verifier_n = None
     user.age_attestation_version = None
     user.age_attested_at = None
     user.display_name = None
@@ -158,6 +159,7 @@ def stage_account_deletion(session: AsyncSession, user: User) -> AccountDeletion
     user.wrapped_data_key = None
     user.recovery_salt = None
     user.recovery_verifier = None
+    user.recovery_verifier_n = None
     user.recovery_wrapped_data_key = None
     user.recovery_set_at = None
     user.recovery_scheme = None

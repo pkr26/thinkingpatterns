@@ -13,7 +13,7 @@ from app.db import init_models
 from app.main import create_app
 from app.models import AudioAttachment
 from app.security import crypto
-from tests.helpers import ClientEmulator
+from tests.helpers import ClientEmulator, reviewed_provider_terms
 
 
 @pytest.mark.asyncio
@@ -45,7 +45,11 @@ async def test_audio_quota_counts_native_ciphertext_and_only_live_owner_bytes(
             consent = await client.put(
                 "/api/account/voice-consent",
                 headers=owner.headers,
-                json={"enabled": True, "verifier": owner.auth_key_b64},
+                json={
+                    "enabled": True,
+                    "verifier": owner.auth_key_b64,
+                    **(await reviewed_provider_terms(client, "stt")),
+                },
             )
             assert consent.status_code == 200, consent.text
             for identifier in ("expired-slot", "live-slot"):

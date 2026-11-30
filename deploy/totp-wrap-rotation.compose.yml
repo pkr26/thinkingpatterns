@@ -1,0 +1,11 @@
+# Optional overlay for planned rotation. The previous key is read-only.
+services:
+  api:
+    environment:
+      MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET_FILE: /run/secrets/totp_wrap_previous_secret
+    secrets:
+      - totp_wrap_previous_secret
+
+secrets:
+  totp_wrap_previous_secret:
+    file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/totp_wrap_previous_secret

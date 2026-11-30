@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from sqlalchemy import func, select, update
 
 from app.models import Entry, Insight, User
-from tests.helpers import ClientEmulator
+from tests.helpers import ClientEmulator, reviewed_provider_terms
 
 TODAY = date.today()  # server clock decides "future"; keep tests relative to it
 
@@ -303,11 +303,12 @@ async def test_llm_consent_records_timestamp_and_disclosure(client, monkeypatch,
     emu = ClientEmulator("consentrecord", "p")
     await emu.register(client)
 
-    def put(enabled: bool):
-        return client.put(
+    async def put(enabled: bool):
+        reviewed = await reviewed_provider_terms(client, "llm") if enabled else {}
+        return await client.put(
             "/api/account/llm-consent",
             headers=emu.headers,
-            json={"enabled": enabled, "verifier": emu.auth_key_b64},
+            json={"enabled": enabled, "verifier": emu.auth_key_b64, **reviewed},
         )
 
     # A fresh account has no record at all.
@@ -327,12 +328,12 @@ async def test_llm_consent_records_timestamp_and_disclosure(client, monkeypatch,
     assert on.json()["enabled"] is True
     assert on.json()["active_for_current_policy"] is True
     assert datetime.fromisoformat(on.json()["llm_consent_at"]) == t1
-    assert on.json()["llm_consent_disclosure"] == account_api.LLM_DISCLOSURE_VERSION == "v2"
+    assert on.json()["llm_consent_disclosure"] == account_api.LLM_DISCLOSURE_VERSION == "v3"
 
     # The read path reports the same record (the client toggle reflects it).
     got = await client.get("/api/account/llm-consent", headers=emu.headers)
     assert datetime.fromisoformat(got.json()["llm_consent_at"]) == t1
-    assert got.json()["llm_consent_disclosure"] == "v2"
+    assert got.json()["llm_consent_disclosure"] == "v3"
     assert got.json()["active_for_current_policy"] is True
 
     # Withdrawal clears both fields — no stale consent claim on the row.
@@ -350,7 +351,7 @@ async def test_llm_consent_records_timestamp_and_disclosure(client, monkeypatch,
     monkeypatch.setattr(account_api, "utcnow", lambda: t2)
     on2 = await put(True)
     assert datetime.fromisoformat(on2.json()["llm_consent_at"]) == t2 > t1
-    assert on2.json()["llm_consent_disclosure"] == "v2"
+    assert on2.json()["llm_consent_disclosure"] == "v3"
     assert on2.json()["active_for_current_policy"] is True
 
 
@@ -368,14 +369,18 @@ async def test_export_bundle_carries_the_consent_record(client, monkeypatch, set
     on = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert on.status_code == 200
 
     bundle = (await client.get("/api/account/export", headers=emu.headers)).json()
     assert bundle["llm_consent"] is True
     assert datetime.fromisoformat(bundle["llm_consent_at"]) == t1
-    assert bundle["llm_consent_disclosure"] == "v2"
+    assert bundle["llm_consent_disclosure"] == "v3"
     assert bundle["llm_consent_policy"]
 
 
@@ -385,7 +390,6 @@ async def test_disclosure_version_change_makes_stale_consent_inert(client, monke
     disclosure version is part of the policy fingerprint (2026-09-18 audit
     fix), so journal plaintext never keeps flowing under the old text.
     """
-    from app.api import account as account_api
     from app.services import llm as llm_service
 
     settings.llm_url = "https://llm.example.test/v1"
@@ -394,13 +398,16 @@ async def test_disclosure_version_change_makes_stale_consent_inert(client, monke
     on = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert on.json()["active_for_current_policy"] is True
 
     # The operator ships re-worded disclosure copy and bumps only the
     # disclosure version — NOT llm_policy_version.
-    monkeypatch.setattr(account_api, "LLM_DISCLOSURE_VERSION", "v-next")
     monkeypatch.setattr(llm_service, "LLM_DISCLOSURE_VERSION", "v-next")
 
     stale = await client.get("/api/account/llm-consent", headers=emu.headers)
@@ -411,6 +418,10 @@ async def test_disclosure_version_change_makes_stale_consent_inert(client, monke
     again = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert again.json()["active_for_current_policy"] is True

@@ -38,7 +38,7 @@ exports[`honestly routes key protection and its retry state: legacy-v1 1`] = `
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -140,7 +140,7 @@ exports[`honestly routes key protection and its retry state: unknown 1`] = `
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -223,7 +223,7 @@ exports[`honestly routes key protection and its retry state: v2 1`] = `
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -314,7 +314,7 @@ exports[`migrates the retained legacy rekey hint through durable storage and swe
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -412,7 +412,7 @@ exports[`preserves fetched access rows after a page failure and retries the same
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -522,7 +522,7 @@ exports[`preserves fetched access rows after a page failure and retries the same
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -632,18 +632,22 @@ exports[`renders honest processing policy states: missing-details 1`] = `
   <div className="row row--between">
     <span className="note" style={"whiteSpace":"pre-wrap"}>
       "Third-party transcript translation is off."
-    <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
+    <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=true role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to not disclosed by this server for English translation. Provider retention: not disclosed by this server. Policy fingerprint: not disclosed by this server. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to not disclosed by this server for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: not disclosed by this server. Policy fingerprint: not disclosed by this server."
+  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
+    "This setting needs current provider terms. Check your connection or update the app."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
   <div className="row row--between">
     <span className="note" style={"whiteSpace":"pre-wrap"}>
       "Voice journaling off"
-    <button aria-checked=false aria-label="Voice journaling off" className="toggle" disabled=false role="switch" type="button">
+    <button aria-checked=false aria-label="Voice journaling off" className="toggle" disabled=true role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
     "When you stop recording—before you save the journal entry—the recording is uploaded to not disclosed by this server for transcription. Provider retention: not disclosed by this server. Policy fingerprint: not disclosed by this server. Recordings you choose to keep are stored encrypted for 30 days."
+  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
+    "This setting needs current provider terms. Check your connection or update the app."
   <hr className="divider">
   <div className="row row--wrap">
     <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -736,7 +740,7 @@ exports[`renders honest processing policy states: missing-voice-consent 1`] = `
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -838,9 +842,11 @@ exports[`renders honest processing policy states: stale 1`] = `
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
     "Your earlier choice no longer authorizes transcript translation under the current terms. Translation is off; enable it to review and accept those terms."
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Disable transcript translation"
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -852,6 +858,8 @@ exports[`renders honest processing policy states: stale 1`] = `
     "When you stop recording—before you save the journal entry—the recording is uploaded to Approved audio provider for transcription. Provider retention: Transient transcription. Policy fingerprint: audio-policy-3. Recordings you choose to keep are stored encrypted for 30 days."
   <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
     "Your earlier choice no longer authorizes uploads under the current voice terms. Voice journaling is off; enable it to review and accept those terms."
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Turn off voice journaling"
   <hr className="divider">
   <div className="row row--wrap">
     <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1146,7 +1154,7 @@ exports[`renders populated privacy, cadence, access history and key-scheme setti
       "Third-party transcript translation is ON."
     <button aria-checked=true aria-label="Third-party transcript translation is ON." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1283,7 +1291,7 @@ exports[`renders populated privacy, cadence, access history and key-scheme setti
       "La traducción de transcripciones por terceros está ACTIVADA."
     <button aria-checked=true aria-label="La traducción de transcripciones por terceros está ACTIVADA." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Las transcripciones de voz que no estén en inglés se envían a Approved translation provider en cuanto se graban para traducirlas al inglés. Retención del proveedor: Transient processing. Huella de la política: translation-policy-3. El análisis de patrones del diario no está activo."
+    "Si se identifica que una grabación está en un idioma distinto del inglés, la transcripción se envía a Approved translation provider para traducirla al inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Retención del proveedor: Transient processing. Huella de la política: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Diario por voz"
@@ -1406,7 +1414,7 @@ exports[`reports the actual browser result for its one-time export ticket: allow
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1512,7 +1520,7 @@ exports[`reports the actual browser result for its one-time export ticket: allow
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1614,7 +1622,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1728,7 +1736,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1834,7 +1842,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -1948,7 +1956,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2054,7 +2062,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2168,7 +2176,7 @@ exports[`reports the public recovery result without inventing recovered writing:
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2288,7 +2296,7 @@ exports[`requires explicit DELETE confirmation and allows a cancelled destructiv
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2404,7 +2412,7 @@ exports[`requires fresh authentication for processing consent and displays the r
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2510,7 +2518,7 @@ exports[`requires fresh authentication for processing consent and displays the r
       "Third-party transcript translation is ON."
     <button aria-checked=true aria-label="Third-party transcript translation is ON." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2626,7 +2634,7 @@ exports[`requires fresh authentication for processing consent and displays the r
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2732,7 +2740,7 @@ exports[`requires fresh authentication for processing consent and displays the r
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2850,7 +2858,7 @@ exports[`shows an honest consent commit error without claiming an enabled policy
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -2968,7 +2976,7 @@ exports[`shows an honest consent commit error without claiming an enabled policy
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3086,7 +3094,7 @@ exports[`shows an honest consent commit error without claiming an enabled policy
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3204,7 +3212,7 @@ exports[`shows an honest consent commit error without claiming an enabled policy
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3322,7 +3330,7 @@ exports[`shows fresh authentication refusal while retaining its explicit consent
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3440,7 +3448,7 @@ exports[`shows fresh authentication refusal while retaining its explicit consent
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3558,7 +3566,7 @@ exports[`shows fresh authentication refusal while retaining its explicit consent
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"
@@ -3676,7 +3684,7 @@ exports[`shows fresh authentication refusal while retaining its explicit consent
       "Third-party transcript translation is off."
     <button aria-checked=false aria-label="Third-party transcript translation is off." className="toggle" disabled=false role="switch" type="button">
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Non-English voice transcripts are sent as soon as they are recorded to Approved translation provider for English translation. Provider retention: Transient processing. Policy fingerprint: translation-policy-3. Journal pattern analysis is not active."
+    "When a recording is identified as non-English, its transcript is sent to Approved translation provider for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: Transient processing. Policy fingerprint: translation-policy-3."
   <hr className="divider">
   <span className="section-label">
     "Voice journaling"

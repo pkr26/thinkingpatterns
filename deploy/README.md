@@ -500,24 +500,24 @@ safe procedure:
    nonexistent `backup.sh` and pointed at the monitoring `verify.sh`):
    ```bash
    docker compose --profile backups exec backup sh -ceu '
+     set -o pipefail
      umask 077
      stamp=$(date -u +%Y%m%dT%H%M%SZ)
      out="/backups/mindpattern-$stamp.dump.enc"; tmp="$out.tmp"
      printf "db:5432:%s:%s:%s\n" "$POSTGRES_DB" "$POSTGRES_USER" \
        "$(cat /run/secrets/postgres_password)" > "$PGPASSFILE"
      chmod 600 "$PGPASSFILE"
-     pg_dump -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc \
-       | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass file:/run/secrets/backup_key -out "$tmp"
-     mindpattern-backup-mac write "$tmp" "$out.hmac.tmp"
+     pg_dump -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --exclude-schema=mindpattern_recovery \
+       | mindpattern-backup-mac encrypt "$tmp" "$out.hmac.tmp"
      mv "$out.hmac.tmp" "$out.hmac"; mv "$tmp" "$out"   # sidecar first, ciphertext last
      mindpattern-backup-mac verify "$out"
    '
    ```
-   This is your restore point. For a dump that lives off-site, fetch it
-   with the authenticated path in `docs/INCIDENT_RUNBOOK.md` (machine-
-   tested by `backend/scripts/rehearse_restore.sh --remote`), and exercise
-   a full throwaway restore any time with the file-mounted key and
+   This is your restore point. Rehearse it with the file-mounted key and
    `bash backend/scripts/rehearse_restore.sh --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV"`.
+   Use the [quarantined recovery procedure](../backup/README.md#quarantined-recovery)
+   for a replacement database. An off-site dump uses the same procedure with
+   `--remote`.
 2. **Pin the previous release images** in `.env`
    (`MINDPATTERN_API_IMAGE` / `MINDPATTERN_BACKUP_IMAGE` back to the
    prior @sha256 references from the release env asset) and

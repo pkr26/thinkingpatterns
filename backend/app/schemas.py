@@ -459,12 +459,17 @@ class TotpEnableResponse(BaseModel):
     backup_codes: list[str]
 
 
-class LlmConsentRequest(StrictRequestModel):
-    """Opting into third-party LLM analysis is explicit, per-user, and
-    re-authenticated — it gates sending decrypted journal text off-server."""
-
+class _ProviderConsentRequest(StrictRequestModel):
     enabled: bool
     verifier: str | None = Field(default=None, min_length=1, max_length=MAX_VERIFIER_B64)
+    reviewed_policy_fingerprint: str | None = Field(
+        default=None, min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$"
+    )
+    reviewed_disclosure_version: str | None = Field(default=None, max_length=64)
+
+
+class LlmConsentRequest(_ProviderConsentRequest):
+    """Explicit, re-authenticated review of third-party transcript translation terms."""
 
 
 class LlmConsentResponse(BaseModel):
@@ -483,13 +488,8 @@ class LlmConsentResponse(BaseModel):
     llm_consent_policy: str | None = None
 
 
-class VoiceConsentRequest(StrictRequestModel):
-    """Opting into third-party speech-to-text is explicit, per-user, and
-    re-authenticated — it gates sending recorded audio off-server
-    (docs/plans/voice-plan.md). Same shape as LlmConsentRequest."""
-
-    enabled: bool
-    verifier: str | None = Field(default=None, min_length=1, max_length=MAX_VERIFIER_B64)
+class VoiceConsentRequest(_ProviderConsentRequest):
+    """Explicit, re-authenticated review of third-party speech-to-text terms."""
 
 
 class VoiceConsentResponse(BaseModel):

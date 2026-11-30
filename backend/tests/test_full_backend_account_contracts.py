@@ -36,6 +36,7 @@ from app.schemas import (
 from app.security import totp
 from app.security.enclave import InMemoryKeyStore
 from app.security.kdf import canonical_kdf_params_json
+from app.services import llm, stt
 from tests.test_full_backend_authentication_contracts import (
     AUTH_KEY,
     PARAMS,
@@ -115,6 +116,20 @@ async def prepare(db, operation):
     db.processing_key = db.request.app.state.key_store._keys[db.processing_token][0]
 
 
+def provider_review(settings, kind):
+    if kind == "llm":
+        disclosure = llm.LLM_DISCLOSURE_VERSION
+        fingerprint = llm.processing_policy_fingerprint(settings)
+    else:
+        disclosure = stt.STT_DISCLOSURE_VERSION
+        fingerprint = stt.processing_policy_fingerprint(settings)
+    assert fingerprint is not None
+    return {
+        "reviewed_policy_fingerprint": fingerprint,
+        "reviewed_disclosure_version": disclosure,
+    }
+
+
 async def invoke(db, operation, body=None, token=None):
     credential = b64(AUTH_KEY)
     token = db.processing_token if token is None else token
@@ -168,7 +183,12 @@ async def invoke(db, operation, body=None, token=None):
             else (account.set_voice_consent, VoiceConsentRequest)
         )
         return await function(
-            body or model(enabled=True, verifier=credential), db.request, db.owner, db.session, None
+            body
+            or model(enabled=True, verifier=credential, **provider_review(db.settings, operation)),
+            db.request,
+            db.owner,
+            db.session,
+            None,
         )
     if operation == "setup":
         return await account.totp_setup(
@@ -282,6 +302,7 @@ async def test_account_envelope_swaps_persist_authoritative_credentials_and_keep
     if operation != "upgrade":
         assert db.owner.salt == b64(b"z" * 16)
         assert db.owner.verifier == hash_proof(NEW_AUTH_KEY, db.owner.scrypt_salt)
+        assert db.owner.scrypt_verifier_n == db.settings.scrypt_n
         assert db.destroyed == [OWNER]
     else:
         assert db.owner.verifier == hash_proof(AUTH_KEY, b"s" * 16) and not db.destroyed
@@ -308,6 +329,7 @@ async def test_account_recovery_kit_fields_and_status_are_created_and_completely
     await invoke(db, "recovery")
     await db.session.refresh(db.owner)
     assert db.owner.recovery_verifier == hash_proof(RECOVERY_KEY, db.owner.recovery_salt)
+    assert db.owner.recovery_verifier_n == db.settings.scrypt_n
     assert db.owner.recovery_wrapped_data_key == b"w" * 60 and db.owner.recovery_scheme == 2
     assert db.owner.recovery_set_at == NOW
     status = await account.get_recovery_status(db.owner)
@@ -319,6 +341,7 @@ async def test_account_recovery_kit_fields_and_status_are_created_and_completely
         for name in [
             "recovery_salt",
             "recovery_verifier",
+            "recovery_verifier_n",
             "recovery_wrapped_data_key",
             "recovery_scheme",
             "recovery_set_at",
@@ -771,6 +794,9 @@ async def test_account_erasure_commits_retirement_signals_backlog_and_keeps_term
 
     db = account_db
     await prepare(db, "delete")
+    db.owner.scrypt_verifier_n = db.settings.scrypt_n
+    db.owner.recovery_verifier_n = db.settings.scrypt_n
+    await db.session.commit()
     if deferred:
 
         async def unavailable(*args, **kwargs):
@@ -787,6 +813,9 @@ async def test_account_erasure_commits_retirement_signals_backlog_and_keeps_term
     async with async_sessionmaker(db.engine, expire_on_commit=False)() as reader:
         stored = await reader.get(User, OWNER)
         assert (stored is not None and not stored.is_active) if deferred else stored is None
+        if stored is not None:
+            assert stored.scrypt_verifier_n is None
+            assert stored.recovery_verifier_n is None
     if deferred:
         assert caplog.messages[-1] == "bounded account purge deferred to background worker"
         assert caplog.records[-1].name == "mindpattern.account"
@@ -1179,7 +1208,13 @@ async def test_account_sensitive_actions_accept_only_their_real_single_use_step_
             if operation == "llm"
             else (account.set_voice_consent, VoiceConsentRequest)
         )
-        result = await function(model(enabled=True), db.request, db.owner, db.session, proof)
+        result = await function(
+            model(enabled=True, **provider_review(db.settings, operation)),
+            db.request,
+            db.owner,
+            db.session,
+            proof,
+        )
         assert result.enabled and result.active_for_current_policy
         with pytest.raises(ApiError) as failure:
             await function(model(enabled=False), db.request, db.owner, db.session, proof)

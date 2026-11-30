@@ -15,6 +15,7 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date
+from typing import Literal
 
 from httpx import AsyncClient
 
@@ -26,6 +27,22 @@ from app.security import crypto, kdf
 # callers, and this emulator is harness code, not the product. The key
 # schedule below (HKDF auth/data keys) is still the real library.
 FAST_ITERATIONS = 1_000
+
+
+async def reviewed_provider_terms(
+    client: AsyncClient, provider: Literal["llm", "stt"]
+) -> dict[str, str]:
+    """Read the same advertised approval pair as a patient client."""
+    response = await client.get("/api/meta")
+    assert response.status_code == 200, response.text
+    metadata = response.json()
+    fingerprint = metadata[f"{provider}_policy_fingerprint"]
+    disclosure = metadata[f"{provider}_disclosure_version"]
+    assert isinstance(fingerprint, str) and isinstance(disclosure, str)
+    return {
+        "reviewed_policy_fingerprint": fingerprint,
+        "reviewed_disclosure_version": disclosure,
+    }
 
 
 @asynccontextmanager

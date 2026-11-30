@@ -276,6 +276,21 @@ stats, request rate by status family, recompute p50/p95 via
 `backend/app/metrics.py` the same way it grounds alerts.yml, so a panel
 referencing a metric the API stopped exporting fails the drift gate.
 
+## Off-site backup freshness
+
+Enable the `node` profile and `mindpattern-node` scrape job, then schedule
+the [off-site host publisher](../backup-offsite/README.md#monitor-the-remote-copy).
+The bundled exporter reads `/var/lib/node_exporter/textfile_collector` on the
+host by default. If the publisher uses `BACKUP_TEXTFILE_DIR`, set the same
+absolute host path when starting the monitoring Compose stack.
+
+`MindPatternOffsiteBackupUnavailable` is evaluated when the host publisher's
+series are present. It alerts after 15 minutes of a copy or listing failure,
+a missing complete pair, an over-age archive generation, or an expired probe
+report. Check that the series appear when first enabling this integration and
+exercise a synthetic failure through the configured alert receiver. The local
+backup heartbeat is independent of the remote probe.
+
 ## Digest pinning (deliberate re-pins only)
 
 Every image in this directory's `docker-compose.yml` — and

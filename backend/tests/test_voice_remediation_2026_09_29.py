@@ -36,7 +36,7 @@ from app.services.audio_store import (
     get_audio_store_cached,
 )
 from app.services.stt import SpeechToText
-from tests.helpers import ClientEmulator, TherapistEmulator
+from tests.helpers import ClientEmulator, TherapistEmulator, reviewed_provider_terms
 
 TODAY = date.today()
 
@@ -55,7 +55,11 @@ async def _voice_ready(client, settings, name="vuser") -> ClientEmulator:
     response = await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert response.status_code == 200, response.text
     return emu
@@ -65,7 +69,11 @@ async def _grant_llm_consent(client, emu) -> None:
     response = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert response.status_code == 200, response.text
     assert response.json()["active_for_current_policy"] is True
@@ -114,8 +122,9 @@ async def test_translation_suppressed_without_llm_consent(client, settings, monk
     assert dispatched == []
 
 
-async def test_legacy_translation_v1_consent_is_inert_until_fresh_opt_in(
-    client, app, settings, monkeypatch
+@pytest.mark.parametrize("legacy_disclosure", ["v1", "v2"])
+async def test_previous_translation_disclosure_is_inert_until_fresh_opt_in(
+    client, app, settings, monkeypatch, legacy_disclosure
 ):
     settings.audio_enabled = True
     settings.stt_url = "https://stt.example.com/v1"
@@ -123,14 +132,13 @@ async def test_legacy_translation_v1_consent_is_inert_until_fresh_opt_in(
     settings.llm_url = "https://llm.example.com/v1"
     settings.llm_api_key = "k"
     emu = await _voice_ready(client, settings, "legacy-translation-consent")
-    assert llm_service.LLM_DISCLOSURE_VERSION == "v2"
+    assert llm_service.LLM_DISCLOSURE_VERSION == "v3"
     async with app.state.sessionmaker() as session:
         user = await session.get(User, emu.user_id)
         assert user is not None
         user.llm_consent = True
-        user.llm_consent_disclosure = "v1"
-        # Even a copied current fingerprint cannot make the old purpose
-        # label authorize transcript translation.
+        user.llm_consent_disclosure = legacy_disclosure
+        # The recorded disclosure must be current even with a matching fingerprint.
         user.llm_consent_policy = llm_service.processing_policy_fingerprint(settings)
         await session.commit()
 
@@ -156,10 +164,14 @@ async def test_legacy_translation_v1_consent_is_inert_until_fresh_opt_in(
     current = await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert current.status_code == 200
-    assert current.json()["llm_consent_disclosure"] == "v2"
+    assert current.json()["llm_consent_disclosure"] == "v3"
 
 
 async def test_legacy_voice_v1_consent_cannot_dispatch_audio(client, app, settings, monkeypatch):
@@ -195,7 +207,11 @@ async def test_legacy_voice_v1_consent_cannot_dispatch_audio(client, app, settin
     current = await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert current.status_code == 200
     assert current.json()["voice_consent_disclosure"] == "v2"
@@ -225,6 +241,79 @@ async def test_translation_flows_with_llm_consent(client, settings, monkeypatch)
     )
     assert response.status_code == 200, response.text
     assert response.json()["english_text"] == "Private journal text."
+
+
+@pytest.mark.parametrize(
+    "reported_language,returned_language,edit_language,translates",
+    [
+        ("english", "en", "en", False),
+        ("en-US", None, "en-US", False),
+        (None, None, None, False),
+        ("zz", "zz", "zz", False),
+        ("portuguese", "pt", "pt-BR", True),
+        ("fo", "fo", "fo", True),
+    ],
+)
+async def test_translation_requires_a_recognized_non_english_source(
+    client,
+    app,
+    settings,
+    monkeypatch,
+    reported_language,
+    returned_language,
+    edit_language,
+    translates,
+):
+    settings.llm_url = "https://llm.example.com/v1"
+    settings.llm_api_key = "k"
+    if reported_language is None:
+        settings.stt_model = "gpt-4o-transcribe"
+    emu = await _voice_ready(client, settings, "language-scope")
+    await _grant_llm_consent(client, emu)
+    calls = []
+
+    async def fake_transcribe(self, files, data):
+        # Some transcription providers omit the language in their JSON response.
+        if reported_language is None:
+            assert data["response_format"] == "json"
+            return {"text": "Synthetic transcript"}
+        return {"text": "Synthetic transcript", "language": reported_language}
+
+    def fake_translate(self, payload):
+        calls.append(payload)
+        return {"choices": [{"finish_reason": "stop", "message": {"content": "Translated text"}}]}
+
+    monkeypatch.setattr(SpeechToText, "_post_audio", fake_transcribe)
+    monkeypatch.setattr(llm_service.LLMAnalyzer, "_post", fake_translate)
+
+    transcription = await client.post(
+        "/api/v1/audio/transcriptions", headers=emu.headers, json=_transcription_body()
+    )
+    assert transcription.status_code == 200, transcription.text
+    assert transcription.json()["original_text"] == "Synthetic transcript"
+    assert transcription.json()["language"] == returned_language
+    translated = "Translated text" if translates else None
+    assert transcription.json()["english_text"] == translated
+
+    edited_body = {"text": "Edited synthetic transcript"}
+    if edit_language is not None:
+        edited_body["source_lang"] = edit_language
+    edited = await client.post("/api/v1/audio/translations", headers=emu.headers, json=edited_body)
+    assert edited.status_code == 200, edited.text
+    assert edited.json() == {"english_text": translated}
+    assert len(calls) == (2 if translates else 0)
+
+    async with app.state.sessionmaker() as session:
+        audit_attempts = (
+            await session.scalars(
+                select(AccessLog.action).where(
+                    AccessLog.user_id == emu.user_id,
+                    AccessLog.action.in_(("stt_dispatch_attempt", "translation_dispatch_attempt")),
+                )
+            )
+        ).all()
+    assert audit_attempts.count("stt_dispatch_attempt") == 1
+    assert audit_attempts.count("translation_dispatch_attempt") == (2 if translates else 0)
 
 
 async def test_provider_dispatch_attempts_are_durable_before_plaintext_leaves(

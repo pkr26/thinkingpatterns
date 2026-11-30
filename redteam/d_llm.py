@@ -19,6 +19,7 @@ from common import (
     make_app,
     make_client,
     make_settings,
+    reviewed_provider_terms,
     run,
     section,
     seed_unlocked_user,
@@ -439,12 +440,14 @@ async def d2_egress() -> None:
                     "work dominates my week; private therapy notes for the egress audit"
                 ),
             )
+            reviewed_terms = await reviewed_provider_terms(client, "llm")
             consent = await client.put(
                 "/api/v1/account/llm-consent",
                 headers=auth_headers(eager["token"]),
                 json={
                     "enabled": True,
                     "verifier": base64.b64encode(eager["auth_key"]).decode(),
+                    **reviewed_terms,
                 },
             )
             assert consent.status_code == 200, consent.text

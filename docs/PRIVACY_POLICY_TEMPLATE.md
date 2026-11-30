@@ -192,19 +192,17 @@ If you record an entry instead of typing it:
 
 - Your recording is sent to a third-party transcription service
   (`OPERATOR-FILL: STT provider name`) only after you explicitly turn voice journaling
-  on, and is deleted from our systems immediately after transcription —
-  we never store the recording from that step. The service's retention
+  on. The recording is held in memory for the transcription request. A temporary
+  provider error may cause one retry. The service's retention
   of its own copies is governed by its terms, disclosed at consent
   (`OPERATOR-FILL: provider retention/deletion terms`).
-- The transcript is stored like every entry: encrypted on your device
-  before it reaches us, in a form we cannot read. If you recorded in
-  another language and you have separately enabled pattern insights
-  (our analysis provider), the text is translated to English by that
-  provider before being re-encrypted — voice journaling alone never
-  sends your transcript anywhere else (remediated 2026-09-29: the
-  translation dispatch is hard-gated on your current analysis consent).
-  The translation then rides inside the same encrypted payload so your
-  therapist can read it.
+- The transcript comes back to your device, where it is encrypted before
+  journal storage. If the transcription service identifies a non-English language
+  and you separately enable transcript translation, the original text or your
+  edited version can be sent to the named translation provider in plaintext.
+  English recordings and recordings whose language could not be identified keep
+  the original transcript only. Any translation is stored alongside the original
+  in the same encrypted journal entry.
 - If you keep a recording, it is encrypted on your device (we store only
   ciphertext) and automatically deleted after
   `OPERATOR-FILL: AUDIO_RETENTION_DAYS` days (default 30, with an independently

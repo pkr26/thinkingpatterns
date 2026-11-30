@@ -13,7 +13,7 @@ import base64
 import random
 import statistics
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from common import (
     auth_headers,
@@ -30,9 +30,7 @@ from common import (
 
 async def b1_verifier_and_tokens() -> None:
     section("B1: auth_key replay, verifier replay, token forgery")
-    # A configured endpoint keeps the consent proof meaningful. Enabling
-    # consent is not itself plaintext dispatch: measure an actual unlocked
-    # recompute under the current deterministic-analysis contract below.
+    # Configure a provider so the missing review is the consent refusal.
     app = await make_app(make_settings(llm_url="http://127.0.0.1:9/v1"))
     async with make_client(app) as client:
         user = await register_user(client, "b1_user", "pw-b1", iterations=1000)
@@ -56,65 +54,24 @@ async def b1_verifier_and_tokens() -> None:
             "an intercepted verifier remains a reusable login credential.",
         )
 
-        # A password-equivalent credential can still change consent.
-        # Supplying the legitimate owner's key here independently tests
-        # whether recompute dispatches; possession of this key is NOT
-        # implied by interception of the login verifier.
         fresh = r.json()["token"]
         r = await client.put(
             "/api/v1/account/llm-consent",
             headers=auth_headers(fresh),
             json={"enabled": True, "verifier": captured_verifier},
         )
-        assert r.status_code == 200, r.text
-        from app.services.llm import LLMAnalyzer
-        from common import direct_insert_entry
-
-        for index in range(35):
-            await direct_insert_entry(
-                app,
-                user["user_id"],
-                user["data_key"],
-                "a calm journal about work",
-                datetime.now(timezone.utc).date() - timedelta(days=index),
-            )
-        provider_requests = []
-        original_post = LLMAnalyzer._post
-
-        def trapped_provider(self, body):
-            provider_requests.append(body)
-            return {"choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]}
-
-        LLMAnalyzer._post = trapped_provider
-        try:
-            opened = await client.post(
-                "/api/v1/processing/sessions",
-                headers=auth_headers(fresh),
-                json={"data_key": base64.b64encode(user["data_key"]).decode()},
-            )
-            assert opened.status_code == 201, opened.text
-            recomputed = await client.post(
-                "/api/v1/insights/recompute",
-                headers={
-                    **auth_headers(fresh),
-                    "X-Processing-Token": opened.json()["session_token"],
-                },
-            )
-            safe = (
-                recomputed.status_code == 200
-                and recomputed.json().get("analyzer") == "brain"
-                and not provider_requests
-            )
-        finally:
-            LLMAnalyzer._post = original_post
+        recorded = await client.get("/api/v1/account/llm-consent", headers=auth_headers(fresh))
+        safe = (
+            r.status_code == 409
+            and r.json().get("code") == "consent_review_required"
+            and recorded.status_code == 200
+            and recorded.json().get("enabled") is False
+        )
         verdict(
             "B1.verifier-enables-llm-egress",
             "BLOCKED" if safe else "FINDING",
-            f"captured verifier enables consent (200), but independently unlocked "
-            f"recompute={recomputed.status_code}, narrative-provider requests={len(provider_requests)} "
-            "(expected successful deterministic brain and zero requests). Translation "
-            "egress requires its separate consent-bound audio operation; consent alone "
-            "does not disclose the journal or give an attacker the data key.",
+            f"opt-in without reviewed terms returned {r.status_code}; "
+            f"consent read returned {recorded.status_code}. Approval must remain off.",
         )
 
         # 2026-09-18 round-2 oracle campaign (N8): the checks above never

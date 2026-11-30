@@ -35,7 +35,7 @@ from .models import Base
 
 # Keep readiness independent of Alembic's CLI/runtime import path. Update
 # this with the newest single Alembic head whenever a revision is added.
-SCHEMA_HEAD = "f4a2d8c6b901"
+SCHEMA_HEAD = "b8f2c4a6d9e1"
 
 
 def rowcount(result: Any) -> int:

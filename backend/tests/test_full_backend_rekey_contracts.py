@@ -300,6 +300,7 @@ async def test_native_multibatch_rotation_is_complete_and_exact_retries_do_not_c
     rows = await seed_corpus(db, 101)
     db.owner.recovery_salt = b"r" * 16
     db.owner.recovery_verifier = b"r" * 32
+    db.owner.recovery_verifier_n = db.settings.scrypt_n
     db.owner.recovery_wrapped_data_key = b"r" * 60
     db.owner.recovery_set_at = NOW
     db.owner.recovery_scheme = 2
@@ -325,6 +326,7 @@ async def test_native_multibatch_rotation_is_complete_and_exact_retries_do_not_c
     await db.session.refresh(db.owner)
     assert db.owner.salt == b64(b"s" * 16) and len(db.owner.scrypt_salt) >= 16
     assert db.owner.verifier == hash_proof(b"v" * 32, db.owner.scrypt_salt)
+    assert db.owner.scrypt_verifier_n == db.settings.scrypt_n
     assert (db.owner.token_epoch, db.owner.entries_revision, db.owner.measures_revision) == (
         3,
         5,
@@ -333,10 +335,11 @@ async def test_native_multibatch_rotation_is_complete_and_exact_retries_do_not_c
     assert (
         db.owner.recovery_salt,
         db.owner.recovery_verifier,
+        db.owner.recovery_verifier_n,
         db.owner.recovery_wrapped_data_key,
         db.owner.recovery_set_at,
         db.owner.recovery_scheme,
-    ) == (None,) * 5
+    ) == (None,) * 6
     if scheme == "v2":
         assert db.owner.wrapped_data_key == b"e" * 60 and json.loads(db.owner.kdf_params) == PARAMS
     assert db.audit == [

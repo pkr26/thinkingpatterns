@@ -217,6 +217,8 @@
     "additionalProperties": false,
     "properties": {
       "enabled": {"type": "boolean"},
+      "reviewed_disclosure_version": {"anyOf": [{"maxLength": 64, "type": "string"}, {"type": "null"}]},
+      "reviewed_policy_fingerprint": {"anyOf": [{"maxLength": 64, "minLength": 64, "pattern": "^[0-9a-f]{64}$", "type": "string"}, {"type": "null"}]},
       "verifier": {"anyOf": [{"maxLength": 64, "minLength": 1, "type": "string"}, {"type": "null"}]}
     },
     "required": ["enabled"],
@@ -764,6 +766,8 @@
     "additionalProperties": false,
     "properties": {
       "enabled": {"type": "boolean"},
+      "reviewed_disclosure_version": {"anyOf": [{"maxLength": 64, "type": "string"}, {"type": "null"}]},
+      "reviewed_policy_fingerprint": {"anyOf": [{"maxLength": 64, "minLength": 64, "pattern": "^[0-9a-f]{64}$", "type": "string"}, {"type": "null"}]},
       "verifier": {"anyOf": [{"maxLength": 64, "minLength": 1, "type": "string"}, {"type": "null"}]}
     },
     "required": ["enabled"],

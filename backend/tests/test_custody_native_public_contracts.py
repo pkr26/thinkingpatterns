@@ -75,16 +75,18 @@ async def test_native_custody_http_refuses_a_skipped_version_with_its_public_err
 
 
 @pytest.mark.asyncio
-async def test_native_custody_snapshot_accepts_last_signed64_revision_then_refuses_overflow(app):
-    assert app.state.settings.database_url == "sqlite+aiosqlite://"
-    transport = ASGITransport(app=app, raise_app_exceptions=False)
+async def test_native_custody_snapshot_accepts_last_signed64_revision_then_refuses_overflow(
+    sqlite_app,
+):
+    assert sqlite_app.state.settings.database_url == "sqlite+aiosqlite://"
+    transport = ASGITransport(app=sqlite_app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
         therapist = TherapistEmulator("native-custody-revision", "native-custody-password")
         await therapist.register(client)
         maximum = 2**63 - 1
         # A native signed64 value inside this newly registered fixture's
         # own SQLite row. No quota reduction or substituted Session/provider.
-        async with app.state.sessionmaker() as session:
+        async with sqlite_app.state.sessionmaker() as session:
             result = await session.execute(
                 update(User).where(User.id == therapist.user_id).values(notes_revision=maximum - 1)
             )

@@ -412,12 +412,13 @@ async def register_therapist(
         )
 
     scrypt_server_salt = os.urandom(16)
+    new_cost = settings.scrypt_n
     async with auth_work_slot(request):
         verifier_hash = await hash_verifier_off_loop(
             verifier_bytes,
             scrypt_server_salt,
             limiter=_auth_limiter(request),
-            n=settings.scrypt_n,
+            n=new_cost,
         )
     existing = await session.execute(select(User).where(User.username == body.username))
     if existing.scalar_one_or_none() is not None:
@@ -429,6 +430,7 @@ async def register_therapist(
         salt=body.salt,
         verifier=verifier_hash,
         scrypt_salt=scrypt_server_salt,
+        scrypt_verifier_n=new_cost,
         role="therapist",
         display_name=body.display_name,
         wrap_pub_key=body.wrap_pub_key,

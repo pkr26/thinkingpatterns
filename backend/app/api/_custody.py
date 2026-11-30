@@ -212,14 +212,16 @@ async def change_password(
         keyring = _decode(body.notes_keyring_blob, MIN_BLOB_SIZE, 65536)
         await _require_verifier(fresh, body.verifier, request, session)
         server_salt = os.urandom(16)
+        new_cost = settings.scrypt_n
         async with auth_work_slot(request):
             verifier_hash = await hash_verifier_off_loop(
-                verifier, server_salt, limiter=_auth_limiter(request), n=settings.scrypt_n
+                verifier, server_salt, limiter=_auth_limiter(request), n=new_cost
             )
         _advance_notes_snapshot(fresh)
         fresh.salt = base64.b64encode(salt).decode("ascii")
         fresh.scrypt_salt = server_salt
         fresh.verifier = verifier_hash
+        fresh.scrypt_verifier_n = new_cost
         fresh.wrap_key_blob = wrap
         fresh.notes_keyring_blob = keyring
         fresh.custody_version = body.custody_version

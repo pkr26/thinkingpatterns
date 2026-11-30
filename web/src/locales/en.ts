@@ -625,7 +625,7 @@ export const en: Record<string, string> = {
     "This update protected unsent encrypted entries from being sent to the wrong server. They remain on this device but cannot be safely assigned automatically; contact support before clearing app data.",
   "settings.llmLabel": "Third-party transcript translation",
   "settings.llmBody":
-    "Allow non-English voice transcripts to be sent to the configured external service for English translation. Journal pattern analysis is not active. Off by default; needs your password to change.",
+    "Allow the external service to translate voice transcripts when the recording is identified as non-English. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Off by default. Your password is required to change this setting.",
   "settings.llmA11y": "Allow third-party transcript translation",
   "settings.reauthDeleteTitle": "Enter your password to delete everything",
   "settings.reauthBioTitle": "Enter your password to enable biometric unlock",
@@ -1046,7 +1046,7 @@ export const en: Record<string, string> = {
   "settings.title": "Settings",
   "settings.llmStatusEnabled": "Third-party transcript translation is ON.",
   "settings.llmStatusOff": "Third-party transcript translation is off.",
-  "settings.llmDisclosure": "Non-English voice transcripts are sent as soon as they are recorded to {provider} for English translation. Provider retention: {retention}. Policy fingerprint: {fingerprint}. Journal pattern analysis is not active.",
+  "settings.llmDisclosure": "When a recording is identified as non-English, its transcript is sent to {provider} for English translation. Editing a transcript can send the updated text for translation. For English recordings and recordings with an unidentified language, the original transcript is kept. Provider retention: {retention}. Policy fingerprint: {fingerprint}.",
   "settings.llmStaleNote":
     "Your earlier choice no longer authorizes transcript translation under the current terms. Translation is off; enable it to review and accept those terms.",
   "settings.llmEnable": "Enable transcript translation",
@@ -1057,6 +1057,8 @@ export const en: Record<string, string> = {
   "settings.llmEnabledNote": "Third-party transcript translation enabled for your account.",
   "settings.llmDisabledNote": "Third-party transcript translation disabled.",
   "settings.llmUnknown": "Could not confirm whether this server offers transcript translation — check your connection.",
+  "settings.consentReviewRequired": "The provider terms changed. Review the current terms before turning this setting on again.",
+  "settings.consentTermsUnavailable": "This setting needs current provider terms. Check your connection or update the app.",
   "settings.llmRetry": "Try again",
   "settings.notDisclosed": "not disclosed by this server",
   "settings.recoveryKitHandoff": "Recovery kits are created and managed in the mobile app. Open Settings there to create, replace, or remove one.",
@@ -1284,6 +1286,7 @@ export const en: Record<string, string> = {
   "settings.voiceStatusOff": "Voice journaling off",
   "settings.voiceEnabledNote": "Voice journaling is on.",
   "settings.voiceDisabledNote": "Voice journaling is off.",
+  "settings.voiceDisable": "Turn off voice journaling",
   "settings.voiceNotOffered": "Voice journaling is not offered by this server.",
   "settings.voiceStaleNote":
     "Your earlier choice no longer authorizes uploads under the current voice terms. Voice journaling is off; enable it to review and accept those terms.",

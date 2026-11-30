@@ -943,6 +943,11 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             audio_sweep_task: asyncio.Task | None = None
             account_deletion_task: asyncio.Task | None = None
             try:
+                if boot_guard_conn is not None:
+                    from .recovery import require_recovery_approval
+
+                    await require_recovery_approval(boot_guard_conn)
+                    await boot_guard_conn.commit()
                 # create_all is a dev/test convenience only. Outside development
                 # the schema comes from `alembic upgrade head` (run by the image
                 # entrypoint before uvicorn starts) — silently pre-creating the
@@ -1086,14 +1091,14 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     # limiter keeps it from occupying every worker thread that auth scrypt
     # and ordinary requests also need.
     app.state.analyze_limiter = anyio.CapacityLimiter(4)
-    # Auth scrypt (default N=2^17, ~128 MiB per hash) likewise gets its own
-    # small limiter: a login flood must not be able to queue unbounded
-    # 128-MiB allocations on the shared anyio thread pool.
-    app.state.auth_limiter = anyio.CapacityLimiter(4)
+    # Auth scrypt uses about 1 KiB per unit of N. Keep total KDF workspace
+    # near 512 MiB even while an older, higher-cost profile stays enabled.
+    auth_slots = min(4, 2**19 // max(settings.scrypt_verification_costs))
+    app.state.auth_limiter = anyio.CapacityLimiter(auth_slots)
     # Non-blocking admission paired with auth_limiter: acquire this BEFORE
     # the login SELECT, so a flood gets a small 503 queue boundary rather
     # than retaining pooled DB connections while it waits behind scrypt.
-    app.state.auth_admission_limiter = anyio.CapacityLimiter(4)
+    app.state.auth_admission_limiter = anyio.CapacityLimiter(auth_slots)
     # Exports no longer hold a cursor across the client connection, but they
     # still page through a potentially large account. Keep a small global
     # active-export cap below available database capacity as a second DoS

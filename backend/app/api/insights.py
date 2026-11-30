@@ -832,12 +832,13 @@ async def rekey(
     async with sessionmaker() as verify_session:
         await _require_verifier(user, verifier, request, verify_session)
     server_salt = os.urandom(16)
+    new_cost = request.app.state.settings.scrypt_n
     async with auth_work_slot(request):
         verifier_hash = await hash_verifier_off_loop(
             auth_key,
             server_salt,
             limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
+            n=new_cost,
         )
 
     if not x_processing_token or not x_new_processing_token:
@@ -1250,12 +1251,14 @@ async def rekey(
                     recovery_invalidated = final_user.recovery_verifier is not None
                     final_user.recovery_salt = None
                     final_user.recovery_verifier = None
+                    final_user.recovery_verifier_n = None
                     final_user.recovery_wrapped_data_key = None
                     final_user.recovery_set_at = None
                     final_user.recovery_scheme = None
                     final_user.salt = base64.b64encode(salt).decode("ascii")
                     final_user.scrypt_salt = server_salt
                     final_user.verifier = verifier_hash
+                    final_user.scrypt_verifier_n = new_cost
                     if wrapped_data_key is not None:
                         final_user.wrapped_data_key = wrapped_data_key
                         final_user.kdf_params = params_json

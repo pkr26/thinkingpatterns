@@ -45,6 +45,7 @@ def test_settings_repr_hides_every_credential_field(monkeypatch):
         "token_secret",
         "auth_token_secret_explicit",
         "totp_wrap_secret_explicit",
+        "totp_wrap_previous_secret",
         "pairing_secret_explicit",
         "audit_mac_secret_explicit",
         "audit_mac_previous_secrets_explicit",
@@ -367,9 +368,9 @@ def test_security_boot_boundaries_and_local_provider_authorities(monkeypatch):
         )
     with pytest.raises(RuntimeError, match="db_pool_size"):
         config.Settings(**{**production, "db_pool_size": 1, "db_max_overflow": 0})
-    for n in (32768, 1048576):
+    for n in (32768, 262144):
         assert config.Settings(environment="development", scrypt_n=n).scrypt_n == n
-    for n in (32767, 32769, 1048577):
+    for n in (32767, 32769, 262145, 524288, 1048576):
         with pytest.raises(RuntimeError, match="scrypt_n"):
             config.Settings(environment="development", scrypt_n=n)
     for key in ("a" * 63, "a" * 65, "X" * 64, "g" * 64):

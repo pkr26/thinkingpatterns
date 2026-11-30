@@ -41,16 +41,12 @@ def _resolve_backup_key() -> str:
         return _validate_secret(raw)
     file_name = os.environ.get("BACKUP_KEY_FILE", "").strip()
     if not file_name:
-        raise RuntimeError(
-            "BACKUP_KEY is required (env BACKUP_KEY or file BACKUP_KEY_FILE)"
-        )
+        raise RuntimeError("BACKUP_KEY is required (env BACKUP_KEY or file BACKUP_KEY_FILE)")
     try:
         with open(file_name, encoding="utf-8") as handle:
             content = handle.read().strip()
     except OSError as exc:
-        raise RuntimeError(
-            f"BACKUP_KEY_FILE={file_name!r} could not be read: {exc}"
-        ) from exc
+        raise RuntimeError(f"BACKUP_KEY_FILE={file_name!r} could not be read: {exc}") from exc
     if not content:
         raise RuntimeError(f"BACKUP_KEY_FILE={file_name!r} is empty")
     return _validate_secret(content)
@@ -60,9 +56,7 @@ def _validate_secret(secret: str) -> str:
     # OpenSSL's fd passphrase reader is line-based. Reject values it would
     # silently truncate instead of authenticating under a different key.
     if any(char in secret for char in "\r\n\x00") or len(secret.encode()) > 256:
-        raise RuntimeError(
-            "backup key must be a single line of at most 256 UTF-8 bytes"
-        )
+        raise RuntimeError("backup key must be a single line of at most 256 UTF-8 bytes")
     return secret
 
 
@@ -101,9 +95,7 @@ def _openssl(secret: str, source, destination, *, decrypt: bool) -> int:
             os.close(write_fd)
 
 
-def _crypt_file(
-    action: str, ciphertext: Path, sidecar: Path, *, seal: bool = False
-) -> int:
+def _crypt_file(action: str, ciphertext: Path, sidecar: Path, *, seal: bool = False) -> int:
     secret = _resolve_backup_key()
     if action == "encrypt":
         fd = os.open(ciphertext, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -118,18 +110,26 @@ def _crypt_file(
     # scratch beside the backup by default: dumps can exceed /tmp's tmpfs cap.
     # A read-only source may use an explicit writable BACKUP_SNAPSHOT_DIR.
     scratch = os.environ.get("BACKUP_SNAPSHOT_DIR") or str(ciphertext.parent)
+    expected_sha256 = os.environ.get("BACKUP_EXPECTED_SHA256")
     with (
         ciphertext.open("rb") as source,
         tempfile.TemporaryFile(dir=scratch) as snapshot,
     ):
         mac_key = hmac.new(secret.encode("utf-8"), DOMAIN, hashlib.sha256).digest()
         digest = hmac.new(mac_key, digestmod=hashlib.sha256)
+        identity = hashlib.sha256() if expected_sha256 is not None else None
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
+            if identity is not None:
+                identity.update(chunk)
             snapshot.write(chunk)
         actual = base64.b64encode(digest.digest())
         if not hmac.compare_digest(actual, sidecar.read_bytes().strip()):
             raise RuntimeError("HMAC mismatch; refusing to decrypt")
+        if identity is not None and expected_sha256 != identity.hexdigest():
+            raise RuntimeError(
+                "ciphertext differs from the quarantined archive; refusing to decrypt"
+            )
         snapshot.flush()
         snapshot.seek(0)
         return _openssl(secret, snapshot, sys.stdout.buffer, decrypt=True)
@@ -173,10 +173,7 @@ def _prune(directory: Path, days: str) -> int:
     for child in directory.iterdir():
         if not (
             child.name.startswith("mindpattern-")
-            and (
-                child.name.endswith(".dump.enc")
-                or child.name.endswith(".dump.enc.hmac")
-            )
+            and (child.name.endswith(".dump.enc") or child.name.endswith(".dump.enc.hmac"))
         ):
             continue
         if child.stat().st_mtime <= cutoff:

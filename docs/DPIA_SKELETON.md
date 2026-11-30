@@ -22,9 +22,9 @@ product-side fact below is stated from the code as shipped (verified
 | Controller registration no. / address | `OPERATOR-FILL` |
 | DPO (or privacy contact) | `OPERATOR-FILL` — appointing a DPO is indicated where core activities are large-scale processing of special-category data (Art. 37(1)(c)); take advice |
 | Security contact / disclosure channel | `OPERATOR-FILL` (mirror it in `docs/security.txt.example` and the published privacy policy) |
-| Processor(s) (hosting, backup target) | `OPERATOR-FILL` — list from `docs/SUBPROCESSOR_BAA_REGISTER.md` |
-| Processing locations (controller, hosts, backups) | `OPERATOR-FILL` |
-| Assessment date / review cadence | `OPERATOR-FILL` — re-run on any architecture change (e.g. enabling the LLM path, moving to multi-host) and at least annually |
+| Processors (hosting, backups, enabled voice services) | `OPERATOR-FILL` — list from `docs/SUBPROCESSOR_BAA_REGISTER.md` |
+| Processing locations (controller, hosts, backups, enabled voice services) | `OPERATOR-FILL` |
+| Assessment date / review cadence | `OPERATOR-FILL` — re-run on any architecture change, including enabling a voice processor, and at least annually |
 | Version of this template relied on | repo commit / release tag `OPERATOR-FILL` |
 
 Art. 35(7) requires FOUR elements — systematic description, necessity/
@@ -51,8 +51,9 @@ the measures column of §3, respectively.
   never holds a usable share key. Since 2026-09-26 the data key is a
   RANDOM key held in a password-wrapped envelope (v2 accounts) — the
   server stores only the opaque 60-byte envelope.
-- **Optional LLM path**: consent-gated, third-party endpoint, disclosed
-  retention. Keeping this OFF avoids the transfer entirely.
+- **Optional voice processing**: consent-gated transcription, separately
+  consented transcript translation, and optional storage of kept recordings.
+  See §4a for what each processor receives.
 - **Journal-content retention statement (explicit)**: the product
   imposes NO time limit on journal content. Entries live until the user
   edits or deletes them, or deletes the account (hard cascade, no soft
@@ -72,9 +73,8 @@ the measures column of §3, respectively.
   analytics; metadata limited to dates/sizes (plus therapist-note pattern
   pids — coarse topic ids, no note content); export/deletion paths; the
   30-day threshold suppresses premature processing.
-- Operator decisions to document: log retention at the reverse proxy,
-  backup retention (`BACKUP_RETENTION_DAYS` = the deletion promise),
-  LLM endpoint choice and its retention terms.
+- Operator decisions to document include log and backup retention and the
+  terms for each enabled voice processor.
 
 ## 3. Risk assessment (Art. 35(7)(c)) — fill with your mitigations
 
@@ -84,7 +84,7 @@ the measures column of §3, respectively.
 | Server compromise during processing | single-use session, TTL, zeroization best-effort | patching; host hardening; TEE is future work |
 | Username enumeration | salt decoys, rate limits | reverse-proxy rate limits; the longitudinal transition residual is documented |
 | Therapist over-read | consent records, revoke, full access audit log (forward hash-chained per patient since 2026-09-26 — tamper-evident) | BAAs where the therapist is HIPAA-covered |
-| LLM egress | per-user re-auth consent, off by default, output sanitization | provider DPA; consider keeping it off |
+| Voice processor disclosure | separate, current voice and translation consents, enforced before dispatch | approved provider terms covering retention, deletion, and transfers |
 | Lawful access to metadata | dates/sizes only in cleartext (plus coarse therapist-note pattern pids) | jurisdiction analysis |
 | Audit-trail tampering | per-patient forward hash chain (`prev_hash`→`entry_hash`) with an account-deletion terminal row; removals/edits break the chain detectably | protect DB write access; verify the chain after any incident |
 
@@ -100,7 +100,8 @@ the measures column of §3, respectively.
   implementation.
 - **Erasure**: `DELETE /api/v1/account` (password proof) cascades live
   data; backups age out per `BACKUP_RETENTION_DAYS` — this delay must be
-  disclosed to the user; LLM provider copies per provider terms.
+  disclosed to the user. Speech and translation provider copies are governed
+  by the disclosed provider terms.
   **Access-log residual (2026-09-21 audit H-7) and its explicit
   defense**: audit rows are retained for the full
   `MINDPATTERN_ACCESS_LOG_RETENTION_DAYS` window (default 730 days,
@@ -127,17 +128,19 @@ the measures column of §3, respectively.
 
 ## 4a. Subprocessors & international transfers (2026-09-21 audit H-7)
 
-Complete for YOUR deployment — the defaults avoid both categories
-entirely. The template register (with BAA-required flags) lives at
+Complete for the actual deployment. The template register lives at
 `docs/SUBPROCESSOR_BAA_REGISTER.md`:
 
 | Subprocessor | When engaged | Data disclosed | Transfer mechanism |
 |---|---|---|---|
-| LLM provider (`MINDPATTERN_LLM_URL`) | only if an individual user re-authenticates consent (off by default) | verbatim recent journal text (bounded: the newest entries up to a fixed count/character budget) plus the deterministic brain's findings, during that analysis; the model's OUTPUT is what is sanitized (labels length-capped, "recurring phrases" verified against the user's actual text) — the INPUT text is plaintext at the provider by design (see SECURITY_RESIDUALS `D2.plaintext-egress`) | provider DPA + region disclosed at consent time; if outside the EEA, SCCs (or an adequacy decision) must be executed by the OPERATOR before enabling |
+| Transcription provider (`MINDPATTERN_STT_URL`) | configured voice transcription with current user consent | raw audio for a transcription request, with one possible retry after a temporary provider failure | document provider terms, processing locations, and applicable transfer basis before enabling |
+| Transcript translation provider (`MINDPATTERN_LLM_URL`) | configured translation with current voice and separate translation consents | original or edited transcript plaintext when the source language is recognized as non-English | document provider terms, processing locations, and applicable transfer basis before enabling |
+| Kept-recording storage | configured storage, when the user chooses to keep a recording | client-encrypted recording and object metadata | document storage region, transfer basis, and lifecycle evidence before enabling |
 | Off-site object storage (S3-compatible, `deploy/backup-offsite/`) | only if the operator enables the offsite backup overlay | encrypted dump artifacts only (BACKUP_KEY-wrapped; the operator holds the key) | none if the bucket region is in-EEA; otherwise document the transfer basis with the storage provider's DPA |
 
-No other subprocessors exist: no analytics, no crash reporting, no
-third-party SDKs in the mobile app, no map/font/CDN fetches.
+Production journal-pattern analysis runs deterministically and makes no
+provider dispatch. List hosting and any other deployment-specific processors
+in the register.
 
 ## 4b. Art. 30 RoPA
 
@@ -194,8 +197,8 @@ flow exists and is disclosed here.
 
 ## 5. EU AI Act note (2026)
 
-The optional LLM analysis is a transparency obligation area (disclosed,
-consented, non-medical purpose). The deterministic engine is statistical
+Review the transparency obligations for optional voice transcription and
+translation. The deterministic analysis engine is statistical
 software over the user's own data with no automated decision-making.
 Document the non-medical-purpose position; keep App Store/marketing copy
 inside the general-wellness lane to match.
@@ -208,7 +211,7 @@ available to the operator. Concretely, for this product, prior
 consultation is triggered if ANY of the following is true at signing
 time (check and initial):
 
-- [ ] The LLM path (`MINDPATTERN_LLM_URL`) is enabled AND the provider
+- [ ] A voice processor is enabled AND the provider
       retention terms do not include deletion-on-request or an EEA/adequate
       region (unmitigated third-country special-category transfer).
 - [ ] Therapist sharing is enabled in a jurisdiction where clinician
@@ -234,9 +237,8 @@ appropriate — the record of the decision is the compliance artifact).
 | §4c age-gate control confirmed | `OPERATOR-FILL` | ______________ | ______ |
 | §5a Art. 36 trigger review completed | `OPERATOR-FILL` | ______________ | ______ |
 
-Review cadence: re-run on any architecture change — e.g. enabling the
-LLM path, moving to Redis-backed multi-host, adding any subprocessor —
-and at least annually.
+Re-run the assessment at least annually and after an architecture change,
+including enabling a voice processor, moving to multi-host, or adding a subprocessor.
 
 ## 7. Web client addendum (2026-09-25 — added in the audit remediation)
 
@@ -267,18 +269,17 @@ any new persistence is added to the web client.
 
 ## Addendum: voice journaling (added 2026-09-29 remediation)
 
-- **New processing:** consent-gated speech-to-text of recorded journal
-  entries by a third-party STT provider ({STT_PROVIDER_NAME}); optional
-  English translation of the resulting transcript by the analysis (LLM)
-  provider, itself gated on the user's current analysis consent (never
-  voice consent alone).
-- **Audio lifecycle:** transcription audio exists in API memory for one
-  upstream call and is never persisted. Kept recordings are
-  client-side AES-GCM ciphertext in object storage with a 30-day
+- **Voice processing.** Current voice consent permits transcription by the
+  named STT provider. Separate translation consent permits sending original or
+  edited transcript text to the named translation provider when the source
+  language is recognized as non-English. English and unclassified recordings
+  keep their original transcripts.
+- **Audio lifecycle.** Transcription audio is held in API memory for the
+  request, with one possible retry after a temporary provider error. Kept
+  recordings are client-side AES-GCM ciphertext in object storage with a 30-day
   default expiry (swept + lazy-enforced), therapist playback gated by a
   separate per-therapist `share_voice` grant with an audit row per
-  served fetch, and account erasure best-effort-deletes objects before
-  the row cascade.
+  served fetch. Account erasure queues object deletion in a durable outbox.
 - **Consent artifacts:** per-user voice-consent record (timestamp,
   disclosure version, SHA-256 policy fingerprint over provider/endpoint/
   model/retention/policy) — stale on any operator policy change, judged

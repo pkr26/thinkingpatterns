@@ -23,11 +23,11 @@ def _llm_settings() -> Settings:
 
 
 def test_processing_policy_fingerprint_is_frozen():
-    """The exact fingerprint for a fixed deployment config — this value is
+    """The exact v3 fingerprint for a fixed deployment config — this value is
     what persisted user consents compare against; drift here silently
     invalidates (or worse, re-validates) consents."""
     assert llm.processing_policy_fingerprint(_llm_settings()) == (
-        "e38f3ce72b769f4901edb48a0cc89ecb86c2307663d194656c9405a7ea4ff9e5"
+        "13eb8b179314d5e21d02942710e0a8fb5dc576e51fb1bcbdae11e09a27508e63"
     )
 
 

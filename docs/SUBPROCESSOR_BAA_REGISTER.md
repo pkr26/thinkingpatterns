@@ -33,9 +33,9 @@ verify deletion per its contract and close the row with a date.
 
 | Subprocessor | Purpose | Data disclosed | Retention | BAA status |
 |---|---|---|---|---|
-| `OPERATOR-FILL: STT provider` | Speech-to-text transcription of consented recordings | Raw audio, one call per recording; never stored by us | `OPERATOR-FILL: provider retention/deletion terms` | `OPERATOR-FILL` — **BLOCKED / DISABLED until approved** |
+| `OPERATOR-FILL: STT provider` | Speech-to-text transcription of consented recordings | Raw audio held in API memory for the request, with one possible retry after a temporary failure | `OPERATOR-FILL: provider retention/deletion terms` | `OPERATOR-FILL` — **BLOCKED / DISABLED until approved** |
 | `OPERATOR-FILL: object-storage provider` | Storage of recordings the user chooses to keep | Client-encrypted ciphertext plus object metadata; provider-side encryption at rest | App retention default 30 days; provider-native lifecycle at or below `OPERATOR-FILL: deployed ceiling` | `OPERATOR-FILL` — **BLOCKED / DISABLED until approved and lifecycle evidence attached** |
-| `OPERATOR-FILL: translation provider, if distinct` | Translation of consented transcript text | Transcript plaintext for one request | `OPERATOR-FILL: provider retention/deletion terms` | `OPERATOR-FILL` — **BLOCKED / DISABLED until separately disclosed and approved** |
+| `OPERATOR-FILL: translation provider, if distinct` | Separately consented translation of transcripts with a recognized non-English source language | Original or edited transcript plaintext for one request | `OPERATOR-FILL: provider retention/deletion terms` | `OPERATOR-FILL` — **BLOCKED / DISABLED until separately disclosed and approved** |
 
 ## Fail-closed activation checklist (one copy per enabled row)
 

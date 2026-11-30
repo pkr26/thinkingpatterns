@@ -1,0 +1,65 @@
+name: Native PostgreSQL security contracts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        env:
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_DB: mindpattern_mutation_test
+        ports:
+          - "127.0.0.1:55488:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mindpattern_mutation_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements.dev.lock.txt
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: python -m pip install --require-hashes -r requirements.dev.lock.txt
+      - name: Require all native security contracts to execute
+        working-directory: backend
+        env:
+          MINDPATTERN_MUTATION_POSTGRES: postgresql+asyncpg://postgres:ci-postgres-password@127.0.0.1:55488/mindpattern_mutation_test
+        run: |
+          set -euo pipefail
+          profile_dir=$(mktemp -d "${RUNNER_TEMP}/postgres-contracts.XXXXXX")
+          trap 'rm -rf "$profile_dir"' EXIT
+          export MINDPATTERN_MUTATION_POSTGRES_SCHEMA_LOCK="$profile_dir/schema.lock"
+          touch "$MINDPATTERN_MUTATION_POSTGRES_SCHEMA_LOCK"
+          python -m pytest -rs --junitxml "$profile_dir/results.xml" \
+            tests/test_main_native_owned_pg_guard_loss_public_contracts.py::test_real_owned_guard_disconnect_closes_public_readiness \
+            tests/test_main_native_owned_pg_guard_loss_public_contracts.py::test_account_deletion_worker_skips_claims_and_locks_only_its_next_job \
+            tests/test_consents_postgres_retirement_public.py::test_consent_page_rejects_two_retirements_after_page_read \
+            tests/test_therapist_postgres_roster_contracts.py::test_roster_reports_collection_changed_after_two_accounts_retire \
+            ../tools/tests/test_full_backend_postgres_ownership_contracts.py::test_cross_host_advisory_guard_refuses_a_second_host_and_survives_read_commits \
+            ../tools/tests/test_full_backend_postgres_ownership_contracts.py::test_ownership_loss_zeroizes_keys_cancels_other_requests_and_never_reacquires
+          python - "$profile_dir/results.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          incomplete = [
+              case.attrib["name"]
+              for case in cases
+              if any(child.tag in {"skipped", "error", "failure"} for child in case)
+          ]
+          if len(cases) != 6 or incomplete:
+              raise SystemExit(f"Expected six passing contracts, got {len(cases)} cases: {incomplete}")
+          PY

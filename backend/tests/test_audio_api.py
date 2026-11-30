@@ -26,7 +26,13 @@ from app.services.stt import (
     normalize_language,
     normalize_mime,
 )
-from tests.helpers import ClientEmulator, TherapistEmulator, production_secret_settings
+from tests.helpers import (
+    ClientEmulator,
+    TherapistEmulator,
+    production_secret_settings,
+    reviewed_provider_terms,
+)
+from tests.test_voice_remediation_2026_09_29 import _grant_llm_consent
 
 SHARED_VECTORS = pathlib.Path(__file__).resolve().parents[2] / "shared" / "audio_vectors.json"
 
@@ -56,7 +62,11 @@ async def _register_and_consent(client, emu) -> ClientEmulator:
     response = await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert response.status_code == 200, response.text
     assert response.json()["active_for_current_policy"] is True
@@ -174,7 +184,11 @@ async def test_consent_state_roundtrip_and_withdraw(client, voice_settings):
     enabled = await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert enabled.status_code == 200
     body = enabled.json()
@@ -227,9 +241,11 @@ def _json(value: dict):
 
 
 async def test_transcription_happy_path(client, voice_settings, monkeypatch):
+    voice_settings.llm_url = "https://translation.example.test/v1"
     emu = await _register_and_consent(
         client, ClientEmulator("happy", "correct horse battery staple")
     )
+    await _grant_llm_consent(client, emu)
     captured: dict = {}
 
     async def fake_post_audio(self, files, data):
@@ -275,6 +291,11 @@ async def test_transcription_degrades_without_translation_llm(client, voice_sett
         "_post_audio",
         lambda self, files, data: _json({"text": "Bonjour", "language": "french"}),
     )
+
+    async def unexpected_translation(*args):
+        pytest.fail("an unconfigured translation provider must not be called")
+
+    monkeypatch.setattr(stt_service, "translate_to_english", unexpected_translation)
     response = await client.post(
         "/api/v1/audio/transcriptions", headers=emu.headers, json=audio_body()
     )
@@ -354,9 +375,11 @@ async def test_therapist_token_cannot_transcribe(client, voice_settings):
 
 
 async def test_translation_endpoint(client, voice_settings, monkeypatch):
+    voice_settings.llm_url = "https://translation.example.test/v1"
     emu = await _register_and_consent(
         client, ClientEmulator("retranslate", "correct horse battery staple")
     )
+    await _grant_llm_consent(client, emu)
 
     async def fake_translate(settings, text, source_lang):
         return "Today was a hard day at work."

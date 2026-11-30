@@ -272,6 +272,7 @@ services:
       - --path.rootfs=/host
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
+      - --collector.textfile.directory=/host${BACKUP_TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}
     volumes:
       # rslave so mount events under / (container runtime volumes) are
       # visible — stale mount data would make the disk alerts lie.

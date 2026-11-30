@@ -116,6 +116,7 @@ from .auth import (
     _auth_limiter,
     auth_work_slot,
     hash_verifier_off_loop,
+    verifier_scrypt_cost,
 )
 from .measures import _measure_out
 
@@ -233,17 +234,16 @@ async def _require_verifier(
         raise ApiError(
             status_code=403, detail="invalid credentials", code="verification_failed"
         ) from None
-    async with auth_work_slot(request):
-        candidate = await hash_verifier_off_loop(
-            verifier_bytes,
-            target.scrypt_salt,
-            limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
-        )
-    if not hmac.compare_digest(candidate, bytes(target.verifier)):
-        record_keyed_failure(request, verifier_fail_key, verifier_window)
-        raise ApiError(status_code=403, detail="invalid credentials", code="verification_failed")
-    return target
+    cost = verifier_scrypt_cost(settings, target.scrypt_verifier_n)
+    if cost is not None:
+        async with auth_work_slot(request):
+            candidate = await hash_verifier_off_loop(
+                verifier_bytes, target.scrypt_salt, limiter=_auth_limiter(request), n=cost
+            )
+        if hmac.compare_digest(candidate, bytes(target.verifier)):
+            return target
+    record_keyed_failure(request, verifier_fail_key, verifier_window)
+    raise ApiError(status_code=403, detail="invalid credentials", code="verification_failed")
 
 
 async def _require_step_up_or_verifier(
@@ -1396,12 +1396,13 @@ async def set_recovery_envelope(
             code="validation_error",
         )
     scrypt_salt = os.urandom(16)
+    recovery_cost = request.app.state.settings.scrypt_n
     async with auth_work_slot(request):
         recovery_hash = await hash_verifier_off_loop(
             recovery_key,
             scrypt_salt,
             limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
+            n=recovery_cost,
         )
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         fresh = (
@@ -1419,6 +1420,7 @@ async def set_recovery_envelope(
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         fresh.recovery_salt = scrypt_salt
         fresh.recovery_verifier = recovery_hash
+        fresh.recovery_verifier_n = recovery_cost
         fresh.recovery_wrapped_data_key = wrapped_key
         fresh.recovery_set_at = utcnow()
         # 2026-10-01 audit C1: record the verifier/seal scheme. v2 = the
@@ -1475,6 +1477,7 @@ async def clear_recovery_envelope(
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         fresh.recovery_salt = None
         fresh.recovery_verifier = None
+        fresh.recovery_verifier_n = None
         fresh.recovery_wrapped_data_key = None
         fresh.recovery_set_at = None
         fresh.recovery_scheme = None
@@ -1560,6 +1563,11 @@ async def reset_password_with_recovery_key(
     expected_epoch = user.token_epoch
     expected_recovery_verifier = bytes(user.recovery_verifier)
     expected_recovery_scheme = user.recovery_scheme
+    expected_recovery_cost = user.recovery_verifier_n
+    settings = request.app.state.settings
+    recovery_cost = verifier_scrypt_cost(settings, expected_recovery_cost)
+    if recovery_cost is None:
+        raise ApiError(status_code=401, detail="invalid credentials", code="invalid_credentials")
     # Recovery-key proof (off the event loop, same limiter as login).
     recovery_salt = bytes(user.recovery_salt)
     async with auth_work_slot(request):
@@ -1567,7 +1575,7 @@ async def reset_password_with_recovery_key(
             recovery_key,
             recovery_salt,
             limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
+            n=recovery_cost,
         )
     if not hmac.compare_digest(candidate, expected_recovery_verifier):
         raise ApiError(status_code=401, detail="invalid credentials", code="invalid_credentials")
@@ -1592,12 +1600,13 @@ async def reset_password_with_recovery_key(
     else:
         params_json = canonical_kdf_params_json(kdf.KDF_PARAMS_DEFAULT)
     scrypt_server_salt = os.urandom(16)
+    new_cost = settings.scrypt_n
     async with auth_work_slot(request):
         new_verifier_hash = await hash_verifier_off_loop(
             new_verifier_bytes,
             scrypt_server_salt,
             limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
+            n=new_cost,
         )
     if not x_processing_token:
         raise ApiError(
@@ -1638,6 +1647,7 @@ async def reset_password_with_recovery_key(
                 or bytes(fresh.recovery_verifier) != expected_recovery_verifier
                 or bytes(fresh.recovery_salt) != recovery_salt
                 or fresh.recovery_scheme != expected_recovery_scheme
+                or fresh.recovery_verifier_n != expected_recovery_cost
             ):
                 raise ApiError(
                     status_code=401, detail="invalid credentials", code="invalid_credentials"
@@ -1664,6 +1674,7 @@ async def reset_password_with_recovery_key(
                     salt=base64.b64encode(new_salt_bytes).decode("ascii"),
                     verifier=new_verifier_hash,
                     scrypt_salt=scrypt_server_salt,
+                    scrypt_verifier_n=new_cost,
                     token_epoch=User.token_epoch + 1,
                     key_scheme=KEY_SCHEME_V2,
                     wrapped_data_key=wrapped_key_bytes,
@@ -1801,12 +1812,13 @@ async def change_password(
         params_json = canonical_kdf_params_json(kdf.KDF_PARAMS_DEFAULT)
 
     scrypt_server_salt = os.urandom(16)
+    new_cost = request.app.state.settings.scrypt_n
     async with auth_work_slot(request):
         new_verifier_hash = await hash_verifier_off_loop(
             new_verifier_bytes,
             scrypt_server_salt,
             limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
+            n=new_cost,
         )
 
     # The client's session key is consumed ONLY after the verifier proof
@@ -1874,6 +1886,7 @@ async def change_password(
                     salt=body.new_salt,
                     verifier=new_verifier_hash,
                     scrypt_salt=scrypt_server_salt,
+                    scrypt_verifier_n=new_cost,
                     token_epoch=User.token_epoch + 1,
                     key_scheme=KEY_SCHEME_V2,
                     wrapped_data_key=wrapped_key_bytes,
@@ -2260,6 +2273,20 @@ async def read_own_access_log(
     ]
 
 
+def _require_reviewed_processing_policy(
+    body: LlmConsentRequest | VoiceConsentRequest, *, policy: str, disclosure: str
+) -> None:
+    if (body.reviewed_policy_fingerprint, body.reviewed_disclosure_version) != (
+        policy,
+        disclosure,
+    ):
+        raise ApiError(
+            status_code=409,
+            detail="review the current third-party processing terms and confirm again",
+            code="consent_review_required",
+        )
+
+
 @router.put(
     "/llm-consent",
     response_model=LlmConsentResponse,
@@ -2274,15 +2301,7 @@ async def set_llm_consent(
     session: AsyncSession = Depends(get_session),
     x_step_up_proof: str | None = Header(default=None),
 ):
-    """Explicit, re-authenticated per-user opt-in for LLM analysis.
-
-    When the operator has configured MINDPATTERN_LLM_URL, journal text is
-    only sent to that third-party endpoint for accounts with consent=True.
-
-    Enabling also writes the Art. 7 record (timestamp + disclosure
-    version); disabling clears both, so the row never claims a consent it
-    no longer holds.
-    """
+    """Grant consent for the reviewed transcript translation terms or withdraw it."""
     # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2): the proof's
     # populate_existing re-read refreshes this same ORM object in place.
     expected_epoch = user.token_epoch
@@ -2313,28 +2332,29 @@ async def set_llm_consent(
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if _epoch_fence_failed(fresh, expected_epoch):
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
-        policy = llm.processing_policy_fingerprint(request.app.state.settings)
-        if body.enabled and policy is None:
-            raise ApiError(
-                status_code=409,
-                detail="third-party analysis is not configured on this server",
-                code="llm_unavailable",
-            )
+        disclosure = llm.LLM_DISCLOSURE_VERSION
+        policy = None
+        if body.enabled:
+            policy = llm.processing_policy_fingerprint(request.app.state.settings)
+            if policy is None:
+                raise ApiError(
+                    status_code=409,
+                    detail="third-party analysis is not configured on this server",
+                    code="llm_unavailable",
+                )
+            _require_reviewed_processing_policy(body, policy=policy, disclosure=disclosure)
         if bool(fresh.llm_consent) == body.enabled and (
             not body.enabled
-            or (
-                fresh.llm_consent_disclosure == LLM_DISCLOSURE_VERSION
-                and fresh.llm_consent_policy == policy
-            )
+            or (fresh.llm_consent_disclosure == disclosure and fresh.llm_consent_policy == policy)
         ):
             return _consent_response(fresh, request.app.state.settings)
         fresh.llm_consent = body.enabled
         consent_at = utcnow()
-        event_disclosure = LLM_DISCLOSURE_VERSION if body.enabled else fresh.llm_consent_disclosure
+        event_disclosure = disclosure if body.enabled else fresh.llm_consent_disclosure
         event_policy = policy if body.enabled else fresh.llm_consent_policy
         if body.enabled:
             fresh.llm_consent_at = consent_at
-            fresh.llm_consent_disclosure = LLM_DISCLOSURE_VERSION
+            fresh.llm_consent_disclosure = disclosure
             fresh.llm_consent_policy = policy
         else:
             fresh.llm_consent_at = None
@@ -2374,7 +2394,9 @@ def _voice_consent_response(user: User, settings) -> VoiceConsentResponse:
     LLM consent response: a stale yes must never look active)."""
     return VoiceConsentResponse(
         enabled=bool(user.voice_consent),
-        active_for_current_policy=stt.consent_is_current(user, settings),
+        active_for_current_policy=bool(
+            settings.audio_enabled and stt.consent_is_current(user, settings)
+        ),
         voice_consent_at=user.voice_consent_at,
         voice_consent_disclosure=user.voice_consent_disclosure,
         voice_consent_policy=user.voice_consent_policy,
@@ -2410,16 +2432,7 @@ async def set_voice_consent(
     session: AsyncSession = Depends(get_session),
     x_step_up_proof: str | None = Header(default=None),
 ):
-    """Explicit, re-authenticated per-user opt-in for voice transcription.
-
-    When the operator has configured MINDPATTERN_STT_URL, recorded audio is
-    only sent to that third-party endpoint for accounts with consent=True,
-    and the audio is deleted immediately after transcription. Enabling
-    writes the Art. 7 record (timestamp + disclosure version); disabling
-    clears it, so the row never claims a consent it no longer holds.
-    Mirrors set_llm_consent exactly (verifier proof, lifecycle fence,
-    fresh re-read, policy fingerprint).
-    """
+    """Grant consent for the reviewed speech-to-text terms or withdraw it."""
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -2443,30 +2456,34 @@ async def set_voice_consent(
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if _epoch_fence_failed(fresh, expected_epoch):
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
-        policy = stt.processing_policy_fingerprint(request.app.state.settings)
-        if body.enabled and policy is None:
-            raise ApiError(
-                status_code=409,
-                detail="voice transcription is not configured on this server",
-                code="stt_unavailable",
-            )
+        disclosure = stt.STT_DISCLOSURE_VERSION
+        policy = None
+        if body.enabled:
+            settings = request.app.state.settings
+            if settings.audio_enabled:
+                policy = stt.processing_policy_fingerprint(settings)
+            if policy is None:
+                raise ApiError(
+                    status_code=409,
+                    detail="voice transcription is not configured on this server",
+                    code="stt_unavailable",
+                )
+            _require_reviewed_processing_policy(body, policy=policy, disclosure=disclosure)
         if bool(fresh.voice_consent) == body.enabled and (
             not body.enabled
             or (
-                fresh.voice_consent_disclosure == VOICE_DISCLOSURE_VERSION
+                fresh.voice_consent_disclosure == disclosure
                 and fresh.voice_consent_policy == policy
             )
         ):
             return _voice_consent_response(fresh, request.app.state.settings)
         fresh.voice_consent = body.enabled
         consent_at = utcnow()
-        event_disclosure = (
-            VOICE_DISCLOSURE_VERSION if body.enabled else fresh.voice_consent_disclosure
-        )
+        event_disclosure = disclosure if body.enabled else fresh.voice_consent_disclosure
         event_policy = policy if body.enabled else fresh.voice_consent_policy
         if body.enabled:
             fresh.voice_consent_at = consent_at
-            fresh.voice_consent_disclosure = VOICE_DISCLOSURE_VERSION
+            fresh.voice_consent_disclosure = disclosure
             fresh.voice_consent_policy = policy
         else:
             fresh.voice_consent_at = None
@@ -2739,7 +2756,11 @@ async def totp_enable(
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
     settings = request.app.state.settings
-    secret = unwrap_secret(user.totp_secret, settings.totp_wrap_secret)
+    secret = unwrap_secret(
+        user.totp_secret,
+        settings.totp_wrap_secret,
+        getattr(settings, "totp_wrap_previous_secret", ""),
+    )
     matched = verify_code(secret, code=body.code) if secret is not None else None
     # 2026-09-28 deep audit: capture the WRAPPED secret the proof ran
     # against, BEFORE the in-fence populate_existing re-read can refresh
@@ -2840,7 +2861,11 @@ async def totp_disable(
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
     settings = request.app.state.settings
-    secret = unwrap_secret(user.totp_secret, settings.totp_wrap_secret)
+    secret = unwrap_secret(
+        user.totp_secret,
+        settings.totp_wrap_secret,
+        getattr(settings, "totp_wrap_previous_secret", ""),
+    )
     matched = verify_code(secret, code=body.code) if secret is not None else None
     # 2026-09-28 deep audit: capture the WRAPPED secret the proof ran
     # against, BEFORE the in-fence populate_existing re-read can refresh

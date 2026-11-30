@@ -478,6 +478,7 @@ class TestSettingsReprHidesSecrets:
             # properties are computed, never stored fields).
             "auth_token_secret_explicit",
             "totp_wrap_secret_explicit",
+            "totp_wrap_previous_secret",
             "pairing_secret_explicit",
             "decoy_secret",
             "metrics_token",

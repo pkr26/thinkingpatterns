@@ -14,7 +14,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.security import crypto
-from tests.helpers import ClientEmulator, daterange
+from tests.helpers import ClientEmulator, daterange, reviewed_provider_terms
 
 TODAY = date.today()
 WORK_ANXIOUS = (
@@ -304,7 +304,11 @@ async def test_unvalidated_provider_narration_is_not_dispatched_or_stored(
     await client.put(
         "/api/account/llm-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
 
     await seed(client, emu, days=70)

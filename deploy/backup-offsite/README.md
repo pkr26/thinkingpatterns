@@ -67,11 +67,14 @@ docker compose \
   up -d backup backup-offsite
 ```
 
-A copy runs immediately (before the first sleep), so `up -d` proves the
-remote path, credentials, and bucket reachability at once; the healthcheck
-(`rclone lsf` against the remote) keeps reporting it. Always run this
-overlay **layered with the main file** — alone it would create an empty
-project volume and copy nothing.
+A copy runs immediately. The replica becomes healthy after a successful
+copy, a successful remote listing, and detection of a recent backup with
+both ciphertext and a complete-sized HMAC sidecar. The check uses the UTC
+generation stamp in the file name, so uploading an old dump today does not
+make it fresh. The default acceptable age is 26 hours
+(`BACKUP_OFFSITE_MAX_AGE_SECONDS=93600`). The listing checks remote inventory.
+The authenticated restore rehearsal checks the contents. Layer this overlay
+with the main file so it uses the same Compose backup volume.
 
 **Restart policy (audit round 2 F-10).** The service defaults to
 `restart: no` via `BACKUP_OFFSITE_RESTART` — the push loop keeps itself
@@ -105,20 +108,34 @@ image reference, and CI's `monitoring-verify` job
 
 ## Recovery when the HOST is gone
 
-Full procedure: `docs/INCIDENT_RUNBOOK.md`, "Off-site replication". Shape:
-new host → deploy the tagged release but do not start traffic → recover
-secrets (including `BACKUP_KEY` from its second location) → one-shot fetch
-from object storage (`BACKUP_OFFSITE_MODE=fetch`) → HMAC-verify → decrypt
-with `-iter 600000` → `pg_restore` → `up -d --wait` (the API's entrypoint
-runs `alembic upgrade head`).
+Follow [the host-loss runbook](../../docs/INCIDENT_RUNBOOK.md#off-site-replication).
+Use a fresh replacement database and recover the backup key separately.
+Stage the authenticated restore in quarantine. Recover the independent
+audit and object evidence, reconcile post-snapshot erasures, and run approval
+before starting the API.
 
 ## Rehearse
 
 An off-site copy that has never been restored from is a hypothesis, not a
 backup. Quarterly, run the fetch → verify → decrypt → restore sequence from
 the **remote** copy into a scratch Postgres (mirroring
-`backend/scripts/rehearse_restore.sh`), and confirm during it that the
-second `BACKUP_KEY` location can actually produce the key. Staleness of the
-replication itself is covered by
-`deploy/monitoring/check-backup-freshness.sh` (local dumps) — if local
-dumps are fresh and replicating, the remote is fresh.
+`backend/scripts/rehearse_restore.sh --remote`), and confirm during it that the
+second `BACKUP_KEY` location can actually produce the key. This rehearsal
+requires no live source database.
+
+## Monitor the remote copy
+
+Run the host publisher on a schedule, for example every five minutes. Pass
+the same Compose options and files used for the replica:
+
+```bash
+sh deploy/monitoring/check-offsite-backup-freshness.sh \
+  --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV" \
+  -f docker-compose.yml -f deploy/backup-offsite/docker-compose.yml
+```
+
+The command exits nonzero when the replica can't confirm a fresh remote
+generation. It publishes remote generation and probe timestamps,
+copy/listing status, and failure signal to the node exporter's textfile
+directory. Enable the [host scrape and off-site alert](../monitoring/README.md#off-site-backup-freshness)
+and verify an alert receipt with a synthetic failed or stale copy.

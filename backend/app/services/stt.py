@@ -6,9 +6,9 @@ follow the same consent and transport boundaries as services.llm:
   * The caller (api/audio.py) only reaches this path with the feature
     flag on AND a consent record that matches the CURRENT policy
     fingerprint — enforced there, not trusted here.
-  * Audio plaintext exists in this process for the duration of ONE
-    upstream call. It is never written to disk, object storage, the
-    database, logs, or metrics; only its byte length is ever observed.
+  * Audio plaintext is held for the request and can be retried once on a
+    transient provider error. It is never written to disk, object storage,
+    the database, logs, or metrics; only its byte length is observed.
   * The provider URL is https-only (loopback http allowed in development
     exactly like MINDPATTERN_LLM_URL), redirects are refused, ambient
     proxy/CA configuration is ignored (trust_env=False), and responses
@@ -20,8 +20,8 @@ follow the same consent and transport boundaries as services.llm:
 English translation rides the EXISTING chat-completions client
 (services/llm.py LLMAnalyzer) rather than a second audio pass: half the
 provider cost, one consent surface, and the same bounded-POST guards.
-When the LLM endpoint is unconfigured, translation degrades to None —
-the original transcript alone is still fully functional.
+Only transcripts with a recognized non-English source language are
+eligible for translation. The original transcript stands on its own.
 """
 
 from __future__ import annotations
@@ -92,8 +92,8 @@ def normalize_mime(raw: str) -> str:
 
 # Provider language strings → ISO 639-1. Whisper's verbose_json returns
 # full names ("spanish"); gpt-4o-transcribe returns codes. Two-letter
-# values pass through; unknown names leave language=None (callers fall
-# back to English-translation analysis or the original text). Pinned by
+# values pass through; unknown names leave language=None and preserve
+# the original text without translation. Pinned by
 # shared/audio_vectors.json.
 LANGUAGE_NAME_TO_ISO: dict[str, str] = {
     "afrikaans": "af",
@@ -173,6 +173,23 @@ LANGUAGE_NAME_TO_ISO: dict[str, str] = {
     "yiddish": "yi",
     "yoruba": "yo",
 }
+
+# ISO 639-1 identifiers from the Library of Congress language code registry.
+# https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt
+# Keep transcription's existing metadata format, but do not send text to a
+# second provider based on an unrecognized two-letter code.
+_ISO_639_1_CODES = frozenset(
+    """
+    aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce
+    ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo
+    fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik
+    io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb
+    lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl
+    nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc
+    sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl
+    tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu
+    """.split()
+)
 
 
 def normalize_language(raw: str) -> str | None:
@@ -364,34 +381,42 @@ _TRANSLATE_SYSTEM_PROMPT = (
 )
 
 
+def translation_input_allowed(text: str, source_lang: str | None) -> bool:
+    """Admit only bounded, nonempty text with a recognized non-English language."""
+    primary_language = (source_lang or "").partition("-")[0].lower()
+    return bool(
+        primary_language in _ISO_639_1_CODES
+        and primary_language != "en"
+        and len(text) <= MAX_TRANSLATION_INPUT_CHARS
+        and text.strip()
+    )
+
+
 async def translate_to_english(
     settings: Settings, text: str, source_lang: str | None
 ) -> str | None:
     """English translation of transcript text via the existing LLM client.
 
-    Returns None (degraded mode) when the chat endpoint is unconfigured.
+    Ineligible input or an unconfigured endpoint returns None.
     Reuses LLMAnalyzer's bounded POST unchanged — the request is thread-
     offloaded because that seam is synchronous by design (the analysis
     worker contract); failures log and return None rather than failing
     the transcription, which stands on its own.
     """
-    if not settings.llm_url.strip() or not text.strip():
+    if not settings.llm_url.strip() or not translation_input_allowed(text, source_lang):
         return None
     from .llm import LLMAnalyzer
 
     analyzer = LLMAnalyzer(settings.llm_url, settings.llm_api_key, settings.llm_model)
-    if len(text) > MAX_TRANSLATION_INPUT_CHARS:
-        return None
-    bounded = text
     payload = {
         "model": settings.llm_model,
-        "max_tokens": min(4096, max(512, len(bounded) // 2 + 256)),
+        "max_tokens": min(4096, max(512, len(text) // 2 + 256)),
         "temperature": 0.0,
         "messages": [
             {"role": "system", "content": _TRANSLATE_SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": json.dumps({"source_language": source_lang or "auto", "text": bounded}),
+                "content": json.dumps({"source_language": source_lang, "text": text}),
             },
         ],
     }
@@ -430,19 +455,7 @@ def get_stt(settings: Settings) -> SpeechToText | None:
 
 
 def translation_dispatch_allowed(user, settings: Settings) -> bool:
-    """Whether THIS user's transcript may be handed to the LLM translation
-    path (audit 2026-09-29, H4).
-
-    Translation rides the chat-completions client, so it inherits the
-    LLM consent surface: an endpoint configured but not consented-to for
-    this account must not receive journal text through the voice path.
-    An UNCONFIGURED endpoint returns True — translate_to_english itself
-    degrades to None when llm_url is empty (nothing is dispatched), and
-    the route needs to distinguish "nothing configured" from
-    "configured but forbidden" only for the suppressed case.
-    """
-    if not settings.llm_url.strip():
-        return True
+    """Whether this account has consent for the configured translation provider."""
     from .llm import consent_is_current
 
     return consent_is_current(user, settings)

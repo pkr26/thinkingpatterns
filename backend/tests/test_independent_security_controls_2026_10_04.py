@@ -41,7 +41,7 @@ from app.services.audio_store import (
     reconcile_audio_inventory,
     storage_locator,
 )
-from tests.helpers import ClientEmulator, TherapistEmulator
+from tests.helpers import ClientEmulator, TherapistEmulator, reviewed_provider_terms
 
 
 async def test_deleted_subject_signal_is_authenticated_and_multi_device_safe(client, app, settings):
@@ -207,7 +207,7 @@ async def test_step_up_is_action_bound_one_use_expiring_and_capacity_safe(
     enabled = await client.put(
         "/api/account/llm-consent",
         headers={**patient.headers, "X-Step-Up-Proof": issued["proof"]},
-        json={"enabled": True},
+        json={"enabled": True, **(await reviewed_provider_terms(client, "llm"))},
     )
     assert enabled.status_code == 200, enabled.text
 
@@ -366,7 +366,11 @@ async def test_export_v3_covers_consent_sharing_access_and_age_records(client, s
     voice = await client.put(
         "/api/account/voice-consent",
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert voice.status_code == 200, voice.text
 
@@ -548,14 +552,22 @@ async def test_provider_consent_noops_do_not_emit_events_audits_or_revisions(
     enabled = await client.put(
         "/api/account/llm-consent",
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert enabled.status_code == 200
     assert await counts() == (1, 1)
     same_enabled = await client.put(
         "/api/account/llm-consent",
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert same_enabled.status_code == 200
     assert await counts() == (1, 1)
@@ -578,7 +590,11 @@ async def test_provider_consent_noops_do_not_emit_events_audits_or_revisions(
     capped = await client.put(
         "/api/account/llm-consent",
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "llm")),
+        },
     )
     assert capped.status_code == 413
     assert capped.json()["code"] == "payload_too_large"
@@ -592,13 +608,21 @@ async def test_provider_consent_noops_do_not_emit_events_audits_or_revisions(
     voice_enabled = await client.put(
         "/api/account/voice-consent",
         headers=voice_patient.headers,
-        json={"enabled": True, "verifier": voice_patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": voice_patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert voice_enabled.status_code == 200
     voice_same = await client.put(
         "/api/account/voice-consent",
         headers=voice_patient.headers,
-        json={"enabled": True, "verifier": voice_patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": voice_patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert voice_same.status_code == 200
     async with app.state.sessionmaker() as session:
@@ -1256,7 +1280,11 @@ async def test_audio_provider_put_get_delete_failures_log_only_fixed_categories(
     consent = await client.put(
         "/api/account/voice-consent",
         headers=patient.headers,
-        json={"enabled": True, "verifier": patient.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": patient.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert consent.status_code == 200, consent.text
     await patient.create_entry(

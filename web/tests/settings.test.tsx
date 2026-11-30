@@ -984,7 +984,7 @@ describe("SettingsView fresh step-up errors (SEC-001)", () => {
     vault.unlock({ authKey: new Uint8Array(keys.authKey), dataKey: new Uint8Array(OLD_KEY) }, USER);
     zeroize(keys.masterKey, keys.authKey, keys.dataKey);
     const fetch = stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v3" });
       if (url.endsWith("/llm-consent") && init.method === "GET") return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([]);
       if (url.endsWith("/auth/salt")) return jsonResponse({ salt: toBase64(salt) });

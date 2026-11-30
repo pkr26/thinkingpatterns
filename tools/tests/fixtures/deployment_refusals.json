@@ -77,7 +77,7 @@
       "body_buffer_concurrency": 1,
       "scrypt_n": 32769
     },
-    "diagnostic": "scrypt_n must be a power of two between 32768 and 1048576 (got 32769)"
+    "diagnostic": "scrypt_n must be a power of two between 32768 and 262144 (got 32769)"
   },
   {
     "name": "db_max_overflow=-1",

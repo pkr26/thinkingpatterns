@@ -13,6 +13,8 @@ os.environ.setdefault("MINDPATTERN_ENV", "development")
 
 import pathlib
 import time
+from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import pytest
 import pytest_asyncio
@@ -54,8 +56,8 @@ def settings() -> Settings:
     return s
 
 
-@pytest_asyncio.fixture
-async def app(settings, monkeypatch):
+@asynccontextmanager
+async def _running_app(settings, monkeypatch):
     application = create_app(settings)
     initial_purge_finished = asyncio.Event()
     purge_once = main_module._purge_deleted_account_once
@@ -78,10 +80,32 @@ async def app(settings, monkeypatch):
 
 
 @pytest_asyncio.fixture
+async def app(settings, monkeypatch):
+    async with _running_app(settings, monkeypatch) as application:
+        yield application
+
+
+@pytest_asyncio.fixture
+async def sqlite_app(settings, monkeypatch):
+    """Fresh native SQLite for contracts specific to that storage engine."""
+    isolated_settings = replace(settings, database_url="sqlite+aiosqlite://")
+    async with _running_app(isolated_settings, monkeypatch) as application:
+        yield application
+
+
+@pytest_asyncio.fixture
 async def client(app):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as c:
         yield c
+
+
+@pytest_asyncio.fixture
+async def sqlite_client(sqlite_app):
+    async with AsyncClient(
+        transport=ASGITransport(app=sqlite_app), base_url="http://testserver"
+    ) as client:
+        yield client
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +146,7 @@ def _test_db_url() -> str:
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def _shared_test_db_cleanup():
+async def _shared_test_db_cleanup(request):
     """Wipe rows between tests when the suite runs against a SHARED database.
 
     The default in-memory SQLite gives every test a fresh database through
@@ -144,6 +168,11 @@ async def _shared_test_db_cleanup():
     explicit (MINDPATTERN_TEST_DB_ALLOW_EXISTING_SQLITE=1). In-memory
     sqlite (empty database component) stays always-allowed.
     """
+    # Explicit SQLite-only tests use a private in-memory database even
+    # during a PostgreSQL run. They must not touch the external database.
+    if "sqlite_app" in request.fixturenames and "app" not in request.fixturenames:
+        yield
+        return
     url = _test_db_url()
     if not url:
         yield

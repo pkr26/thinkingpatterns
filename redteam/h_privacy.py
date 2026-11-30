@@ -25,6 +25,7 @@ from common import (
     make_client,
     make_settings,
     register_user,
+    reviewed_provider_terms,
     run,
     section,
     verdict,
@@ -157,12 +158,14 @@ async def h2_export() -> None:
                 entry_id,
             )
             voice = b"RIFF-redteam-export-voice-" + uuid.uuid4().hex.encode()
+            reviewed_terms = await reviewed_provider_terms(client, "stt")
             voice_consent = await client.put(
                 "/api/v1/account/voice-consent",
                 headers=auth_headers(u["token"]),
                 json={
                     "enabled": True,
                     "verifier": base64.b64encode(u["auth_key"]).decode(),
+                    **reviewed_terms,
                 },
             )
             voice_consent.raise_for_status()

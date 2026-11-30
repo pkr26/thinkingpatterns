@@ -1046,7 +1046,7 @@ async def test_xff_no_warning_when_trusted_or_absent(caplog):
 # --- P2-20: MINDPATTERN_TEST_DB_URL contract -------------------------------------
 
 
-async def test_test_db_url_guard_refuses_non_test_databases(monkeypatch):
+async def test_test_db_url_guard_refuses_non_test_databases(monkeypatch, request):
     """The per-test cleanup wipes all rows; it must refuse anything but a
     throwaway database (name containing "test") on a real server."""
     from tests import conftest
@@ -1054,13 +1054,13 @@ async def test_test_db_url_guard_refuses_non_test_databases(monkeypatch):
     raw = conftest._shared_test_db_cleanup.__wrapped__
 
     monkeypatch.setenv("MINDPATTERN_TEST_DB_URL", "postgresql+asyncpg://u:p@db/prod_main")
-    gen = raw()
+    gen = raw(request)
     with pytest.raises(RuntimeError, match="throwaway"):
         await gen.__anext__()
 
     # Unset: complete no-op, no engine built.
     monkeypatch.delenv("MINDPATTERN_TEST_DB_URL", raising=False)
-    gen = raw()
+    gen = raw(request)
     await gen.__anext__()
     with pytest.raises(StopAsyncIteration):
         await gen.__anext__()

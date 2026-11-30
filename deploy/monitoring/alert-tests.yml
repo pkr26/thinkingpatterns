@@ -3,6 +3,24 @@ rule_files:
 - alerts.yml
 evaluation_interval: 1m
 tests:
+- name: MindPatternOffsiteBackupUnavailable alerts after sustained remote failure
+  interval: 1m
+  input_series:
+  - series: mindpattern_offsite_backup_probe_ok{instance="offsite-synthetic"}
+    values: '0x25'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: MindPatternOffsiteBackupUnavailable
+    exp_alerts: []
+  - eval_time: 16m
+    alertname: MindPatternOffsiteBackupUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: S2
+        instance: offsite-synthetic
+      exp_annotations:
+        summary: Off-site backup is stale or could not be verified by the replication probe
+        runbook: "docs/INCIDENT_RUNBOOK.md \u2014 Backups / Off-site replication"
 - name: MindPatternAPIDown respects its pending period and fires on sustained failure
   interval: 1m
   input_series:

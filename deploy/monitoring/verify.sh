@@ -161,7 +161,14 @@ else:
     render_code = re.sub(r'"# TYPE [^"]*"', '""', render_code)
     EXPORTED = set(re.findall(r"mindpattern_[a-zA-Z0-9_:]+", render_code))
     print(f"verify: metrics.py render() exports: {', '.join(sorted(EXPORTED))}")
-TEXTFILE = {"mindpattern_backup_last_success_timestamp_seconds"}  # backup-heartbeat.sh
+TEXTFILE = {
+    "mindpattern_backup_last_success_timestamp_seconds",  # backup-heartbeat.sh
+    "mindpattern_offsite_backup_probe_ok",  # deploy/backup-offsite/check-freshness.sh
+    "mindpattern_offsite_backup_timestamp_seconds",
+    "mindpattern_offsite_backup_probe_timestamp_seconds",
+    "mindpattern_offsite_backup_max_age_seconds",
+    "mindpattern_offsite_backup_probe_max_gap_seconds",
+}
 # Provided by Prometheus itself, the blackbox jobs (including the tls
 # module's certificate-expiry gauge), and the opt-in node_exporter
 # profile's filesystem series — grounded by their exporters, not by

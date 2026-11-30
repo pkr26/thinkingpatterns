@@ -42,10 +42,9 @@ LLM_TOTAL_TIMEOUT_SECONDS = 10.0
 # recorded against an older version is the honest answer, not a bug. It is
 # also part of processing_policy_fingerprint, so bumping it makes persisted
 # consent inert until the account re-opts-in.
-# v2 identifies the active transcript-translation purpose and copy.  The
-# historical v1 record described journal-pattern analysis; it must never
-# silently authorize this materially different processing purpose.
-LLM_DISCLOSURE_VERSION = "v2"
+# v3 discloses retranslation after edits and the recognized-language limit.
+# v2 introduced transcript translation. v1 described journal-pattern analysis.
+LLM_DISCLOSURE_VERSION = "v3"
 # A completion containing a handful of short narratives should be only a few
 # KiB.  One MiB leaves generous room for provider envelope changes while
 # preventing a compromised endpoint from making a processing worker buffer an

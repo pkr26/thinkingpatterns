@@ -12,7 +12,7 @@ import { audioQueueStatus, retryAudioQueue, listSavedAudio, exportSavedAudio, re
 import { eraseDeletedAccountLocals } from "../accountErasure";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, AppState, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { api, getBaseUrl, parseServerUrl, setBaseUrl } from "../api/client";
+import { ApiError, api, getBaseUrl, parseServerUrl, setBaseUrl, type ReviewedThirdPartyConsent, type ThirdPartyConsentState } from "../api/client";
 import { ThemeMode, themeStorageKey, useSetThemeMode } from "../theme";
 import { loadHapticsSetting, setHapticsEnabled } from "../haptics";
 import { reminderCapability } from "../nativeFeatures";
@@ -76,10 +76,26 @@ const reminderPresets = (): readonly { label: string; hour: number; minute: numb
   { label: tr("settings.reminderEvening"), hour: 20, minute: 0 },
 ];
 
+type ConsentKind = "llm" | "voice";
+type ConsentDisclosure = { provider: string; retention: string; fingerprint: string; version: string };
+const emptyConsentDisclosure: ConsentDisclosure = { provider: "", retention: "", fingerprint: "", version: "" };
+// Match the backend disclosure versions for the settings copy shipped here.
+const supportedConsentVersions = { llm: "v3", voice: "v2" } as const;
+
+const disclosureText = (value: unknown) => typeof value === "string" ? value : "";
+
+function reviewedConsent(kind: ConsentKind, disclosure: ConsentDisclosure): ReviewedThirdPartyConsent | undefined {
+  if (disclosure.version !== supportedConsentVersions[kind] || !/^[0-9a-f]{64}$/.test(disclosure.fingerprint) ||
+      !disclosure.provider.trim() || !disclosure.retention.trim()) return;
+  return {
+    reviewed_policy_fingerprint: disclosure.fingerprint,
+    reviewed_disclosure_version: disclosure.version,
+  };
+}
+
 type PendingAction =
-  | { kind: "llm"; enabled: boolean }
-  // Voice consent permits uploading recordings, so it requires the password.
-  | { kind: "voice"; enabled: boolean }
+  | { kind: ConsentKind; enabled: true; reviewed: ReviewedThirdPartyConsent }
+  | { kind: ConsentKind; enabled: false; reviewed?: never }
   | { kind: "delete" }
   | { kind: "recovery-create" }
   | { kind: "recovery-remove" }
@@ -100,10 +116,12 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   // Native releases can arrive in the same frame before React commits busy.
   // Keep sensitive admission live until its own completion releases it.
   const sensitiveSubmission = useRef<SensitiveOwnership | null>(null);
+  const sensitiveEpoch = useRef<object>({});
+  const [renderedSensitiveEpoch, setRenderedSensitiveEpoch] = useState(sensitiveEpoch.current);
+  const metadataRequest = useRef(0);
+  const [shownMetadataRequest, setShownMetadataRequest] = useState(0);
   const [llmAvailable, setLlmAvailable] = useState(false);
-  const [llmProvider, setLlmProvider] = useState("");
-  const [llmRetention, setLlmRetention] = useState("");
-  const [llmFingerprint, setLlmFingerprint] = useState("");
+  const [llmDisclosure, setLlmDisclosure] = useState(emptyConsentDisclosure);
   // Unknown availability must remain distinct from an explicit server refusal.
   const [sharingAvailable, setSharingAvailable] = useState<boolean | null>(null);
   const [llmEnabled, setLlmEnabled] = useState(false);
@@ -111,9 +129,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   // Metadata supplies voice availability/provider; the consent record supplies
   // the opt-in and policy version. Availability stays unknown until metadata loads.
   const [voiceAvailable, setVoiceAvailable] = useState<boolean | null>(null);
-  const [voiceProvider, setVoiceProvider] = useState("");
-  const [voiceRetention, setVoiceRetention] = useState("");
-  const [voiceFingerprint, setVoiceFingerprint] = useState("");
+  const [voiceDisclosure, setVoiceDisclosure] = useState(emptyConsentDisclosure);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   // Initial reads can finish after a password-confirmed write. Once the
   // server acknowledges a newer value, that older read cannot publish it.
@@ -151,6 +167,56 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     try { assertSensitiveOwnership(operation); return true; } catch { return false; }
   };
 
+  const refreshProviderMetadata = async (currentScope: () => boolean) => {
+    const request = ++metadataRequest.current;
+    const current = () => request === metadataRequest.current && currentScope();
+    try {
+      const m = await api.meta();
+      if (!current()) return;
+      setLlmAvailable(m?.llm_available === true);
+      setLlmDisclosure({
+        provider: disclosureText(m?.llm_provider_name), retention: disclosureText(m?.llm_data_retention),
+        fingerprint: disclosureText(m?.llm_policy_fingerprint), version: disclosureText(m?.llm_disclosure_version),
+      });
+      setVoiceAvailable(m?.audio_available === true);
+      setVoiceDisclosure({
+        provider: disclosureText(m?.stt_provider_name), retention: disclosureText(m?.stt_data_retention),
+        fingerprint: disclosureText(m?.stt_policy_fingerprint), version: disclosureText(m?.stt_disclosure_version),
+      });
+      setSharingAvailable(m?.sharing_available === true);
+      if (typeof m?.version === "string") setServerVersion(m.version);
+      setShownMetadataRequest(request);
+    } catch {
+      if (current()) setSharingAvailable(null);
+    }
+  };
+
+  const metadataCurrent = shownMetadataRequest === metadataRequest.current;
+  const llmReview = llmAvailable && metadataCurrent ? reviewedConsent("llm", llmDisclosure) : undefined;
+  const voiceReview = voiceAvailable === true && metadataCurrent ? reviewedConsent("voice", voiceDisclosure) : undefined;
+  const beginConsent = (kind: ConsentKind, enabled: boolean) => {
+    if (busy || sensitiveSubmission.current || !sensitiveRequestCurrent(renderedSensitiveOwnership)) return;
+    if (enabled) {
+      const reviewed = kind === "llm" ? llmReview : voiceReview;
+      if (!reviewed || shownMetadataRequest !== metadataRequest.current) return;
+      setPending({ kind, enabled, reviewed });
+    } else {
+      setPending({ kind, enabled });
+    }
+    setPassword("");
+  };
+
+  const displayConsentState = (kind: ConsentKind, state: ThirdPartyConsentState | null | undefined) => {
+    const active = state?.enabled === true && state.active_for_current_policy === true;
+    const stale = state?.enabled === true && state.active_for_current_policy !== true;
+    if (kind === "llm") {
+      setLlmEnabled(active);
+      setLlmStale(stale);
+    } else {
+      setVoiceEnabled(active);
+      setVoiceStale(stale);
+    }
+  };
 
   React.useEffect(() => {
     let active = true;
@@ -158,32 +224,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     const current = () => active && scope === localWriteScopeEpoch();
     // Leave the field empty if the stored origin cannot be read.
     getBaseUrl().then((value) => { if (current()) setUrl(value); }).catch(() => {});
-    api.meta()
-      .then((m) => {
-        if (!current()) return;
-        setLlmAvailable(Boolean(m?.llm_available));
-        setLlmProvider(typeof m?.llm_provider_name === "string" ? m.llm_provider_name : "");
-        setLlmRetention(typeof m?.llm_data_retention === "string" ? m.llm_data_retention : "");
-        setLlmFingerprint(typeof m?.llm_policy_fingerprint === "string" ? m.llm_policy_fingerprint : "");
-        // Sharing is fail-closed: only a server that explicitly advertises
-        // verified-clinician sharing may expose a pairing flow. On success
-        // the answer is authoritative; a failure leaves the state UNKNOWN
-        // (null) so the copy below never blames the server for being
-        // unreachable.
-        setSharingAvailable(m?.sharing_available === true);
-        // Voice availability/provider ride the same meta answer; a missing
-        // audio_available never counts as offered (fail closed like sharing).
-        setVoiceAvailable(m?.audio_available === true);
-        setVoiceProvider(typeof m?.stt_provider_name === "string" ? m.stt_provider_name : "");
-        setVoiceRetention(typeof m?.stt_data_retention === "string" ? m.stt_data_retention : "");
-        setVoiceFingerprint(typeof m?.stt_policy_fingerprint === "string" ? m.stt_policy_fingerprint : "");
-        if (typeof m?.version === "string") setServerVersion(m.version);
-      })
-      .catch(() => { if (current()) setSharingAvailable(null); });
+    void refreshProviderMetadata(current);
     api.getLlmConsent().then((c) => {
       if (!current() || acknowledgedPreferences.current.llm) return;
-      setLlmEnabled(c?.enabled === true && c.active_for_current_policy === true);
-      setLlmStale(c?.enabled === true && c.active_for_current_policy !== true);
+      displayConsentState("llm", c);
     }).catch(() => {});
     // The voice consent record (same read discipline as the LLM consent):
     // enabled + policy currency; a failed read leaves the switch OFF and
@@ -191,8 +235,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     api.getVoiceConsent()
       .then((c) => {
         if (!current() || acknowledgedPreferences.current.voice) return;
-        setVoiceEnabled(c?.enabled === true && c.active_for_current_policy === true);
-        setVoiceStale(c != null && c.enabled === true && c.active_for_current_policy !== true);
+        displayConsentState("voice", c);
       })
       .catch(() => {});
     // Sync-recovery surfaces are scoped to the authenticated account and
@@ -322,17 +365,15 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         return;
       }
       if (pending.kind === "llm") {
-        const result = await api.setLlmConsent(pending.enabled, reauth.verifierB64, () => sensitiveRequestCurrent(operation));
+        const result = await api.setLlmConsent(pending.enabled, reauth.verifierB64, () => sensitiveRequestCurrent(operation), pending.reviewed);
         assertSensitiveOwnership(operation);
         acknowledgedPreferences.current.llm = true;
-        setLlmEnabled(result.enabled === true && result.active_for_current_policy === true);
-        setLlmStale(result.enabled === true && result.active_for_current_policy !== true);
+        displayConsentState("llm", result);
       } else if (pending.kind === "voice") {
-        const result = await api.setVoiceConsent(pending.enabled, reauth.verifierB64, () => sensitiveRequestCurrent(operation));
+        const result = await api.setVoiceConsent(pending.enabled, reauth.verifierB64, () => sensitiveRequestCurrent(operation), pending.reviewed);
         assertSensitiveOwnership(operation);
         acknowledgedPreferences.current.voice = true;
-        setVoiceEnabled(result.enabled === true && result.active_for_current_policy === true);
-        setVoiceStale(result.enabled === true && result.active_for_current_policy !== true);
+        displayConsentState("voice", result);
       } else if (pending.kind === "bio") {
         // The password proof just ran: enabling the biometric wrap now
         // proves the enabler knows the password, not merely that they hold
@@ -362,6 +403,24 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
       done();
     } catch (err) {
       if (!ownsSensitiveScope(operation)) return;
+      if ((pending.kind === "llm" || pending.kind === "voice") && pending.enabled &&
+          err instanceof ApiError && err.status === 409 && err.code === "consent_review_required") {
+        if (!sensitiveRequestCurrent(operation)) return;
+        const kind = pending.kind;
+        const current = () => sensitiveRequestCurrent(operation);
+        setPending(null);
+        setPassword("");
+        if (kind === "llm") setLlmDisclosure(emptyConsentDisclosure);
+        else setVoiceDisclosure(emptyConsentDisclosure);
+        acknowledgedPreferences.current[kind] = true;
+        Alert.alert(tr("settings.consentReviewTitle"), tr("settings.consentReviewBody"));
+        const receipt = kind === "llm" ? api.getLlmConsent() : api.getVoiceConsent();
+        await Promise.all([
+          refreshProviderMetadata(current),
+          receipt.then((state) => { if (current()) displayConsentState(kind, state); }).catch(() => {}),
+        ]);
+        return;
+      }
       if (isVerificationFailedError(err)) {
         // 403: the verifier itself was rejected — the typed password no
         // longer matches. NOT a session death: stay on the card for a retry.
@@ -835,10 +894,13 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   const [recoveryEnabled, setRecoveryEnabled] = useState<boolean | null>(null);
   const [recoverySetAt, setRecoverySetAt] = useState<string | null>(null);
   const [recoveryKeyShown, setRecoveryKeyShown] = useState<string | null>(null);
-  const sensitiveEpoch = useRef<object>({});
   useEffect(() => {
+    // A replacement navigation receiver retires the old listener before the
+    // new committed screen can admit a sensitive tap.
+    setRenderedSensitiveEpoch(sensitiveEpoch.current);
     const clearSensitive = () => {
       sensitiveEpoch.current = {};
+      setRenderedSensitiveEpoch(sensitiveEpoch.current);
       sensitiveSubmission.current = null;
       setRecoveryKeyShown(null); setPassword(""); setPending(null); setRotateCurrentPassword(""); setNewPassword(""); setBusy(false);
       savedAudioOwnership.current = null;
@@ -915,7 +977,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
 
   // A granted Native touch can release before React commits the vault
   // subscriber's cleared password card. Bind admission to its rendered key.
-  const renderedSensitiveOwnership = captureSensitiveOwnership();
+  const renderedSensitiveOwnership = { ...captureSensitiveOwnership(), sensitive: renderedSensitiveEpoch };
 
   const themed = {
     label: { color: t.colors.muted, fontSize: 12, fontWeight: "700" as const, letterSpacing: 1, marginTop: 8 },
@@ -965,29 +1027,33 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         </View>
       )}
 
-      {llmAvailable && (
+      {(llmAvailable || llmEnabled || llmStale) && (
         <>
           <Text style={themed.label}>{tr("settings.llmLabel")}</Text>
           <View style={[styles.row, { backgroundColor: t.colors.card, borderRadius: t.radius.md }]}>
             <Text style={themed.rowText}>{tr("settings.llmBody", {
-              provider: llmProvider || tr("settings.notDisclosed"),
-              retention: llmRetention || tr("settings.notDisclosed"),
-              fingerprint: llmFingerprint || tr("settings.notDisclosed"),
+              provider: llmDisclosure.provider || tr("settings.notDisclosed"),
+              retention: llmDisclosure.retention || tr("settings.notDisclosed"),
+              fingerprint: llmDisclosure.fingerprint || tr("settings.notDisclosed"),
             })}</Text>
             <Switch
               value={llmEnabled}
-              disabled={busy}
-              onValueChange={(enabled) => setPending({ kind: "llm", enabled })}
+              disabled={busy || (!llmEnabled && !llmReview)}
+              onValueChange={(enabled) => beginConsent("llm", enabled)}
               trackColor={{ true: t.colors.primaryBright, false: t.colors.cardDeep }}
               accessibilityLabel={tr("settings.llmA11y")}
-              accessibilityState={{ checked: llmEnabled, disabled: busy }}
+              accessibilityState={{ checked: llmEnabled, disabled: busy || (!llmEnabled && !llmReview) }}
             />
           </View>
           {llmStale && (
-            <Text style={[themed.footnote, { color: t.colors.error }]} accessibilityRole="alert">
-              {tr("settings.llmStaleNote")}
-            </Text>
+            <>
+              <Text style={[themed.footnote, { color: t.colors.error }]} accessibilityRole="alert">
+                {tr("settings.llmStaleNote")}
+              </Text>
+              <GhostButton label={tr("settings.withdrawConsent")} disabled={busy} onPress={() => beginConsent("llm", false)} />
+            </>
           )}
+          {llmAvailable && !llmReview && <Text style={themed.footnote}>{tr("settings.consentReviewUnavailable")}</Text>}
         </>
       )}
       {/* Voice journaling (VOICE_PLAN 2026-09-29): the mic's consent, the
@@ -995,7 +1061,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
           recordings leave the device. Hidden entirely while meta is
           unreachable (null ≠ "not offered"); a server that answers but
           offers no transcription says so honestly. */}
-      {voiceAvailable === true && (
+      {(voiceAvailable === true || voiceEnabled || voiceStale) && (
         <>
           <Text style={themed.label}>{tr("settings.voiceLabel")}</Text>
           <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.md }]}>
@@ -1003,25 +1069,29 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
               <Text style={themed.rowText}>{tr("settings.voiceRow")}</Text>
               <Switch
                 value={voiceEnabled}
-                disabled={busy}
-                onValueChange={(enabled) => setPending({ kind: "voice", enabled })}
+                disabled={busy || (!voiceEnabled && !voiceReview)}
+                onValueChange={(enabled) => beginConsent("voice", enabled)}
                 trackColor={{ true: t.colors.primaryBright, false: t.colors.cardDeep }}
                 accessibilityLabel={tr("settings.voiceA11y")}
-                accessibilityState={{ checked: voiceEnabled, disabled: busy }}
+                accessibilityState={{ checked: voiceEnabled, disabled: busy || (!voiceEnabled && !voiceReview) }}
               />
             </View>
             <Text style={themed.footnote}>
               {tr("settings.voiceNote", {
-                provider: voiceProvider || tr("entry.voiceUnavailable"),
-                retention: voiceRetention || tr("settings.notDisclosed"),
-                fingerprint: voiceFingerprint || tr("settings.notDisclosed"),
+                provider: voiceDisclosure.provider || tr("entry.voiceUnavailable"),
+                retention: voiceDisclosure.retention || tr("settings.notDisclosed"),
+                fingerprint: voiceDisclosure.fingerprint || tr("settings.notDisclosed"),
               })}
             </Text>
             {voiceStale && (
-              <Text style={[themed.footnote, { color: t.colors.error }]} accessibilityRole="alert">
-                {tr("settings.voiceStaleNote")}
-              </Text>
+              <>
+                <Text style={[themed.footnote, { color: t.colors.error }]} accessibilityRole="alert">
+                  {tr("settings.voiceStaleNote")}
+                </Text>
+                <GhostButton label={tr("settings.withdrawConsent")} disabled={busy} onPress={() => beginConsent("voice", false)} />
+              </>
             )}
+            {voiceAvailable === true && !voiceReview && <Text style={themed.footnote}>{tr("settings.consentReviewUnavailable")}</Text>}
           </View>
         </>
       )}

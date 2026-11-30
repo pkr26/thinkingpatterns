@@ -621,7 +621,7 @@ export const es: Record<string, string> = {
     "Esta actualización protegió entradas cifradas no enviadas de que llegaran al servidor equivocado. Siguen en este dispositivo, pero no pueden asignarse de forma segura automáticamente; contacte con soporte antes de borrar los datos de la app.",
   "settings.llmLabel": "Traducción de transcripciones por terceros",
   "settings.llmBody":
-    "Permitir que las transcripciones de voz que no estén en inglés se envíen al servicio externo configurado para traducirlas al inglés. El análisis de patrones del diario no está activo. Desactivado por defecto; se necesita su contraseña para cambiarlo.",
+    "Permita que el servicio externo traduzca la transcripción si se identifica que la grabación está en un idioma distinto del inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Desactivado por defecto. Se necesita su contraseña para cambiar este ajuste.",
   "settings.llmA11y": "Permitir la traducción de transcripciones por terceros",
   "settings.reauthDeleteTitle": "Escriba su contraseña para eliminar todo",
   "settings.reauthBioTitle": "Escriba su contraseña para activar el desbloqueo biométrico",
@@ -1032,7 +1032,7 @@ export const es: Record<string, string> = {
   "settings.title": "Ajustes",
   "settings.llmStatusEnabled": "La traducción de transcripciones por terceros está ACTIVADA.",
   "settings.llmStatusOff": "La traducción de transcripciones por terceros está desactivada.",
-  "settings.llmDisclosure": "Las transcripciones de voz que no estén en inglés se envían a {provider} en cuanto se graban para traducirlas al inglés. Retención del proveedor: {retention}. Huella de la política: {fingerprint}. El análisis de patrones del diario no está activo.",
+  "settings.llmDisclosure": "Si se identifica que una grabación está en un idioma distinto del inglés, la transcripción se envía a {provider} para traducirla al inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Retención del proveedor: {retention}. Huella de la política: {fingerprint}.",
   "settings.llmStaleNote":
     "Su elección anterior ya no autoriza la traducción de transcripciones con los términos vigentes. La traducción está desactivada; actívela para revisar y aceptar esos términos.",
   "settings.llmEnable": "Activar la traducción de transcripciones",
@@ -1043,6 +1043,8 @@ export const es: Record<string, string> = {
   "settings.llmEnabledNote": "Traducción de transcripciones por terceros activada para su cuenta.",
   "settings.llmDisabledNote": "Traducción de transcripciones por terceros desactivada.",
   "settings.llmUnknown": "No se pudo confirmar si este servidor ofrece traducción de transcripciones — revise su conexión.",
+  "settings.consentReviewRequired": "Los términos del proveedor han cambiado. Revise los términos actuales antes de volver a activar este ajuste.",
+  "settings.consentTermsUnavailable": "Este ajuste requiere los términos vigentes del proveedor. Revise su conexión o actualice la aplicación.",
   "settings.llmRetry": "Intentar de nuevo",
   "settings.notDisclosed": "no indicado por este servidor",
   "settings.recoveryKitHandoff": "Los kits de recuperación se crean y gestionan en la app móvil. Abra Ajustes allí para crear, reemplazar o eliminar uno.",
@@ -1270,6 +1272,7 @@ export const es: Record<string, string> = {
   "settings.voiceStatusOff": "Diario por voz desactivado",
   "settings.voiceEnabledNote": "El diario por voz está activado.",
   "settings.voiceDisabledNote": "El diario por voz está desactivado.",
+  "settings.voiceDisable": "Desactivar el diario por voz",
   "settings.voiceNotOffered": "Este servidor no ofrece el diario por voz.",
   "settings.voiceStaleNote":
     "Su elección anterior ya no autoriza cargas con los términos de voz vigentes. El diario por voz está desactivado; actívelo para revisar y aceptar esos términos.",

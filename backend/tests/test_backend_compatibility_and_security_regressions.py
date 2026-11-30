@@ -139,9 +139,12 @@ def test_settings_defaults_are_pinned(clean_env):
         # properties (specific var, else the legacy token secret).
         "auth_token_secret_explicit": "",
         "totp_wrap_secret_explicit": "",
+        "totp_wrap_previous_secret": "",
         "pairing_secret_explicit": "",
         # 2026-09-26 (LOW c): server-side scrypt work-factor default.
         "scrypt_n": 2**17,
+        "scrypt_legacy_n": 2**17,
+        "scrypt_previous_ns": [],
         "decoy_secret": "",
         "token_ttl_seconds": 86_400,
         "processing_session_ttl": 300,

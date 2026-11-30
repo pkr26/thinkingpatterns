@@ -328,8 +328,22 @@ groups:
           summary: "Blackbox probe of /readyz failing for 5m (DB path broken)"
           runbook: "docs/INCIDENT_RUNBOOK.md — S2: API down, step 1 (/readyz 503 -> database)"
 
+  - name: mindpattern-offsite-backup
+    rules:
+      - alert: MindPatternOffsiteBackupUnavailable
+        expr: >-
+          mindpattern_offsite_backup_probe_ok == 0
+          or time() - mindpattern_offsite_backup_timestamp_seconds > mindpattern_offsite_backup_max_age_seconds
+          or time() - mindpattern_offsite_backup_probe_timestamp_seconds > mindpattern_offsite_backup_probe_max_gap_seconds
+        for: 15m
+        labels:
+          severity: S2
+        annotations:
+          summary: "Off-site backup is stale or could not be verified by the replication probe"
+          runbook: "docs/INCIDENT_RUNBOOK.md — Backups / Off-site replication"
+
   # --------------------------------------------------------------------
-  # OPTIONAL: backup freshness via node_exporter's textfile collector.
+  # OPTIONAL: local backup freshness via node_exporter's textfile collector.
   # The compose backup service exports NO Prometheus metrics — the honest
   # mechanism is a push-style heartbeat: deploy/monitoring/
   # backup-heartbeat.sh (usually invoked by check-backup-freshness.sh from

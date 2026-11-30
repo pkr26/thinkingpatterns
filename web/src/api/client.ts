@@ -121,6 +121,7 @@ export const API_ERROR_CODES = [
   "request_timeout",
   "version_conflict",
   "disclosure_outdated",
+  "consent_review_required",
   "llm_unavailable",
   "feedback_blob_invalid",
   "rekey_key_mismatch",
@@ -716,6 +717,7 @@ export interface ServerMeta {
   llm_provider_name: string | null;
   llm_data_retention: string | null;
   llm_policy_fingerprint?: string | null;
+  llm_disclosure_version?: string | null;
   sharing_available: boolean;
   sharing_disclosure_version: string;
   /** Voice journaling (2026-09-29): additive; older backends omit them and
@@ -724,6 +726,7 @@ export interface ServerMeta {
   stt_provider_name?: string | null;
   stt_data_retention?: string | null;
   stt_policy_fingerprint?: string | null;
+  stt_disclosure_version?: string | null;
 }
 
 /** POST /audio/transcriptions (VOICE_PLAN 2026-09-29). */
@@ -766,6 +769,15 @@ export interface LlmConsentState {
   llm_consent_disclosure: string | null;
   llm_consent_policy: string | null;
 }
+
+export interface ReviewedConsentPolicy {
+  reviewed_policy_fingerprint: string;
+  reviewed_disclosure_version: string;
+}
+
+type ConsentUpdate =
+  | [enabled: true, stepUpProof: string, reviewedPolicy: ReviewedConsentPolicy]
+  | [enabled: false, stepUpProof: string];
 
 /** GET /auth/key-envelope (bearer): the v2 unlock material. v1 accounts
  *  answer key_scheme "v1" with null envelope fields. */
@@ -1254,13 +1266,11 @@ export const api = {
   /** Voice-consent record (the client toggle reads/writes this). */
   getVoiceConsent: () =>
     request<VoiceConsentState>("GET", "/account/voice-consent"),
-  setVoiceConsent: (enabled: boolean, stepUpProof: string) =>
+  setVoiceConsent: (...[enabled, stepUpProof, reviewedPolicy]: ConsentUpdate) =>
     request<VoiceConsentState>(
       "PUT",
       "/account/voice-consent",
-      {
-        enabled,
-      },
+      { enabled, ...(enabled ? reviewedPolicy : undefined) },
       { "X-Step-Up-Proof": stepUpProof },
     ),
 
@@ -1600,11 +1610,11 @@ export const api = {
       "X-Step-Up-Proof": stepUpProof,
     }),
   getLlmConsent: () => request<LlmConsentState>("GET", "/account/llm-consent"),
-  setLlmConsent: (enabled: boolean, stepUpProof: string) =>
+  setLlmConsent: (...[enabled, stepUpProof, reviewedPolicy]: ConsentUpdate) =>
     request<LlmConsentState>(
       "PUT",
       "/account/llm-consent",
-      { enabled },
+      { enabled, ...(enabled ? reviewedPolicy : undefined) },
       { "X-Step-Up-Proof": stepUpProof },
     ),
   accessLogPage: async (

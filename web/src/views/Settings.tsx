@@ -7,8 +7,8 @@
  * erasure checkpoint until cleanup completes.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, auth, ApiError, sessionUsername } from "../api/client";
-import { usePatientOperation } from "../patientOperation";
+import { api, auth, ApiError, sessionUsername, type ReviewedConsentPolicy } from "../api/client";
+import { usePatientOperation, type PatientOperation } from "../patientOperation";
 import { deriveMasterKey, toBase64, fromBase64, zeroize, type Bytes } from "../crypto/core";
 import { KDF_PARAMS_DEFAULT, rewrapDataKey, validateKdfParams, type KdfParams } from "../crypto/envelope";
 import { wrapDataKeyForTherapist } from "../crypto/sharing";
@@ -52,10 +52,47 @@ const legacyPendingSaltKey = (userId: string): string => `mindpattern.rotatePend
 const rekeyHintKey = (userId: string): string => `mindpattern.rekeyHint.${userId}`;
 const legacyRekeyHintKey = rekeyHintKey;
 
+type ProviderConsentKind = "llm" | "voice";
+
+// Versions described by the English and Spanish disclosure copy shipped here.
+const PROVIDER_DISCLOSURE_VERSIONS = { llm: "v3", voice: "v2" } as const;
+
+type ProviderConsent = {
+  available: boolean | null;
+  granted: boolean;
+  enabled: boolean;
+  stale: boolean;
+  provider: string;
+  retention: string;
+  fingerprint: string;
+  disclosureVersion: string;
+};
+
 type PendingSensitiveAction =
-  | { kind: "llm"; enabled: boolean }
-  | { kind: "voice"; enabled: boolean }
+  | {
+      kind: ProviderConsentKind;
+      enabled: true;
+      reviewedPolicy: ReviewedConsentPolicy;
+      operation: PatientOperation;
+    }
+  | { kind: ProviderConsentKind; enabled: false; operation: PatientOperation }
   | { kind: "delete" };
+
+function reviewedConsentPolicy(
+  kind: ProviderConsentKind,
+  consent: ProviderConsent | null,
+): ReviewedConsentPolicy | null {
+  if (
+    !consent?.available || consent.disclosureVersion !== PROVIDER_DISCLOSURE_VERSIONS[kind]
+    || [consent.fingerprint, consent.provider, consent.retention].some(
+      (value) => typeof value !== "string" || value.trim().length === 0,
+    )
+  ) return null;
+  return {
+    reviewed_policy_fingerprint: consent.fingerprint,
+    reviewed_disclosure_version: consent.disclosureVersion,
+  };
+}
 
 export function SettingsView(props: { onLockdown: (notice: string) => void; onOpenSafetyPlan?: () => void }): React.JSX.Element {
   const beginOperation = usePatientOperation();
@@ -67,15 +104,11 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   // while the reminder is on.
   const [cadence, setCadence] = useState<MeasureCadencePref | null>(null);
   const [cadenceReadFailed, setCadenceReadFailed] = useState(false);
-  const [llm, setLlm] = useState<{
-    available: boolean; enabled: boolean; stale: boolean; provider: string; retention: string; fingerprint: string;
-  } | null>(null);
+  const [llm, setLlm] = useState<ProviderConsent | null>(null);
   // Voice journaling consent (VOICE_PLAN 2026-09-29): same shape/standing
   // as the LLM toggle it sits beside — available comes from meta, enabled
   // + policy currency from the account's consent record.
-  const [voice, setVoice] = useState<
-    { available: boolean; enabled: boolean; stale: boolean; provider: string; retention: string; fingerprint: string } | null
-  >(null);
+  const [voice, setVoice] = useState<ProviderConsent | null>(null);
   // 2026-09-26 audit LOW b: a FAILED meta/consent read is an explicit
   // unknown state with a retry — the LLM section used to vanish silently.
   const [llmLoad, setLlmLoad] = useState<"loading" | "known" | "unknown">("loading");
@@ -203,28 +236,31 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       setKeyScheme(null);
       setSchemeUnknown(true);
     }
-    if (meta && consentState) {
+    if (consentState) {
       setLlm({
-        available: meta.llm_available,
-        enabled: consentState.enabled && consentState.active_for_current_policy === true,
-        stale: consentState.enabled && consentState.active_for_current_policy !== true,
-        provider: meta.llm_provider_name ?? "",
-        retention: meta.llm_data_retention ?? "",
-        fingerprint: meta.llm_policy_fingerprint ?? "",
+        available: meta ? meta.llm_available === true : null,
+        granted: consentState.enabled === true,
+        enabled: consentState.enabled === true && consentState.active_for_current_policy === true,
+        stale: consentState.enabled === true && consentState.active_for_current_policy !== true,
+        provider: meta?.llm_provider_name ?? "",
+        retention: meta?.llm_data_retention ?? "",
+        fingerprint: meta?.llm_policy_fingerprint ?? "",
+        disclosureVersion: meta?.llm_disclosure_version ?? "",
       });
-      setLlmLoad("known");
     } else {
       setLlm(null);
-      setLlmLoad("unknown");
     }
-    if (meta) {
+    setLlmLoad(meta && consentState ? "known" : "unknown");
+    if (meta || voiceConsent?.enabled) {
       setVoice({
-        available: meta.audio_available === true,
+        available: meta ? meta.audio_available === true : null,
+        granted: voiceConsent?.enabled === true,
         enabled: voiceConsent?.enabled === true && voiceConsent.active_for_current_policy === true,
         stale: voiceConsent != null && voiceConsent.enabled && !voiceConsent.active_for_current_policy,
-        provider: meta.stt_provider_name ?? "",
-        retention: meta.stt_data_retention ?? "",
-        fingerprint: meta.stt_policy_fingerprint ?? "",
+        provider: meta?.stt_provider_name ?? "",
+        retention: meta?.stt_data_retention ?? "",
+        fingerprint: meta?.stt_policy_fingerprint ?? "",
+        disclosureVersion: meta?.stt_disclosure_version ?? "",
       });
     } else {
       setVoice(null);
@@ -308,23 +344,20 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     void writeMeasureCadence(owner, pref);
   };
 
-  const toggleLlm = (enabled: boolean): void => {
-    if (vault.isUnlocked()) {
-      setError("");
-      setReauthPassword("");
-      setPendingSensitive({ kind: "llm", enabled });
+  const reviewedLlm = reviewedConsentPolicy("llm", llm);
+  const reviewedVoice = reviewedConsentPolicy("voice", voice);
+  const toggleProviderConsent = (kind: ProviderConsentKind, enabled: boolean): void => {
+    const operation = beginOperation();
+    if (!operation || busy || llmLoad === "loading") return;
+    if (enabled) {
+      const reviewedPolicy = kind === "llm" ? reviewedLlm : reviewedVoice;
+      if (!reviewedPolicy) return;
+      setPendingSensitive({ kind, enabled, reviewedPolicy, operation });
+    } else {
+      setPendingSensitive({ kind, enabled, operation });
     }
-  };
-
-  /** Voice consent toggle (VOICE_PLAN 2026-09-29): the same re-authenticated
-   *  opt-in as the LLM toggle — a stolen bearer must not be able to send
-   *  recordings to a third party. */
-  const toggleVoice = (enabled: boolean): void => {
-    if (vault.isUnlocked()) {
-      setError("");
-      setReauthPassword("");
-      setPendingSensitive({ kind: "voice", enabled });
-    }
+    setError("");
+    setReauthPassword("");
   };
 
   const exportData = async (): Promise<void> => {
@@ -852,8 +885,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   const confirmSensitiveAction = async (): Promise<void> => {
     const pending = pendingSensitive;
     if (!pending || busy) return;
-    const operation = beginOperation();
-    if (!operation) return;
+    const operation = pending.kind === "delete" ? beginOperation() : pending.operation;
+    if (!operation?.current()) return;
     setBusy(true);
     setError("");
     const owner = operation.owner;
@@ -878,19 +911,25 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       }
       const proof = stepped.proof;
       if (pending.kind === "llm") {
-        const result = await api.setLlmConsent(pending.enabled, proof);
+        const result = pending.enabled
+          ? await api.setLlmConsent(true, proof, pending.reviewedPolicy)
+          : await api.setLlmConsent(false, proof);
         if (!operation.current()) return;
         setLlm((current) => (current ? {
           ...current,
+          granted: result.enabled,
           enabled: result.enabled && result.active_for_current_policy === true,
           stale: result.enabled && result.active_for_current_policy !== true,
         } : null));
         setStatus(pending.enabled ? t("settings.llmEnabledNote") : t("settings.llmDisabledNote"));
       } else if (pending.kind === "voice") {
-        const result = await api.setVoiceConsent(pending.enabled, proof);
+        const result = pending.enabled
+          ? await api.setVoiceConsent(true, proof, pending.reviewedPolicy)
+          : await api.setVoiceConsent(false, proof);
         if (!operation.current()) return;
         setVoice((current) => (current ? {
           ...current,
+          granted: result.enabled,
           enabled: result.enabled && result.active_for_current_policy === true,
           stale: result.enabled && result.active_for_current_policy !== true,
         } : null));
@@ -908,6 +947,15 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       if (!operation.viewCurrent()) return;
       if (pending.kind === "delete" && (remoteDeleted || (err instanceof ApiError && err.status === 410))) {
         props.onLockdown(t("app.erasureIncomplete"));
+      } else if (pending.kind !== "delete" && pending.enabled && err instanceof ApiError
+        && err.status === 409 && err.code === "consent_review_required") {
+        setPendingSensitive(null);
+        setReauthPassword("");
+        setStatus(null);
+        if (operation.current()) {
+          setError(t("settings.consentReviewRequired"));
+          await load();
+        }
       } else if (pending.kind === "llm" && err instanceof ApiError && err.code === "llm_unavailable") {
         setError(t("settings.llmNotOfferedToggle"));
       } else if (pending.kind === "llm") {
@@ -1036,15 +1084,16 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
             <>
               <Toggle
                 checked={llm.enabled}
-                onChange={toggleLlm}
-                disabled={busy}
+                onChange={(enabled) => toggleProviderConsent("llm", enabled)}
+                disabled={busy || (!llm.enabled && !reviewedLlm)}
                 label={llm.enabled ? t("settings.llmStatusEnabled") : t("settings.llmStatusOff")}
               />
-              <Note tone="muted">{t("settings.llmDisclosure", {
+              {llm.disclosureVersion === PROVIDER_DISCLOSURE_VERSIONS.llm && <Note tone="muted">{t("settings.llmDisclosure", {
                 provider: llm.provider || t("settings.notDisclosed"),
                 retention: llm.retention || t("settings.notDisclosed"),
                 fingerprint: llm.fingerprint || t("settings.notDisclosed"),
-              })}</Note>
+              })}</Note>}
+              {!reviewedLlm && <Note tone="warn">{t("settings.consentTermsUnavailable")}</Note>}
               {llm.stale && <Note tone="warn">{t("settings.llmStaleNote")}</Note>}
             </>
           ) : (
@@ -1061,29 +1110,36 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           </>
         )}
         {llmLoad === "loading" && <Note role="status">{t("common.loading")}</Note>}
+        {llmLoad !== "loading" && llm?.granted && (!llm.available || !llm.enabled) && (
+          <Button label={t("settings.llmDisable")} onPress={() => toggleProviderConsent("llm", false)} small variant="ghost" disabled={busy} />
+        )}
         <hr className="divider" />
         {/* Voice journaling (VOICE_PLAN 2026-09-29): the mic's consent,
             same card — this is where recordings leave the device. The
             section label (L-3, audit 2026-09-29) names the scope instead
             of an unlabeled block behind a divider. */}
-        {voice && voice.available && (
+        {llmLoad !== "loading" && voice?.available && (
           <>
             <span className="section-label">{t("settings.voiceTitle")}</span>
             <Toggle
               checked={voice.enabled}
-              onChange={toggleVoice}
-              disabled={busy}
+              onChange={(enabled) => toggleProviderConsent("voice", enabled)}
+              disabled={busy || (!voice.enabled && !reviewedVoice)}
               label={voice.enabled ? t("settings.voiceStatusEnabled") : t("settings.voiceStatusOff")}
             />
-            <Note tone="muted">{t("settings.voiceNote", {
+            {voice.disclosureVersion === PROVIDER_DISCLOSURE_VERSIONS.voice && <Note tone="muted">{t("settings.voiceNote", {
               provider: voice.provider || t("settings.notDisclosed"),
               retention: voice.retention || t("settings.notDisclosed"),
               fingerprint: voice.fingerprint || t("settings.notDisclosed"),
-            })}</Note>
+            })}</Note>}
+            {!reviewedVoice && <Note tone="warn">{t("settings.consentTermsUnavailable")}</Note>}
             {voice.stale && <Note tone="warn">{t("settings.voiceStaleNote")}</Note>}
           </>
         )}
-        {voice && !voice.available && <Note tone="muted">{t("settings.voiceNotOffered")}</Note>}
+        {llmLoad !== "loading" && voice?.available === false && <Note tone="muted">{t("settings.voiceNotOffered")}</Note>}
+        {llmLoad !== "loading" && voice?.granted && (!voice.available || !voice.enabled) && (
+          <Button label={t("settings.voiceDisable")} onPress={() => toggleProviderConsent("voice", false)} small variant="ghost" disabled={busy} />
+        )}
         <hr className="divider" />
         <div className="row row--wrap">
           <Button label={t("settings.export")} onPress={() => void exportData()} small variant="ghost" disabled={busy} />

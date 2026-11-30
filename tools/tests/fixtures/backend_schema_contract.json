@@ -2488,6 +2488,15 @@
         "sqlite_type": "BLOB"
       },
       {
+        "default": null,
+        "name": "scrypt_verifier_n",
+        "nullable": true,
+        "postgresql_type": "INTEGER",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "INTEGER"
+      },
+      {
         "default": {
           "generated": "current UTC time"
         },
@@ -2854,6 +2863,15 @@
         "primary_key": false,
         "server_default": null,
         "sqlite_type": "BLOB"
+      },
+      {
+        "default": null,
+        "name": "recovery_verifier_n",
+        "nullable": true,
+        "postgresql_type": "INTEGER",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "INTEGER"
       },
       {
         "default": null,

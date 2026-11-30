@@ -151,6 +151,20 @@ const {
 const { resetApi, SALT_B64 } = await import("../helpers/apiMock");
 const storage = (await import("../helpers/storageMock")).default;
 
+const llmConsentMeta = {
+  llm_available: true,
+  llm_provider_name: "Test translation provider",
+  llm_data_retention: "Test translation retention",
+  llm_disclosure_version: "v3",
+  llm_policy_fingerprint: "a".repeat(64),
+};
+const voiceConsentMeta = {
+  audio_available: true,
+  stt_provider_name: "Test transcription provider",
+  stt_data_retention: "Test transcription retention",
+  stt_disclosure_version: "v2",
+  stt_policy_fingerprint: "b".repeat(64),
+};
 const authKey = Buffer.alloc(32, 2);
 const keys = { masterKey: Buffer.alloc(32), authKey, dataKey: Buffer.alloc(32, 3) };
 const nav = { popToTop: vi.fn(), navigate: vi.fn() };
@@ -446,7 +460,7 @@ describe("fresh recovery-kit verification and secret lifetime", () => {
 describe("SettingsScreen chrome", () => {
   it("loads the stored URL, insecure consent and LLM state on mount", async () => {
     vi.mocked(getBaseUrl).mockImplementation(async () => "https://sync.example.com");
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     vi.mocked(api.getLlmConsent).mockResolvedValue({ enabled: true, active_for_current_policy: true } as never);
 
     const root = await render(<SettingsScreen navigation={nav} />);
@@ -484,7 +498,7 @@ describe("SettingsScreen chrome", () => {
     // Design-system pass: theme-composed styles; the footnote moved off the
     // failing #5c6370 onto muted #a29a8c; the button fill is AA-passing.
     const { expectStyle } = await import("../helpers/rtr");
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
     expectStyle(root, { flex: 1 }); // container base
@@ -516,7 +530,7 @@ describe("SettingsScreen chrome", () => {
   });
 
   it("shows the LLM switch off before the stored consent resolves", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     let resolveConsent!: (v: Awaited<ReturnType<typeof api.getLlmConsent>>) => void;
     vi.mocked(api.getLlmConsent).mockImplementation(
       () => new Promise((resolve) => (resolveConsent = resolve)),
@@ -533,7 +547,7 @@ describe("SettingsScreen chrome", () => {
   });
 
   it("treats legacy LLM v1 consent as inactive until a fresh v2 opt-in", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     vi.mocked(api.getLlmConsent).mockResolvedValue({
       enabled: true,
       active_for_current_policy: false,
@@ -548,7 +562,7 @@ describe("SettingsScreen chrome", () => {
   });
 
   it("disables the switch and buttons while the verified consent save is busy, and resets after", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     let resolveSave!: (v: Awaited<ReturnType<typeof api.setLlmConsent>>) => void;
     vi.mocked(api.setLlmConsent).mockImplementation(
       () => new Promise((resolve) => (resolveSave = resolve)),
@@ -678,7 +692,7 @@ describe("server URL policy", () => {
 
 describe("LLM consent toggle", () => {
   async function renderWithLlm(): Promise<Awaited<ReturnType<typeof render>>> {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
     return root;
@@ -977,7 +991,7 @@ describe("sign out", () => {
 describe("verification-failure branching (403 vs 401)", () => {
   it("a 403 on the LLM toggle keeps the card up for a retry (NOT a session death)", async () => {
     const { ApiError } = await import("../../src/api/client");
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     vi.mocked(api.setLlmConsent).mockRejectedValue(new ApiError(403, "verification_failed", "verification_failed"));
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
@@ -997,7 +1011,7 @@ describe("verification-failure branching (403 vs 401)", () => {
 
   it("a 401 on the LLM toggle reports the dead session (vault already locked by the hook)", async () => {
     const { ApiError } = await import("../../src/api/client");
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     vi.mocked(api.setLlmConsent).mockRejectedValue(new ApiError(401, "invalid token"));
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
@@ -1552,7 +1566,7 @@ describe("therapist sharing entry point", () => {
 
 describe("accessibility", () => {
   it("labels the LLM switch and reports checked/disabled state", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
     const sw = root.root.findAllByType(Switch)[0];
@@ -1981,7 +1995,7 @@ describe("navigation rows and sign-out hygiene (independent audit 2026-09-27)", 
 
   it("the re-auth card's Cancel retires the pending action and clears the field", async () => {
     vi.mocked(api.getLlmConsent).mockResolvedValue({ enabled: false } as never);
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true, sharing_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue({ ...llmConsentMeta, sharing_available: true } as never);
     const root = await render(<SettingsScreen navigation={nav as never} />);
     await flush(5);
     const { Switch } = await import("../helpers/rnMock");
@@ -2001,7 +2015,7 @@ describe("navigation rows and sign-out hygiene (independent audit 2026-09-27)", 
 
 describe("voice journaling consent (VOICE_PLAN 2026-09-29, audit C5)", () => {
   it("shows the section with the provider note and the stored consent state", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ audio_available: true, stt_provider_name: "Whisper Medical" } as never);
+    vi.mocked(api.meta).mockResolvedValue({ ...voiceConsentMeta, stt_provider_name: "Whisper Medical" } as never);
     vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: true, active_for_current_policy: true } as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
@@ -2014,7 +2028,7 @@ describe("voice journaling consent (VOICE_PLAN 2026-09-29, audit C5)", () => {
   });
 
   it("treats legacy voice v1 consent as inactive until a fresh v2 opt-in", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ audio_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
     vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: true, active_for_current_policy: false } as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
@@ -2025,7 +2039,7 @@ describe("voice journaling consent (VOICE_PLAN 2026-09-29, audit C5)", () => {
   });
 
   it("the toggle demands the typed password; the verifier, not the bearer, changes the consent", async () => {
-    vi.mocked(api.meta).mockResolvedValue({ audio_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
     vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: true } as never);
     const root = await render(<SettingsScreen navigation={nav} />);
     await flush();
@@ -2063,6 +2077,29 @@ describe("voice journaling consent (VOICE_PLAN 2026-09-29, audit C5)", () => {
 
 
 describe("Settings metadata, consent, and completion contracts", () => {
+  it.each([
+    ["unsupported version", { stt_disclosure_version: "v999" }],
+    ["missing provider", { stt_provider_name: null }],
+    ["blank retention", { stt_data_retention: " " }],
+  ])("blocks enabling with %s and lets the user withdraw earlier consent", async (_name, invalidDisclosure) => {
+    vi.mocked(api.meta).mockResolvedValue({ ...voiceConsentMeta, ...invalidDisclosure } as never);
+    vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: true, active_for_current_policy: false });
+    vi.mocked(api.setVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+    const control = root.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === "Allow voice journaling")!;
+    expect(control.props.disabled).toBe(true);
+    expect(textOf(root)).toContain("These terms are unavailable");
+    await act(async () => control.props.onValueChange(true));
+    expect(textOf(root)).not.toContain("Confirm with password");
+    expect(api.setVoiceConsent).not.toHaveBeenCalled();
+
+    await pressLabel(root, "Withdraw consent");
+    await reauth(root);
+    expect(api.setVoiceConsent).toHaveBeenCalledWith(false, authKeyB64(), expect.any(Function), undefined);
+    expect(textOf(root)).not.toContain("Withdraw consent");
+  });
+
   it.each([null, undefined])("an absent native metadata response %s explains unavailable voice and sharing", async meta => {
     vi.mocked(api.meta).mockResolvedValue(meta as never);
     const root = await render(<SettingsScreen navigation={nav} />); await flush();
@@ -2084,7 +2121,7 @@ describe("Settings metadata, consent, and completion contracts", () => {
     const method = kind === "llm" ? "getLlmConsent" : "getVoiceConsent";
     for (const enabled of [true, false, undefined]) for (const active of [true, false]) {
       it(`${kind} shows only current explicitly enabled consent enabled=${enabled}, active=${active}`, async () => {
-        vi.mocked(api.meta).mockResolvedValue({ llm_available: true, audio_available: true } as never);
+        vi.mocked(api.meta).mockResolvedValue({ ...llmConsentMeta, ...voiceConsentMeta } as never);
         vi.mocked(api[method]).mockResolvedValue({ enabled, active_for_current_policy: active } as never);
         const root = await render(<SettingsScreen navigation={nav} />); await flush();
         const control = root.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === label)!;
@@ -2094,7 +2131,7 @@ describe("Settings metadata, consent, and completion contracts", () => {
     }
     for (const enabled of [true, false]) for (const active of [true, false]) {
       it(`${kind} renders the acknowledged consent enabled=${enabled}, active=${active}`, async () => {
-        vi.mocked(api.meta).mockResolvedValue({ llm_available: true, audio_available: true } as never);
+        vi.mocked(api.meta).mockResolvedValue({ ...llmConsentMeta, ...voiceConsentMeta } as never);
         const setter = kind === "llm" ? "setLlmConsent" : "setVoiceConsent";
         vi.mocked(api[setter]).mockResolvedValueOnce({ enabled, active_for_current_policy: active } as never);
         const root = await render(<SettingsScreen navigation={nav} />); await flush();
@@ -2129,7 +2166,7 @@ describe("Settings metadata, consent, and completion contracts", () => {
     expect(lastAlert()[0]).toBe(kind === "short" ? "Password too short" : "Password needs more variety"); expect(rotatePasswordMock).not.toHaveBeenCalled();
   });
   it.each(["inactive", "background"])("clears a typed pending proof through the actual native %s event", async state => {
-    vi.mocked(api.meta).mockResolvedValue({ llm_available: true } as never);
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
     const root = await render(<SettingsScreen navigation={nav} />); await flush();
     await act(async () => root.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === "Allow third-party transcript translation")!.props.onValueChange(true));
     await typeInto(root, "password", "secret typed Native proof");

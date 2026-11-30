@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.helpers import ClientEmulator
+from tests.helpers import ClientEmulator, reviewed_provider_terms
 from tests.test_voice_remediation_2026_09_29 import _grant_llm_consent
 
 
@@ -41,7 +41,11 @@ class TestConsentTogglesAreAudited:
         on = await client.put(
             "/api/account/voice-consent",
             headers=emu.headers,
-            json={"enabled": True, "verifier": emu.auth_key_b64},
+            json={
+                "enabled": True,
+                "verifier": emu.auth_key_b64,
+                **(await reviewed_provider_terms(client, "stt")),
+            },
         )
         assert on.status_code == 200, on.text
         off = await client.put(
@@ -74,7 +78,11 @@ class TestConsentTogglesAreAudited:
         on = await client.put(
             "/api/account/voice-consent",
             headers=emu.headers,
-            json={"enabled": True, "verifier": emu.auth_key_b64},
+            json={
+                "enabled": True,
+                "verifier": emu.auth_key_b64,
+                **(await reviewed_provider_terms(client, "stt")),
+            },
         )
         assert on.status_code == 200, on.text
         response = await client.get("/api/account/access-log", headers=emu.headers)

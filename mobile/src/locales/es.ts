@@ -773,10 +773,14 @@ export const es: Record<string, string> = {
     "Esta actualización protegió entradas cifradas no enviadas de que llegaran al servidor equivocado. Siguen en este dispositivo, pero no pueden asignarse de forma segura automáticamente; contacte con soporte antes de borrar los datos de la app.",
   "settings.llmLabel": "Traducción de transcripciones por terceros",
   "settings.llmBody":
-    "Permitir que las transcripciones de voz que no estén en inglés se envíen a {provider} en cuanto se graben para traducirlas al inglés. Retención del proveedor: {retention}. Huella de la política: {fingerprint}. El análisis de patrones del diario no está activo. Desactivado por defecto; se necesita su contraseña para cambiarlo.",
+    "Si se identifica que una grabación está en un idioma distinto del inglés, la transcripción se envía a {provider} para traducirla al inglés. Si edita una transcripción, se puede enviar el texto actualizado para traducirlo. Si la grabación está en inglés o no se identifica el idioma, se conserva el texto original. Retención del proveedor: {retention}. Huella de la política: {fingerprint}. Desactivado por defecto. Se necesita su contraseña para cambiar este ajuste.",
   "settings.llmA11y": "Permitir la traducción de transcripciones por terceros",
   "settings.llmStaleNote":
     "Su elección anterior ya no autoriza la traducción de transcripciones con los términos vigentes. La traducción está desactivada; actívela para revisar y aceptar esos términos.",
+  "settings.consentReviewTitle": "Cambiaron los términos del proveedor",
+  "settings.consentReviewBody": "Revise los términos vigentes en Ajustes y vuelva a activar la opción si está de acuerdo.",
+  "settings.consentReviewUnavailable": "Estos términos no están disponibles. Vuelva a abrir Ajustes para intentarlo de nuevo o actualice la app.",
+  "settings.withdrawConsent": "Retirar el consentimiento",
   "settings.notDisclosed": "no indicado por este servidor",
   "settings.reauthDeleteTitle": "Escriba su contraseña para eliminar todo",
   "settings.reauthBioTitle": "Escriba su contraseña para activar el desbloqueo biométrico",

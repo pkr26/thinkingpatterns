@@ -44,6 +44,7 @@ from ..cache import (
     make_rate_limiter,
     record_keyed_failure,
 )
+from ..config import DEFAULT_SCRYPT_N
 from ..db import rowcount as db_rowcount
 from ..deps import ApiError, get_session, require_user
 from ..locks import lifecycle_locks
@@ -81,12 +82,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # BOTH costs per guess), the ~70ms sits comfortably inside the auth
 # admission limiter's latency budget (4 concurrent slots ≈ no visible
 # queue at human login rates), and doubling the memory re-priced GPU
-# attacks that had begun to treat 64 MiB as cheap. MIGRATION: scrypt
-# output depends on N and the schema records no per-account factor, so
-# accounts hashed under the old 2^16 default fail login after an upgrade
-# until re-registered, or the operator pins MINDPATTERN_SCRYPT_N=65536
-# (see config.py).
-SCRYPT_N = 2**17
+# attacks that had begun to treat 64 MiB as cheap.
+SCRYPT_N = DEFAULT_SCRYPT_N
 SCRYPT_R = 8
 SCRYPT_P = 1
 # 2^17 × r=8 × 128 bytes/Block = 128 MiB per hash; maxmem must exceed the
@@ -123,6 +120,41 @@ def _auth_limiter(request: Request):
     # in main.py; getattr keeps direct-router unit tests without app state
     # working (anyio falls back to the default pool limiter on None).
     return getattr(request.app.state, "auth_limiter", None)
+
+
+def verifier_scrypt_cost(settings, stored_cost: int | None) -> int | None:
+    """Resolve an allowed credential cost without trusting arbitrary row values."""
+    costs = getattr(settings, "scrypt_verification_costs", (settings.scrypt_n,))
+    cost = stored_cost
+    if cost is None:
+        cost = getattr(settings, "scrypt_legacy_n", None)
+        if cost is None:
+            cost = settings.scrypt_n
+    return cost if cost in costs else None
+
+
+async def _match_public_verifier(
+    request: Request,
+    presented: bytes,
+    salt: bytes | None = None,
+    digest: bytes | None = None,
+    stored_cost: int | None = None,
+) -> bool:
+    """Run the same KDF schedule for every identity during a cost transition."""
+    settings = request.app.state.settings
+    actual_cost = verifier_scrypt_cost(settings, stored_cost) if digest is not None else None
+    matched = False
+    for cost in getattr(settings, "scrypt_verification_costs", (settings.scrypt_n,)):
+        actual_salt = salt if cost == actual_cost else None
+        candidate = await hash_verifier_off_loop(
+            presented if actual_salt is not None else bytes(AUTH_KEY_SIZE),
+            actual_salt if actual_salt is not None else bytes(SALT_BYTES),
+            limiter=_auth_limiter(request),
+            n=cost,
+        )
+        if actual_salt is not None and digest is not None:
+            matched = hmac.compare_digest(candidate, bytes(digest))
+    return matched
 
 
 @asynccontextmanager
@@ -306,12 +338,13 @@ async def register(
     # Hash FIRST, before the existence check, so the taken/free paths are
     # computationally identical (no timing oracle on top of the status code).
     scrypt_server_salt = os.urandom(16)
+    new_cost = settings.scrypt_n
     async with auth_work_slot(request):
         verifier_hash = await hash_verifier_off_loop(
             verifier_bytes,
             scrypt_server_salt,
             limiter=_auth_limiter(request),
-            n=settings.scrypt_n,
+            n=new_cost,
         )
 
     existing = await session.execute(select(User).where(User.username == body.username))
@@ -324,6 +357,7 @@ async def register(
         salt=body.salt,
         verifier=verifier_hash,
         scrypt_salt=scrypt_server_salt,
+        scrypt_verifier_n=new_cost,
         key_scheme=KEY_SCHEME_V2 if wrapped_key_bytes is not None else "v1",
         wrapped_data_key=wrapped_key_bytes,
         kdf_params=kdf_params_json,
@@ -475,6 +509,7 @@ async def recover_login(
         expected_epoch = user.token_epoch if user is not None else None
         verifier_hash = user.recovery_verifier if user is not None else None
         recovery_salt = user.recovery_salt if user is not None else None
+        recovery_cost = user.recovery_verifier_n if user is not None else None
         sealed_key = user.recovery_wrapped_data_key if user is not None else None
         if (
             user is None
@@ -488,12 +523,7 @@ async def recover_login(
             # Same burn as an unknown-account login; the branch conditions
             # are deliberately one expression so none of them is readable
             # from timing.
-            await hash_verifier_off_loop(
-                b"\x00" * 32,
-                b"\x00" * 16,
-                limiter=_auth_limiter(request),
-                n=request.app.state.settings.scrypt_n,
-            )
+            await _match_public_verifier(request, recovery_key)
             record_keyed_failure(request, recovery_fail_key, settings.auth_rate_window)
             raise ApiError(
                 status_code=401, detail="invalid credentials", code="invalid_credentials"
@@ -503,13 +533,10 @@ async def recover_login(
         # perform a scrypt burn and return the same flat failure.
         stored_scheme = 2 if (user.recovery_scheme or 1) == 2 else 1
         hint_scheme = 2 if body.scheme == "v2" else 1
-        candidate = await hash_verifier_off_loop(
-            recovery_key,
-            recovery_salt,
-            limiter=_auth_limiter(request),
-            n=settings.scrypt_n,
+        matched = await _match_public_verifier(
+            request, recovery_key, recovery_salt, verifier_hash, recovery_cost
         )
-        if hint_scheme != stored_scheme or not hmac.compare_digest(candidate, bytes(verifier_hash)):
+        if hint_scheme != stored_scheme or not matched:
             record_keyed_failure(request, recovery_fail_key, settings.auth_rate_window)
             raise ApiError(
                 status_code=401, detail="invalid credentials", code="invalid_credentials"
@@ -527,6 +554,7 @@ async def recover_login(
                 or fresh.token_epoch != expected_epoch
                 or fresh.recovery_verifier != verifier_hash
                 or fresh.recovery_salt != recovery_salt
+                or fresh.recovery_verifier_n != recovery_cost
                 or fresh.recovery_wrapped_data_key != sealed_key
                 or (2 if (fresh.recovery_scheme or 1) == 2 else 1) != stored_scheme
             ):
@@ -588,22 +616,13 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
             verifier_bytes = b""
         if user is None or not user.is_active:
             # Burn equivalent CPU so response timing does not reveal existence.
-            await hash_verifier_off_loop(
-                b"\x00" * AUTH_KEY_SIZE,
-                b"\x00" * 16,
-                limiter=_auth_limiter(request),
-                n=request.app.state.settings.scrypt_n,
-            )
+            await _match_public_verifier(request, verifier_bytes)
             raise ApiError(
                 status_code=401, detail="invalid credentials", code="invalid_credentials"
             )
-        candidate = await hash_verifier_off_loop(
-            verifier_bytes,
-            user.scrypt_salt,
-            limiter=_auth_limiter(request),
-            n=request.app.state.settings.scrypt_n,
-        )
-        if not hmac.compare_digest(candidate, bytes(user.verifier)):
+        if not await _match_public_verifier(
+            request, verifier_bytes, user.scrypt_salt, user.verifier, user.scrypt_verifier_n
+        ):
             raise ApiError(
                 status_code=401, detail="invalid credentials", code="invalid_credentials"
             )
@@ -639,7 +658,10 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
             # Purpose-split secret (2026-09-26): TOTP secrets at rest unwrap
             # under MINDPATTERN_TOTP_WRAP_SECRET (else the legacy token
             # secret — identity derivation, so existing blobs stay valid).
-            secret = unwrap_secret(user.totp_secret, settings.totp_wrap_secret)
+            previous_wrap_secret = getattr(settings, "totp_wrap_previous_secret", "")
+            secret = unwrap_secret(
+                user.totp_secret, settings.totp_wrap_secret, previous_wrap_secret
+            )
             matched = (
                 verify_code(secret, code) if secret is not None else None
             )  # unwrap failure = fail closed: no second factor, no token
@@ -660,7 +682,9 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                 # so concurrent presentations of one code resolve to
                 # exactly one success.
                 redeemed = False
-                digest_candidate = backup_code_digest(code, settings.totp_wrap_secret)
+                digest_candidates = [backup_code_digest(code, settings.totp_wrap_secret)]
+                if previous_wrap_secret:
+                    digest_candidates.append(backup_code_digest(code, previous_wrap_secret))
                 live_codes = (
                     (
                         await session.execute(
@@ -674,7 +698,7 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                     .all()
                 )
                 for row in live_codes:
-                    if hmac.compare_digest(row.digest, digest_candidate):
+                    if any(hmac.compare_digest(row.digest, digest) for digest in digest_candidates):
                         burn = await session.execute(
                             update(TotpBackupCode)
                             .where(

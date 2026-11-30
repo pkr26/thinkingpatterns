@@ -99,6 +99,8 @@ class User(Base):
     # scrypt(auth_key, scrypt_salt) — the server never sees the auth key itself
     verifier: Mapped[bytes] = mapped_column(LargeBinary)
     scrypt_salt: Mapped[bytes] = mapped_column(LargeBinary)
+    # NULL designates credentials that predate stored work factors.
+    scrypt_verifier_n: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     is_active: Mapped[bool] = mapped_column(default=True)
     # Server-recorded, versioned proof that registration included the
@@ -230,6 +232,7 @@ class User(Base):
     # journal for accounts that created a kit. All nullable = feature off.
     recovery_salt: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     recovery_verifier: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    recovery_verifier_n: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recovery_wrapped_data_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     recovery_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # 2026-10-01 audit C1: which verifier/seal scheme the kit uses.

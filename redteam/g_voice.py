@@ -47,6 +47,7 @@ from common import (
     make_app,
     make_client,
     make_settings,
+    reviewed_provider_terms,
     run,
     section,
     verdict,
@@ -87,10 +88,11 @@ async def _register(client, username, password="correct horse battery staple"):
 
 
 async def _consent_voice(client, user):
+    reviewed_terms = await reviewed_provider_terms(client, "stt")
     r = await client.put(
         "/api/account/voice-consent",
         headers=user["headers"],
-        json={"enabled": True, "verifier": user["verifier"]},
+        json={"enabled": True, "verifier": user["verifier"], **reviewed_terms},
     )
     assert r.status_code == 200, r.text
 
@@ -478,10 +480,11 @@ async def _campaign(app, client, settings) -> None:
         # Snapshot BEFORE the consented call: the post-grant dispatch is
         # the EXPECTED second half of the assertion.
         suppressed_dispatches = len(dispatched)
+        reviewed_terms = await reviewed_provider_terms(client, "llm")
         granted_llm = await client.put(
             "/api/account/llm-consent",
             headers=consented["headers"],
-            json={"enabled": True, "verifier": consented["verifier"]},
+            json={"enabled": True, "verifier": consented["verifier"], **reviewed_terms},
         )
         assert granted_llm.status_code == 200, granted_llm.text
         with_llm_consent = await client.post(

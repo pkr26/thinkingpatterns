@@ -78,9 +78,10 @@ describe("endpoint surface", () => {
     expect(JSON.parse(String(init.body))).toEqual({ verifier: "ver", action: "llm_consent" });
 
     mock.mockImplementation(() => jsonResponse({ enabled: true }));
-    await api.setLlmConsent(true, "one-use");
+    const reviewed = { reviewed_policy_fingerprint: "a".repeat(64), reviewed_disclosure_version: "v3" };
+    await api.setLlmConsent(true, "one-use", reviewed);
     [, init] = lastCall(mock);
-    expect(JSON.parse(String(init.body))).toEqual({ enabled: true });
+    expect(JSON.parse(String(init.body))).toEqual({ enabled: true, ...reviewed });
     expect((init.headers as Record<string, string>)["X-Step-Up-Proof"]).toBe("one-use");
 
     mock.mockImplementation(() => new Response(null, { status: 204 }));

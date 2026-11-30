@@ -74,7 +74,13 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname, method = init.method ?? "GET";
     let value: unknown = {}, status = 200;
-    if (path.endsWith("/meta")) value = { unlock_days: 30, llm_available: true, llm_provider_name: "Native LLM", sharing_available: true, audio_available: true, stt_provider_name: "Native transcription" };
+    if (path.endsWith("/meta")) value = {
+      unlock_days: 30, sharing_available: true,
+      llm_available: true, llm_provider_name: "Native LLM", llm_data_retention: "Native translation retention",
+      llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3",
+      audio_available: true, stt_provider_name: "Native transcription", stt_data_retention: "Native voice retention",
+      stt_policy_fingerprint: "b".repeat(64), stt_disclosure_version: "v2",
+    };
     else if (path.endsWith("/auth/key-envelope")) value = { key_scheme: "v1", salt: SALT.toString("base64"), kdf_params: null, wrapped_data_key: null };
     else if (path.endsWith("/account/llm-consent") || path.endsWith("/account/voice-consent")) {
       const isVoice = path.endsWith("/account/voice-consent");

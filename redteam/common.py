@@ -188,6 +188,20 @@ def auth_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+async def reviewed_provider_terms(client, provider: str) -> dict[str, str]:
+    """Read the terms for a synthetic account's explicit provider opt-in."""
+    response = await client.get("/api/v1/meta")
+    response.raise_for_status()
+    metadata = response.json()
+    fingerprint = metadata[f"{provider}_policy_fingerprint"]
+    disclosure = metadata[f"{provider}_disclosure_version"]
+    assert isinstance(fingerprint, str) and isinstance(disclosure, str)
+    return {
+        "reviewed_policy_fingerprint": fingerprint,
+        "reviewed_disclosure_version": disclosure,
+    }
+
+
 async def direct_insert_entry(app, user_id: str, data_key: bytes, text: str,
                               entry_date: date, cid: str | None = None,
                               sentiment: float | None = None) -> str:

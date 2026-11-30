@@ -50,7 +50,9 @@ def _locked_out_flag(user_id: str) -> bool:
 @pytest.mark.asyncio
 class TestTranscriptionDispatchIsFenced:
     async def test_stt_round_trip_holds_the_lifecycle_lock(self, client, settings, monkeypatch):
+        settings.llm_url = "https://translation.example.test/v1"
         emu = await _voice_ready(client, settings, "fence-stt")
+        await _grant_llm_consent(client, emu)
         assert emu.user_id
 
         observed: dict[str, bool] = {}

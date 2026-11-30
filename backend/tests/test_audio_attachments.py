@@ -24,7 +24,12 @@ from sqlalchemy import select, update
 
 from app.models import AccessLog, AudioAttachment, Consent, Entry, User, utcnow
 from app.services.audio_store import LocalAudioStore, sweep_expired_audio
-from tests.helpers import ClientEmulator, TherapistEmulator, patient_wrap_for
+from tests.helpers import (
+    ClientEmulator,
+    TherapistEmulator,
+    patient_wrap_for,
+    reviewed_provider_terms,
+)
 
 TODAY = date.today()
 
@@ -47,7 +52,11 @@ async def _voice_ready(client, settings, name="vuser") -> ClientEmulator:
     response = await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     assert response.status_code == 200, response.text
     return emu
@@ -367,7 +376,11 @@ async def test_storage_unconfigured_is_503(client, settings):
     await client.put(
         "/api/account/voice-consent",
         headers=emu.headers,
-        json={"enabled": True, "verifier": emu.auth_key_b64},
+        json={
+            "enabled": True,
+            "verifier": emu.auth_key_b64,
+            **(await reviewed_provider_terms(client, "stt")),
+        },
     )
     response = await client.post(
         "/api/v1/audio/attachments",

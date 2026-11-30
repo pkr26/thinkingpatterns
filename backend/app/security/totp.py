@@ -32,6 +32,7 @@ import secrets
 import struct
 import time
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .kdf import hkdf_sha256
@@ -148,7 +149,7 @@ def wrap_secret(secret: bytes, token_secret: str) -> str:
     return WRAP_PREFIX + base64.b64encode(nonce + sealed).decode("ascii")
 
 
-def unwrap_secret(blob: str | None, token_secret: str) -> bytes | None:
+def unwrap_secret(blob: str | None, token_secret: str, previous_secret: str = "") -> bytes | None:
     """None for absent/garbage — callers decide how to fail closed."""
     if not blob or not blob.startswith(WRAP_PREFIX):
         return None
@@ -158,7 +159,10 @@ def unwrap_secret(blob: str | None, token_secret: str) -> bytes | None:
         return None
     if len(raw) < 12 + 16:  # nonce + minimum GCM tag
         return None
-    try:
-        return AESGCM(_server_key(token_secret)).decrypt(raw[:12], raw[12:], b"totp")
-    except Exception:  # noqa: BLE001 - any AEAD failure means "not the key"
-        return None
+    for candidate in (token_secret, previous_secret):
+        if candidate:
+            try:
+                return AESGCM(_server_key(candidate)).decrypt(raw[:12], raw[12:], b"totp")
+            except InvalidTag:
+                continue
+    return None

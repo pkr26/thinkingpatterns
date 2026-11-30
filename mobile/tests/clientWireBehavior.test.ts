@@ -8,6 +8,8 @@ import { __resetLocalKeyLifecycleForTests } from "../src/localWriteGuard";
 const ORIGIN = "http://localhost:8000";
 const USER = "a".repeat(32);
 const params = { algorithm: "pbkdf2-sha256" as const, version: 1, iterations: 600000 };
+const llmReview = { reviewed_policy_fingerprint: "a".repeat(64), reviewed_disclosure_version: "v3" };
+const voiceReview = { reviewed_policy_fingerprint: "b".repeat(64), reviewed_disclosure_version: "v2" };
 function response(body: unknown, status = 200, headers: Record<string, string> = {}) {
   const result = new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
   Object.defineProperty(result, "url", { value: ORIGIN + "/api/v1/meta" });
@@ -47,8 +49,8 @@ describe("mobile wire requests", () => {
     ["account export", () => api.exportAccount(), "GET", "/account/export", undefined],
     ["account deletion", () => api.deleteAccount("delete-proof"), "DELETE", "/account", undefined, { "X-Account-Verifier": "delete-proof" }],
     ["LLM consent read", () => api.getLlmConsent(), "GET", "/account/llm-consent", undefined],
-    ["LLM consent enable", () => api.setLlmConsent(true, "llm-proof"), "PUT", "/account/llm-consent", { enabled: true, verifier: "llm-proof" }],
-    ["LLM consent disable", () => api.setLlmConsent(false, "llm-proof"), "PUT", "/account/llm-consent", { enabled: false, verifier: "llm-proof" }],
+    ["LLM consent enable", () => api.setLlmConsent(true, "llm-proof", undefined, llmReview), "PUT", "/account/llm-consent", { enabled: true, verifier: "llm-proof", ...llmReview }],
+    ["LLM consent disable", () => api.setLlmConsent(false, "llm-proof", undefined, llmReview), "PUT", "/account/llm-consent", { enabled: false, verifier: "llm-proof" }],
     ["credential rotation", () => api.rotateCredential("old-proof", "new-salt", "new-proof"), "PUT", "/account/credential", { verifier: "old-proof", new_salt: "new-salt", new_verifier: "new-proof" }],
     ["password envelope rotation", () => api.changePassword("old", "salt", "new", "wrapped", "processing", params), "PUT", "/account/password", { verifier: "old", new_salt: "salt", new_verifier: "new", wrapped_data_key: "wrapped", new_kdf_params: params }, { "X-Processing-Token": "processing" }],
     ["password rotation retaining cost", () => api.changePassword("old", "salt", "new", "wrapped", "processing"), "PUT", "/account/password", { verifier: "old", new_salt: "salt", new_verifier: "new", wrapped_data_key: "wrapped" }, { "X-Processing-Token": "processing" }],
@@ -67,8 +69,8 @@ describe("mobile wire requests", () => {
     ["recording read", () => api.fetchAudioAttachment("a/b ?"), "GET", "/audio/attachments/a%2Fb%20%3F", undefined],
     ["recording removal", () => api.deleteAudioAttachment("a/b ?"), "DELETE", "/audio/attachments/a%2Fb%20%3F", undefined],
     ["voice consent read", () => api.getVoiceConsent(), "GET", "/account/voice-consent", undefined],
-    ["voice consent enable", () => api.setVoiceConsent(true, "voice-verifier"), "PUT", "/account/voice-consent", { enabled: true, verifier: "voice-verifier" }],
-    ["voice consent disable", () => api.setVoiceConsent(false, "voice-verifier"), "PUT", "/account/voice-consent", { enabled: false, verifier: "voice-verifier" }],
+    ["voice consent enable", () => api.setVoiceConsent(true, "voice-verifier", undefined, voiceReview), "PUT", "/account/voice-consent", { enabled: true, verifier: "voice-verifier", ...voiceReview }],
+    ["voice consent disable", () => api.setVoiceConsent(false, "voice-verifier", undefined, voiceReview), "PUT", "/account/voice-consent", { enabled: false, verifier: "voice-verifier" }],
     ["recording sharing", () => api.setShareVoice("a/b ?", true, "share-verifier"), "PUT", "/consents/a%2Fb%20%3F/share-voice", { enabled: true }, { "X-Account-Verifier": "share-verifier" }],
     ["entry update", () => api.updateEntry("entry_1", "sealed", "2026-10-04", 3), "PUT", "/entries/entry_1", { blob: "sealed", entry_date: "2026-10-04", content_version: 3 }],
     ["entry update without version", () => api.updateEntry("entry_1", "sealed", "2026-10-04"), "PUT", "/entries/entry_1", { blob: "sealed", entry_date: "2026-10-04" }],

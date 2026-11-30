@@ -346,11 +346,13 @@ def test_translation_degraded_modes_and_operational_failure_logs(monkeypatch, ca
     assert asyncio.run(stt.translate_to_english(settings, "private", "es")) is None
     assert calls == []
     settings.llm_url = "https://translation.invalid/v1/"
+    assert asyncio.run(stt.translate_to_english(settings, "private", None)) is None
+    assert calls == []
     assert (
-        asyncio.run(stt.translate_to_english(settings, "private", None))
+        asyncio.run(stt.translate_to_english(settings, "private", "es"))
         == "y" * 100_000
     )
-    assert json.loads(calls[-1]["messages"][1]["content"])["source_language"] == "auto"
+    assert json.loads(calls[-1]["messages"][1]["content"])["source_language"] == "es"
     for invalid in ("y" * 100_001, None, [], {}, "", "\x00\t"):
         body[0] = {
             "choices": [{"finish_reason": "stop", "message": {"content": invalid}}]
@@ -431,7 +433,7 @@ def test_provider_disclosure_fingerprint_and_current_persisted_consent(
         "provider": "Released provider",
         "retention": "no retention 雪",
         "version": "current",
-        "disclosure": "v2",
+        "disclosure": "v2" if provider == "stt" else "v3",
     }
     expected = hashlib.sha256(
         json.dumps(expected_policy, sort_keys=True, separators=(",", ":")).encode()
@@ -441,7 +443,7 @@ def test_provider_disclosure_fingerprint_and_current_persisted_consent(
     user = SimpleNamespace(
         **{
             permission: True,
-            permission + "_disclosure": "v2",
+            permission + "_disclosure": expected_policy["disclosure"],
             permission + "_policy": expected,
         }
     )
