@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,6 +15,58 @@ import pytest
 def backend_imports(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "backend"))
     monkeypatch.setenv("MINDPATTERN_ENV", "development")
+
+
+@pytest.mark.parametrize("override", ["", "/fixture/private"])
+def test_single_process_guard_requests_private_file_and_directory_modes(
+    monkeypatch, override
+):
+    from app import singleprocess
+
+    expected_dir = override or "/fixture/mindpattern-42"
+    directory = SimpleNamespace(
+        environ={singleprocess.LOCK_DIR_ENV: override},
+        path=os.path,
+        getuid=lambda: 42,
+        getpid=lambda: 53,
+        makedirs=Mock(),
+        chmod=Mock(),
+        open=Mock(return_value=17),
+        stat=lambda path: SimpleNamespace(st_ino=7),
+        fstat=lambda fd: SimpleNamespace(st_ino=7),
+        ftruncate=Mock(),
+        write=lambda fd, content: len(content),
+        close=Mock(),
+        O_RDWR=os.O_RDWR,
+        O_CREAT=os.O_CREAT,
+        O_NOFOLLOW=os.O_NOFOLLOW,
+    )
+    file_lock = SimpleNamespace(
+        LOCK_EX=singleprocess.fcntl.LOCK_EX,
+        LOCK_NB=singleprocess.fcntl.LOCK_NB,
+        LOCK_UN=singleprocess.fcntl.LOCK_UN,
+        flock=Mock(),
+    )
+    monkeypatch.setattr(singleprocess, "os", directory)
+    monkeypatch.setattr(singleprocess, "fcntl", file_lock)
+    monkeypatch.setattr(
+        singleprocess, "tempfile", SimpleNamespace(gettempdir=lambda: "/fixture")
+    )
+    monkeypatch.setattr(singleprocess, "_held", {})
+    endpoint = "sqlite:///fixture.sqlite"
+    try:
+        path = singleprocess.acquire_single_process_lock("synthetic", endpoint)
+        assert os.path.dirname(path) == expected_dir
+        directory.makedirs.assert_called_once_with(
+            expected_dir, mode=0o700, exist_ok=True
+        )
+        directory.chmod.assert_called_once_with(expected_dir, 0o700)
+        directory.open.assert_called_once_with(
+            path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600
+        )
+    finally:
+        singleprocess.release_single_process_lock("synthetic", endpoint)
+    directory.close.assert_called_once_with(17)
 
 
 def test_inner_dedicated_release_retains_the_outer_guard_before_foreign_overflow():

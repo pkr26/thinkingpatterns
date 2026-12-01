@@ -12,6 +12,7 @@ import json
 import os
 import warnings
 from pathlib import Path
+from typing import get_type_hints
 
 import pytest
 
@@ -732,3 +733,86 @@ def test_defensive_keyring_and_minimum_refusals_keep_named_diagnostics(monkeypat
     assert (
         str(caught.value) == "MINDPATTERN_DECOY_SECRET must be at least 32 characters"
     )
+
+
+def test_process_default_is_a_resolved_settings_instance(monkeypatch):
+    config = _config(monkeypatch)
+    assert isinstance(config.settings, config.Settings)
+
+
+def test_optional_deployment_fields_preserve_their_types(monkeypatch):
+    config = _config(monkeypatch)
+    hints = get_type_hints(config.Settings)
+    assert hints["scrypt_legacy_n"] == int | None
+    assert hints["audio_enabled"] == bool | None
+    assert hints["therapist_sharing_enabled"] == bool | None
+
+
+def test_rotation_settings_keep_a_normalized_schedule_and_named_refusals(monkeypatch):
+    config = _config(monkeypatch)
+    settings = config.Settings(
+        environment="development",
+        scrypt_n=131072,
+        scrypt_legacy_n=32768,
+        scrypt_previous_ns=[65536, 262144, 65536],
+        totp_wrap_secret_explicit="w" * 32,
+        totp_wrap_previous_secret="  " + "p" * 32 + "\n",
+    )
+    assert settings.scrypt_verification_costs == (32768, 65536, 131072, 262144)
+    assert settings.totp_wrap_previous_secret == "p" * 32
+
+    for previous in ("p" * 31, "w" * 32):
+        with pytest.raises(RuntimeError) as caught:
+            config.Settings(
+                environment="development",
+                totp_wrap_secret_explicit="w" * 32,
+                totp_wrap_previous_secret=previous,
+            )
+        assert str(caught.value) == (
+            "MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET must be at least 32 characters "
+            "and differ from the current TOTP wrapping secret"
+        )
+
+    for field, invalid in (("scrypt_legacy_n", 16384), ("scrypt_previous_ns", [16384])):
+        with pytest.raises(RuntimeError) as caught:
+            config.Settings(environment="development", **{field: invalid})
+        assert str(caught.value) == (
+            f"{field} must be a power of two between 32768 and 262144 (got 16384)"
+        )
+    monkeypatch.setenv("MINDPATTERN_SCRYPT_PREVIOUS_NS", "not-an-integer")
+    with pytest.raises(ValueError) as caught:
+        config.Settings.from_env()
+    assert str(caught.value) == "MINDPATTERN_SCRYPT_PREVIOUS_NS must contain integers"
+
+
+def test_malformed_audit_keys_keep_their_diagnostic_chain(monkeypatch):
+    config = _config(monkeypatch)
+    for malformed in ("a" * 63, "a" * 63 + "X"):
+        with pytest.raises(RuntimeError) as caught:
+            config.Settings(
+                environment="development", audit_mac_secret_explicit=malformed
+            )
+        assert (
+            str(caught.value)
+            == "MINDPATTERN_AUDIT_MAC_SECRET must be 32 bytes of hex (64 chars)"
+        )
+        assert caught.value.__cause__ is None
+
+    settings = config.Settings(
+        environment="development",
+        audit_mac_key_version=2,
+        audit_mac_secret_explicit="ef" * 32,
+    )
+    malformed_hex = "ab" * 32 + ":trailing"
+    settings.audit_mac_previous_secrets_explicit = f"1:{malformed_hex}"
+    with pytest.raises(RuntimeError) as caught:
+        _ = settings.audit_mac_keyring
+    assert (
+        str(caught.value)
+        == "MINDPATTERN_AUDIT_MAC_PREVIOUS_SECRETS must contain version:64-hex-key entries"
+    )
+    with pytest.raises(ValueError) as invalid_hex:
+        bytes.fromhex(malformed_hex)
+    cause = caught.value.__cause__
+    assert isinstance(cause, ValueError)
+    assert cause.args == invalid_hex.value.args

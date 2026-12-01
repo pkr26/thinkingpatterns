@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.security import kdf
+from app.security import crypto, kdf
 
 VECTORS_PATH = Path(__file__).resolve().parents[2] / "shared" / "vectors.json"
 
@@ -139,7 +139,7 @@ def test_vector_file_is_committed():
 
 @pytest.mark.slow
 def test_pinned_production_vectors():
-    """Both vectors must reproduce byte-for-byte at 600k iterations.
+    """Each vector pins the key schedule and opens its committed ciphertext.
 
     Hard failure, never a silent skip (L-41): the file's presence and shape
     are pinned by test_vector_file_is_committed above — fast and on every
@@ -152,9 +152,14 @@ def test_pinned_production_vectors():
     )
     data = json.loads(VECTORS_PATH.read_text())
     assert len(data["vectors"]) >= 2
-    for vector in data["vectors"]:
+    for index, vector in enumerate(data["vectors"]):
         salt = base64.b64decode(vector["salt"])
         master = kdf.derive_master_key(vector["password"], salt, vector["iterations"])
         assert base64.b64encode(master).decode() == vector["master_key"]
         assert base64.b64encode(kdf.derive_auth_key(master)).decode() == vector["auth_key"]
-        assert base64.b64encode(kdf.derive_data_key(master)).decode() == vector["data_key"]
+        data_key = kdf.derive_data_key(master)
+        assert base64.b64encode(data_key).decode() == vector["data_key"]
+        plaintext = crypto.decrypt(
+            data_key, base64.b64decode(vector["blob"]), base64.b64decode(vector["aad"])
+        )
+        assert plaintext == base64.b64decode(vector["plaintext"]), f"shared vector {index}"

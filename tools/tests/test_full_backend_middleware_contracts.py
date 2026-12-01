@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -909,22 +911,96 @@ async def test_decimal_framing_accepts_zero_and_nine_digits(length):
 
 
 @pytest.mark.asyncio
-async def test_exhausted_positive_body_deadline_refuses_before_reading():
-    from app.middleware import HardeningMiddleware
+async def test_exhausted_positive_body_deadline_refuses_before_reading(monkeypatch):
+    from app import middleware
 
     async def app(scope, receive, send):
         pytest.fail("an already exhausted body budget must refuse before dispatch")
 
-    # A positive interval smaller than the monotonic clock's precision is
-    # already exhausted before the first receive, rather than in wait_for.
+    async def late_wait(awaitable, *, timeout):
+        awaitable.close()
+        pytest.fail("an exhausted deadline must not schedule a receive")
+
+    ticks = iter((10.0, 11.0))
+    clock = SimpleNamespace(time=lambda: next(ticks))
+    monkeypatch.setattr(
+        middleware,
+        "asyncio",
+        SimpleNamespace(
+            current_task=asyncio.current_task,
+            get_running_loop=lambda: clock,
+            wait_for=late_wait,
+        ),
+    )
     _, sent, reads = await exchange(
-        HardeningMiddleware(app, 4, body_read_timeout_seconds=1e-300)
+        middleware.HardeningMiddleware(app, 4, body_read_timeout_seconds=1.0)
     )
     assert sent[0]["status"] == 408 and reads == 0
     assert json.loads(sent[1]["body"]) == {
         "detail": "request body timed out",
         "code": "request_timeout",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/healthz", "/readyz"])
+async def test_health_requests_preserve_caller_owned_task_registration(path):
+    from app.middleware import HardeningMiddleware
+
+    tasks = set()
+    expected = []
+
+    async def app(scope, receive, send):
+        task = asyncio.current_task()
+        assert task not in tasks
+        tasks.add(task)
+        expected.append(task)
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    _, sent, reads = await exchange(
+        HardeningMiddleware(app, 4, request_tasks=tasks), path=path
+    )
+    assert sent[0]["status"] == 200 and reads == 1
+    assert tasks == set(expected)
+
+
+def _check_allowed_origin_with_codec_validation():
+    from app.middleware import HardeningMiddleware
+
+    assert sys.flags.dev_mode
+    origin = b"https://client.example"
+    middleware = HardeningMiddleware(None, 4, cors_origins=[origin.decode("ascii")])
+    assert middleware._cors_extra_headers([(b"origin", origin)]) == [
+        (b"vary", b"Origin"),
+        (b"access-control-allow-origin", origin),
+    ]
+
+
+def test_allow_listed_origin_encodes_under_python_development_mode():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-X",
+            "dev",
+            "-c",
+            (
+                "import runpy, sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "runpy.run_path(sys.argv[2])['_check_allowed_origin_with_codec_validation']()\n"
+            ),
+            str(BACKEND),
+            str(Path(__file__).resolve()),
+        ],
+        env={"MINDPATTERN_ENV": "development"},
+        timeout=15,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.asyncio

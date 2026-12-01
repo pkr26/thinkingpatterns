@@ -11,6 +11,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -49,6 +50,87 @@ def _settings(root="", **changes):
     }
     values.update(changes)
     return SimpleNamespace(**values)
+
+
+def test_local_inventory_rebuild_reports_the_exact_repeated_integrity_failure(
+    monkeypatch, tmp_path
+):
+    module = _storage(monkeypatch)
+    monkeypatch.setattr(Path, "mkdir", Mock())
+    store = module.LocalAudioStore(str(tmp_path / "recordings"))
+    assert store._manifest_path == store.root / ".mindpattern-audio-inventory.sqlite3"
+    connections = [Mock(), Mock()]
+    for connection in connections:
+        connection.execute.return_value.fetchone.return_value = ("corrupt",)
+    connect = Mock(side_effect=connections)
+    monkeypatch.setattr(
+        module,
+        "sqlite3",
+        SimpleNamespace(connect=connect, DatabaseError=sqlite3.DatabaseError),
+    )
+    reset = Mock()
+    monkeypatch.setattr(store, "_reset_manifest_unlocked", reset)
+
+    with (
+        pytest.raises(
+            sqlite3.DatabaseError, match="^inventory index integrity check failed$"
+        ),
+        store._manifest_connection_unlocked(),
+    ):
+        pytest.fail("unhealthy inventory was opened")
+
+    reset.assert_called_once_with()
+    assert len(connect.call_args_list) == 2
+    for call, connection in zip(connect.call_args_list, connections, strict=True):
+        assert call.args == (store.root / ".mindpattern-audio-inventory.sqlite3",)
+        connection.close.assert_called_once_with()
+
+
+def test_local_put_stages_and_promotes_one_atomically_named_temporary_object(
+    monkeypatch, tmp_path
+):
+    module = _storage(monkeypatch)
+    monkeypatch.setattr(Path, "mkdir", Mock())
+    store = module.LocalAudioStore(str(tmp_path / "recordings"))
+    identifier = "a" * 32
+    monkeypatch.setattr(
+        module, "uuid", SimpleNamespace(uuid4=lambda: SimpleNamespace(hex=identifier))
+    )
+    events = []
+
+    def write(path, blob):
+        events.append(("write", path, blob))
+
+    def unlink(path, *, missing_ok):
+        events.append(("cleanup", path, missing_ok))
+
+    monkeypatch.setattr(Path, "write_bytes", write)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(
+        module,
+        "os",
+        SimpleNamespace(
+            replace=lambda src, dest: events.append(("promote", src, dest))
+        ),
+    )
+    monkeypatch.setattr(
+        store,
+        "_manifest_upsert_unlocked",
+        lambda key, path: events.append(("index", key, path)),
+    )
+    key = "owner/recording.bin"
+    opaque = b"synthetic encrypted recording"
+
+    asyncio.run(store.put(key, opaque))
+
+    final = store.root / key
+    temporary = final.with_name(f"{final.name}.{identifier}.tmp")
+    assert events == [
+        ("write", temporary, opaque),
+        ("promote", temporary, final),
+        ("index", key, final),
+        ("cleanup", temporary, True),
+    ]
 
 
 def test_storage_selection_configuration_identity_and_authenticated_locator(
@@ -1689,13 +1771,21 @@ def test_compatibility_sweep_skips_first_wrong_target_and_deletes_later_match(
     async def exercise(session, maker):
         session.add(_user(models))
         for n, (key, backend, target) in enumerate(cases):
-            session.add(models.AudioAttachment(
-                id=key, user_id="patient", client_entry_id=key,
-                backend=backend, storage_key="audio/" + key + ".enc",
-                storage_locator=target, size_bytes=30,
-                mime_type="audio/webm", duration_seconds=1,
-                created_at=NOW, expires_at=NOW - timedelta(seconds=2 - n),
-            ))
+            session.add(
+                models.AudioAttachment(
+                    id=key,
+                    user_id="patient",
+                    client_entry_id=key,
+                    backend=backend,
+                    storage_key="audio/" + key + ".enc",
+                    storage_locator=target,
+                    size_bytes=30,
+                    mime_type="audio/webm",
+                    duration_seconds=1,
+                    created_at=NOW,
+                    expires_at=NOW - timedelta(seconds=2 - n),
+                )
+            )
         await session.commit()
         native_scalars = session.scalars
         queried = []
@@ -1716,10 +1806,18 @@ def test_compatibility_sweep_skips_first_wrong_target_and_deletes_later_match(
         assert queried == [True]
         assert (store.root / "audio/bad.enc").exists()
         assert not (store.root / "audio/good.enc").exists()
-        assert await session.get(models.AudioDeletion, tombstone_ids[0],
-                                 populate_existing=True) is not None
-        assert await session.get(models.AudioDeletion, tombstone_ids[1],
-                                 populate_existing=True) is None
+        assert (
+            await session.get(
+                models.AudioDeletion, tombstone_ids[0], populate_existing=True
+            )
+            is not None
+        )
+        assert (
+            await session.get(
+                models.AudioDeletion, tombstone_ids[1], populate_existing=True
+            )
+            is None
+        )
         assert await session.get(models.AudioAttachment, "bad") is None
         assert await session.get(models.AudioAttachment, "good") is None
         await session.refresh(await session.get(models.User, "patient"))

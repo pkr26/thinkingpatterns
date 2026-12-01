@@ -33,6 +33,7 @@ async def test_public_transcription_maps_each_supported_mime_to_the_provider(mon
         return {"text": "Hello world", "language": "English"}
 
     client = stt.SpeechToText(PROVIDER_URL, "test-key")
+    assert client.name == "stt"
     monkeypatch.setattr(client, "_post_audio", record)
     for mime, extension in mimes.items():
         if mime == "notes":
@@ -146,7 +147,11 @@ async def test_transcription_rejects_invalid_response_lengths(
 @pytest.mark.parametrize("body", [b"", b"[]", b"null"])
 async def test_transcription_rejects_missing_json_object(provider_transport, body):
     provider_transport(lambda request: httpx.Response(200, content=body))
-    with pytest.raises(ValueError):
+    if body:
+        expected_error = pytest.raises(ValueError, match=r"^STT response must be a JSON object$")
+    else:
+        expected_error = pytest.raises(json.JSONDecodeError)
+    with expected_error:
         await stt.SpeechToText(PROVIDER_URL, "test-key").transcribe(b"audio", "audio/webm")
 
 
@@ -227,6 +232,27 @@ async def test_translation_posts_bounded_text_with_language_context(
 
     monkeypatch.setattr(LLMAnalyzer, "_post", post)
     assert await stt.translate_to_english(settings, text, language) == "A quiet day."
+
+
+@pytest.mark.parametrize(
+    ("padding", "accepted"),
+    [pytest.param(" ", True, id="at-limit"), pytest.param("  ", False, id="over-limit")],
+)
+async def test_translation_applies_output_limit_before_whitespace_cleanup(
+    settings, monkeypatch, padding, accepted
+):
+    settings.llm_url = "https://translation.example.test/v1"
+    # Both replies clean to the same text. Only their raw lengths differ.
+    translation = "a" * 99_999
+
+    def post(self, payload):
+        return {
+            "choices": [{"finish_reason": "stop", "message": {"content": translation + padding}}]
+        }
+
+    monkeypatch.setattr(LLMAnalyzer, "_post", post)
+    result = await stt.translate_to_english(settings, "Un día tranquilo.", "es")
+    assert result == (translation if accepted else None)
 
 
 async def test_translation_skips_ineligible_and_unconfigured_input(settings, monkeypatch):

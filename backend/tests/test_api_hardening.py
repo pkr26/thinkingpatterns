@@ -844,7 +844,7 @@ async def test_entry_mutations_serialize_with_account_deletion(
     """An entry mutation that won the lifecycle fence completes before the
     account cascade; deletion then removes every resulting row without a
     stale-instance/FK 500. All three write routes use the same fence."""
-    from app.api import entries as entries_api
+    from app.api import account as account_api, entries as entries_api
     from app.locks import lifecycle_locks
 
     emu = ClientEmulator(f"entrydelete{operation}", "pw-entry-delete-race")
@@ -856,6 +856,8 @@ async def test_entry_mutations_serialize_with_account_deletion(
     real_fresh = entries_api._fresh_active_entry_user
     entered = asyncio.Event()
     release = asyncio.Event()
+    deletion_started_waiting = asyncio.Event()
+    fence_key = f"llm-lifecycle:{emu.user_id}"
 
     async def paused_fresh(*args, **kwargs):
         fresh = await real_fresh(*args, **kwargs)
@@ -863,7 +865,18 @@ async def test_entry_mutations_serialize_with_account_deletion(
         await release.wait()
         return fresh
 
+    @asynccontextmanager
+    async def observe_deletion_fence(key):
+        if key == fence_key:
+            # The real hold registers the waiter before it suspends.
+            deletion_started_waiting.set()
+        async with lifecycle_locks.hold(key) as lock:
+            yield lock
+
     monkeypatch.setattr(entries_api, "_fresh_active_entry_user", paused_fresh)
+    monkeypatch.setattr(
+        account_api, "lifecycle_locks", SimpleNamespace(hold=observe_deletion_fence)
+    )
     if operation == "create":
         mutation = asyncio.create_task(
             client.post(
@@ -891,29 +904,30 @@ async def test_entry_mutations_serialize_with_account_deletion(
         mutation = asyncio.create_task(
             client.delete(f"/api/entries/{entry_id}", headers=emu.headers)
         )
-    await asyncio.wait_for(entered.wait(), timeout=2)
-    deletion = asyncio.create_task(
-        client.request(
-            "DELETE",
-            "/api/account",
-            headers=emu.headers,
-            json={"verifier": emu.auth_key_b64},
+    tasks = [mutation]
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=10)
+        deletion = asyncio.create_task(
+            client.request(
+                "DELETE",
+                "/api/account",
+                headers=emu.headers,
+                json={"verifier": emu.auth_key_b64},
+            )
         )
-    )
-    key = f"llm-lifecycle:{emu.user_id}"
-    for _ in range(200):
-        entry = lifecycle_locks._locks.get(key)  # noqa: SLF001 - lock-order regression
-        if entry is not None and entry.refs >= 2:
-            break
-        await asyncio.sleep(0.005)
-    else:
+        tasks.append(deletion)
+        await asyncio.wait_for(deletion_started_waiting.wait(), timeout=10)
+        entry = lifecycle_locks._locks.get(fence_key)  # noqa: SLF001 - lock-order regression
+        assert entry is not None and entry.refs >= 2
+        assert not deletion.done()
         release.set()
-        await asyncio.gather(mutation, deletion)
-        raise AssertionError("account deletion never queued behind entry mutation")
-    assert deletion.done() is False
-
-    release.set()
-    mutation_response, deletion_response = await asyncio.gather(mutation, deletion)
+        mutation_response, deletion_response = await asyncio.gather(mutation, deletion)
+    finally:
+        release.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     assert mutation_response.status_code == expected_status, mutation_response.text
     assert deletion_response.status_code == 204, deletion_response.text
     stale = await client.get("/api/entries", headers=emu.headers)

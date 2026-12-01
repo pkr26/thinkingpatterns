@@ -3,9 +3,56 @@
 import json
 import os
 import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
-from app.models import Entry
+import pytest
+from sqlalchemy import select
+
+from app import models
+from app.models import Entry, EntryGuardBootstrap
 from app.security import crypto, entry_guard
+
+
+@pytest.mark.asyncio
+async def test_trusted_entry_bootstrap_advances_each_page_before_marking_complete(monkeypatch):
+    now = datetime(2026, 10, 6, tzinfo=timezone.utc)
+    monkeypatch.setattr(models, "utcnow", lambda: now)
+    marker = EntryGuardBootstrap(id=1, completed_at=None)
+    entries = [Entry(id=identifier, aad_guard_version=0) for identifier in ("e1", "e2")]
+    expected_pages = iter([(None, entries[:1]), ("e1", entries[1:]), ("e2", [])])
+    seal = Mock()
+    monkeypatch.setattr(entry_guard, "seal_entry_guard", seal)
+
+    async def scalars(query):
+        page = next(expected_pages, None)
+        assert page is not None, "bootstrap repeated an already consumed page"
+        cursor, records = page
+        expected = select(Entry).order_by(Entry.id).limit(1)
+        if cursor is not None:
+            expected = expected.where(Entry.id > cursor)
+        assert query.compare(expected), "bootstrap did not advance past the previous page"
+        return SimpleNamespace(all=lambda: records)
+
+    session = SimpleNamespace(
+        get=AsyncMock(return_value=marker),
+        scalars=AsyncMock(side_effect=scalars),
+        commit=AsyncMock(),
+    )
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    count = await entry_guard.bootstrap_trusted_entries(sessionmaker, object(), batch_size=1)
+
+    assert count == 2
+    assert next(expected_pages, None) is None
+    assert [call.args[0] for call in seal.call_args_list] == entries
+    assert session.commit.await_count == 3
+    assert marker.completed_at == now
 
 
 def test_native_guard_signs_an_authorized_unflushed_entry_with_the_default_version(settings):

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import hashlib
 import hmac
+from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import anyio
 import pytest
@@ -205,7 +208,12 @@ def test_decoy_salts_are_independent_stable_domain_separated_hmac_vectors():
         expected = b64(hmac.new(key, b"decoy:" + name.encode(), hashlib.sha256).digest()[:16])
         assert auth.decoy_salt(name, "secret") == expected
     keys = [auth.recovery_failure_key(name, "secret") for name in ["Ada", "ada", " Ada "]]
-    assert len(set(keys)) == 3 and all(isinstance(key, str) for key in keys)
+    recovery_key = hkdf("secret", b"mindpattern/recovery-rate-limit/v1")
+    expected_keys = [
+        "recovery-fail:" + hmac.new(recovery_key, name.encode(), hashlib.sha256).hexdigest()
+        for name in ["Ada", "ada", " Ada "]
+    ]
+    assert keys == expected_keys and len(set(keys)) == 3
 
 
 def test_verifier_hashing_delegates_shipped_memory_hard_parameters_and_explicit_factor(monkeypatch):
@@ -228,6 +236,106 @@ def test_verifier_hashing_delegates_shipped_memory_hard_parameters_and_explicit_
             dict(salt=b"server-salt", n=16384, r=8, p=1, maxmem=536870912),
         ),
     ]
+
+
+def test_auth_encoding_metadata_matches_the_supported_client_format():
+    assert auth.AUTH_KEY_SIZE == 32
+    assert auth.SALT_BYTES == 16
+    assert auth._b64_decode_error == (binascii.Error, ValueError)
+
+
+def test_verifier_cost_resolution_supports_minimal_and_rotating_settings():
+    current = SimpleNamespace(scrypt_n=131072)
+    rotating = SimpleNamespace(
+        scrypt_n=131072,
+        scrypt_verification_costs=(65536, 131072),
+        scrypt_legacy_n=65536,
+    )
+    assert auth.verifier_scrypt_cost(current, None) == 131072
+    assert auth.verifier_scrypt_cost(current, 131072) == 131072
+    assert auth.verifier_scrypt_cost(rotating, None) == 65536
+    assert auth.verifier_scrypt_cost(rotating, 131072) == 131072
+
+
+async def test_public_verifier_with_no_stored_comparison_never_reports_a_match(monkeypatch):
+    settings = SimpleNamespace(scrypt_n=16384, scrypt_verification_costs=(16384, 32768))
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    hash_verifier = AsyncMock(return_value=b"fixture")
+    compare = Mock()
+    monkeypatch.setattr(auth, "hash_verifier_off_loop", hash_verifier)
+    monkeypatch.setattr(auth, "hmac", SimpleNamespace(compare_digest=compare))
+
+    assert await auth._match_public_verifier(request, bytes(32)) is False
+
+    assert [call.kwargs["n"] for call in hash_verifier.await_args_list] == [16384, 32768]
+    compare.assert_not_called()
+
+
+async def test_recovery_hands_the_persisted_work_factor_to_verifier_adapter(monkeypatch):
+    class WorkFactorObserved(Exception):
+        pass
+
+    cost = 32768
+    metadata = SimpleNamespace(
+        token_epoch=2,
+        is_active=True,
+        role="user",
+        recovery_verifier=b"fixture",
+        recovery_salt=bytes(16),
+        recovery_wrapped_data_key=b"fixture",
+        recovery_verifier_n=cost,
+        recovery_scheme=2,
+    )
+    settings = SimpleNamespace(
+        decoy_secret="fixture", verifier_failure_limit=30, auth_rate_window=60
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: metadata))
+    )
+    verifier = AsyncMock(side_effect=WorkFactorObserved)
+    monkeypatch.setattr(auth, "auth_work_slot", lambda *_: nullcontext())
+    monkeypatch.setattr(auth, "recovery_failure_key", Mock(return_value="fixture"))
+    monkeypatch.setattr(auth, "check_keyed_limit_without_count", Mock())
+    monkeypatch.setattr(auth, "_close_read_transaction", AsyncMock())
+    monkeypatch.setattr(auth, "_match_public_verifier", verifier)
+    body = RecoveryLoginRequest(username=OWNER, verifier=b64(bytes(32)), scheme="v2")
+
+    with pytest.raises(WorkFactorObserved):
+        await auth.recover_login(body, request, session)
+
+    verifier.assert_awaited_once_with(
+        request, bytes(32), metadata.recovery_salt, metadata.recovery_verifier, cost
+    )
+
+
+async def test_login_normalizes_invalid_encoding_before_the_inert_verifier_adapter(monkeypatch):
+    request = object()
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: None))
+    )
+    verifier = AsyncMock(return_value=False)
+    monkeypatch.setattr(auth, "auth_work_slot", lambda *_: nullcontext())
+    monkeypatch.setattr(auth, "_close_read_transaction", AsyncMock())
+    monkeypatch.setattr(auth, "_match_public_verifier", verifier)
+
+    with pytest.raises(ApiError) as failure:
+        await auth.login(LoginRequest(username=OWNER, verifier="!"), request, session)
+
+    envelope(failure, 401, "invalid credentials", "invalid_credentials")
+    verifier.assert_awaited_once_with(request, b"")
+
+
+@pytest.mark.asyncio
+async def test_auth_work_slot_enters_and_releases_an_inert_admission_adapter():
+    slots = Mock()
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(auth_admission_limiter=slots))
+    )
+    async with auth.auth_work_slot(request):
+        slots.acquire_nowait.assert_called_once_with()
+        slots.release.assert_not_called()
+    slots.release.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

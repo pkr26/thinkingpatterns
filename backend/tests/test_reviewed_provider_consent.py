@@ -2,13 +2,17 @@
 
 import asyncio
 import base64
+from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy import select
 
 from app.api import account
+from app.deps import ApiError
 from app.models import AccessLog, ConsentEvent, User
+from app.schemas import LlmConsentRequest, VoiceConsentRequest
 from app.services import llm, stt
 from tests.helpers import ClientEmulator, reviewed_provider_terms
 
@@ -17,6 +21,67 @@ def configure_providers(settings):
     settings.audio_enabled = True
     settings.stt_url = "https://transcription.example.test/v1"
     settings.llm_url = "https://translation.example.test/v1"
+
+
+@pytest.mark.parametrize("kind", ["llm", "voice"])
+async def test_consent_grant_returns_timestamp_and_withdrawal_clears_evidence(
+    settings, monkeypatch, kind
+):
+    configure_providers(settings)
+    now = datetime(2026, 10, 4, tzinfo=UTC)
+    owner = User(id="a" * 32, role="user", token_epoch=1, is_active=True)
+    setattr(owner, f"{kind}_consent", False)
+    result = Mock()
+    result.scalars.return_value.first.return_value = owner
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=result), add=Mock(), commit=AsyncMock()
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    monkeypatch.setattr(account, "_require_step_up_or_verifier", AsyncMock())
+    monkeypatch.setattr(account, "append_access_log", AsyncMock())
+    monkeypatch.setattr(account, "add_consent_event", AsyncMock())
+    monkeypatch.setattr(account, "utcnow", lambda: now)
+
+    if kind == "llm":
+        handler, body_model = account.set_llm_consent, LlmConsentRequest
+        disclosure, policy = llm.LLM_DISCLOSURE_VERSION, llm.processing_policy_fingerprint(settings)
+        assert account.LLM_DISCLOSURE_VERSION == disclosure
+    else:
+        handler, body_model = account.set_voice_consent, VoiceConsentRequest
+        disclosure, policy = stt.STT_DISCLOSURE_VERSION, stt.processing_policy_fingerprint(settings)
+        assert account.VOICE_DISCLOSURE_VERSION == disclosure
+
+    grant = body_model(
+        enabled=True, reviewed_policy_fingerprint=policy, reviewed_disclosure_version=disclosure
+    )
+    granted = await handler(grant, request, owner, session, None)
+    assert granted.enabled and granted.active_for_current_policy
+    assert getattr(granted, f"{kind}_consent_at") == now
+    assert getattr(granted, f"{kind}_consent_disclosure") == disclosure
+    assert getattr(granted, f"{kind}_consent_policy") == policy
+
+    with pytest.raises(ApiError) as review:
+        await handler(body_model(enabled=True), request, owner, session, None)
+    assert review.value.status_code == 409
+    assert review.value.code == "consent_review_required"
+    assert (
+        review.value.detail == "review the current third-party processing terms and confirm again"
+    )
+
+    if kind == "voice":
+        settings.audio_enabled = False
+        with pytest.raises(ApiError) as unavailable:
+            await handler(grant, request, owner, session, None)
+        assert unavailable.value.status_code == 409
+        assert unavailable.value.code == "stt_unavailable"
+
+    withdrawn = await handler(body_model(enabled=False), request, owner, session, None)
+    assert not withdrawn.enabled and not withdrawn.active_for_current_policy
+    for suffix in ("at", "disclosure", "policy"):
+        field = f"{kind}_consent_{suffix}"
+        assert getattr(withdrawn, field) is None
+        assert getattr(owner, field) is None
+    assert session.commit.await_count == 2
 
 
 async def evidence(app, owner_id, kind):

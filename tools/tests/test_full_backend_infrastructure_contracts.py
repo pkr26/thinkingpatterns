@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import stat
@@ -19,6 +20,210 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 def backend_imports(monkeypatch):
     monkeypatch.syspath_prepend(str(BACKEND))
     monkeypatch.setenv("MINDPATTERN_ENV", "development")
+
+
+@pytest.mark.asyncio
+async def test_postgres_ownership_guard_uses_the_released_lock_and_reports_conflict():
+    from unittest.mock import AsyncMock
+
+    from app import main
+
+    connection = SimpleNamespace(
+        exec_driver_sql=AsyncMock(return_value=SimpleNamespace(scalar=lambda: True)),
+        commit=AsyncMock(),
+        close=AsyncMock(),
+    )
+    engine = SimpleNamespace(
+        dialect=SimpleNamespace(name="postgresql"),
+        connect=AsyncMock(return_value=connection),
+    )
+    assert await main._acquire_cross_host_guard(engine) is connection
+    connection.exec_driver_sql.assert_awaited_once_with(
+        "SELECT pg_try_advisory_lock(727273)"
+    )
+    connection.commit.assert_awaited_once()
+    state = SimpleNamespace(
+        guard_healthy=True,
+        guard_connection=connection,
+        guard_check_lock=asyncio.Lock(),
+        key_store=SimpleNamespace(
+            destroy_all=lambda: pytest.fail("healthy store cleared")
+        ),
+        request_tasks=set(),
+    )
+    assert await main._guard_is_healthy(SimpleNamespace(state=state)) is True
+    assert "objid=727273" in connection.exec_driver_sql.await_args.args[0]
+
+    connection.exec_driver_sql.return_value = SimpleNamespace(scalar=lambda: False)
+    with pytest.raises(RuntimeError) as error:
+        await main._acquire_cross_host_guard(engine)
+    assert str(error.value) == (
+        "another host is already serving this database: the rate limiter, per-user locks, "
+        "and processing-session keystore are all in-process (see singleprocess.py). One host "
+        "per database; move shared counters/locks to Redis &c. before scaling out."
+    )
+    connection.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("cost", "slots"), [(2**15, 4), (2**18, 2)])
+def test_native_auth_workspace_caps_and_app_lifespan_contract(monkeypatch, cost, slots):
+    from contextlib import AbstractAsyncContextManager
+    from unittest.mock import Mock
+
+    from app import main
+    from app.config import Settings
+
+    fastapi = Mock(wraps=main.FastAPI)
+    monkeypatch.setattr(main, "FastAPI", fastapi)
+    app = main.create_app(Settings(environment="development", scrypt_n=cost))
+
+    assert app.state.auth_limiter.total_tokens == slots
+    assert app.state.auth_admission_limiter.total_tokens == slots
+    lifespan = fastapi.call_args.kwargs["lifespan"]
+    assert isinstance(lifespan(app), AbstractAsyncContextManager)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("environment", ["development", "production"])
+async def test_ready_check_reads_migration_head_only_for_deployment(environment):
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock
+
+    from app import main
+    from app.config import Settings
+
+    app = main.create_app(Settings(environment="development"))
+    version = SimpleNamespace(scalar_one_or_none=lambda: main.SCHEMA_HEAD)
+    execute = AsyncMock(return_value=version)
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield SimpleNamespace(execute=execute)
+
+    app.state.sessionmaker = sessionmaker
+    app.state.settings.environment = environment
+    route = next(
+        route for route in app.routes if getattr(route, "path", None) == "/readyz"
+    )
+    result = await route.endpoint(SimpleNamespace(app=app))
+    assert result == {"status": "ready", "version": "1.0.0"}
+    statements = [str(call.args[0]) for call in execute.await_args_list]
+    expected = ["SELECT 1"]
+    if environment == "production":
+        expected.append("SELECT version_num FROM alembic_version")
+    assert statements == expected
+
+
+@pytest.mark.asyncio
+async def test_retention_reads_one_extra_row_and_reports_its_age():
+    from contextlib import asynccontextmanager
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import AsyncMock, Mock
+
+    from app import main
+    from sqlalchemy import Select
+
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    identifiers = [f"row-{index}" for index in range(501)]
+    session = SimpleNamespace(
+        scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: identifiers)),
+        execute=AsyncMock(return_value=SimpleNamespace(rowcount=500)),
+        commit=AsyncMock(),
+    )
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    metrics = SimpleNamespace(observe_retention=Mock())
+    app = SimpleNamespace(
+        state=SimpleNamespace(sessionmaker=sessionmaker, metrics=metrics)
+    )
+    assert await main._prune_expired_questions_once(app) is True
+    query = session.scalars.await_args.args[0]
+    assert "LIMIT 501" in str(query.compile(compile_kwargs={"literal_binds": True}))
+    metrics.observe_retention.assert_called_once_with(
+        question_insights=500, question_backlog=True
+    )
+
+    select_limits = []
+
+    async def execute(statement):
+        if isinstance(statement, Select):
+            select_limits.append(
+                str(statement.compile(compile_kwargs={"literal_binds": True}))
+            )
+            rows = [
+                (identifier, now - timedelta(seconds=7)) for identifier in identifiers
+            ]
+            return SimpleNamespace(all=lambda: rows)
+        return None
+
+    progress = await main._prune_auxiliary_retention_once(
+        app, SimpleNamespace(execute=execute), now=now
+    )
+    assert len(select_limits) == 4 and all("LIMIT 501" in sql for sql in select_limits)
+    assert progress == dict.fromkeys(
+        ("pairing", "revocations", "rekeys", "deletions"), (True, 7, 500)
+    )
+
+
+@pytest.mark.asyncio
+async def test_audit_maintenance_reads_one_owner_of_lookahead_from_both_sources(
+    monkeypatch,
+):
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock, Mock
+
+    from app import main
+    from app.api import _audit
+
+    for name in ("seal_legacy_audit_states", "prune_access_logs"):
+        monkeypatch.setattr(_audit, name, AsyncMock())
+    for name in (
+        "authenticate_verification_checkpoint",
+        "seal_verification_checkpoint",
+    ):
+        monkeypatch.setattr(_audit, name, Mock())
+    monkeypatch.setattr(
+        main, "_prune_auxiliary_retention_once", AsyncMock(return_value={})
+    )
+    monkeypatch.setattr(
+        main, "_prune_expired_questions_once", AsyncMock(return_value=False)
+    )
+    cursor = SimpleNamespace(
+        prune_last_user_id=None, verification_owner_id=None, last_user_id=None
+    )
+    session = SimpleNamespace(
+        get=AsyncMock(return_value=cursor),
+        execute=AsyncMock(return_value=SimpleNamespace(scalars=list)),
+        commit=AsyncMock(),
+    )
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    state = SimpleNamespace(
+        sessionmaker=sessionmaker,
+        settings=SimpleNamespace(access_log_retention_days=365, audit_journal_path=""),
+        metrics=SimpleNamespace(
+            observe_audit_progress=Mock(), observe_auxiliary_retention=Mock()
+        ),
+    )
+    journal = SimpleNamespace(owner_ids_after=Mock(return_value=[]))
+    assert (
+        await main._prune_access_log_once_with_evidence(
+            SimpleNamespace(state=state),
+            mac_keys={},
+            current_mac_key_version=1,
+            journal_evidence=journal,
+        )
+        is False
+    )
+    query = session.execute.await_args.args[0]
+    assert "LIMIT 501" in str(query.compile(compile_kwargs={"literal_binds": True}))
+    journal.owner_ids_after.assert_called_once_with(None, 501)
 
 
 def observed_metrics():
@@ -1154,7 +1359,9 @@ def test_failed_guard_identity_io_releases_kernel_custody(
                 pass
 
 
-def test_single_process_guard_keeps_distinct_database_endpoint_custody(tmp_path, monkeypatch):
+def test_single_process_guard_keeps_distinct_database_endpoint_custody(
+    tmp_path, monkeypatch
+):
     from app.singleprocess import single_process_guard
 
     lock_dir = tmp_path / "guard-custody"
@@ -1165,4 +1372,6 @@ def test_single_process_guard_keeps_distinct_database_endpoint_custody(tmp_path,
 
     with single_process_guard(secret, loopback), single_process_guard(secret, remote):
         lock_files = list(lock_dir.glob("mindpattern-single-*.lock"))
-        assert len(lock_files) == 2, "distinct database endpoints need independent guard custody"
+        assert len(lock_files) == 2, (
+            "distinct database endpoints need independent guard custody"
+        )

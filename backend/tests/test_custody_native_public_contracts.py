@@ -1,7 +1,11 @@
 """Native opaque custody HTTP bounds and signed64 snapshot refusal."""
 
+import ast
 import base64
 import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -10,6 +14,60 @@ from sqlalchemy import update
 from app.models import User
 from app.security import crypto
 from tests.helpers import TherapistEmulator
+
+
+@pytest.mark.asyncio
+async def test_custody_retry_dependency_preserves_a_verified_previous_epoch(monkeypatch):
+    from app.api import _custody
+
+    owner = "fixture-owner"
+    user = SimpleNamespace(id=owner, is_active=True, role="therapist", token_epoch=4)
+    session = SimpleNamespace(scalar=AsyncMock(return_value=user), commit=AsyncMock())
+    revocations = SimpleNamespace(is_revoked_checked=AsyncMock(return_value=False))
+
+    def verified_claims(token, secret):
+        assert (token, secret) == ("fixture", "synthetic")
+        return {"uid": owner, "ksv": 1, "ep": 3, "purpose": "therapist", "jti": "fixture-id"}
+
+    monkeypatch.setattr(_custody.tokens, "verify_token", verified_claims)
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=SimpleNamespace(auth_token_secret="synthetic", auth_secret_version=1),
+                token_revocations=revocations,
+            )
+        ),
+        state=SimpleNamespace(),
+    )
+    returned = await _custody.require_password_retry_therapist(request, "Bearer fixture", session)
+    assert returned is user
+    assert request.state.custody_token_epoch == 3
+    assert request.state.custody_token_jti == "fixture-id"
+    assert session.scalar.await_args.args[0].compile().params == {"id_1": owner}
+    session.commit.assert_awaited_once()
+
+
+def _check_replacement_salt_width(source):
+    change = next(
+        statement
+        for statement in ast.parse(source).body
+        if isinstance(statement, ast.AsyncFunctionDef) and statement.name == "change_password"
+    )
+    seed = next(
+        node.value
+        for node in ast.walk(change)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "server_salt" for target in node.targets
+        )
+    )
+    assert isinstance(seed, ast.Call)
+    assert [ast.literal_eval(value) for value in seed.args] == [16]
+
+
+def test_custody_replacement_salt_preserves_credential_width():
+    source = Path(__file__).resolve().parents[1] / "app" / "api" / "_custody.py"
+    _check_replacement_salt_width(source.read_text())
 
 
 def opaque_keyring(therapist, size):

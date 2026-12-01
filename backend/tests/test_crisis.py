@@ -18,6 +18,9 @@ import json
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from app.services import brain, crisis, questions
 from app.services.patterns import JournalEntry, Pattern
@@ -25,6 +28,27 @@ from app.services.patterns import JournalEntry, Pattern
 CRISIS_JSON_PATH = Path(__file__).resolve().parents[2] / "shared" / "crisis_phrases.json"
 
 T0 = date(2026, 9, 4)
+
+
+@pytest.mark.parametrize(
+    "text,expected,expected_passes",
+    [("quiet afternoon", "quiet afternoon", 1), ("c0de", "code", 2)],
+)
+def test_normalization_stops_at_the_first_unchanged_pass(
+    monkeypatch, text, expected, expected_passes
+):
+    substitute = crisis._LEET_RE.sub
+    passes = 0
+
+    def bounded_substitute(replacement, value):
+        nonlocal passes
+        passes += 1
+        assert passes <= expected_passes, "normalization repeated an unchanged pass"
+        return substitute(replacement, value)
+
+    monkeypatch.setattr(crisis, "_LEET_RE", SimpleNamespace(sub=bounded_substitute))
+    assert crisis._leet_fold(text) == expected
+    assert passes == expected_passes
 
 
 def _contract() -> dict:

@@ -6,16 +6,20 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI, Response
-from sqlalchemy import select
+from sqlalchemy import Select, select
+from sqlalchemy.exc import IntegrityError
 
 from app.api import therapist
 from app.deps import ApiError
-from app.models import AccessLog, Consent, Entry, Insight, Measure, User
-from app.schemas import TherapistRegisterRequest, WrapKeyRotateRequest
+from app.models import AccessLog, Consent, Entry, Insight, Measure, TherapistNote, User
+from app.schemas import NoteRekeyRequest, TherapistRegisterRequest, WrapKeyRotateRequest
 from tests.test_full_backend_authentication_contracts import (
     AUTH_KEY,
     authentication_db,  # noqa: F401
@@ -75,6 +79,185 @@ async def test_clinician_self_retains_empty_legacy_key_fields(authentication_db)
     db.other.display_name = None
     out = await therapist.therapist_me(db.other)
     assert (out.display_name, out.wrap_pub_key, out.wrap_key_blob) == (OTHER, "", "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("collision", [False, True])
+async def test_clinical_pairing_uses_the_documented_lifetime_and_retry_budget(
+    monkeypatch, collision
+):
+    monkeypatch.setattr(therapist, "utcnow", lambda: NOW)
+    generate = Mock(return_value="FIXTURE1")
+    monkeypatch.setattr(therapist.sharing, "generate_pairing_code", generate)
+    monkeypatch.setattr(therapist.sharing, "pairing_code_digest", Mock(return_value="digest"))
+    monkeypatch.setattr(therapist, "_is_unique_violation", lambda _error: True)
+    session = SimpleNamespace(
+        add=Mock(),
+        commit=AsyncMock(side_effect=IntegrityError("", {}, Exception()) if collision else None),
+        rollback=AsyncMock(),
+    )
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(settings=SimpleNamespace(pairing_secret=object()))
+        )
+    )
+    clinician = SimpleNamespace(id=OTHER)
+
+    assert therapist.PAIRING_RETENTION == timedelta(days=1)
+    if collision:
+        with pytest.raises(ApiError) as refusal:
+            await therapist.create_pairing_code(request, clinician, session)
+        assert refusal.value.status_code == 503
+        assert refusal.value.headers == {"Retry-After": "1"}
+        assert (
+            generate.call_count == session.commit.await_count == session.rollback.await_count == 5
+        )
+    else:
+        output = await therapist.create_pairing_code(request, clinician, session)
+        assert (output.code, output.expires_in) == ("FIXTURE1", 900)
+        saved = session.add.call_args.args[0]
+        assert (saved.created_at, saved.expires_at) == (NOW, NOW + timedelta(seconds=900))
+        session.commit.assert_awaited_once_with()
+        session.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_clinical_note_storage_bounds_aggregate_current_and_history():
+    session = SimpleNamespace(
+        bind=SimpleNamespace(dialect=SimpleNamespace(name="sqlite")),
+        execute=AsyncMock(),
+    )
+    max_bytes = 32 * 1024 * 1024
+    allowed = [(998, 28, 1, 28), (1, max_bytes - 56, 1, 28)]
+    for totals in allowed:
+        session.execute.return_value = SimpleNamespace(one=lambda: totals)
+        await therapist._assert_note_quota(session, OTHER, OWNER, 28, is_new=True)
+    refused = [
+        ((999, 28, 1, 28), "quota_exceeded"),
+        ((1, max_bytes - 55, 1, 28), "blob_quota_exceeded"),
+    ]
+    for totals, code in refused:
+        session.execute.return_value = SimpleNamespace(one=lambda: totals)
+        with pytest.raises(ApiError) as refusal:
+            await therapist._assert_note_quota(session, OTHER, OWNER, 28, is_new=True)
+        assert (refusal.value.status_code, refusal.value.code) == (413, code)
+
+
+@pytest.mark.asyncio
+async def test_clinical_note_history_retains_the_newest_fifty_revisions():
+    session = SimpleNamespace(execute=AsyncMock())
+    await therapist._enforce_note_revision_cap(session, "fixture-note")
+    session.execute.assert_awaited_once()
+    statement = session.execute.await_args.args[0]
+    assert (
+        "ORDER BY therapist_note_revisions.created_at DESC, therapist_note_revisions.id DESC"
+        in (str(statement))
+    )
+    assert list(statement.compile().params.values()) == ["fixture-note", "fixture-note", 50]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed", ["note", "revision"])
+async def test_clinical_rekey_reports_drift_from_the_locked_note_and_history(monkeypatch, changed):
+    clinician = SimpleNamespace(id=OTHER, notes_keyring_blob=None)
+    stored_note = SimpleNamespace(id="fixture-note", user_id=OWNER, version=1, blob=BLOB)
+    stored_revision = SimpleNamespace(id="fixture-history", blob=BLOB)
+    fresh_note = SimpleNamespace(
+        id=stored_note.id,
+        user_id=OWNER,
+        version=1,
+        blob=BLOB + (b"x" if changed == "note" else b""),
+    )
+    fresh_revision = SimpleNamespace(
+        id=stored_revision.id, blob=BLOB + (b"x" if changed == "revision" else b"")
+    )
+
+    def result(row):
+        return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: row))
+
+    session = SimpleNamespace(
+        execute=AsyncMock(
+            side_effect=[result(stored_note), result(stored_revision), result(fresh_note)]
+        ),
+        scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [fresh_revision])),
+        commit=AsyncMock(),
+    )
+    body = NoteRekeyRequest(
+        items=[
+            {
+                "note_id": stored_note.id,
+                "blob": b64(BLOB),
+                "base_version": 1,
+                "revision_blobs": [{"revision_id": stored_revision.id, "blob": b64(BLOB)}],
+            }
+        ]
+    )
+    monkeypatch.setattr(therapist, "_require_verifier", AsyncMock())
+    monkeypatch.setattr(therapist, "_notes_guard", lambda *_args: nullcontext())
+    bump = AsyncMock()
+    audit = AsyncMock()
+    monkeypatch.setattr(therapist, "_increment_notes_revision", bump)
+    monkeypatch.setattr(therapist, "_audit", audit)
+
+    with pytest.raises(ApiError) as failure:
+        await therapist.rekey_notes(object(), body, clinician, session, "fixture")
+    envelope(failure, 409, f"{changed} changed; refetch", "version_conflict")
+    assert "users.id = therapist_notes.user_id" in str(session.execute.await_args_list[0].args[0])
+    assert session.scalars.await_args.args[0].get_execution_options()["populate_existing"] is True
+    session.commit.assert_awaited_once_with()
+    bump.assert_not_awaited()
+    audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_clinical_note_removal_resolves_the_patient_before_scheduling_delete(monkeypatch):
+    clinician = SimpleNamespace(id=OTHER)
+    row = SimpleNamespace(id="fixture-note", user_id=OWNER)
+    result = SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: row))
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=result), commit=AsyncMock(), delete=AsyncMock()
+    )
+    guard = Mock(side_effect=lambda *_args: nullcontext())
+    audit = AsyncMock()
+    monkeypatch.setattr(therapist, "_note_chart_guard", guard)
+    monkeypatch.setattr(therapist, "_increment_notes_revision", AsyncMock(return_value=7))
+    monkeypatch.setattr(therapist, "_audit", audit)
+    response = Response()
+
+    await therapist.delete_note(row.id, response, clinician, session)
+
+    statement = session.execute.await_args_list[0].args[0]
+    assert "users.id = therapist_notes.user_id" in str(statement)
+    guard.assert_called_once_with(session, clinician, OWNER)
+    session.delete.assert_awaited_once_with(row)
+    audit.assert_awaited_once_with(session, clinician, OWNER, "delete_note")
+    assert response.headers["X-Notes-Revision"] == "7"
+
+
+def test_clinical_wrap_validation_reports_invalid_base64():
+    with pytest.raises(ApiError) as refusal:
+        therapist._decode_b64("not base64", "wrap_key_blob")
+    envelope(refusal, 422, "wrap_key_blob must be base64", "validation_error")
+
+
+@pytest.mark.asyncio
+async def test_clinical_read_guards_open_with_supplied_account_metadata(monkeypatch):
+    clinician = SimpleNamespace(id=OTHER, token_epoch=4, is_active=True)
+    session = SimpleNamespace(get=AsyncMock(return_value=clinician), commit=AsyncMock())
+    locks = SimpleNamespace(hold=lambda _scope: nullcontext())
+    monkeypatch.setattr(therapist, "lifecycle_locks", locks)
+    monkeypatch.setattr(therapist, "sharing_locks", locks)
+
+    async with therapist._notes_guard(session, clinician):
+        pass
+    async with therapist._note_chart_guard(session, clinician, OWNER):
+        pass
+    async with therapist._therapist_sharing_guard(session, clinician) as fresh:
+        assert fresh is clinician
+
+    assert [call.args for call in session.get.await_args_list] == [(User, OTHER)] * 3
+    assert all(call.kwargs == {"populate_existing": True} for call in session.get.await_args_list)
+    session.commit.assert_awaited_once_with()
 
 
 @pytest.mark.asyncio
@@ -163,6 +346,60 @@ async def test_private_chart_pages_preserve_bytes_order_revision_and_empty_audit
     out = await read_chart(db, kind, response, limit=3, budget=28)
     assert [(r.id, r.blob) for r in out] == [(rows[0].id, b64(rows[0].blob))]
     assert response.headers["X-Next-Offset"] == "1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["entries", "measures", "notes"])
+async def test_chart_metadata_reads_only_one_continuation_row(sharing_db, monkeypatch, kind):
+    db = sharing_db
+    await seed_consent(db)
+    model = {"entries": Entry, "measures": Measure, "notes": TherapistNote}[kind]
+    if kind == "notes":
+        rows = [
+            TherapistNote(
+                id=f"note-{i}",
+                user_id=OWNER,
+                therapist_id=OTHER,
+                client_note_id=f"note-{i}",
+                blob=BLOB,
+                created_at=NOW + timedelta(seconds=i),
+                updated_at=NOW,
+            )
+            for i in range(4)
+        ]
+        db.session.add_all(rows)
+        db.other.notes_revision = 5
+        await db.session.commit()
+    else:
+        rows = await chart_rows(db, kind, (28, 60, 28, 28))
+
+    execute = db.session.execute
+    id_column = model.__table__.c.id
+    metadata_counts = []
+
+    async def count_metadata_rows(statement, *args, **kwargs):
+        result = await execute(statement, *args, **kwargs)
+        columns = tuple(statement.selected_columns) if isinstance(statement, Select) else ()
+        if len(columns) == 2 and columns[0].shares_lineage(id_column):
+            replay = result.freeze()
+            metadata_counts.append(len(replay().all()))
+            return replay()
+        return result
+
+    monkeypatch.setattr(db.session, "execute", count_metadata_rows)
+    response = Response()
+    if kind == "notes":
+        out = await therapist.list_notes(OWNER, response, db.other, db.session, 0, 2, None, "5")
+    else:
+        out = await read_chart(db, kind, response, limit=2)
+
+    assert metadata_counts == [3]
+    assert [(row.id, row.blob) for row in out] == [(row.id, b64(row.blob)) for row in rows[:2]]
+    assert response.headers[f"X-{kind.title()}-Revision"] == "5"
+    assert response.headers["X-Next-Offset"] == "2"
+    assert [(r["actor_id"], r["user_id"], r["action"]) for r in db.audit] == [
+        (OTHER, OWNER, f"read_{kind}")
+    ]
 
 
 @pytest.mark.asyncio
@@ -261,6 +498,51 @@ async def test_native_roster_caps_count_active_and_retained_relationships_separa
         assert response.headers["X-Next-Offset"] == "1"
 
 
+def assert_clinical_roster_query_scope(scalar_queries, execute_queries):
+    def sql(query):
+        return str(query.compile(compile_kwargs={"literal_binds": True}))
+
+    revision, inactive, retained = map(sql, scalar_queries)
+    active, page, final = map(sql, execute_queries)
+    own_revision = f"users.id = '{OTHER}'"
+    assert own_revision in revision and own_revision in final
+    for query in (inactive, retained, active, page, final):
+        assert "consents.user_id = users.id" in query
+        assert f"consents.therapist_id = '{OTHER}'" in query
+    for query in (inactive, final):
+        assert "users.is_active IS false" in query
+    for query in (retained, active, page):
+        assert "users.is_active IS true" in query
+    assert "consents.status = 'active'" in active
+    assert "consents.status" not in retained
+
+
+@pytest.mark.asyncio
+async def test_roster_reads_consistent_scoped_revision_and_history(monkeypatch):
+    clinician = SimpleNamespace(id=OTHER)
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=[6, None, 0]),
+        execute=AsyncMock(
+            side_effect=[
+                SimpleNamespace(scalar_one=lambda: 0),
+                SimpleNamespace(all=list),
+                SimpleNamespace(one=lambda: (6, None)),
+            ]
+        ),
+        commit=AsyncMock(),
+    )
+    monkeypatch.setattr(
+        therapist, "_therapist_sharing_guard", lambda *_args: nullcontext(clinician)
+    )
+    response = Response()
+    assert await therapist.list_patients(object(), response, clinician, session, 1, 0, "6") == []
+    assert response.headers["X-Patients-Revision"] == "6"
+    assert_clinical_roster_query_scope(
+        [call.args[0] for call in session.scalar.await_args_list],
+        [call.args[0] for call in session.execute.await_args_list],
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("retired_own", [False, True])
 async def test_roster_retirement_is_specific_to_the_current_clinician(sharing_db, retired_own):
@@ -353,6 +635,68 @@ async def test_clinical_insights_keep_the_authoritative_sequence_without_leaking
     assert out.blob == (b64(BLOB) if has_latest and phase == "insight" else None)
     assert out.state_seq == (7 if has_latest else 0)
     assert [(r["user_id"], r["action"]) for r in db.audit] == [(OWNER, "read_insights")]
+
+
+@pytest.mark.asyncio
+async def test_clinician_registration_prepares_matching_account_and_response_fields(monkeypatch):
+    settings = SimpleNamespace(
+        therapist_enrollment_token="",
+        auth_rate_limit=3,
+        auth_rate_window=60,
+        scrypt_n=16384,
+        auth_token_secret=object(),
+        token_ttl_seconds=60,
+        auth_secret_version=1,
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    body = TherapistRegisterRequest(
+        username="fixture-clinician",
+        display_name="Fixture Clinician",
+        salt=b64(b"s" * 16),
+        verifier=b64(b"v" * 32),
+        age_attestation="minimum_age_confirmed_v1",
+        wrap_pub_key="fixture-public-key",
+        wrap_key_blob=b64(b"x" * 28),
+    )
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: None)),
+        add=Mock(),
+        commit=AsyncMock(),
+    )
+
+    async def assign_id():
+        stored = session.add.call_args.args[0]
+        stored.id, stored.token_epoch = OTHER, 0
+
+    session.flush = AsyncMock(side_effect=assign_id)
+    new_salt = Mock(side_effect=bytes)
+    audit = AsyncMock()
+    verifier = AsyncMock(return_value=b"fixture-verifier")
+    monkeypatch.setattr(therapist, "os", SimpleNamespace(urandom=new_salt))
+    monkeypatch.setattr(therapist, "append_access_log", audit)
+    monkeypatch.setattr(therapist, "hash_verifier_off_loop", verifier)
+    monkeypatch.setattr(therapist, "check_keyed_limit_without_count", Mock())
+    monkeypatch.setattr(therapist, "auth_work_slot", lambda *_: nullcontext())
+    monkeypatch.setattr(therapist, "_auth_limiter", lambda *_: None)
+    monkeypatch.setattr(therapist.sharing, "validate_public_key_b64", Mock())
+    monkeypatch.setattr(therapist, "issue_token", Mock(return_value="fixture-response-token"))
+
+    output = await therapist.register_therapist(body, request, session, None)
+
+    stored = session.add.call_args.args[0]
+    new_salt.assert_called_once_with(16)
+    assert stored.scrypt_salt == bytes(16)
+    assert stored.role == output.role == "therapist"
+    assert output.user_id == OTHER and output.mfa_enrollment_required is True
+    audit.assert_awaited_once_with(
+        session,
+        actor_id=OTHER,
+        actor_role="therapist",
+        user_id=OTHER,
+        action="account_created",
+        allow_new_chain=True,
+    )
+    session.commit.assert_awaited_once_with()
 
 
 @pytest.mark.asyncio
@@ -934,8 +1278,10 @@ async def test_replacement_identity_withdrawal_uses_the_native_evidence_reserve(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("revoked_is_newest", [False, True], ids=["active-first", "revoked-first"])
 async def test_roster_mixed_active_and_retained_rows_keeps_order_and_audits_each_patient(
     sharing_db,
+    revoked_is_newest,
 ):
     db = sharing_db
     third = account("d" * 32)
@@ -948,16 +1294,19 @@ async def test_roster_mixed_active_and_retained_rows_keeps_order_and_audits_each
             user_id=third.id,
             therapist_id=OTHER,
             status="revoked",
-            granted_at=NOW - timedelta(seconds=1),
+            granted_at=NOW + timedelta(seconds=1 if revoked_is_newest else -1),
             wrapped_key=None,
         )
     )
     await db.session.commit()
     out = await therapist.list_patients(db.request, Response(), db.other, db.session, 100, 0, "0")
-    assert [(r.user_id, r.status, r.wrapped_key) for r in out] == [
+    expected = [
         (OWNER, "active", b64(BLOB)),
         (third.id, "revoked", None),
     ]
+    if revoked_is_newest:
+        expected.reverse()
+    assert [(r.user_id, r.status, r.wrapped_key) for r in out] == expected
     assert sorted((r["user_id"], r["action"]) for r in db.audit) == [
         (OWNER, "list_patients"),
         (third.id, "list_patients"),

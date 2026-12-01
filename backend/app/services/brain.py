@@ -3907,14 +3907,14 @@ def _detect_avoidance(
     weekday_total: dict[int, int] = {}
     base_skips = 0
     base_total = 0
-    for idx, d in enumerate(days_sorted):
+    for d in days_sorted:
+        if d == last_day:
+            break  # corpus ends here: censored
         next_day = d + timedelta(days=1)
         if next_day in entry_days:
             weekday_total[d.weekday()] = weekday_total.get(d.weekday(), 0) + 1
             base_total += 1
             continue  # wrote tomorrow: observable, not a skip
-        if idx == len(days_sorted) - 1:
-            continue  # corpus ends here: censored
         weekday_skips[d.weekday()] = weekday_skips.get(d.weekday(), 0) + 1
         weekday_total[d.weekday()] = weekday_total.get(d.weekday(), 0) + 1
         base_total += 1
@@ -3938,19 +3938,13 @@ def _detect_avoidance(
         skip_days: list[date] = []
         probs: list[float] = []
         for d in sorted(day_themes):
-            if theme not in day_themes[d]:
+            if theme not in day_themes[d] or d == last_day:
                 continue
             next_day = d + timedelta(days=1)
             if next_day in entry_days:
                 observed += 1
                 probs.append(day_rate(d))
                 continue
-            # The last observed day's absence is not evidence of avoidance:
-            # the journal may simply have continued past the window (the
-            # day is censored). days_sorted is ascending, so d == last_day
-            # IS the max — no further scan needed.
-            if d == last_day:
-                continue  # censored tail
             observed += 1
             skips += 1
             skip_days.append(d)

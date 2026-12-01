@@ -6,22 +6,26 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api import insights
+from app.api import account, auth, insights
 from app.db import build_sessionmaker
 from app.deps import ApiError
 from app.locks import UserLocks
-from app.models import Entry, Insight, Measure, RekeyJournal, User
+from app.models import AudioAttachment, Consent, Entry, Insight, Measure, RekeyJournal, User
 from app.schemas import LocalRecomputeRequest, ProcessingSessionRequest, RekeyRequest
 from app.security import crypto
 from app.security.enclave import InMemoryKeyStore, KeyNotFound
-from app.services import threshold
+from app.services import questions, threshold
+from app.services.patterns import Pattern
 from tests.test_full_backend_collection_contracts import (
     BLOB,
     NOW,
@@ -36,6 +40,287 @@ from tests.test_full_backend_collection_contracts import (
 OLD = bytearray(b"o" * 32)
 NEW = bytearray(b"n" * 32)
 OPERATION = "12345678-1234-1234-1234-123456789abc"
+
+
+@pytest.mark.asyncio
+async def test_legacy_rotation_walks_each_page_with_an_exclusive_cursor(monkeypatch):
+    owner = User(id=OWNER)
+    rows = [
+        Insight(id="", user_id=owner.id, kind="brain", blob=b"one"),
+        Insight(id="last", user_id=owner.id, kind="patterns", blob=b"two"),
+    ]
+    expected_reads = iter(
+        [
+            (Entry, None, []),
+            (Insight, None, rows[:1]),
+            (Insight, rows[0].id, rows[1:]),
+            (Insight, rows[1].id, []),
+            (Measure, None, []),
+            (AudioAttachment, None, []),
+        ]
+    )
+
+    async def scalars(statement):
+        page = next(expected_reads, None)
+        assert page is not None, "legacy scan exceeded the expected page count"
+        model, cursor, result = page
+        expected = select(model).where(model.user_id == owner.id).order_by(model.id).limit(100)
+        if cursor is not None:
+            expected = expected.where(model.id > cursor)
+        assert statement.compare(expected), "legacy scan must advance past the last row"
+        return SimpleNamespace(all=lambda: result)
+
+    authenticate = Mock(return_value=True)
+    monkeypatch.setattr(account, "_authenticate_blob_only", authenticate)
+    session = SimpleNamespace(scalars=AsyncMock(side_effect=scalars), commit=AsyncMock())
+    await insights._preflight_legacy_rotation(
+        session, owner.id, bytearray(32), bytearray(b"r" * 32), SimpleNamespace()
+    )
+
+    assert next(expected_reads, None) is None
+    assert [call.args[1] for call in authenticate.call_args_list] == [b"one", b"two"]
+    assert session.commit.await_count == 6
+
+
+class _StorageFixtureStopped(Exception):
+    pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("acquired", [False, True])
+async def test_same_account_rotation_advances_pages_and_exits_only_an_entered_guard(
+    monkeypatch, acquired
+):
+    owner = User(id=OWNER, token_epoch=1, is_active=True, key_scheme="v1")
+    lifecycle = AsyncMock()
+    if not acquired:
+        lifecycle.__aenter__.side_effect = _StorageFixtureStopped
+    locks = Mock()
+    locks.hold.side_effect = [AsyncMock(), lifecycle]
+    monkeypatch.setattr(insights, "lifecycle_locks", locks)
+    analysis_guard = Mock()
+    analysis_guard.hold.return_value = AsyncMock()
+    monkeypatch.setattr(insights, "_recompute_locks", analysis_guard)
+    monkeypatch.setattr(account, "_require_verifier", AsyncMock())
+    monkeypatch.setattr(auth, "auth_work_slot", Mock(return_value=AsyncMock()))
+    monkeypatch.setattr(auth, "_auth_limiter", Mock())
+    monkeypatch.setattr(auth, "hash_verifier_off_loop", AsyncMock(return_value=b"hash"))
+    random_bytes = Mock(return_value=bytes(16))
+    monkeypatch.setattr(insights, "os", SimpleNamespace(urandom=random_bytes))
+    monkeypatch.setattr(
+        insights, "_load_or_create_rekey_journal", AsyncMock(return_value=SimpleNamespace(id="job"))
+    )
+    transform_measures = Mock(return_value=([], 1))
+    monkeypatch.setattr(insights, "_rekey_blob_batch", transform_measures)
+    old_key, new_key = bytearray(b"a" * 32), bytearray(b"b" * 32)
+    key_store = SimpleNamespace(pop=Mock(side_effect=[new_key, old_key]))
+    measure_select = (
+        select(Measure.id, Measure.client_measure_id, Measure.blob)
+        .where(Measure.user_id == owner.id)
+        .order_by(Measure.id.asc())
+        .limit(100)
+    )
+    measure_pages = iter(
+        [
+            (measure_select, [("measure", "client", b"opaque")]),
+            (measure_select.where(Measure.id > "measure"), []),
+        ]
+    )
+    saw_audio = False
+
+    async def execute(statement):
+        if statement.is_select and statement.column_descriptions[0]["entity"] is Measure:
+            page = next(measure_pages, None)
+            assert page is not None, "measure scan exceeded the expected page count"
+            expected, result = page
+            assert statement.compare(expected), "measure scan must advance past the last row"
+            return SimpleNamespace(all=lambda: result)
+        if statement.is_select:
+            assert statement.column_descriptions[0]["entity"] in (Consent, Insight)
+        else:
+            assert statement.entity_description["entity"] is RekeyJournal
+        return SimpleNamespace(all=list)
+
+    async def scalars(statement):
+        nonlocal saw_audio
+        model = statement.column_descriptions[0]["entity"]
+        assert model in (Entry, AudioAttachment)
+        order = Entry.id.asc() if model is Entry else AudioAttachment.id
+        expected = select(model).where(model.user_id == owner.id).order_by(order).limit(100)
+        assert statement.compare(expected), "the first page starts before any saved identifier"
+        if model is AudioAttachment:
+            saw_audio = True
+            raise _StorageFixtureStopped
+        return SimpleNamespace(all=list)
+
+    async def scalar(statement):
+        assert statement.compare(
+            select(RekeyJournal).where(RekeyJournal.user_id == owner.id).limit(1)
+        )
+        return None
+
+    session = SimpleNamespace(
+        get=AsyncMock(return_value=owner),
+        execute=AsyncMock(side_effect=execute),
+        scalar=AsyncMock(side_effect=scalar),
+        scalars=AsyncMock(side_effect=scalars),
+        commit=AsyncMock(),
+    )
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    app_state = SimpleNamespace(
+        key_store=key_store, sessionmaker=sessionmaker, settings=SimpleNamespace(scrypt_n=65536)
+    )
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=app_state),
+        state=SimpleNamespace(mindpattern_token_epoch=1, mindpattern_token_jti=None),
+    )
+    rotation = RekeyRequest(
+        operation_id=OPERATION, new_salt=b64(bytes(16)), new_verifier=b64(bytes(32))
+    )
+    with pytest.raises(_StorageFixtureStopped):
+        await insights.rekey(request, rotation, owner, "own-old", "own-new", "own-proof")
+
+    random_bytes.assert_called_once_with(16)
+    assert old_key == new_key == bytearray(32)
+    lifecycle.__aenter__.assert_awaited_once()
+    if acquired:
+        lifecycle.__aexit__.assert_awaited_once_with(None, None, None)
+        analysis_guard.hold.assert_called_once_with(f"insights:{owner.id}")
+        assert next(measure_pages, None) is None
+        transform_measures.assert_called_once()
+        assert saw_audio
+    else:
+        lifecycle.__aexit__.assert_not_awaited()
+        session.scalars.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_recompute_releases_its_acquired_guard_after_an_interrupted_read(monkeypatch):
+    owner = User(id=OWNER, token_epoch=1, is_active=True)
+    key = bytearray(b"s" * 32)
+    lifecycle = AsyncMock()
+    monkeypatch.setattr(
+        insights, "lifecycle_locks", SimpleNamespace(hold=Mock(return_value=lifecycle))
+    )
+    monkeypatch.setattr(insights, "_entry_dates", AsyncMock(return_value=[NOW.date()]))
+    session = SimpleNamespace(get=AsyncMock(side_effect=_StorageFixtureStopped))
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                sessionmaker=sessionmaker,
+                key_store=SimpleNamespace(pop=Mock(return_value=key)),
+                settings=SimpleNamespace(unlock_threshold_days=1),
+            )
+        )
+    )
+    with pytest.raises(_StorageFixtureStopped):
+        await insights.recompute(request, owner, "own-analysis", None)
+
+    lifecycle.__aenter__.assert_awaited_once()
+    lifecycle.__aexit__.assert_awaited_once_with(None, None, None)
+    assert key == bytearray(32)
+
+
+@pytest.mark.asyncio
+async def test_dated_question_maintenance_uses_ninety_calendar_days(monkeypatch):
+    from app import models
+    from app.main import _prune_expired_questions_once
+
+    monkeypatch.setattr(models, "utcnow", lambda: NOW)
+    session = SimpleNamespace(
+        scalars=AsyncMock(return_value=SimpleNamespace(all=list)),
+        execute=AsyncMock(),
+        commit=AsyncMock(),
+    )
+
+    @asynccontextmanager
+    async def sessionmaker():
+        yield session
+
+    app = SimpleNamespace(state=SimpleNamespace(sessionmaker=sessionmaker, metrics=None))
+    assert await _prune_expired_questions_once(app) is False
+    statement = session.scalars.await_args.args[0]
+    assert (NOW.date() - timedelta(days=90)) in statement.compile().params.values()
+    session.execute.assert_not_called()
+
+
+def test_empty_candidate_ladder_does_not_call_decryption(monkeypatch):
+    decrypt = Mock()
+    monkeypatch.setattr(crypto, "decrypt", decrypt)
+    with pytest.raises(AssertionError):
+        insights._rekey_decrypt(bytearray(32), b"opaque", ())
+    decrypt.assert_not_called()
+
+
+def test_malformed_analysis_payload_errors_share_the_supported_error_matcher():
+    try:
+        json.loads("unfinished json")
+    except insights._TAMPER_OR_MALFORMED as error:
+        assert isinstance(error, json.JSONDecodeError)
+    else:
+        pytest.fail("the malformed fixture must fail decoding")
+    assert insights.TamperError in insights._TAMPER_OR_MALFORMED
+
+
+def test_chosen_question_retains_localized_pattern_ownership_after_deduplication(monkeypatch):
+    pattern = Pattern("recurring_phrase", "quiet", 3, 0.9, {"pattern_pid": "quiet"})
+    question = questions.GENERIC_QUESTIONS_ES[0]
+    monkeypatch.setattr(questions, "GENERIC_QUESTIONS_ES", (question, "¿Cómo fue su día?"))
+    monkeypatch.setattr(questions, "GENERIC_QUESTIONS", ("How was your day?", "What felt helpful?"))
+    monkeypatch.setattr(questions, "render_pattern_questions", lambda pattern, language: [question])
+    today = NOW.date()
+    monkeypatch.setattr(questions, "user_rotation_offset", lambda owner: 2 - today.toordinal())
+
+    selected = questions.question_for_today(OWNER, [pattern], today, language="es")
+    assert selected == question
+    assert insights._chosen_pattern_pid(today, [pattern], OWNER, language="es") == "quiet"
+
+
+def test_chosen_generic_question_has_no_owner_when_rendered_items_are_filtered(monkeypatch):
+    today = NOW.date()
+    monkeypatch.setattr(questions.crisis, "matches_suppress", lambda text: True)
+    monkeypatch.setattr(questions, "user_rotation_offset", lambda owner: -today.toordinal())
+
+    assert questions.question_for_today(OWNER, [], today) == questions.GENERIC_QUESTIONS[0]
+    assert insights._chosen_pattern_pid(today, [], OWNER) is None
+
+
+@pytest.mark.asyncio
+async def test_direct_local_analysis_validates_date_count_before_storage(monkeypatch):
+    owner = User(id=OWNER)
+    take_lock = Mock(side_effect=AssertionError("date-count errors must precede storage work"))
+    monkeypatch.setattr(insights, "lifecycle_locks", SimpleNamespace(hold=take_lock))
+    settings = SimpleNamespace(max_user_blob_bytes=1_000_000)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    # Call the service entry point directly, with the same check expected of
+    # callers that have not passed through Pydantic's HTTP validation.
+    body = LocalRecomputeRequest.model_construct(
+        base_state_seq=0,
+        state_blob=b64(BLOB),
+        patterns_blob=b64(BLOB),
+        analysis_dates=[(NOW.date() - timedelta(days=offset)).isoformat() for offset in range(367)],
+    )
+    session = SimpleNamespace(execute=AsyncMock())
+
+    with pytest.raises(ApiError) as failure:
+        await insights.local_recompute(body, request, owner, session)
+
+    assert (failure.value.status_code, failure.value.detail, failure.value.code) == (
+        422,
+        "analysis_dates must carry between 1 and 366 dates",
+        "validation_error",
+    )
+    take_lock.assert_not_called()
+    session.execute.assert_not_called()
 
 
 def prepare(db, monkeypatch):

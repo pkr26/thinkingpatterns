@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections import namedtuple
 from contextlib import asynccontextmanager
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI, Response
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import account, auth
@@ -21,7 +26,7 @@ from app.deps import (
     require_therapist_account,
     require_user,
 )
-from app.models import ConsentEvent, User
+from app.models import AccessLog, ConsentEvent, User
 from app.schemas import (
     CredentialRotateRequest,
     KeyEnvelopeUpgradeRequest,
@@ -67,6 +72,148 @@ OPERATIONS = [
     "disable",
     "delete",
 ]
+
+
+@pytest.mark.asyncio
+async def test_own_access_log_uses_one_lookahead_and_the_last_returned_cursor():
+    owner = User(id=OWNER)
+    result_row = namedtuple("AccessLogRow", ["AccessLog", "User"])
+    rows = [
+        result_row(
+            AccessLog(
+                id=f"{index:032x}",
+                at=NOW + timedelta(seconds=index),
+                action=action,
+                actor_id=owner.id,
+            ),
+            owner,
+        )
+        for index, action in (
+            (3, "llm_consent_on"),
+            (2, "llm_consent_off"),
+            (1, "voice_consent_on"),
+        )
+    ]
+    session = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(all=lambda: rows)))
+    response = Response()
+
+    page = await account.read_own_access_log(None, response, owner, session, 2, None)
+
+    session.execute.assert_awaited_once()
+    query = session.execute.await_args.args[0].compile(dialect=postgresql.dialect())
+    assert tuple(query.params.values()) == (owner.id, 3)
+    assert [event.action for event in page] == ["llm_consent_on", "llm_consent_off"]
+    last_returned_at = NOW + timedelta(seconds=2)
+    assert response.headers["X-Next-Cursor"] == f"{last_returned_at.isoformat()}|{2:032x}"
+
+
+async def test_account_verifier_admission_accepts_partial_settings(monkeypatch):
+    class AdmissionObserved(Exception):
+        pass
+
+    admission = Mock(side_effect=AdmissionObserved)
+    monkeypatch.setattr(account, "check_keyed_limit_without_count", admission)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace()))
+    )
+    with pytest.raises(AdmissionObserved):
+        await account._require_verifier(SimpleNamespace(id=OWNER), "fixture", request)
+    admission.assert_called_once_with(request, f"verifier-fail:{OWNER}", 30, 60)
+
+
+async def test_account_proof_samples_one_row_from_each_encrypted_store():
+    session = SimpleNamespace(
+        scalar=AsyncMock(return_value=None),
+        execute=AsyncMock(return_value=SimpleNamespace(first=lambda: None)),
+    )
+    owner = SimpleNamespace(id=OWNER)
+    assert await account._prove_current_data_key(session, owner, bytearray(), object())
+    calls = [*session.scalar.await_args_list, *session.execute.await_args_list]
+    assert len(calls) == 5
+    for call in calls:
+        bound = tuple(call.args[0].compile(dialect=postgresql.dialect()).params.values())
+        assert bound[0] == OWNER and bound[-1] == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "for_date", "context"),
+    [
+        ("question", NOW.date(), ("question", OWNER, NOW.date().isoformat())),
+        ("question", None, ("insights", OWNER, "question")),
+        ("patterns", None, ("insights", OWNER, "patterns")),
+    ],
+)
+async def test_account_insight_proof_uses_the_stored_kind_and_date(
+    monkeypatch, kind, for_date, context
+):
+    authenticate = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        account, "anyio", SimpleNamespace(to_thread=SimpleNamespace(run_sync=authenticate))
+    )
+    session = SimpleNamespace(
+        scalar=AsyncMock(return_value=None),
+        execute=AsyncMock(return_value=SimpleNamespace(first=lambda: (kind, for_date, b"fixture"))),
+    )
+    key = bytearray()
+    assert await account._prove_current_data_key(session, SimpleNamespace(id=OWNER), key, object())
+    authenticate.assert_awaited_once_with(
+        account._authenticate_blob_only, key, b"fixture", account.crypto.build_aad(*context)
+    )
+
+
+async def test_account_recovery_reports_unsupported_stored_work_factor(monkeypatch):
+    check_cost = Mock(return_value=None)
+    monkeypatch.setattr(account, "verifier_scrypt_cost", check_cost)
+    settings = object()
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    owner = SimpleNamespace(
+        token_epoch=2,
+        recovery_verifier=b"fixture",
+        recovery_salt=b"fixture",
+        recovery_scheme=2,
+        recovery_verifier_n=7,
+    )
+    body = RecoveryPasswordResetRequest(
+        proof=b64(bytes(32)),
+        new_salt=b64(bytes(16)),
+        new_verifier=b64(bytes(32)),
+        wrapped_data_key=b64(bytes(60)),
+    )
+    with pytest.raises(ApiError) as failure:
+        await account.reset_password_with_recovery_key(body, request, owner, object(), None)
+    envelope(failure, 401, "invalid credentials", "invalid_credentials")
+    check_cost.assert_called_once_with(settings, 7)
+
+
+async def test_account_totp_confirmation_passes_the_configured_previous_wrapper(monkeypatch):
+    monkeypatch.setattr(account, "_require_verifier", AsyncMock())
+    unwrap = Mock(return_value=None)
+    monkeypatch.setattr(account, "unwrap_secret", unwrap)
+    wrapped, current, previous = object(), object(), object()
+    owner = SimpleNamespace(token_epoch=2, totp_secret=wrapped)
+    settings = SimpleNamespace(totp_wrap_secret=current, totp_wrap_previous_secret=previous)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    with pytest.raises(ApiError) as failure:
+        await account.totp_enable(
+            SimpleNamespace(verifier="fixture", code="fixture"), request, owner, object()
+        )
+    envelope(failure, 403, "invalid totp code", "totp_code_invalid")
+    unwrap.assert_called_once_with(wrapped, current, previous)
+
+
+async def test_account_repeat_erasure_of_retired_owner_returns_not_found(monkeypatch):
+    authenticate = AsyncMock()
+    monkeypatch.setattr(account, "_require_step_up_or_verifier", authenticate)
+    owner = SimpleNamespace(id=OWNER, token_epoch=2, is_active=False)
+    session = SimpleNamespace(delete=AsyncMock(), commit=AsyncMock())
+
+    with pytest.raises(ApiError) as failure:
+        await account.delete_account(object(), None, owner, session)
+
+    envelope(failure, 404, "account not found", "not_found")
+    authenticate.assert_awaited_once()
+    session.delete.assert_not_awaited()
+    session.commit.assert_not_awaited()
 
 
 @pytest_asyncio.fixture
@@ -301,6 +448,7 @@ async def test_account_envelope_swaps_persist_authoritative_credentials_and_keep
     assert db.owner.token_epoch == (2 if operation == "upgrade" else 3)
     if operation != "upgrade":
         assert db.owner.salt == b64(b"z" * 16)
+        assert len(db.owner.scrypt_salt) == 16
         assert db.owner.verifier == hash_proof(NEW_AUTH_KEY, db.owner.scrypt_salt)
         assert db.owner.scrypt_verifier_n == db.settings.scrypt_n
         assert db.destroyed == [OWNER]

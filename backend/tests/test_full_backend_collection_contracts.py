@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import base64
+import inspect
 import logging
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import pytest_asyncio
@@ -16,7 +19,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api import audio, entries, measures
+from app.api import audio, consents, entries, measures
 from app.cache import SlidingWindowCounter
 from app.config import Settings
 from app.db import build_engine, build_sessionmaker
@@ -42,6 +45,33 @@ MAXIMUM = 2**63 - 1
 BLOB = b"encrypted opaque payload" * 2
 
 
+@pytest.mark.parametrize(
+    "handler,collection",
+    [
+        (entries.create_entry, "entries"),
+        (entries.replace_entry, "entries"),
+        (entries.list_entries, "entries"),
+        (entries.delete_entry, "entries"),
+        (measures.create_measure, "measures"),
+        (measures.delete_measure, "measures"),
+    ],
+)
+def test_collection_handlers_declare_their_common_owner_lock_key(handler, collection):
+    module = ast.parse(inspect.getsource(handler))
+    calls = [
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "hold"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "_user_locks"
+    ]
+    assert len(calls) == 1 and len(calls[0].args) == 1
+    expected = ast.parse(f'f"{collection}:{{user.id}}"', mode="eval").body
+    assert ast.dump(calls[0].args[0]) == ast.dump(expected)
+
+
 class FixedDateTime(datetime):
     @classmethod
     def now(cls, tz=None):
@@ -61,6 +91,56 @@ def envelope(failure, status, detail, code, headers=None):
         code,
         headers,
     )
+
+
+@pytest.mark.parametrize("revision", ["6", "7"])
+async def test_consent_page_keeps_the_owners_revision_and_continuation(revision):
+    owner = SimpleNamespace(id=OWNER)
+    first = SimpleNamespace(
+        id="active", status="active", granted_at=NOW, revoked_at=None, share_voice=True
+    )
+    second = SimpleNamespace(
+        id="retained",
+        status="revoked",
+        granted_at=NOW - timedelta(days=1),
+        revoked_at=NOW,
+        share_voice=False,
+    )
+    clinician = SimpleNamespace(
+        id=OTHER, username="clinician", display_name="Clinician", wrap_pub_key="fixture-wrap"
+    )
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=[7, None, 2]),
+        execute=AsyncMock(
+            side_effect=[
+                SimpleNamespace(scalar_one=lambda: 1),
+                SimpleNamespace(all=lambda: [(first, clinician), (second, clinician)]),
+                SimpleNamespace(one=lambda: (7, None)),
+            ]
+        ),
+    )
+    response = Response()
+    if revision == "6":
+        with pytest.raises(ApiError) as failure:
+            await consents._list_consents_page(response, owner, session, 1, 0, revision)
+        envelope(
+            failure,
+            409,
+            "consents changed while paging; retry the request",
+            "collection_changed",
+            {"X-Consents-Revision": "7"},
+        )
+        session.execute.assert_not_awaited()
+    else:
+        page = await consents._list_consents_page(response, owner, session, 1, 0, revision)
+        assert [(row.id, row.therapist_id, row.share_voice) for row in page] == [
+            ("active", OTHER, True)
+        ]
+        assert response.headers["X-Consents-Revision"] == "7"
+        assert response.headers["X-Next-Offset"] == "1"
+
+    statement = session.scalar.await_args_list[0].args[0]
+    assert f"users.id = '{OWNER}'" in str(statement.compile(compile_kwargs={"literal_binds": True}))
 
 
 def account(identifier, **changes):
@@ -757,6 +837,95 @@ def attachment_body(identifier, blob=BLOB, duration=1):
     return AudioAttachmentCreate(
         client_entry_id=identifier, blob=b64(blob), mime="audio/webm", duration_seconds=duration
     )
+
+
+@pytest.mark.parametrize("operation", ["fetch", "delete", "upload-missing", "upload-store-failure"])
+async def test_audio_owned_attachment_operations_share_the_same_local_contract(
+    monkeypatch, operation
+):
+    from app.services.audio_store import AudioStoreError
+
+    owner = SimpleNamespace(id=OWNER, token_epoch=2, is_active=True)
+    row = SimpleNamespace(
+        id="kept",
+        user_id=OWNER,
+        client_entry_id="entry",
+        storage_key="virtual-recording",
+        mime_type="audio/webm",
+        duration_seconds=1,
+        size_bytes=len(BLOB),
+        content_version=1,
+        created_at=NOW,
+        expires_at=NOW + timedelta(days=30),
+    )
+    settings = SimpleNamespace(
+        audio_max_duration_seconds=60, audio_max_body_bytes=1024, audio_max_user_bytes=1024
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    store = SimpleNamespace(
+        backend="local",
+        get=AsyncMock(return_value=BLOB),
+        put=AsyncMock(side_effect=AudioStoreError("synthetic provider diagnostic")),
+    )
+    statements = [SimpleNamespace(scalar_one_or_none=lambda: None)]
+    if operation == "upload-store-failure":
+        statements = [
+            SimpleNamespace(scalar_one_or_none=lambda: "entry"),
+            SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: None)),
+            SimpleNamespace(scalar_one=lambda: 0),
+        ]
+    session = SimpleNamespace(
+        get=AsyncMock(side_effect=[owner, row]),
+        execute=AsyncMock(side_effect=statements),
+        add=Mock(),
+        delete=AsyncMock(),
+        commit=AsyncMock(),
+    )
+    hold = Mock(side_effect=lambda _key: nullcontext())
+    monkeypatch.setattr(audio._audio_locks, "hold", hold)
+    monkeypatch.setattr(audio, "lifecycle_locks", SimpleNamespace(hold=lambda _key: nullcontext()))
+    monkeypatch.setattr(audio, "get_audio_store_cached", Mock(return_value=store))
+    monkeypatch.setattr(audio, "_require_voice_consent", Mock())
+    monkeypatch.setattr(audio, "ensure_no_rekey", AsyncMock())
+    monkeypatch.setattr(audio, "_owner_attachment", AsyncMock(return_value=row))
+    service = audio.audio_store_service
+    enqueue = Mock(return_value="queued-cleanup")
+    revision = AsyncMock()
+    drain = AsyncMock()
+    monkeypatch.setattr(service, "store_for_object", Mock(return_value=store))
+    monkeypatch.setattr(service, "enqueue_audio_delete", enqueue)
+    monkeypatch.setattr(service, "advance_audio_revision", revision)
+    monkeypatch.setattr(service, "drain_audio_deletions", drain)
+    monkeypatch.setattr(service, "new_storage_key", Mock(return_value="virtual-new-recording"))
+    monkeypatch.setattr(service, "storage_locator", Mock(return_value="virtual-audio-locator"))
+
+    if operation == "fetch":
+        response = await audio.fetch_attachment("kept", request, owner, None, session)
+        assert (response.id, response.blob, response.size_bytes) == ("kept", b64(BLOB), len(BLOB))
+        store.get.assert_awaited_once_with("virtual-recording", max_bytes=1024)
+    elif operation == "delete":
+        response = await audio.delete_attachment("kept", request, owner, None, session)
+        assert (response.status_code, response.body) == (204, b"")
+        enqueue.assert_called_once_with(session, row, store=store)
+        session.delete.assert_awaited_once_with(row)
+        session.commit.assert_awaited_once_with()
+        revision.assert_awaited_once_with(session, OWNER)
+        drain.assert_awaited_once_with(session, settings, identifiers=["queued-cleanup"])
+    elif operation == "upload-missing":
+        with pytest.raises(ApiError) as failure:
+            await audio.upload_attachment(attachment_body("entry"), request, owner, None, session)
+        envelope(failure, 404, "no entry with that client_entry_id", "unknown_entry")
+        store.put.assert_not_awaited()
+    else:
+        warning = Mock()
+        assert audio.logger.name == "mindpattern.audio"
+        monkeypatch.setattr(audio.logger, "warning", warning)
+        with pytest.raises(ApiError) as failure:
+            await audio.upload_attachment(attachment_body("entry"), request, owner, None, session)
+        envelope(failure, 502, "audio storage failed; try again", "audio_storage_failed")
+        store.put.assert_awaited_once_with("virtual-new-recording", BLOB)
+        warning.assert_called_once_with("audio object put failed")
+    hold.assert_called_once_with(f"audio:{OWNER}")
 
 
 async def test_audio_upload_replacement_quota_locators_and_version_metadata(collection_db):

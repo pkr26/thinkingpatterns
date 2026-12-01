@@ -262,6 +262,35 @@ def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
         reference.dispose()
 
 
+def test_offline_audit_snapshot_requires_an_exclusive_owner_only_file(monkeypatch):
+    from unittest.mock import MagicMock, Mock
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    script = importlib.import_module("scripts.seal_legacy_audit")
+    handle = Mock()
+    handle.fileno.return_value = 31
+    opened = MagicMock()
+    opened.__enter__.return_value = handle
+    filesystem = SimpleNamespace(
+        O_WRONLY=os.O_WRONLY,
+        O_CREAT=os.O_CREAT,
+        O_EXCL=os.O_EXCL,
+        open=Mock(return_value=31),
+        fdopen=Mock(return_value=opened),
+        fsync=Mock(),
+    )
+    monkeypatch.setattr(script, "os", filesystem)
+    path = Path("operator-snapshot.json")
+    script.write_private(path, b"synthetic review")
+    filesystem.open.assert_called_once_with(
+        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+    )
+    filesystem.fdopen.assert_called_once_with(31, "wb")
+    handle.write.assert_called_once_with(b"synthetic review")
+    handle.flush.assert_called_once_with()
+    filesystem.fsync.assert_called_once_with(31)
+
+
 def test_offline_bootstrap_requires_attestation_and_releases_runtime_custody(
     monkeypatch, capsys
 ):
@@ -1057,3 +1086,177 @@ def test_deployment_revision_graph_exposes_one_unlabelled_chain(monkeypatch):
     assert all(not revision.branch_labels for revision in revisions)
     assert all(not revision.is_branch_point for revision in revisions)
     assert all(not revision.is_merge_point for revision in revisions)
+
+
+def _revision_modules():
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
+    return [revision.module for revision in reversed(list(scripts.walk_revisions()))]
+
+
+def test_deployment_revision_annotations_resolve(monkeypatch):
+    from typing import get_type_hints
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    for revision in _revision_modules():
+        hints = get_type_hints(revision)
+        if "revision" in hints:
+            assert hints["revision"] is str
+
+
+def test_postgres_revision_output_matches_released_schema_offline(monkeypatch):
+    import io
+    from contextlib import contextmanager
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.dialects import postgresql
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    output = io.StringIO()
+    dialect = postgresql.dialect()
+    migration_context = MigrationContext.configure(
+        dialect=dialect, opts={"as_sql": True, "output_buffer": output}
+    )
+    operations = Operations(migration_context)
+    columns = {}
+    indexes = {}
+
+    class EmptyRows:
+        """The migration can project SQL against an empty database shape."""
+
+        def __iter__(self):
+            return iter(())
+
+        def first(self):
+            return None
+
+        def fetchall(self):
+            return []
+
+        def all(self):
+            return []
+
+        def mappings(self):
+            return self
+
+    def record_column(table, name, column_type):
+        columns[table, name] = str(column_type.compile(dialect=dialect))
+
+    class OfflineOperations:
+        def __getattr__(self, name):
+            return getattr(operations, name)
+
+        def get_bind(self):
+            return SimpleNamespace(dialect=dialect, execute=lambda *_: EmptyRows())
+
+        def create_table(self, table_name, *definitions, **options):
+            table = operations.create_table(table_name, *definitions, **options)
+            for column in table.columns:
+                record_column(table_name, column.name, column.type)
+            return table
+
+        def add_column(self, table, column, **options):
+            record_column(table, column.name, column.type)
+            return operations.add_column(table, column, **options)
+
+        def create_index(self, name, table, columns, **options):
+            indexes[table, name] = {
+                "columns": list(columns),
+                "unique": options.get("unique", False),
+                "predicates": {
+                    dialect: str(options[f"{dialect}_where"])
+                    for dialect in ("postgresql", "sqlite")
+                    if f"{dialect}_where" in options
+                },
+            }
+            return operations.create_index(name, table, columns, **options)
+
+        @contextmanager
+        def batch_alter_table(self, table, **options):
+            with operations.batch_alter_table(table, **options) as batch:
+
+                def add_column(column, **options):
+                    record_column(table, column.name, column.type)
+                    return batch.add_column(column, **options)
+
+                def alter_column(name, **options):
+                    if options.get("type_") is not None:
+                        record_column(table, name, options["type_"])
+                    return batch.alter_column(name, **options)
+
+                def drop_column(name, **options):
+                    columns.pop((table, name), None)
+                    return batch.drop_column(name, **options)
+
+                yield SimpleNamespace(
+                    add_column=add_column,
+                    alter_column=alter_column,
+                    create_unique_constraint=batch.create_unique_constraint,
+                    drop_constraint=batch.drop_constraint,
+                    drop_column=drop_column,
+                    drop_index=batch.drop_index,
+                )
+
+    offline = OfflineOperations()
+    with monkeypatch.context() as projection:
+        for revision in _revision_modules():
+            projection.setattr(revision, "op", offline)
+            revision.upgrade()
+
+    released = json.loads(CONTRACT.read_text())
+    expected_timestamps = {
+        (table, column["name"]): column["postgresql_type"]
+        for table, definition in released.items()
+        for column in definition["columns"]
+        if column["postgresql_type"].startswith("TIMESTAMP")
+    }
+    assert {
+        key: value for key, value in columns.items() if value.startswith("TIMESTAMP")
+    } == expected_timestamps
+    # This index is replaced by a later revision but must be valid when
+    # the therapist-notes table is first created.
+    assert indexes["therapist_notes", "ix_notes_therapist_patient"] == {
+        "columns": ["therapist_id", "user_id"],
+        "unique": False,
+        "predicates": {},
+    }
+    expected_index = next(
+        item
+        for item in released["insights"]["indexes"]
+        if item["name"] == "uq_insights_user_kind_undated"
+    )
+    assert indexes["insights", "uq_insights_user_kind_undated"] == {
+        "columns": expected_index["columns"],
+        "unique": expected_index["unique"],
+        "predicates": expected_index["predicates"],
+    }
+    assert "SUM(OCTET_LENGTH(blob))" in output.getvalue()
+
+
+def test_postgres_engine_defaults_and_revision_are_wired_offline(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    db = importlib.import_module("app.db")
+    constructor = Mock()
+    monkeypatch.setattr(db, "create_async_engine", constructor)
+    endpoint = "postgresql+asyncpg://fixture.invalid/schema_contract"
+    assert db.build_engine(endpoint) is constructor.return_value
+    constructor.assert_called_once_with(
+        endpoint,
+        echo=False,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_timeout=30,
+        connect_args={
+            "server_settings": {
+                "statement_timeout": "30000",
+                "idle_in_transaction_session_timeout": "300000",
+            }
+        },
+    )
+    assert db.SCHEMA_HEAD == _revision_modules()[-1].revision

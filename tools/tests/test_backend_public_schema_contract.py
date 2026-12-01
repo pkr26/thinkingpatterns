@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,52 @@ def test_released_public_openapi_schema_is_compatible(monkeypatch):
     first = main.create_app().openapi()
     second = main.create_app().openapi()
     assert first == second == expected
+
+
+def test_registered_routes_resolve_rate_limits_and_share_quotas(monkeypatch):
+    main, _ = _runtime_modules(monkeypatch)
+    app = main.create_app()
+    by_bucket = defaultdict(set)
+    for route in main._resolve_api_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is None:
+            continue
+        for limiter in main._limiter_checks(dependant):
+            for setting in (limiter.limit_attr, limiter.window_attr):
+                value = getattr(app.state.settings, setting, None)
+                assert type(value) is int and value > 0, (route.path, setting)
+            if not route.path.startswith("/api/") or route.path.startswith("/api/v1/"):
+                by_bucket[limiter.bucket].update(
+                    f"{method} {route.path}" for method in route.methods
+                )
+
+    shared_quotas = {
+        frozenset(routes) for routes in by_bucket.values() if len(routes) > 1
+    }
+    assert shared_quotas == {
+        frozenset(
+            ("PUT /api/v1/account/llm-consent", "PUT /api/v1/account/voice-consent")
+        ),
+        frozenset(
+            ("GET /api/v1/account/llm-consent", "GET /api/v1/account/voice-consent")
+        ),
+        frozenset(
+            ("GET /api/v1/account/export", "POST /api/v1/account/export-download")
+        ),
+        frozenset(("DELETE /api/v1/account/recovery", "PUT /api/v1/account/recovery")),
+        frozenset(
+            (
+                "POST /api/v1/account/totp/disable",
+                "POST /api/v1/account/totp/enable",
+                "POST /api/v1/account/totp/setup",
+            )
+        ),
+        frozenset(
+            ("POST /api/v1/audio/transcriptions", "POST /api/v1/audio/translations")
+        ),
+        frozenset(("GET /api/v1/meta", "GET /healthz", "GET /metrics", "GET /readyz")),
+        frozenset(("PUT /api/v1/therapist/custody", "PUT /api/v1/therapist/password")),
+    }
 
 
 def test_local_analysis_accepts_iso_dates_and_refuses_invalid_input(monkeypatch):

@@ -91,7 +91,7 @@ def test_authenticator_enrollment_and_wrapped_secrets_interoperate(monkeypatch):
 
     monkeypatch.setattr(totp.secrets, "token_bytes", entropy)
     raw, encoded = totp.generate_secret()
-    assert len(raw) >= 20 and len(calls) == 1
+    assert len(raw) == 20 and calls == [20]
     assert raw == bytes(len(raw) - 1) + b"\x17"
     assert encoded == base64.b32encode(raw).decode().rstrip("=")
     assert base64.b32decode(encoded + "=" * ((-len(encoded)) % 8)) == raw
@@ -170,13 +170,22 @@ def test_human_codes_reject_biased_entropy_and_keep_exact_native_lengths(monkeyp
     # Bytes 240..255 cannot be mapped uniformly into the released 30-symbol
     # alphabet. Include the exact boundary then enough accepted symbols.
     entropy = bytes([240, 255]) + bytes(range(30))
-    monkeypatch.setattr(sharing.os, "urandom", lambda n: entropy[:n])
+    requests = []
+
+    def draw(size):
+        requests.append(size)
+        return entropy[:size]
+
+    monkeypatch.setattr(sharing.os, "urandom", draw)
     assert sharing.generate_pairing_code() == alphabet[:8]
     assert totp.generate_backup_code() == alphabet[:10]
     # The last byte of eight complete 30-symbol groups remains unbiased.
     entropy = bytes([239, 240, 255]) + bytes(range(30))
     assert totp.generate_backup_code() == "Z" + alphabet[:9]
     assert sharing.generate_pairing_code() == "Z" + alphabet[:7]
+    assert requests == [16, 20, 20, 16]
+    assert sharing.PAIRING_TTL_SECONDS == 15 * 60
+    assert totp.BACKUP_CODE_COUNT == 8
     for invalid in ("ß", "雪", "O1234567", "2345-678", "23456789\u00a0"):
         assert sharing.normalize_pairing_code(invalid) == ""
     assert sharing.normalize_pairing_code(" \t2345abcd\r\n") == "2345ABCD"
@@ -198,6 +207,29 @@ def test_human_codes_reject_biased_entropy_and_keep_exact_native_lengths(monkeyp
         == digits[:3] + " " + digits[3:]
     )
     assert sharing.wrap_key_fingerprint(der) == hashlib.sha256(der).hexdigest()[:16]
+
+
+def test_authenticator_only_tries_the_configured_previous_secret(monkeypatch):
+    from cryptography.exceptions import InvalidTag
+
+    totp = _module(monkeypatch, "totp")
+    attempted = []
+
+    class UnreadableFixture:
+        def __init__(self, key):
+            attempted.append(key)
+
+        def decrypt(self, *_args):
+            raise InvalidTag
+
+    monkeypatch.setattr(totp, "_server_key", lambda secret: secret)
+    monkeypatch.setattr(totp, "AESGCM", UnreadableFixture)
+    blob = "v1:" + base64.b64encode(bytes(28)).decode()
+    assert totp.unwrap_secret(blob, "current") is None
+    assert attempted == ["current"]
+    attempted.clear()
+    assert totp.unwrap_secret(blob, "current", "previous") is None
+    assert attempted == ["current", "previous"]
 
 
 def test_ecies_keys_summary_limits_and_independent_ciphertext_interoperation(

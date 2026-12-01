@@ -444,6 +444,55 @@ async def test_writer_rekey_gate_queries_the_actual_owner_and_returns_exact_refu
 
 
 @pytest.mark.asyncio
+async def test_rekey_admission_bounds_both_exists_queries_to_one_row(monkeypatch):
+    from app import deps
+
+    owner = "synthetic-owner"
+    user = SimpleNamespace(id=owner, is_active=True, role="user", token_epoch=1)
+
+    class EmptyJournalSession:
+        def __init__(self):
+            self.probes = []
+            self.commits = 0
+
+        async def get(self, model, key):
+            assert model is deps.User and key == owner
+            return user
+
+        async def scalar(self, statement):
+            self.probes.append(statement.compile().params)
+
+        async def commit(self):
+            self.commits += 1
+
+    def verified_claims(token, signing_key):
+        assert token == "fixture" and signing_key == "synthetic"
+        return {"uid": owner, "ep": 1, "ksv": 1, "purpose": "patient"}
+
+    monkeypatch.setattr(deps.tokens, "verify_token", verified_claims)
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=SimpleNamespace(
+                    auth_token_secret="synthetic", auth_secret_version=1
+                )
+            )
+        ),
+        state=SimpleNamespace(),
+        method="POST",
+        url=SimpleNamespace(path="/api/entries"),
+    )
+    session = EmptyJournalSession()
+    assert await deps.require_user(request, "Bearer fixture", session) is user
+    await deps.ensure_no_rekey(session, owner)
+    assert session.commits == 1
+    assert session.probes == [
+        {"user_id_1": owner, "param_1": 1},
+        {"user_id_1": owner, "param_1": 1},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_previous_epoch_retry_wrapper_preserves_role_and_exact_account_failures():
     from app import deps
     from app.cache import TokenRevocationStore

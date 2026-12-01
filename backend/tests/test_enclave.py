@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 
-from app.security import crypto
+from app.security import crypto, enclave
 from app.security.enclave import (
     InMemoryKeyStore,
     KeyNotFound,
@@ -25,6 +28,16 @@ def make_blobs(key, count=3):
 
 
 class TestInMemoryKeyStore:
+    def test_create_requests_the_supported_processing_token_entropy_width(self, monkeypatch):
+        entropy = Mock(return_value="synthetic-processing-token")
+        monkeypatch.setattr(enclave, "secrets", SimpleNamespace(token_urlsafe=entropy))
+        store = InMemoryKeyStore()
+
+        result = store.create(bytes(32), ttl_seconds=60, now=100.0, owner="synthetic-owner")
+
+        entropy.assert_called_once_with(32)
+        assert result == "synthetic-processing-token"
+
     def test_create_get_roundtrip(self):
         store = InMemoryKeyStore()
         key = crypto.generate_key()

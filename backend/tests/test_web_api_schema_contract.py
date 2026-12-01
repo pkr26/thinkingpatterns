@@ -11,6 +11,7 @@ from app import schemas
 from app.models import Entry
 
 WIRE_SCHEMAS = Path(__file__).with_name("fixtures") / "openapi-wire-schemas.json"
+EXPORT_WIRE_SCHEMA = WIRE_SCHEMAS.with_name("export-wire-schema.json")
 SCHEMA_ANNOTATIONS = {"description", "examples", "title"}
 BIGINT_MAX = 2**63 - 1
 EXPORT_TIME = "2026-11-14T12:00:00Z"
@@ -49,6 +50,12 @@ async def test_versioned_openapi_preserves_documented_request_and_response_shape
     assert set(actual) == set(expected)
     for name, schema in expected.items():
         assert wire_schema(actual[name]) == schema, name
+
+
+def test_streamed_export_preserves_documented_wire_shape():
+    # The endpoint streams this document, so it has no OpenAPI component.
+    actual = wire_schema(schemas.ExportBundle.model_json_schema(mode="serialization"))
+    assert actual == json.loads(EXPORT_WIRE_SCHEMA.read_text())
 
 
 @pytest.mark.parametrize(

@@ -21,6 +21,15 @@ import pytest
 from app.services import brain
 from app.services.patterns import JournalEntry
 
+
+def test_avoidance_censors_the_last_representable_calendar_day():
+    last = date.max
+    days = {last - timedelta(days=offset) for offset in (0, 1, 3, 4)}
+    themes = {day: {"work"} for day in days}
+
+    assert brain._detect_avoidance(themes, days, today=last) == []
+
+
 T0 = date(2026, 9, 4)
 NEUTRAL_WORK = "quiet day, some work in the afternoon"  # theme, no sentiment words
 CALM = "felt calm and grateful today"

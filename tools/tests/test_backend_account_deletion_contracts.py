@@ -1,4 +1,4 @@
-"""Logical privacy erasure and actual bounded SQLite purge transitions."""
+"""Logical privacy erasure and bounded purge transitions."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from dataclasses import FrozenInstanceError, asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from typing import get_type_hints
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -47,6 +49,257 @@ async def _database(models, exercise):
             await exercise(session)
     finally:
         await engine.dispose()
+
+
+def _assert_query_limit(statement, expected):
+    from sqlalchemy.dialects import postgresql
+
+    sql = str(
+        statement.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert sql.splitlines()[-1].split()[:2] == ["LIMIT", str(expected)]
+
+
+def test_empty_worker_and_backlog_probes_keep_their_public_contract(monkeypatch):
+    module, _ = _modules(monkeypatch)
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    empty_session = SimpleNamespace(scalar=AsyncMock(return_value=None))
+    waiting_session = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [("owner", NOW)])),
+        scalar=AsyncMock(side_effect=["owner", NOW + timedelta(minutes=1)]),
+    )
+
+    empty = asyncio.run(module.purge_one_account_page(empty_session, SimpleNamespace()))
+    assert asdict(empty) == {
+        "found": False,
+        "backlog": False,
+        "rows_deleted": 0,
+        "user_id": None,
+    }
+    assert get_type_hints(type(empty))["user_id"] == str | None
+    with pytest.raises(FrozenInstanceError):
+        empty.rows_deleted = 1
+
+    status = asyncio.run(module.account_deletion_status(waiting_session))
+    assert asdict(status) == {
+        "pending_probe": 1,
+        "oldest_requested_at": NOW,
+        "runnable": True,
+        "next_due_at": NOW + timedelta(minutes=1),
+    }
+    with pytest.raises(FrozenInstanceError):
+        status.pending_probe = 2
+    _assert_query_limit(waiting_session.execute.await_args.args[0], 1001)
+    for call in waiting_session.scalar.await_args_list:
+        _assert_query_limit(call.args[0], 1)
+
+
+def _pending_account_job(models, phase, role="user"):
+    return models.AccountDeletionJob(
+        user_id="owner",
+        role=role,
+        phase=phase,
+        requested_at=NOW - timedelta(days=1),
+        updated_at=NOW - timedelta(hours=1),
+        attempts=5,
+    )
+
+
+@pytest.mark.parametrize(
+    "phase,model_name,role,limit",
+    [
+        ("note_revisions", "TherapistNoteRevision", "user", 100),
+        ("notes", "TherapistNote", "therapist", 100),
+        ("audio", "AudioAttachment", "user", 50),
+        ("consent_events", "ConsentEvent", "user", 100),
+        ("consents", "Consent", "user", 100),
+        ("entries", "Entry", "user", 100),
+        ("insights", "Insight", "user", 100),
+        ("measures", "Measure", "user", 100),
+        ("pairing_codes", "PairingCode", "therapist", 100),
+        ("totp_codes", "TotpBackupCode", "user", 100),
+        ("rekey", "RekeyJournal", "user", 100),
+    ],
+)
+def test_full_worker_page_keeps_each_persisted_phase_and_retries_cooperatively(
+    monkeypatch, phase, model_name, role, limit
+):
+    module, models = _modules(monkeypatch)
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    model = getattr(models, model_name)
+    job = _pending_account_job(models, phase, role)
+    ids = [f"row-{i:04}" for i in range(limit)]
+    audio = [SimpleNamespace(id=identifier) for identifier in ids]
+    queue = Mock()
+    store = object()
+    monkeypatch.setattr(module, "enqueue_audio_delete", queue)
+    monkeypatch.setattr(module, "get_audio_store_cached", lambda settings: store)
+
+    async def scalar(statement):
+        assert statement.column_descriptions[0]["entity"] is models.AccountDeletionJob
+        assert not session.delete.called, "a full page cannot remove its pending job"
+        return job
+
+    async def scalars(statement):
+        assert statement.column_descriptions[0]["entity"] is model
+        _assert_query_limit(statement, limit)
+        return SimpleNamespace(all=lambda: audio if phase == "audio" else ids)
+
+    async def execute(statement):
+        if statement.is_select:
+            entity = statement.column_descriptions[0]["entity"]
+            if entity is models.Consent:
+                _assert_query_limit(statement, limit)
+                return SimpleNamespace(
+                    all=lambda: [(identifier, "clinician") for identifier in ids]
+                )
+            assert entity is models.User
+            return SimpleNamespace(all=lambda: [("clinician", 5, True)])
+        return None
+
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=scalar),
+        scalars=AsyncMock(side_effect=scalars),
+        execute=AsyncMock(side_effect=execute),
+        delete=AsyncMock(),
+        flush=AsyncMock(),
+    )
+    progress = asyncio.run(
+        module.purge_one_account_page(session, SimpleNamespace(), owner_id=job.user_id)
+    )
+
+    assert asdict(progress) == {
+        "found": True,
+        "backlog": True,
+        "rows_deleted": limit,
+        "user_id": job.user_id,
+    }
+    assert (job.phase, job.attempts, job.updated_at) == (phase, 6, NOW)
+    statements = [call.args[0] for call in session.execute.await_args_list]
+    deletions = [
+        statement.entity_description["entity"]
+        for statement in statements
+        if statement.is_delete
+    ]
+    assert deletions == [model]
+    session.delete.assert_not_called()
+    if phase == "audio":
+        assert queue.call_count == limit
+        assert all(call.kwargs["store"] is store for call in queue.call_args_list)
+    else:
+        queue.assert_not_called()
+
+
+def test_worker_carries_the_last_available_row_into_the_next_phase(monkeypatch):
+    module, models = _modules(monkeypatch)
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    job = _pending_account_job(models, "entries")
+    expected_reads = iter([(models.Entry, 100, 99), (models.Insight, 1, 1)])
+
+    async def scalars(statement):
+        expected = next(expected_reads, None)
+        assert expected is not None, "the worker read beyond its page budget"
+        model, limit, count = expected
+        assert statement.column_descriptions[0]["entity"] is model
+        _assert_query_limit(statement, limit)
+        return SimpleNamespace(all=lambda: [f"row-{i:04}" for i in range(count)])
+
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=[job]),
+        scalars=AsyncMock(side_effect=scalars),
+        execute=AsyncMock(),
+    )
+    progress = asyncio.run(
+        module.purge_one_account_page(session, SimpleNamespace(), owner_id=job.user_id)
+    )
+    assert asdict(progress) == {
+        "found": True,
+        "backlog": True,
+        "rows_deleted": 100,
+        "user_id": job.user_id,
+    }
+    assert (job.phase, job.attempts, job.updated_at) == ("insights", 6, NOW)
+    assert next(expected_reads, None) is None
+
+
+@pytest.mark.parametrize("pending", [True, False])
+def test_worker_waiting_for_storage_retries_or_completes_one_job(monkeypatch, pending):
+    from sqlalchemy import or_, select
+
+    module, models = _modules(monkeypatch)
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    job = _pending_account_job(models, "audio_wait")
+    scalar_results = [job, "own-attachment" if pending else None]
+    if not pending:
+        scalar_results.append(None)
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=scalar_results),
+        delete=AsyncMock(),
+        flush=AsyncMock(),
+    )
+    progress = asyncio.run(
+        module.purge_one_account_page(session, SimpleNamespace(), owner_id=job.user_id)
+    )
+
+    assert asdict(progress) == {
+        "found": True,
+        "backlog": pending,
+        "rows_deleted": 0,
+        "user_id": job.user_id,
+    }
+    audio_query = session.scalar.await_args_list[1].args[0]
+    assert audio_query.compare(
+        select(models.AudioDeletion.id)
+        .where(
+            or_(
+                models.AudioDeletion.owner_id == job.user_id,
+                models.AudioDeletion.owner_id.is_(None),
+            )
+        )
+        .limit(1)
+    )
+    if pending:
+        assert (job.phase, job.attempts, job.updated_at) == ("audio_wait", 6, NOW)
+        session.delete.assert_not_called()
+        session.flush.assert_not_called()
+    else:
+        assert (job.phase, job.attempts, job.updated_at) == ("complete", 5, NOW)
+        session.delete.assert_awaited_once_with(job)
+        session.flush.assert_awaited_once()
+        _assert_query_limit(session.scalar.await_args_list[2].args[0], 1)
+
+
+def test_worker_checks_for_remaining_children_before_finishing_the_parent(monkeypatch):
+    module, models = _modules(monkeypatch)
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    job = _pending_account_job(models, "user")
+
+    async def scalar(statement):
+        entity = statement.column_descriptions[0]["entity"]
+        if entity is models.AccountDeletionJob:
+            return job
+        if entity is models.User:
+            return job.user_id
+        _assert_query_limit(statement, 1)
+        if entity is models.Entry:
+            return "remaining-entry"
+        return None
+
+    session = SimpleNamespace(scalar=AsyncMock(side_effect=scalar), execute=AsyncMock())
+    progress = asyncio.run(
+        module.purge_one_account_page(session, SimpleNamespace(), owner_id=job.user_id)
+    )
+
+    assert asdict(progress) == {
+        "found": True,
+        "backlog": True,
+        "rows_deleted": 0,
+        "user_id": job.user_id,
+    }
+    assert (job.phase, job.attempts, job.updated_at) == ("entries", 6, NOW)
+    session.execute.assert_not_called()
 
 
 def test_logical_deletion_erases_every_private_channel_and_persists_a_durable_job(

@@ -11,6 +11,8 @@ import re
 import time
 from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -42,6 +44,23 @@ from app.services.audio_store import (
     storage_locator,
 )
 from tests.helpers import ClientEmulator, TherapistEmulator, reviewed_provider_terms
+
+
+@pytest.mark.asyncio
+async def test_step_up_issuance_requests_the_supported_entropy_width(monkeypatch):
+    entropy = Mock(return_value="synthetic-proof")
+    monkeypatch.setattr(step_up, "secrets", SimpleNamespace(token_urlsafe=entropy))
+    store = step_up.StepUpProofStore()
+
+    value, expires_in = await store.issue(
+        user_id="synthetic-owner",
+        action="llm_consent",
+        token_jti="synthetic-session",
+        token_epoch=1,
+    )
+
+    entropy.assert_called_once_with(32)
+    assert (value, expires_in) == ("synthetic-proof", 120)
 
 
 async def test_deleted_subject_signal_is_authenticated_and_multi_device_safe(client, app, settings):

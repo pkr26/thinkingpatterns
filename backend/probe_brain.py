@@ -33,10 +33,11 @@ Ground truth:
 from __future__ import annotations
 
 import random
+from collections.abc import Iterable
 from datetime import date, timedelta
 
 from app.services.brain import load_state, update
-from app.services.patterns import JournalEntry
+from app.services.patterns import JournalEntry, Pattern
 
 rng = random.Random(42)
 
@@ -373,11 +374,25 @@ if not _g_ok:  # candidate on first qualification; a later recompute surfaces it
     _g_state = update(_g_state.new_state, _g_entries, end + timedelta(days=7))
     _g_ok = any(p.kind == "instability" for p in _g_state.surfaced)
 check("G instability (mixed corpus, surfaced)", _g_ok)
-false_pos = [
-    p
-    for p in pats.values()
-    if p.kind in ("mood_correlation", "link") and p.label not in ("work", "family")
+
+
+def unexpected_associations(patterns: Iterable[Pattern]) -> list[Pattern]:
+    return [
+        pattern
+        for pattern in patterns
+        if pattern.kind in ("mood_correlation", "link") and pattern.label not in ("work", "family")
+    ]
+
+
+unrelated_associations = [
+    Pattern(kind=kind, label="reading", occurrences=2, confidence=1.0)
+    for kind in ("mood_correlation", "link")
 ]
+check(
+    "H probe recognizes both unexpected association types",
+    unexpected_associations(unrelated_associations) == unrelated_associations,
+)
+false_pos = unexpected_associations(pats.values())
 false_topics = [p for p in pats.values() if p.kind == "topic" and p.label != "guitar"]
 # Independent audit 2026-09-27: the old first clause contained a dead
 # disjunct (str(list) is never ""), so the condition silently reduced to

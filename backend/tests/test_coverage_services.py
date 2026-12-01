@@ -119,6 +119,16 @@ def test_statsig_continued_fraction_singular_inputs_fail_closed():
     assert statsig._betainc(5.0, 3.0, x) == pytest.approx(expected, rel=1e-12)
 
 
+def test_statsig_equal_spread_returns_no_evidence_before_using_unavailable_counts():
+    equal_spread = [0.0, 1.0, 3.0]
+    assert (
+        statsig.brown_forsythe_upper_p(
+            equal_spread, equal_spread, n_eff_x=math.nan, n_eff_y=math.nan
+        )
+        == 1.0
+    )
+
+
 def test_statsig_welch_fails_closed_if_effective_count_is_nonfinite(monkeypatch):
     """An impossible dependency result must not manufacture significance."""
     monkeypatch.setattr(statsig, "effective_sample_size", lambda *_: math.inf)

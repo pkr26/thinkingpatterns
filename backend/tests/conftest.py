@@ -13,7 +13,7 @@ os.environ.setdefault("MINDPATTERN_ENV", "development")
 
 import pathlib
 import time
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 
 import pytest
@@ -69,13 +69,29 @@ async def _running_app(settings, monkeypatch):
             if app is application:
                 initial_purge_finished.set()
 
-    monkeypatch.setattr(main_module, "_purge_deleted_account_once", finish_initial_purge)
-    async with application.router.lifespan_context(application):
-        # In-memory SQLite shares one connection across sessions. Finish the
-        # boot-time maintenance read before test requests start writing, or
-        # its session rollback can undo a concurrent registration transaction.
-        # The production worker remains active for subsequent lifecycle tests.
-        await asyncio.wait_for(initial_purge_finished.wait(), timeout=10)
+    async with AsyncExitStack() as lifespan:
+        with monkeypatch.context() as startup_patch:
+            startup_patch.setattr(main_module, "_purge_deleted_account_once", finish_initial_purge)
+            await lifespan.enter_async_context(application.router.lifespan_context(application))
+            # The first purge must close its transaction before a test writes
+            # to the same in-memory SQLite connection.
+            worker = application.state.account_deletion_sweep_task
+            ready = asyncio.create_task(initial_purge_finished.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (worker, ready), timeout=10, return_when=asyncio.FIRST_COMPLETED
+                )
+                if ready not in done:
+                    if worker not in done:
+                        raise TimeoutError("test startup did not finish the initial account purge")
+                    failure = None if worker.cancelled() else worker.exception()
+                    raise RuntimeError(
+                        "test account-deletion worker exited before the initial purge"
+                    ) from failure
+            finally:
+                ready.cancel()
+                await asyncio.gather(ready, return_exceptions=True)
+        # Subsequent passes run through the unmodified worker function.
         yield application
 
 
