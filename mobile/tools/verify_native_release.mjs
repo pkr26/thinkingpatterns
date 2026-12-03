@@ -52,6 +52,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import propertyList from "plist";
 
 let failed = 0;
 let total = 0;
@@ -111,12 +112,20 @@ if (missing.length > 0) {
 } else {
   const command = process.platform === "win32" ? "npx.cmd" : "npx";
   const config = spawnSync(command, ["react-native", "config"], { encoding: "utf8" });
+  let platforms;
+  try {
+    platforms = JSON.parse(config.stdout)?.dependencies?.["react-native-keychain"]?.platforms;
+  } catch {
+    // Missing or non-JSON config output cannot establish that either platform links the package.
+  }
   if (config.status !== 0) {
     fail("react-native-keychain autolinking", "`react-native config` could not inspect autolinking.");
-  } else if (!config.stdout.includes("react-native-keychain")) {
+  } else if (![platforms?.ios?.podspecPath, platforms?.android?.sourceDir].every(
+    value => typeof value === "string" && value.trim().length > 0,
+  )) {
     fail("react-native-keychain autolinking", "react-native-keychain is not autolinked.");
   } else {
-    pass("react-native-keychain autolinking", "`react-native config` lists it");
+    pass("react-native-keychain autolinking", "`react-native config` resolves both the iOS podspec and Android source directory");
   }
 }
 
@@ -148,6 +157,19 @@ function healthkitImported() {
   });
 }
 
+const appPlist = join("ios", "MindPattern", "Info.plist");
+let appInfo;
+try {
+  appInfo = propertyList.parse(readFileSync(appPlist, "utf8"));
+} catch {
+  // An unreadable application plist cannot establish its usage declarations.
+}
+
+function hasPurposeString(key) {
+  return appInfo && Object.hasOwn(appInfo, key) &&
+    typeof appInfo[key] === "string" && appInfo[key].trim().length > 0;
+}
+
 const healthUsed = healthkitImported() !== false;
 if (!healthUsed) {
   pass("iOS Health usage strings", "src/healthkit.ts is not imported anywhere — no HealthKit surface to declare");
@@ -159,33 +181,13 @@ if (!healthUsed) {
       "to ios/<App>/Info.plist (see mobile/README.md for the wording guidance).",
   );
 } else {
-  const plists = [];
-  try {
-    for (const entry of readdirSync("ios", { withFileTypes: true, recursive: true })) {
-      if (entry.isFile() && entry.name === "Info.plist") {
-        plists.push(join(entry.parentPath, entry.name));
-      }
-    }
-  } catch {
-    /* handled by the empty-plists branch below */
-  }
-  const HEALTH_KEYS = ["NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"];
-  const carrying = plists.filter((plist) => {
-    try {
-      const text = readFileSync(plist, "utf8");
-      return HEALTH_KEYS.every((k) => text.includes(k));
-    } catch {
-      return false;
-    }
-  });
-  if (carrying.length > 0) {
-    pass("iOS Health usage strings", `both Health keys present in ${carrying[0]}`);
-  } else if (plists.length === 0) {
-    fail("iOS Health usage strings", "no Info.plist found under ios/ — cannot verify the Health usage strings.");
+  const healthKeys = ["NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"];
+  if (healthKeys.every(hasPurposeString)) {
+    pass("iOS Health usage strings", `both Health keys present in ${appPlist}`);
   } else {
     fail(
       "iOS Health usage strings",
-      `src/healthkit.ts is imported, so Info.plist needs BOTH ${HEALTH_KEYS.join(" and ")} ` +
+      `src/healthkit.ts is imported, so ${appPlist} needs BOTH ${healthKeys.join(" and ")} ` +
         "(MindPattern writes State of Mind samples; iOS refuses the app outright without the strings).",
     );
   }
@@ -506,12 +508,17 @@ try {
   const nativeEngine = readFileSync("src/crypto/engine.native.ts", "utf8");
   if (/import\s+QuickCrypto\s+from\s+["']react-native-quick-crypto["']/.test(nativeEngine) && !/require\s*\(|["']node:crypto["']/.test(nativeEngine)) pass("Metro static native crypto resolution");
   else fail("Metro static native crypto resolution", "native crypto must statically import the linked backend and must not fall back to Node");
-  const plist = readFileSync("ios/MindPattern/Info.plist", "utf8");
-  if (plist.includes("NSFaceIDUsageDescription")) pass("Face ID usage declaration"); else fail("Face ID usage declaration", "missing NSFaceIDUsageDescription");
+  if (hasPurposeString("NSFaceIDUsageDescription")) pass("Face ID usage declaration"); else fail("Face ID usage declaration", "missing NSFaceIDUsageDescription");
   const pbx = readFileSync("ios/MindPattern.xcodeproj/project.pbxproj", "utf8");
   const resources = pbx.match(/Begin PBXResourcesBuildPhase section[\s\S]*?End PBXResourcesBuildPhase section/)?.[0] ?? "";
   if (resources.includes("PrivacyInfo.xcprivacy in Resources")) pass("iOS bundled privacy manifest"); else fail("iOS bundled privacy manifest", "PrivacyInfo.xcprivacy must be in the app Resources phase");
-  const privacyManifest = readFileSync("ios/MindPattern/PrivacyInfo.xcprivacy", "utf8");
+  let collectedTypes = [];
+  try {
+    const manifest = propertyList.parse(readFileSync("ios/MindPattern/PrivacyInfo.xcprivacy", "utf8"));
+    if (Array.isArray(manifest?.NSPrivacyCollectedDataTypes)) collectedTypes = manifest.NSPrivacyCollectedDataTypes;
+  } catch {
+    // A missing or unreadable source manifest cannot establish any of the declarations.
+  }
   const requiredCollectedTypes = [
     "NSPrivacyCollectedDataTypeUserID",
     "NSPrivacyCollectedDataTypeHealth",
@@ -521,15 +528,11 @@ try {
     "NSPrivacyCollectedDataTypeOtherDataTypes",
   ];
   const invalidCollectedTypes = requiredCollectedTypes.filter((type) => {
-    const marker = `<string>${type}</string>`;
-    const at = privacyManifest.indexOf(marker);
-    if (at < 0) return true;
-    const start = privacyManifest.lastIndexOf("<dict>", at);
-    const end = privacyManifest.indexOf("</dict>", at);
-    const block = start >= 0 && end >= 0 ? privacyManifest.slice(start, end) : "";
-    return !block.includes("<key>NSPrivacyCollectedDataTypeLinked</key>\n\t\t\t<true/>")
-      || !block.includes("<key>NSPrivacyCollectedDataTypeTracking</key>\n\t\t\t<false/>")
-      || !block.includes("NSPrivacyCollectedDataTypePurposeAppFunctionality");
+    const declarations = collectedTypes.filter(entry => entry?.NSPrivacyCollectedDataType === type);
+    return declarations.length === 0 || declarations.some(entry =>
+      entry.NSPrivacyCollectedDataTypeLinked !== true || entry.NSPrivacyCollectedDataTypeTracking !== false ||
+      !Array.isArray(entry.NSPrivacyCollectedDataTypePurposes) ||
+      !entry.NSPrivacyCollectedDataTypePurposes.includes("NSPrivacyCollectedDataTypePurposeAppFunctionality"));
   });
   if (invalidCollectedTypes.length === 0) pass("iOS collected-data privacy declarations", "six linked, non-tracking app-functionality categories");
   else fail("iOS collected-data privacy declarations", `missing or incorrectly scoped: ${invalidCollectedTypes.join(", ")}`);

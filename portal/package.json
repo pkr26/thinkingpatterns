@@ -10,9 +10,15 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
+    "test:visual": "node tools/browser-visual-regressions.mjs",
+    "test:startup": "npm run build && node ../tools/browser-startup.mjs portal",
     "test:gc:private-key": "node tools/run-native-gc.mjs private-key",
     "test:gc:draft-tail": "node tools/run-native-gc.mjs draft-tail",
-    "test:gc:evidence": "node tools/run-native-gc.mjs evidence"
+    "test:gc:evidence": "node tools/run-native-gc.mjs evidence",
+    "test:presentation": "node ../tools/browser-presentation-contracts.mjs .",
+    "test:responsive": "node ../tools/browser-responsive-contexts.mjs .",
+    "test:interaction": "node tools/browser-interaction-regressions.mjs && node tools/test-action-rows.mjs",
+    "test:webkit": "node tools/test-webkit-button.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

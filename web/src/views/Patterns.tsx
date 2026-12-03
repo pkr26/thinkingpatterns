@@ -338,11 +338,17 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
               </summary>
               <div className="disclosure__body">
                 <Note tone="muted">{t("insights.evidenceLine", { days: pattern.detail.sample_entries !== undefined ? (pattern.detail.sample_days ?? "—") : "—", entries: pattern.detail.sample_entries ?? "—", count: pattern.occurrences, confidence: (pattern.confidence * 100).toFixed(0), method, firstSeen: pattern.detail.first_seen ?? "—" })}</Note>
-                <Note tone="muted">{t("insights.evidenceFootnoteWeb")}</Note>
+                <Note tone="muted">{t(pattern.detail.pattern_pid ? "insights.evidenceFootnoteWeb" : "insights.evidenceFootnote2")}</Note>
               </div>
             </details>
             <div className="row">
-              <Button label={muted.has(pattern.detail.pattern_pid ?? "") ? t("insights.unmute") : t("insights.muteVerbWeb")} onPress={() => void toggleMute(pattern.detail.pattern_pid)} small variant="ghost" />
+              <Button
+                label={t("insights.muteVerbWeb")}
+                onPress={() => void toggleMute(pattern.detail.pattern_pid)}
+                disabled={!pattern.detail.pattern_pid}
+                small
+                variant="ghost"
+              />
             </div>
           </Card>
         );

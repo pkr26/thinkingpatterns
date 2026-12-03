@@ -777,6 +777,7 @@ export const en: Record<string, string> = {
   "settings.consentReviewUnavailable": "These terms are unavailable. Reopen Settings to try again, or update the app.",
   "settings.withdrawConsent": "Withdraw consent",
   "settings.notDisclosed": "not disclosed by this server",
+  "settings.undisclosedProvider": "an undisclosed provider",
   "settings.reauthDeleteTitle": "Enter your password to delete everything",
   "settings.reauthBioTitle": "Enter your password to enable biometric unlock",
   "settings.changePasswordLabel": "Change password",

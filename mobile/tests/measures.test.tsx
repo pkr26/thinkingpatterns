@@ -617,3 +617,17 @@ describe("the item-9 crisis dialog's escapes (2026-10-01 coverage debt)", () => 
     expect(textOf(root)).toContain("needs a connection");
   });
 });
+
+it("scores the two PHQ-2 answers without reading outside the questionnaire", async () => {
+  const { measureScore } = await import("../src/measures");
+  const responses = new Proxy([2, 3], {
+    get(target, property, receiver) {
+      if (typeof property === "string" && /^-\d+$/.test(property)) {
+        throw new RangeError("PHQ-2 scorer read an answer before the first item");
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  expect(() => measureScore("phq2", responses)).not.toThrow();
+  expect(measureScore("phq2", responses)).toBe(5);
+});

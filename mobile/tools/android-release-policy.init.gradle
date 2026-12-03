@@ -1,0 +1,32 @@
+// Opt-in test task. The caller supplies only a throwaway key in a temporary project.
+import java.security.KeyStore
+import java.security.Signature
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    if (app == null || !app.plugins.hasPlugin('com.android.application')) return
+
+    app.tasks.register('verifyLocalReleaseSigning') {
+        // AGP creates this task only when the variant has signing configured.
+        def validation = app.tasks.findByName('validateSigningRelease')
+        if (validation != null) dependsOn validation
+        doLast {
+            def signing = app.android.buildTypes.release.signingConfig
+            if (signing == null || signing.storeFile == null) {
+                throw new GradleException('The release build type has no signing key')
+            }
+            def store = KeyStore.getInstance('PKCS12')
+            signing.storeFile.withInputStream { store.load(it, signing.storePassword.toCharArray()) }
+            def key = store.getKey(signing.keyAlias, signing.keyPassword.toCharArray())
+            def signature = Signature.getInstance('SHA256withRSA')
+            def message = 'verify-local-android-release'.getBytes('UTF-8')
+            signature.initSign(key)
+            signature.update(message)
+            def signed = signature.sign()
+            signature.initVerify(store.getCertificate(signing.keyAlias))
+            signature.update(message)
+            if (!signature.verify(signed)) throw new GradleException('Release signing challenge failed')
+            println 'Verified the local release signing challenge'
+        }
+    }
+}

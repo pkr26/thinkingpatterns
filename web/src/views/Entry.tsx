@@ -108,6 +108,7 @@ export function EntryView(props: {
   const micPress = async (): Promise<void> => {
     const operation = beginOperation();
     if (micBusy || !operation) return;
+    setVoiceError("");
     setMicBusy(true);
     try {
       if (audioAvailable === null) {

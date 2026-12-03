@@ -1,0 +1,76 @@
+{
+  "command": [
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-mutation-2026-12-01/runtime/node-v22.23.5-darwin-arm64/bin/node",
+    "tools/run-ios-native-tests.mjs"
+  ],
+  "workingDirectory": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/workspace/mobile",
+  "scope": "Actual committed developer/CI wrapper, fresh owned simulator, existing isolated build cache, complete hosted native suite.",
+  "wrapperSha256": "fe089755502424b4fe61509f22b28c9a9afb8f5d4b3a1831f2c08a3733d14674",
+  "sourceInputsSha256": {
+    "mobile/ios/MindPattern/LaunchScreen.storyboard": "d90335f1bdd4a42483bc419aeac8f0a1ca52e63cd24e3336ef3234c976195829",
+    "mobile/ios/MindPattern/MindPattern.entitlements": "9ed10cfb4523e1df9acca2dabda2ff9260074d9a114be396ed5d44b7f532a9fb",
+    "mobile/ios/MindPattern/PrivacyInfo.xcprivacy": "d7c5c86c88fee150ab73da4cc9dda2cd11a398b36a7bae8e0454219eb610d27a",
+    "mobile/ios/MindPattern/AppDelegate.swift": "5bfcd15f12d2388214f536b6011f9e431f3ed6a34ab65a561ad75e3279b2e0cc",
+    "mobile/ios/MindPattern/Info.plist": "1c514fb0860ff96a80dd1768cd3b2c6f9780948296d86e5a1c31b18c88a74aee",
+    "mobile/ios/MindPattern/SceneDelegate.swift": "b0ad2c8160053d49eac5c4b928c47b85382752479842b09d36a5b5da8cafd99a",
+    "mobile/ios/MindPattern/HealthBridge/RCTAppleHealthKit+MindPatternStateOfMind.m": "5d8b34f41d4c8c2f93ed756346964f4c82fdaf96540bee2bb333c8a0a6e0041a",
+    "mobile/ios/MindPattern/Images.xcassets/Contents.json": "991ae939fbd598450a066b66404e06c5ae9b7d37e9aa0026de9e318443ba46fb",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-40.png": "c240ba173c04b8516df7b71d734f1eb903ef2edf7a99d11750cf1050773833b6",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-80.png": "7e0f12287fb1c1e469c8773ed6370da11cec069cce564f2dcff0e0ba98c15e8e",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-120.png": "e5acb292ae094c35954582f9d99271206de532615074ed04e483be86d9b2909d",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-87.png": "bec62c5ccb807db0e109b3a4142edeb6389d205dd61054e958e71d43c9dbd729",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-1024.png": "dfca00bcf3ecaa06dfcb9ce7c9e2873d36455a1d43c73c0ab3744f17f79b74f0",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-20.png": "11b40092e023496025768e9d559ab1454652c71d3bd0bf7f5b2b6c15205cae4b",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-180.png": "04861e3f9fe24c4a692c2616ff7fde4da3909de3ee7d0f402df0dd88aa7761b6",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-152.png": "67ea082aa24c33b1cdbd0b36bc608600f82b8a7ef79c5825145926388a244316",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-29.png": "75c73d61ca88d483327ac94f8128155773a68caef01e73e9a7ec6377806ddd9c",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-167.png": "6a8eef6724a68e15a2270889705f39502f7083427708c2e7179f6b46bad75332",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/Contents.json": "9d41f350e5ccce70762cc7459282209792f1f648bee394df59c1b03192c5aa44",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-60.png": "3c2dbeb8863612778a22ebb6f33a82fa5b37af22431e6e7168a854f6707ed825",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-76.png": "ed298405f2092958a00868d940c3f51e6c8a208030e046450140ba1082d924e2",
+    "mobile/ios/MindPattern/Images.xcassets/AppIcon.appiconset/fathom-58.png": "7440cc445c22954ece029cea67bd69e73f891bd04d6763d2c5a55acd7c92f8c9",
+    "mobile/ios/NativeTests/NativePrivacyTests.swift": "38ba2de68828c942295669974071d04612c5094fd550f50e10062e2a84c85ea4",
+    "mobile/ios/NativeTests/NativeHealthBridgeTests.m": "d53db904353a90675ab42eff309b0c7b336ec1d2615dfaec70eca63b2a2530c1",
+    "mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m": "db4f6dd89d5af87a1d9f86bd3cdb59bfed5d0f2594852b806507c066cdb91b1b",
+    "mobile/ios/NativeTests/NativeSceneCompatibilityTests.swift": "298f81f759a411496bef456763450664a2a49da212ecc9aa67af10cb0ec04d1a"
+  },
+  "exit": 0,
+  "summary": {
+    "devicesAndConfigurations": [
+      {
+        "device": {
+          "architecture": "arm64",
+          "deviceId": "19EF2CF9-8359-4E8E-BB0D-745FF1C4001D",
+          "deviceName": "Fathom native tests 59033",
+          "modelName": "iPhone 18 Pro",
+          "osBuildNumber": "24B8117",
+          "osVersion": "27.2",
+          "platform": "iOS Simulator"
+        },
+        "expectedFailures": 0,
+        "failedTests": 0,
+        "passedTests": 27,
+        "skippedTests": 1,
+        "testPlanConfiguration": {
+          "configurationId": "1",
+          "configurationName": "Test Scheme Action"
+        }
+      }
+    ],
+    "environmentDescription": "MindPatternNativeTests \u00b7 Built with macOS 27.2.1",
+    "expectedFailures": 0,
+    "failedTests": 0,
+    "finishTime": 1796324874.998,
+    "passedTests": 27,
+    "result": "Passed",
+    "runtimeWarnings": [],
+    "skippedTests": 1,
+    "startTime": 1796324830.996,
+    "statistics": [],
+    "testFailures": [],
+    "title": "Test - MindPatternNativeTests",
+    "topInsights": [],
+    "totalTestCount": 28
+  },
+  "logSha256": "6b7b253eaae2794271b75ed2707d056c792866628ba48972becacb483dfd62c6"
+}

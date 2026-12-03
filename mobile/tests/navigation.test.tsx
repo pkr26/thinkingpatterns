@@ -4,7 +4,7 @@ import { runTestControl } from "./helpers/testControl";
  * a live session), loggedOut → Login, loggedIn-but-locked → Unlock,
  * unlocked → the four app screens.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityIndicator } from "react-native";
 
 vi.mock("../src/api/client", async (importOriginal) => {
@@ -39,7 +39,16 @@ vi.mock("../src/store", async (importOriginal) => {
 const { AppNavigator } = await import("../src/navigation");
 const { api } = await import("../src/api/client");
 const { takePendingOnboarding, recordOnboardingSeen, clearOnboardingSeen } = await import("../src/onboarding");
-const { render, flush, textOf, screenNames, screenOptions } = await import("./helpers/rtr");
+const { act, render: renderNavigator, flush, textOf, screenNames, screenOptions } = await import("./helpers/rtr");
+const mountedNavigators: Awaited<ReturnType<typeof renderNavigator>>[] = [];
+async function render(ui: React.ReactElement) {
+  const root = await renderNavigator(ui);
+  mountedNavigators.push(root);
+  return root;
+}
+afterEach(async () => {
+  await act(async () => { for (const root of mountedNavigators.splice(0)) root.unmount(); });
+});
 const { resetApi } = await import("./helpers/apiMock");
 const { vault } = await import("../src/vault");
 const { navigationStub } = await import("./helpers/navigationStackMock");
@@ -352,4 +361,26 @@ describe("AppNavigator", () => {
     await flush();
     expect(screenNames(root)[0]).toBe("Onboarding");
   });
+});
+
+it("opens the queued check-in as the initial route on a signed-in cold start before navigation is ready", async () => {
+  const { queueNotificationRoute, takePendingNotificationRoute } = await import("../src/notificationRoute");
+  const { navigationRef } = await import("../src/navigation");
+  const { default: TestRenderer } = await import("react-test-renderer");
+  let root: import("react-test-renderer").ReactTestRenderer | undefined;
+  const previous = navigationRef.current;
+  takePendingNotificationRoute();
+  navigationRef.current = { isReady: () => false, navigate: vi.fn() };
+  try {
+    await recordOnboardingSeen("user-1");
+    sessionState = { authStatus: "loggedIn", unlocked: true, activeDays: 30, unlockDays: 30 };
+    queueNotificationRoute("mindpattern-measure-reminder");
+    await act(async () => { root = TestRenderer.create(<AppNavigator />); });
+    expect(screenNames(root!)[0]).toBe("Measures");
+    expect(navigationRef.current.navigate).not.toHaveBeenCalled();
+  } finally {
+    if (root) await act(async () => root!.unmount());
+    navigationRef.current = previous;
+    takePendingNotificationRoute();
+  }
 });

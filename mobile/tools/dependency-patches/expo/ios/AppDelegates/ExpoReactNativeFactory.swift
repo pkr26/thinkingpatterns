@@ -154,7 +154,9 @@ public class ExpoReactNativeFactory: ExpoReactNativeFactoryObjC, ExpoReactNative
         initialProperties: initialProps,
         launchOptions: launchOptions,
         bundleConfiguration: bundleConfiguration,
-        devMenuConfiguration: self.devMenuConfiguration ?? RCTDevMenuConfiguration.default()
+        // The pinned React Native framework returns no default dev-menu settings
+        // in Release, but this Swift API requires a configuration object.
+        devMenuConfiguration: self.devMenuConfiguration ?? RCTDevMenuConfiguration.default() ?? RCTDevMenuConfiguration()
       )
 #else
       rootView = rootViewFactory.view(

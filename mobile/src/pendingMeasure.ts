@@ -63,6 +63,10 @@ function parseRecord(raw: string | null): PendingMeasure | null {
       if (typeof pick !== "number" || !Number.isInteger(pick) || pick < 0 || pick > maxOption) return null;
     }
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    // The backend accepts a calendar date. Date.parse alone can roll a
+    // nonexistent day into the following month and year zero is outside its range.
+    const timestamp = Date.parse(`${date}T00:00:00Z`);
+    if (date.startsWith("0000") || !Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) return null;
     return { kind: kind as MeasureId, clientMeasureId, picks: picks as number[], date };
   } catch {
     return null;

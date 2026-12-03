@@ -4,10 +4,11 @@
  *  with the voice wave and had no test driving their actual UI states —
  *  Entry.tsx sat at 56% functions. Minimal getUserMedia/MediaRecorder
  *  globals drive the real useVoiceRecorder hook through its states. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EntryView } from "../src/views/Entry";
 import { vault } from "../src/vault";
+import { t } from "../src/strings";
 import { installSession, jsonResponse, resetTestState, stubFetch } from "./helpers/api";
 import { press, pressSwitch, render, settle, textOf } from "./helpers/rtr";
 
@@ -103,6 +104,86 @@ beforeEach(() => {
 });
 
 describe("EntryView voice UI states", () => {
+  it.each([
+    { failure: "unsupported format", copy: "entry.voiceMicUnsupported" },
+    { failure: "microphone permission", copy: "entry.voiceMicDenied" },
+    { failure: "capture startup", copy: "entry.voiceRecordFailed" },
+  ] as const)("explains a $failure failure and leaves the journal editable", async ({ failure, copy }) => {
+    const root = await render(<EntryView onSaved={() => undefined} />);
+    const failingHost = failure === "unsupported format"
+      ? vi.spyOn(TinyRecorder, "isTypeSupported").mockReturnValue(false)
+      : failure === "microphone permission"
+        ? vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(new DOMException("denied", "NotAllowedError"))
+        : vi.spyOn(TinyRecorder.prototype, "start").mockImplementation(() => { throw new Error("capture failed"); });
+    try {
+      await press(root, t("entry.micRecord"));
+      await settle(10, 2);
+      expect(textOf(root)).toContain(t(copy));
+      expect(textOf(root)).not.toContain(t("entry.micRecording"));
+      expect(root.root.findByType("textarea").props.disabled).not.toBe(true);
+    } finally {
+      failingHost.mockRestore();
+    }
+  });
+
+  it("caches a definitive unavailable response without acquiring the microphone or asking for consent", async () => {
+    const requests: string[] = [];
+    stubFetch(url => {
+      requests.push(new URL(url).pathname);
+      return jsonResponse(url.endsWith("/meta") ? { audio_available: false } : {});
+    });
+    const root = await render(<EntryView onSaved={() => undefined} />);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await press(root, t("entry.micRecord"));
+      await settle(10, 2);
+      expect(textOf(root)).toContain(t("entry.voiceUnavailable"));
+    }
+    expect(requests.filter(path => path.endsWith("/meta"))).toHaveLength(1);
+    expect(requests.some(path => path.endsWith("/voice-consent"))).toBe(false);
+    expect(TinyRecorder.instances).toHaveLength(0);
+  });
+
+  it("retries a transient voice availability failure and lets the next permitted take start", async () => {
+    let checks = 0;
+    stubFetch(url => {
+      if (url.endsWith("/meta")) {
+        return ++checks === 1 ? jsonResponse({}, { status: 503 }) : jsonResponse({ audio_available: true });
+      }
+      return jsonResponse({ enabled: true, active_for_current_policy: true });
+    });
+    const root = await render(<EntryView onSaved={() => undefined} />);
+    await press(root, t("entry.micRecord"));
+    await settle(10, 2);
+    expect(textOf(root)).toContain(t("entry.voiceCheckFailed"));
+    expect(TinyRecorder.instances).toHaveLength(0);
+    await press(root, t("entry.micRecord"));
+    await settle(10, 2);
+    expect(checks).toBe(2);
+    expect(textOf(root)).toContain(t("entry.micRecording"));
+    expect(textOf(root)).not.toContain(t("entry.voiceCheckFailed"));
+  });
+
+  it("shows a new microphone permission denial after the server becomes reachable", async () => {
+    let available = false;
+    stubFetch(url => {
+      if (url.endsWith("/meta")) return available ? jsonResponse({ audio_available: true }) : jsonResponse({}, { status: 503 });
+      return jsonResponse({ enabled: true, active_for_current_policy: true });
+    });
+    const root = await render(<EntryView onSaved={() => undefined} />);
+    await press(root, t("entry.micRecord"));
+    await settle(10, 2);
+    expect(textOf(root)).toContain(t("entry.voiceCheckFailed"));
+    available = true;
+    const denied = vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(new DOMException("denied", "NotAllowedError"));
+    try {
+      await press(root, t("entry.micRecord"));
+      await settle(10, 2);
+      expect(textOf(root)).toContain(t("entry.voiceMicDenied"));
+      expect(textOf(root)).not.toContain(t("entry.voiceCheckFailed"));
+    } finally {
+      denied.mockRestore();
+    }
+  });
   it("record → stop → transcribe renders the review card with its controls", async () => {
     const root = await render(<EntryView onSaved={() => undefined} />);
     await settle(40, 3);

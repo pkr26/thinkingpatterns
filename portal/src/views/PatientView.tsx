@@ -702,6 +702,7 @@ export function PatientView(props: {
   const draft = draftState.text[scope] ?? "";
   const setDraft = (value: string): void => { setDraftState(prev => ({ ...prev, text: { ...prev.text, [scope]: value } })); };
   const [busy, setBusy] = useState(false);
+  const noteWriteInFlight = useRef(false);
   const [newCount, setNewCount] = useState(0);
   const [lastReviewed, setLastReviewed] = useState<string | null>(null);
   /** Patient-recorded wellbeing measures (MBC, 2026-09-19), decrypted
@@ -736,6 +737,17 @@ export function PatientView(props: {
   // ineligible to repopulate React state.
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; },[]);
+  // The browser can deliver another activation before the disabled controls render.
+  const beginNoteWrite = (): boolean => {
+    if (noteWriteInFlight.current) return false;
+    noteWriteInFlight.current = true;
+    setBusy(true);
+    return true;
+  };
+  const finishNoteWrite = (): void => {
+    noteWriteInFlight.current = false;
+    if (mounted.current) setBusy(false);
+  };
   const loadGeneration = useRef(0);
   const drilldownGeneration = useRef(0);
   /** 2026-09-26 audit round (L): the per-context idempotency key for note
@@ -1154,9 +1166,9 @@ export function PatientView(props: {
   };
 
   const saveNote = async () => {
-    if (!draftReady || !draft.trim() || busy) return;
+    if (!draftReady || !draft.trim() || !beginNoteWrite()) return;
     const submitted = draft.trim(); const savedScope = scope; const savedPid = selectedPid;
-    setBusy(true); setError("");
+    setError("");
     try {
       let pending = latestDraft.current.pending[savedScope];
       if (!pending || pending.text !== submitted || pending.pattern_pid !== savedPid) {
@@ -1197,12 +1209,11 @@ export function PatientView(props: {
       }
       if (mounted.current) setError(message);
     }
-    finally { if (mounted.current) setBusy(false); }
+    finally { finishNoteWrite(); }
   };
 
   const removeNote = async (note: OpenNote) => {
-    if (busy) return;
-    setBusy(true);
+    if (!beginNoteWrite()) return;
     try {
       await api.deleteNote(note.id);
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
@@ -1210,15 +1221,14 @@ export function PatientView(props: {
     } catch (err) {
       setError(displayError(err, "could not delete the note"));
     } finally {
-      setBusy(false);
+      finishNoteWrite();
     }
   };
 
   const saveNoteEdit = async (note: OpenNote) => {
-    if (!draftReady || !editing || busy || note.unreadable) return;
+    if (!draftReady || !editing || note.unreadable || !beginNoteWrite()) return;
     const submitted = { ...editing, text: editing.text.trim() };
     const operation = loadGeneration.current;
-    setBusy(true);
     setError("");
     try {
       const sealed = await encryptNote(
@@ -1263,7 +1273,7 @@ export function PatientView(props: {
       }
       setError(displayError(err, "could not save the note edit"));
     } finally {
-      setBusy(false);
+      finishNoteWrite();
     }
   };
 

@@ -140,16 +140,20 @@ it.each([1, "read failure"] as const)("retains the original password and all rec
 it("rotates a v2 account's actual random key and includes independently decryptable wraps for only its active sharing grants", async () => {
   const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" }), spki = pair.publicKey.export({ format: "der", type: "spki" }), active = { id: "a".repeat(32), therapist_id: "actual-therapist", display_name: "Dr. Verified", username: "verified", status: "active", therapist_wrap_pub_key: spki.toString("base64"), granted_at: "2026-10-05", revoked_at: null };
   vi.mocked(api.listConsents).mockResolvedValue([active, { ...active, id: "b".repeat(32), status: "revoked", therapist_wrap_pub_key: "" }]);
-  await kv.setItem(`mindpattern.rekeyHint.${owner}`, "1"); const sent = vi.spyOn(api, "rekeyStoredData").mockImplementation(async (_old, _new, verifier, credential) => {
-    expect(verifier).toBe(Buffer.from(oldAuth).toString("base64")); expect(credential.new_kdf_params).toEqual(params); expect(credential.consent_wraps).toHaveLength(1);
-    const replacement = unwrap(credential.new_wrapped_data_key!, credential.new_salt); expect(replacement).not.toEqual(Buffer.from(oldData)); expect(released.randomDataKeys.some(bytes => Buffer.from(bytes).equals(replacement))).toBe(true); expect(api.openProcessingSession).toHaveBeenNthCalledWith(2, replacement.toString("base64"));
-    const grant = credential.consent_wraps![0]!; expect(grant.consent_id).toBe(active.id); expect(grant.therapist_wrap_pub_key).toBe(active.therapist_wrap_pub_key);
-    const ephemeral = Buffer.from(grant.ephemeral_pub, "base64"), shared = diffieHellman({ privateKey: pair.privateKey, publicKey: createPublicKey({ key: ephemeral, format: "der", type: "spki" }) }), kek = Buffer.from(hkdfSync("sha256", shared, Buffer.concat([ephemeral, spki]), Buffer.from("mindpattern/wrap/v1"), 32)), wire = Buffer.from(grant.wrapped_key, "base64");
-    const decrypt = createDecipheriv("aes-256-gcm", kek, wire.subarray(0, 12)); decrypt.setAAD(Buffer.from(JSON.stringify(["consent-wrap", owner, active.therapist_id]))); decrypt.setAuthTag(wire.subarray(-16)); expect(Buffer.concat([decrypt.update(wire.subarray(12, -16)), decrypt.final()])).toEqual(replacement);
-    return { credential_rotated: true, operation_id: credential.operation_id } as Awaited<ReturnType<typeof api.rekeyStoredData>>;
-  });
-  const notice = finishedNotice(), broadcast = vi.spyOn(tabLockdown, "broadcastTabLockdown"), root = await render(<SettingsView onLockdown={notice.lockdown} />); await flush(); const released = secretCustody(); await typeInto(root, t("settings.newPasswordField"), password); await typeInto(root, t("settings.confirmPasswordField"), password); await press(root, t("settings.rekeyHintButton")); await observedCompletion(notice.settled); await flush(); released();
-  expect(sent).toHaveBeenCalledTimes(1); expect(notice.lockdown).toHaveBeenCalledWith(t("settings.rotateSuccessNotice")); expect(broadcast).toHaveBeenCalledWith("rotation"); expect(await kv.getItem(`mindpattern.rekeyHint.${owner}`)).toBeNull(); expect(root.root.findAllByType("button").some(node => node.children.includes(t("settings.working")))).toBe(false);
+  await kv.setItem(`mindpattern.rekeyHint.${owner}`, "1");
+  const sent = vi.spyOn(api, "rekeyStoredData").mockImplementation(async (_old, _new, _verifier, credential) => (
+    { credential_rotated: true, operation_id: credential.operation_id } as Awaited<ReturnType<typeof api.rekeyStoredData>>
+  ));
+  const notice = finishedNotice(), broadcast = vi.spyOn(tabLockdown, "broadcastTabLockdown"), root = await render(<SettingsView onLockdown={notice.lockdown} />); await flush(); const released = secretCustody(); await typeInto(root, t("settings.newPasswordField"), password); await typeInto(root, t("settings.confirmPasswordField"), password); await press(root, t("settings.rekeyHintButton")); await settled(root); released();
+  expect(api.openProcessingSession).toHaveBeenNthCalledWith(1, Buffer.from(oldData).toString("base64"));
+  expect(sent).toHaveBeenCalledTimes(1);
+  const [, , verifier, credential] = sent.mock.calls[0]!;
+  expect(verifier).toBe(Buffer.from(oldAuth).toString("base64")); expect(credential.new_kdf_params).toEqual(params); expect(credential.consent_wraps).toHaveLength(1);
+  const replacement = unwrap(credential.new_wrapped_data_key!, credential.new_salt); expect(replacement).not.toEqual(Buffer.from(oldData)); expect(released.randomDataKeys.some(bytes => Buffer.from(bytes).equals(replacement))).toBe(true); expect(api.openProcessingSession).toHaveBeenNthCalledWith(2, replacement.toString("base64"));
+  const grant = credential.consent_wraps![0]!; expect(grant.consent_id).toBe(active.id); expect(grant.therapist_wrap_pub_key).toBe(active.therapist_wrap_pub_key);
+  const ephemeral = Buffer.from(grant.ephemeral_pub, "base64"), shared = diffieHellman({ privateKey: pair.privateKey, publicKey: createPublicKey({ key: ephemeral, format: "der", type: "spki" }) }), kek = Buffer.from(hkdfSync("sha256", shared, Buffer.concat([ephemeral, spki]), Buffer.from("mindpattern/wrap/v1"), 32)), wire = Buffer.from(grant.wrapped_key, "base64");
+  const decrypt = createDecipheriv("aes-256-gcm", kek, wire.subarray(0, 12)); decrypt.setAAD(Buffer.from(JSON.stringify(["consent-wrap", owner, active.therapist_id]))); decrypt.setAuthTag(wire.subarray(-16)); expect(Buffer.concat([decrypt.update(wire.subarray(12, -16)), decrypt.final()])).toEqual(replacement);
+  expect(notice.lockdown).toHaveBeenCalledWith(t("settings.rotateSuccessNotice")); expect(broadcast).toHaveBeenCalledWith("rotation"); expect(await kv.getItem(`mindpattern.rekeyHint.${owner}`)).toBeNull(); expect(root.root.findAllByType("button").some(node => node.children.includes(t("settings.working")))).toBe(false);
 });
 
 it.each([false, true])("changes a v2 password with independent verifier/envelope outputs and releases real temporary secrets: serverFails=%s", async fails => {

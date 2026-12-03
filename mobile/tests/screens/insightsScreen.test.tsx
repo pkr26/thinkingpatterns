@@ -1539,3 +1539,39 @@ describe("InsightsScreen mute status note auto-dismisses (audit fix 24, 2026-09-
     }
   });
 });
+
+it("leaves an old account's encrypted summary unopened after its final native owner read is retired", async () => {
+  const { default: Renderer } = await import("react-test-renderer");
+  const crypto = await import("../../src/crypto/journalCrypto");
+  const { changeLocalSessionOwner } = await import("../../src/localWriteGuard");
+  const blob = insightsBlob({ state_seq: 3, stats: { patterns: [pattern({ label: "before the account change" })] } });
+  vi.mocked(api.insights).mockResolvedValue({ phase: "insight", active_days: 45, days_remaining: 0, state_seq: 3, blob } as never);
+  let entered!: () => void, release!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(api.getUserId).mockResolvedValueOnce("user-1").mockResolvedValueOnce("user-1").mockImplementationOnce(async () => {
+    entered();
+    await held;
+    return "user-1";
+  });
+  const open = vi.spyOn(crypto, "decryptInsights");
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  const priorCompletions = finishProgressRead.mock.calls.length;
+  try {
+    await act(async () => { root = Renderer.create(<InsightsScreen />); });
+    await waiting;
+    await act(async () => {
+      changeLocalSessionOwner("replacement-user");
+      release();
+    });
+    expect(finishProgressRead).toHaveBeenCalledTimes(priorCompletions + 1);
+    // Decrypting and parsing the old plaintext is itself sensitive work,
+    // including when a later stale-result check would hide it from the UI.
+    expect(open).not.toHaveBeenCalled();
+    expect(textOf(root)).not.toContain("before the account change");
+  } finally {
+    release();
+    open.mockRestore();
+    await act(async () => root.unmount());
+  }
+});

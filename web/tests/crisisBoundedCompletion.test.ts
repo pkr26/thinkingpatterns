@@ -49,3 +49,28 @@ it("finishes a short fixed-point input within a finite string-transform budget",
   }
   expect(normalized).toBe("suicide");
 });
+
+it("normalizes ordinary journal paragraphs with work proportional to their length", async () => {
+  const { normalizeCrisisText } = await import("../src/crisisDetect");
+  const nativeReplace = String.prototype.replace;
+  function measure(repetitions: number) {
+    const paragraph = "a quiet morning ".repeat(repetitions).trim();
+    let charactersPresented = 0;
+    const observed = vi.spyOn(String.prototype, "replace").mockImplementation(function (
+      this: string, ...args: Parameters<String["replace"]>
+    ) {
+      charactersPresented += this.length;
+      return Reflect.apply(nativeReplace, this, args) as string;
+    });
+    let normalized: string;
+    try { normalized = normalizeCrisisText(paragraph); }
+    finally { observed.mockRestore(); }
+    expect(normalized).toBe(paragraph);
+    return charactersPresented;
+  }
+  const shortWork = measure(12);
+  const longWork = measure(24);
+  // Doubling unchanged prose may double a pass over the input. It must not
+  // make the normalizer repeat a complete pass for every extra character.
+  expect(longWork).toBeLessThan(shortWork * 2.5);
+});

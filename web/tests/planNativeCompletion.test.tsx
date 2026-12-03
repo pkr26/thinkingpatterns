@@ -17,6 +17,39 @@ beforeEach(()=>{resetTestState();installSession(USER);vault.unlock({authKey:new 
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 async function ready(){const root=await render(<SafetyPlanView onCrisis={()=>undefined}/>);await settle(25,4);return root;}
 const warning=(root:Awaited<ReturnType<typeof render>>)=>root.root.findAllByType("textarea")[0]!.props.value;
+
+it("leaves the editor unhydrated when an already decrypted plan returns after a same-account rekey", async () => {
+  await saveSafetyPlan(vault.get().dataKey, USER, PLAN);
+  const original = planStorage.loadSafetyPlan;
+  let decrypted!: () => void, release!: () => void;
+  const originalReady = new Promise<void>(resolve => { decrypted = resolve; });
+  const delivery = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(planStorage, "loadSafetyPlan").mockImplementationOnce(async (...args) => {
+    const result = await original(...args);
+    decrypted();
+    await delivery;
+    return result;
+  });
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  await originalReady;
+  vault.unlock({ authKey: new Uint8Array(32).fill(8), dataKey: new Uint8Array(32).fill(9) }, USER);
+  await act(async () => { release(); await delivery; });
+  expect(warning(root)).toBe("");
+  expect(textOf(root)).toContain(t("plan.retryRestore"));
+  await press(root, t("plan.save"));
+  expect(textOf(root)).toContain(t("plan.restoreFirst"));
+});
+
+it("shows a localized recovery error for a failed device read with no error message", async () => {
+  vi.spyOn(planStorage, "loadSafetyPlan").mockRejectedValueOnce(new Error(""));
+  const root = await ready();
+  expect(textOf(root)).toContain(t("plan.saveFailed"));
+  expect(textOf(root)).toContain(t("plan.retryRestore"));
+  await press(root, t("plan.retryRestore"));
+  await settle(25, 4);
+  expect(textOf(root)).not.toContain(t("plan.saveFailed"));
+});
+
 // Exercise the real DOM window between a retry's queued hydration and its commit.
 // Only delivery of captured ciphertext reads is controlled; crypto and the full
 // storage helper Promises are original, and every producer is drained on failure.

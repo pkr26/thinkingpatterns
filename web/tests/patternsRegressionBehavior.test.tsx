@@ -20,7 +20,7 @@ import { notifyPaletteChanged, PALETTES } from "../src/tokens";
 import { vault } from "../src/vault";
 import { installSession, jsonResponse, memoryKvBackend, resetTestState, stubFetch } from "./helpers/api";
 import { publicSurface } from "./helpers/publicSurface";
-import { press, render, settle, textOf, textOfNode } from "./helpers/rtr";
+import { isDisabled, press, render, settle, textOf, textOfNode } from "./helpers/rtr";
 
 let OWNER = "patterns-consumer", scenario = 0;
 const key = () => new Uint8Array(new ArrayBuffer(32)).fill(19);
@@ -135,8 +135,10 @@ it.each(["offline", "server", "unknown", "tampered"])("renders the public %s fai
 it("a visible legacy pattern without a persistent pid cannot create a mute or feedback record", async () => {
   const p = pattern("topic"); delete p.detail.pattern_pid;
   server(() => response([p])); const root = await ready();
-  await press(root, "Mute"); await settle(15, 2);
+  expect(isDisabled(root, t("insights.muteVerbWeb"))).toBe(true);
   expect(textOf(root)).toContain(p.label);
+  expect(textOf(root)).toContain(t("insights.evidenceFootnote2"));
+  expect(textOf(root)).not.toContain(t("insights.evidenceFootnoteWeb"));
   expect((await readMutedPids(key(), OWNER)).size).toBe(0);
   expect(await buildFeedbackBlob(key(), OWNER)).toBeNull();
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
@@ -305,7 +307,8 @@ it("does not publish an older verified analysis after its account key changes du
 it("a legacy mute without a pid cannot evict genuine feedback waiting for recomputation", async () => {
   for (let i = 0; i < 64; i++) await recordFeedbackTap(key(), OWNER, `known-${i}`, true);
   const p = pattern("topic"); delete p.detail.pattern_pid;
-  server(() => response([p])); const root = await ready(); await press(root, "Mute"); await settle(15, 3);
+  server(() => response([p])); const root = await ready();
+  expect(isDisabled(root, t("insights.muteVerbWeb"))).toBe(true);
   const sealed = await buildFeedbackBlob(key(), OWNER);
   const opened = await decrypt(key(), fromBase64(sealed!), buildAad("feedback", OWNER, "2026-10-05"));
   const wire = JSON.parse(new TextDecoder().decode(opened));

@@ -41,9 +41,9 @@ exports[`a visible legacy pattern without a persistent pid cannot create a mute 
       <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
         "Distinct writing days: —. Window entries: —. Mentions: 1. Evidence heuristic: 73% (not a diagnostic probability). Method: Found a word or phrase taking up more space in your writing than it used to. First seen: —."
       <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-        "No advice, no diagnosis, no prediction — an observation with its evidence. Mute it below if it is not useful."
+        "An observation about your own data — not a diagnosis or advice."
   <div className="row">
-    <button className="btn btn--ghost btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=true type="button">
       "Mute""
 `;
 

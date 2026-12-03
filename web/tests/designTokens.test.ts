@@ -19,7 +19,7 @@ const css = readFileSync(join(__dirname, "../public/app.css"), "utf8");
 
 function tokenBlock(marker: string): string {
   const start = css.indexOf(marker);
-  expect(start, `marker ${marker} found in app.css`).toBeGreaterThan(-1);
+  if (start < 0) return "";
   const end = css.indexOf("}", start);
   return css.slice(start, end);
 }
@@ -29,7 +29,7 @@ const DARK_BLOCK = tokenBlock('[data-theme="dark"] {');
 
 function cssToken(block: string, name: string): string {
   const match = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
-  expect(match, `--${name} present in block`).toBeDefined();
+  expect(match, `--${name} present in block`).not.toBeNull();
   return match![1]!.toLowerCase();
 }
 
@@ -80,8 +80,7 @@ describe("design tokens: JS mirrors CSS", () => {
 /** Every contrast case is a PAIR OF CSS TOKEN NAMES resolved from the
  *  live stylesheet — editing app.css edits the test's inputs. */
 function cssCase(theme: "light" | "dark", label: string, fgToken: string, bgToken: string, min: number) {
-  const block = theme === "light" ? LIGHT_BLOCK : DARK_BLOCK;
-  return { theme, label, fg: cssToken(block, fgToken), bg: cssToken(block, bgToken), min };
+  return { theme, label, fgToken, bgToken, min };
 }
 
 describe("design tokens: WCAG contrast floors (derived from app.css)", () => {
@@ -107,8 +106,9 @@ describe("design tokens: WCAG contrast floors (derived from app.css)", () => {
     cssCase("dark", "help button label (dark)", "warn-strong", "warn-soft", 4.5),
   ];
 
-  it.each(cases)("$theme: $label ≥ $min", ({ fg, bg, min }) => {
-    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(min);
+  it.each(cases)("$theme: $label ≥ $min", ({ theme, fgToken, bgToken, min }) => {
+    const block = theme === "light" ? LIGHT_BLOCK : DARK_BLOCK;
+    expect(contrast(cssToken(block, fgToken), cssToken(block, bgToken))).toBeGreaterThanOrEqual(min);
   });
 
   // Hover states must not dip below the floor either (the portal's hover
@@ -146,7 +146,6 @@ describe("design tokens: check-in face colors (AA, both themes)", () => {
   // and its label over the CARD surface; both pairs must hold in both
   // themes (the pre-hardening single table failed on dark cards).
   for (const theme of ["light", "dark"] as const) {
-    const surface = cssToken(theme === "light" ? LIGHT_BLOCK : DARK_BLOCK, "surface");
     it.each(MOOD_FACES[theme])(
       `${theme}: faceStrong on faceSoft ≥ 4.5 (${theme} level)`,
       (face) => {
@@ -156,6 +155,7 @@ describe("design tokens: check-in face colors (AA, both themes)", () => {
     it.each(MOOD_FACES[theme])(
       `${theme}: faceStrong on card ≥ 4.5 (selected label)`,
       (face) => {
+        const surface = cssToken(theme === "light" ? LIGHT_BLOCK : DARK_BLOCK, "surface");
         expect(contrast(face.faceStrong, surface)).toBeGreaterThanOrEqual(4.5);
       },
     );

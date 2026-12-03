@@ -80,7 +80,7 @@ it("releases an empty native raw export's deadline before returning it",async()=
 it("cancels an alternate no-content body and returns the authenticated null contract",async()=>{
   vi.useFakeTimers();const cancelled=vi.fn();const body=new ReadableStream({cancel:cancelled});
   stubFetch(()=>({status:204,ok:true,url:"",headers:new Headers(),body,text:async()=>{throw new Error("No-content body must not be consumed");}}) as unknown as Response);
-  expect(await api.meta()).toBeNull();await settle();expect(cancelled).toHaveBeenCalledOnce();expect(vi.getTimerCount()).toBe(0);
+  await expect(api.meta()).resolves.toBeNull();await settle();expect(cancelled).toHaveBeenCalledOnce();expect(vi.getTimerCount()).toBe(0);
 });
 it("returns null for an ordinary authenticated native no-content response",async()=>{stubFetch(()=>new Response(null,{status:204}));expect(await api.meta()).toBeNull();});
 it.each(["unauthorized","account_deleted","gone"])("reports a raw export %s with its own account identity",async code=>{
@@ -193,7 +193,7 @@ it("keeps raw export transport free of ambient browser credentials",async()=>{
 it("allows a native export consumer to wrap its standard body method",async()=>{
   stubFetch(()=>new Response("encrypted export"));const response=await api.exportAccountRaw();
   const nativeRead=response.text.bind(response);const consumed=vi.fn();
-  Object.defineProperty(response,"text",{configurable:true,value:async()=>{consumed();return nativeRead();}});
+  expect(() => Object.defineProperty(response,"text",{configurable:true,value:async()=>{consumed();return nativeRead();}})).not.toThrow();
   expect(await response.text()).toBe("encrypted export");expect(consumed).toHaveBeenCalledOnce();
 });
 it("releases a pending fetch deadline as soon as its session retires",async()=>{

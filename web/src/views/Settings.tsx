@@ -68,6 +68,12 @@ type ProviderConsent = {
   disclosureVersion: string;
 };
 
+// A successful approval can arrive after a failed settings refresh. Keep the
+// confirmed grant withdrawable without claiming current provider availability.
+const unknownProviderDetails = {
+  available: null, provider: "", retention: "", fingerprint: "", disclosureVersion: "",
+};
+
 type PendingSensitiveAction =
   | {
       kind: ProviderConsentKind;
@@ -915,8 +921,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           ? await api.setLlmConsent(true, proof, pending.reviewedPolicy)
           : await api.setLlmConsent(false, proof);
         if (!operation.current()) return;
-        setLlm((current) => (current ? {
-          ...current,
+        setLlm((current) => (current || result.enabled ? {
+          ...(current ?? unknownProviderDetails),
           granted: result.enabled,
           enabled: result.enabled && result.active_for_current_policy === true,
           stale: result.enabled && result.active_for_current_policy !== true,
@@ -927,8 +933,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           ? await api.setVoiceConsent(true, proof, pending.reviewedPolicy)
           : await api.setVoiceConsent(false, proof);
         if (!operation.current()) return;
-        setVoice((current) => (current ? {
-          ...current,
+        setVoice((current) => (current || result.enabled ? {
+          ...(current ?? unknownProviderDetails),
           granted: result.enabled,
           enabled: result.enabled && result.active_for_current_policy === true,
           stale: result.enabled && result.active_for_current_policy !== true,

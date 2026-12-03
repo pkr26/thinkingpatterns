@@ -116,11 +116,17 @@ export function downloadTextFile(filename: string, contents: string, mime: strin
     if (!urlFactory?.createObjectURL || !urlFactory.revokeObjectURL) return false;
     const blob = new Blob([contents], { type: mime });
     const url = urlFactory.createObjectURL(blob);
-    const anchor = window.document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.rel = "noopener";
-    anchor.click();
+    try {
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = "noopener";
+      anchor.click();
+    } catch {
+      // A blocked download has no browser reader. Release the export immediately.
+      urlFactory.revokeObjectURL(url);
+      return false;
+    }
     // 2026-10-01 audit L-5: revoke on a DELAY — the next-macrotask revoke
     // could abort an in-progress download of a multi-MB export in some
     // engines (the download only holds a reference, not the bytes).

@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import { vi } from "vitest";
 // END resource metadata Vitest observer import
 import { runTestControl } from "./helpers/testControl";
-import { __resetLocalKeyLifecycleForTests, advanceLocalWriteScope, assertLocalTransitionScope, assertLocalWritePermit, captureLocalWritePermit, captureOpaqueLocalWritePermit, changeLocalOrigin, changeLocalSessionOwner, clearLocalKeyState, commitActiveAccountWrite, commitLocalErasureWrite, commitLocalTransitionWrite, commitLocalWrite, commitOriginErasureWrite, freezeLocalKeyWrites, hydrateLocalSessionOwner, installLocalDataKey, localKeyGeneration, localWriteScopeEpoch, markAccountDeleted, waitLocalWriteCommits } from "../src/localWriteGuard";
+import { __resetLocalKeyLifecycleForTests, advanceLocalWriteScope, assertLocalTransitionScope, assertLocalWritePermit, captureLocalWritePermit, captureOpaqueLocalWritePermit, changeLocalOrigin, changeLocalSessionOwner, clearLocalKeyState, commitActiveAccountWrite, commitLocalErasureWrite, commitLocalTransitionWrite, commitLocalWrite, commitOriginErasureWrite, freezeLocalKeyWrites, hydrateLocalSessionOwner, installLocalDataKey, localKeyGeneration, localWriteScopeEpoch, retireLocalSessionOwner, markAccountDeleted, waitLocalWriteCommits } from "../src/localWriteGuard";
 const user = "11111111111111111111111111111111", other = "22222222222222222222222222222222", key = Buffer.alloc(32, 5), nextKey = Buffer.alloc(32, 6);
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; };
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -201,4 +201,33 @@ it("a failed native write is surfaced while allowing the remaining administrativ
   const error = new Error("Native commit rejected"), permit = captureLocalWritePermit(user, key);
   await expect(commitLocalWrite(permit, async () => { throw error; })).rejects.toBe(error);
   await expect(waitLocalWriteCommits(user)).resolves.toBeUndefined();
+});
+
+it("finishes a fully acknowledged account's drain without waiting on a settled or absent write", async () => {
+  const write = commitActiveAccountWrite(user, async () => "stored");
+  await expect(write).resolves.toEqual("stored");
+  const allSettled = Promise.allSettled.bind(Promise);
+  const observedBatchSizes: number[] = [];
+  const observer = vi.spyOn(Promise, "allSettled").mockImplementation(values => {
+    const pending = Array.from(values);
+    observedBatchSizes.push(pending.length);
+    if (observedBatchSizes.length > 1) throw new Error("The acknowledged account's drain repeatedly waits without new writes");
+    return allSettled(pending);
+  });
+  try {
+    await expect(waitLocalWriteCommits(user)).resolves.toBeUndefined();
+    expect(observedBatchSizes).toEqual([]);
+  } finally {
+    observer.mockRestore();
+  }
+});
+
+it("refuses retirement for a different live owner and preserves that owner's verified write", async () => {
+  hydrateLocalSessionOwner(other);
+  const permit = captureLocalWritePermit(other, key);
+
+  expect(retireLocalSessionOwner(user)).toBe(false);
+  await expect(commitLocalWrite(permit, async () => "replacement write")).resolves.toBe("replacement write");
+  expect(retireLocalSessionOwner(other)).toBe(true);
+  expect(() => captureLocalWritePermit(other, key)).toThrow();
 });

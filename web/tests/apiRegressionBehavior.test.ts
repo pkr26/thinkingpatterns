@@ -272,7 +272,7 @@ describe("authenticated stream consumption", () => {
       const exported = await api.exportAccountRaw(); const reader = exported.body!.getReader();
       const consume = async () => { let bytes = 0; for (;;) { const row = await reader.read(); if (row.done) return bytes; bytes += row.value.byteLength; } };
       if (excess) await expect(consume()).rejects.toThrow("safe size limit");
-      else expect(await consume()).toBe(100 * 1024 * 1024);
+      else await expect(consume()).resolves.toBe(100 * 1024 * 1024);
     }
   });
 

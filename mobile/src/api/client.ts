@@ -878,6 +878,9 @@ async function request(
       }, REQUEST_TIMEOUT_MS);
     });
     response = await Promise.race([pendingResponse, deadline]);
+    // A native adapter can synchronously deliver headers from its abort
+    // callback. Those headers can win the promise race after the deadline.
+    if (controller.signal.aborted) throw controller.signal.reason;
   } catch (err) {
     if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
       throw new ApiError(

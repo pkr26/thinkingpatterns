@@ -24,7 +24,8 @@ for (const pkg of manifest.packages) {
     if (sha(replacement) !== file.after) throw new Error(`Damaged patch artifact: ${pkg.name}/${file.path}`);
     const current = sha(await readFile(target));
     if (current === file.after) continue;
-    if (current !== file.before) throw new Error(`Unexpected upstream source: ${pkg.name}/${file.path}`);
+    const reviewedPrevious = Array.isArray(file.previous) && file.previous.includes(current);
+    if (current !== file.before && !reviewedPrevious) throw new Error(`Unexpected upstream source: ${pkg.name}/${file.path}`);
     writes.push([target, replacement]);
   }
   }

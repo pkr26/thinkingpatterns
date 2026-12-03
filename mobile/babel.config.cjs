@@ -10,9 +10,7 @@ function appVersionInline({ types }) {
     visitor: {
       Identifier(path) {
         if (!["__APP_VERSION__", "__API_ORIGIN__"].includes(path.node.name)) return;
-        const parent = path.parent;
-        if (types.isMemberExpression(parent) && parent.property === path.node && !parent.computed) return;
-        if (types.isObjectProperty(parent) && parent.key === path.node) return;
+        if (!path.isReferencedIdentifier()) return;
         if (path.node.name === "__API_ORIGIN__") {
           const origin = process.env.MINDPATTERN_API_ORIGIN;
           if (origin) {

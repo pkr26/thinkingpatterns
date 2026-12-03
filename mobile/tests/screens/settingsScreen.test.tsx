@@ -2077,9 +2077,129 @@ describe("voice journaling consent (VOICE_PLAN 2026-09-29, audit C5)", () => {
 
 
 describe("Settings metadata, consent, and completion contracts", () => {
+
+  it.each(["llm", "voice"] as const)("refreshes only the rejected %s consent and replaces its expired disclosure", async kind => {
+    const { ApiError } = await import("../../src/api/client");
+    const { firePress } = await import("../helpers/rtr");
+    const metadata = { ...llmConsentMeta, ...voiceConsentMeta };
+    const label = kind === "llm" ? "Allow third-party transcript translation" : "Allow voice journaling";
+    const oldProvider = kind === "llm" ? metadata.llm_provider_name : metadata.stt_provider_name;
+    const unchangedProvider = kind === "llm" ? metadata.stt_provider_name : metadata.llm_provider_name;
+    const read = kind === "llm" ? vi.mocked(api.getLlmConsent) : vi.mocked(api.getVoiceConsent);
+    const otherRead = kind === "llm" ? vi.mocked(api.getVoiceConsent) : vi.mocked(api.getLlmConsent);
+    const write = kind === "llm" ? vi.mocked(api.setLlmConsent) : vi.mocked(api.setVoiceConsent);
+    vi.mocked(api.meta).mockResolvedValue(metadata as never);
+    read.mockResolvedValue({ enabled: false, active_for_current_policy: false });
+    write.mockRejectedValueOnce(new ApiError(409, "terms changed", "consent_review_required"));
+
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+    const control = () => root.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === label)!;
+    await act(async () => control().props.onValueChange(true));
+    await typeInto(root, "password", "correct horse");
+    const originalReads = read.mock.calls.length;
+    const otherReads = otherRead.mock.calls.length;
+    let releaseMetadata!: (value: typeof metadata) => void;
+    const refresh = new Promise<typeof metadata>(resolve => { releaseMetadata = resolve; });
+    vi.mocked(api.meta).mockImplementationOnce(async () => await refresh as never);
+    read.mockResolvedValueOnce({ enabled: true, active_for_current_policy: false });
+    try {
+      await firePress(root, "Confirm with password");
+      await flush();
+      expect(lastAlert()).toEqual(expect.arrayContaining([
+        "Provider terms changed",
+        "Review the current terms in Settings, then turn the setting on again if you agree.",
+      ]));
+      expect(read.mock.calls).toHaveLength(originalReads + 1);
+      expect(otherRead.mock.calls).toHaveLength(otherReads);
+      expect(textOf(root)).not.toContain(oldProvider);
+      expect(textOf(root)).toContain(unchangedProvider);
+      expect(textOf(root)).toContain("Withdraw consent");
+      expect(control().props.value).toBe(false);
+    } finally {
+      releaseMetadata(metadata);
+      await flush();
+    }
+  });
+
+  it.each([
+    [409, "unexpected_conflict"],
+    [503, "consent_review_required"],
+  ] as const)("retains the reviewed disclosure after a different consent failure (%s, %s)", async (status, code) => {
+    const { ApiError } = await import("../../src/api/client");
+    vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+    vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+    vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(status, "The request did not complete", code));
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+    const originalReads = vi.mocked(api.getVoiceConsent).mock.calls.length;
+    const metadataReads = vi.mocked(api.meta).mock.calls.length;
+    const control = root.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === "Allow voice journaling")!;
+    await act(async () => control.props.onValueChange(true));
+    await reauth(root);
+    expect(lastAlert()[0]).not.toBe("Provider terms changed");
+    expect(textOf(root)).toContain(voiceConsentMeta.stt_provider_name);
+    expect(api.meta).toHaveBeenCalledTimes(metadataReads);
+    expect(api.getVoiceConsent).toHaveBeenCalledTimes(originalReads);
+  });
+
+  it("drops a cancelled recovery confirmation password before the next recovery request", async () => {
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+    await pressLabel(root, "Create recovery kit");
+    await typeInto(root, "password", "first password stays in this confirmation");
+    await pressLabel(root, "Cancel");
+    await pressLabel(root, "Create recovery kit");
+    const credential = root.root.findAllByType(TextInput).find(node => node.props.placeholder === "password")!;
+    expect(credential.props.value).toBe("");
+    expect(touchableByLabel(root, "Confirm with password").props.disabled).toBe(true);
+    expect(api.setupRecoveryKit).not.toHaveBeenCalled();
+  });
+
+  it("marks provider details as undisclosed while active consent arrives ahead of server metadata", async () => {
+    let release!: (value: typeof llmConsentMeta & typeof voiceConsentMeta) => void;
+    const delayed = new Promise<typeof llmConsentMeta & typeof voiceConsentMeta>(resolve => { release = resolve; });
+    vi.mocked(api.meta).mockImplementation(async () => await delayed as never);
+    vi.mocked(api.getLlmConsent).mockResolvedValue({ enabled: true, active_for_current_policy: true });
+    vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: true, active_for_current_policy: true });
+    const root = await render(<SettingsScreen navigation={nav} />);
+    try {
+      await flush();
+      const pending = textOf(root);
+      expect(pending).toContain("its transcript is sent to not disclosed by this server for English translation");
+      expect(pending).toContain("uploaded to an undisclosed provider for transcription");
+      expect(pending.match(/Provider retention: not disclosed by this server\. Policy fingerprint: not disclosed by this server\./g)).toHaveLength(2);
+      await act(async () => release({ ...llmConsentMeta, ...voiceConsentMeta }));
+      await flush();
+      expect(textOf(root)).toContain(llmConsentMeta.llm_provider_name);
+      expect(textOf(root)).toContain(voiceConsentMeta.stt_provider_name);
+    } finally {
+      release({ ...llmConsentMeta, ...voiceConsentMeta });
+    }
+  });
+
+  it("withdraws a stale AI consent through its own disclosure and password confirmation", async () => {
+    vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
+    vi.mocked(api.getLlmConsent).mockResolvedValue({ enabled: true, active_for_current_policy: false });
+    vi.mocked(api.setLlmConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+
+    await pressLabel(root, "Withdraw consent");
+    expect(textOf(root)).toContain("Confirm with password");
+    expect(api.setLlmConsent).not.toHaveBeenCalled();
+    await reauth(root);
+    expect(api.setLlmConsent).toHaveBeenCalledWith(false, authKeyB64(), expect.any(Function), undefined);
+    expect(api.setVoiceConsent).not.toHaveBeenCalled();
+    expect(textOf(root)).not.toContain("Withdraw consent");
+  });
+
   it.each([
     ["unsupported version", { stt_disclosure_version: "v999" }],
     ["missing provider", { stt_provider_name: null }],
+    ["whitespace-only provider name", { stt_provider_name: "  " }],
+    ["extra fingerprint prefix", { stt_policy_fingerprint: "x" + voiceConsentMeta.stt_policy_fingerprint }],
+    ["extra fingerprint suffix", { stt_policy_fingerprint: voiceConsentMeta.stt_policy_fingerprint + "x" }],
     ["blank retention", { stt_data_retention: " " }],
   ])("blocks enabling with %s and lets the user withdraw earlier consent", async (_name, invalidDisclosure) => {
     vi.mocked(api.meta).mockResolvedValue({ ...voiceConsentMeta, ...invalidDisclosure } as never);
@@ -2098,6 +2218,24 @@ describe("Settings metadata, consent, and completion contracts", () => {
     await reauth(root);
     expect(api.setVoiceConsent).toHaveBeenCalledWith(false, authKeyB64(), expect.any(Function), undefined);
     expect(textOf(root)).not.toContain("Withdraw consent");
+  });
+
+  it.each(["llm", "voice"] as const)("offers withdrawal without re-enabling an unavailable %s provider", async kind => {
+    const meta = { ...llmConsentMeta, ...voiceConsentMeta };
+    vi.mocked(api.meta).mockResolvedValue({
+      ...meta,
+      [kind === "llm" ? "llm_available" : "audio_available"]: false,
+    } as never);
+    const read = kind === "llm" ? vi.mocked(api.getLlmConsent) : vi.mocked(api.getVoiceConsent);
+    read.mockResolvedValue({ enabled: true, active_for_current_policy: false });
+
+    const root = await render(<SettingsScreen navigation={nav} />);
+    await flush();
+    const label = kind === "llm" ? "Allow third-party transcript translation" : "Allow voice journaling";
+    const control = root.root.findAllByType(Switch).find(node => node.props.accessibilityLabel === label)!;
+    expect(control.props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+    expect(textOf(root)).toContain("Withdraw consent");
+    expect(textOf(root)).not.toContain("These terms are unavailable");
   });
 
   it.each([null, undefined])("an absent native metadata response %s explains unavailable voice and sharing", async meta => {
@@ -2414,4 +2552,344 @@ describe("Settings native permission, dialog, and acknowledged cleanup boundarie
       expect(lastAlert()[0]).toBe("Deleted"); expect(lastAlert()[1]).toContain("Your server account is deleted. Some device cleanup remains; Fathom will retry it on the next start."); expect(vault.isUnlocked()).toBe(false);
     } finally { nativeInventory?.mockRestore(); await act(async () => root.unmount()); }
   });
+});
+
+it("withdraws the therapist-sharing link when a current terms refresh cannot confirm the server", async () => {
+  const { ApiError } = await import("../../src/api/client");
+  vi.mocked(api.meta).mockResolvedValue({ ...llmConsentMeta, ...voiceConsentMeta, sharing_available: true } as never);
+  vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+  vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(409, "terms changed", "consent_review_required"));
+  const root = await render(<SettingsScreen navigation={nav} />);
+  await flush();
+  expect(textOf(root)).toContain("Share with my therapist");
+  await act(async () => switchByA11y(root, "Allow voice journaling").props.onValueChange(true));
+  vi.mocked(api.meta).mockRejectedValueOnce(new Error("metadata endpoint offline"));
+  await reauth(root);
+  await flush();
+  expect(textOf(root)).toContain("Can’t reach the server to confirm therapist-sharing availability");
+  expect(textOf(root)).not.toContain("Share with my therapist");
+});
+
+it.each(["Daily reminder", "Check-in reminders"] as const)(
+  "keeps the replacement account's %s switch off after a retired preference read returns",
+  async label => {
+    const { changeLocalSessionOwner } = await import("../../src/localWriteGuard");
+    const { getReminderPrefs } = await import("../../src/reminders");
+    const { getMeasureReminderPrefs } = await import("../../src/measureReminders");
+    const old = label === "Daily reminder" ? await getReminderPrefs("user-1") : await getMeasureReminderPrefs("user-1");
+    const get = storage.getItem.bind(storage);
+    const slot = label === "Daily reminder" ? "@mindpattern/reminders_user-1" : "@mindpattern/measure_reminders_user-1";
+    let release!: (raw: string) => void;
+    const pending = new Promise<string>(resolve => { release = resolve; });
+    let requested = false;
+    const nativeRead = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key !== slot) return get(key);
+      requested = true;
+      return pending;
+    });
+    const root = await render(<SettingsScreen navigation={nav} />);
+    try {
+      await flush();
+      expect(requested).toBe(true);
+      expect(switchByA11y(root, label).props.value).toBe(false);
+      await act(async () => {
+        changeLocalSessionOwner("replacement-user");
+        release(JSON.stringify({ ...old, enabled: true }));
+      });
+      await flush();
+      expect(switchByA11y(root, label).props.value).toBe(false);
+    } finally {
+      release(JSON.stringify(old));
+      nativeRead.mockRestore();
+      await act(async () => root.unmount());
+    }
+  },
+);
+
+it("keeps retired device and queue reads out of the replacement account's Settings", async () => {
+  const { changeLocalSessionOwner } = await import("../../src/localWriteGuard");
+  const { hasLegacyQueueRecovery } = await import("../../src/offlineQueue");
+  const biometric = await import("../../src/biometricUnlock");
+  let release!: () => void;
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(getBaseUrl).mockImplementationOnce(async () => { await receipt; return "https://previous-account.example"; });
+  vi.mocked(rejectedEntryCount).mockImplementationOnce(async () => { await receipt; return 2; });
+  vi.mocked(quarantinedQueueExists).mockImplementationOnce(async () => { await receipt; return true; });
+  vi.mocked(hasLegacyQueueRecovery).mockImplementationOnce(async () => { await receipt; return true; });
+  const hardware = vi.spyOn(biometric, "biometricsSupported").mockImplementationOnce(async () => { await receipt; return true; });
+  const root = await render(<SettingsScreen navigation={nav} />);
+  try {
+    await flush();
+    expect(rejectedEntryCount).toHaveBeenCalledWith("user-1");
+    expect(quarantinedQueueExists).toHaveBeenCalledWith("user-1");
+    expect(hasLegacyQueueRecovery).toHaveBeenCalled();
+    expect(hardware).toHaveBeenCalled();
+    await act(async () => { changeLocalSessionOwner("replacement-account"); release(); });
+    await flush();
+    expect(inputByPlaceholder(root, "https://your-server:8000").props.value).toBe("");
+    expect(textOf(root)).not.toContain("2 entries couldn't sync");
+    expect(textOf(root)).not.toContain("A damaged piece of the offline queue");
+    expect(textOf(root)).not.toContain("Older offline entries need recovery");
+    expect(root.root.findAllByType(Switch).some(node => node.props.accessibilityLabel === "Biometric unlock")).toBe(false);
+  } finally {
+    release();
+    hardware.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
+it("revealing Settings keeps the newer reminder preference when an earlier device read returns", async () => {
+  const { Activity } = await import("react");
+  const { getReminderPrefs } = await import("../../src/reminders");
+  const initial = await getReminderPrefs("user-1");
+  const slot = "@mindpattern/reminders_user-1";
+  const read = storage.getItem.bind(storage);
+  let finish!: (value: string) => void;
+  const first = new Promise<string>(resolve => { finish = resolve; });
+  let reads = 0;
+  const nativeRead = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key !== slot) return read(key);
+    reads++;
+    return reads === 1 ? first : JSON.stringify({ ...initial, enabled: false });
+  });
+  const screen = (mode: "hidden" | "visible") => <Activity mode={mode}><SettingsScreen navigation={nav} /></Activity>;
+  const root = await render(screen("visible"));
+  try {
+    await flush();
+    expect(reads).toBe(1);
+    await act(async () => root.update(screen("hidden")));
+    await act(async () => root.update(screen("visible")));
+    await flush();
+    expect(reads).toBe(2);
+    expect(switchByA11y(root, "Daily reminder").props.value).toBe(false);
+    await act(async () => finish(JSON.stringify({ ...initial, enabled: true })));
+    await flush();
+    expect(switchByA11y(root, "Daily reminder").props.value).toBe(false);
+  } finally {
+    finish(JSON.stringify(initial));
+    nativeRead.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps the reviewed consent request when a second switch event arrives with its confirmation", async () => {
+  const { touchableByLabel } = await import("../helpers/rtr");
+  vi.mocked(api.meta).mockResolvedValue(llmConsentMeta as never);
+  let release!: () => void;
+  const checked = new Promise<void>(resolve => { release = resolve; });
+  verifyPasswordForVault.mockImplementationOnce(async () => {
+    await checked;
+    return { ok: true, verifierB64: authKeyB64() };
+  });
+  const root = await render(<SettingsScreen navigation={nav} />);
+  try {
+    await flush();
+    const toggle = () => switchByA11y(root, "Allow third-party transcript translation");
+    await act(async () => toggle().props.onValueChange(true));
+    await typeInto(root, "password", "reviewed synthetic password");
+    const confirm = touchableByLabel(root, "Confirm with password");
+    const switchEvent = toggle();
+    expect(confirm.props.disabled).not.toBe(true);
+    expect(switchEvent.props.disabled).not.toBe(true);
+    await act(async () => {
+      void confirm.props.onPress();
+      switchEvent.props.onValueChange(false);
+    });
+    expect(verifyPasswordForVault).toHaveBeenCalledWith("reviewed synthetic password");
+    expect(textOf(root)).toContain("Enter your password to enable");
+    expect(inputByPlaceholder(root, "password").props.value).toBe("reviewed synthetic password");
+    release();
+    await flush();
+    expect(vi.mocked(api.setLlmConsent).mock.calls[0]?.[0]).toBe(true);
+  } finally {
+    release();
+    await act(async () => root.unmount());
+  }
+});
+
+it("opens a blank recovery password card after the server requires a new consent review", async () => {
+  const { ApiError } = await import("../../src/api/client");
+  vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+  vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(409, "terms updated", "consent_review_required"));
+  const root = await render(<SettingsScreen navigation={nav} />);
+  try {
+    await flush();
+    await act(async () => switchByA11y(root, "Allow voice journaling").props.onValueChange(true));
+    await reauth(root);
+    expect(api.setVoiceConsent).toHaveBeenCalledOnce();
+    await pressLabel(root, "Create recovery kit");
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("a backgrounded password field cannot supply text to a newly opened recovery action", async () => {
+  const root = await render(<SettingsScreen navigation={nav} />);
+  try {
+    await flush();
+    await pressLabel(root, "Create recovery kit");
+    const priorField = inputByPlaceholder(root, "password");
+    const queuedEdit = priorField.props.onChangeText;
+    await typeInto(root, "password", "previous synthetic password");
+    await act(async () => emitAppState("background"));
+    await act(async () => emitAppState("active"));
+    await pressLabel(root, "Create recovery kit");
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+    await act(async () => queuedEdit("queued from a different confirmation"));
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+    expect(verifyPasswordForVault).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("revealing Settings reads a System override saved while the previously dark view was hidden", async () => {
+  const { Activity } = await import("react");
+  const { themeStorageKey } = await import("../../src/theme");
+  const slot = themeStorageKey();
+  await storage.setItem(slot, "dark");
+  const screen = (mode: "hidden" | "visible") => <Activity mode={mode}><SettingsScreen navigation={nav} /></Activity>;
+  const root = await render(screen("visible"));
+  const selected = (label: string) => root.root.findAll(node =>
+    node.props.accessibilityRole === "radio" && node.props.accessibilityLabel === "Theme: " + label,
+  ).some(node => node.props.accessibilityState?.selected === true);
+  try {
+    await flush();
+    expect(selected("Dark")).toBe(true);
+    await act(async () => root.update(screen("hidden")));
+    await storage.setItem(slot, "system");
+    await act(async () => root.update(screen("visible")));
+    await flush();
+    expect(selected("System")).toBe(true);
+    expect(selected("Dark")).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps a retired consent receipt from enabling voice after Settings leaves the foreground", async () => {
+  const { default: Renderer } = await import("react-test-renderer");
+  const { ApiError } = await import("../../src/api/client");
+  vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+  vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+  vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(409, "review current terms", "consent_review_required"));
+  let release!: (state: Awaited<ReturnType<typeof api.getVoiceConsent>>) => void;
+  const oldReceipt = new Promise<Awaited<ReturnType<typeof api.getVoiceConsent>>>(resolve => { release = resolve; });
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = Renderer.create(<SettingsScreen navigation={nav} />); });
+  try {
+    await flush();
+    const voice = () => switchByA11y(root, "Allow voice journaling");
+    expect(voice().props.value).toBe(false);
+    const mountedReads = vi.mocked(api.getVoiceConsent).mock.calls.length;
+    vi.mocked(api.getVoiceConsent).mockReturnValueOnce(oldReceipt);
+    await act(async () => voice().props.onValueChange(true));
+    await typeInto(root, "password", "correct horse");
+    const { touchableByLabel } = await import("../helpers/rtr");
+    let completed!: Promise<void>;
+    await act(async () => { completed = touchableByLabel(root, "Confirm with password").props.onPress(); });
+    expect(api.getVoiceConsent).toHaveBeenCalledTimes(mountedReads + 1);
+    await act(async () => emitAppState("background"));
+    await act(async () => emitAppState("active"));
+    await act(async () => { release({ enabled: true, active_for_current_policy: true }); await completed; });
+    expect(voice().props.value).toBe(false);
+  } finally {
+    release({ enabled: false, active_for_current_policy: false });
+    await act(async () => root.unmount());
+  }
+});
+
+it("accepts the current consent switch after review but refuses a queued press from the previous disclosure", async () => {
+  const { default: Renderer } = await import("react-test-renderer");
+  const { ApiError } = await import("../../src/api/client");
+  vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+  vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+  vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(409, "terms changed", "consent_review_required"));
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = Renderer.create(<SettingsScreen navigation={nav} />); });
+  try {
+    await flush();
+    const oldPress = switchByA11y(root, "Allow voice journaling").props.onValueChange;
+    await act(async () => oldPress(true));
+    vi.mocked(api.meta).mockResolvedValue({
+      ...voiceConsentMeta, stt_provider_name: "Replacement service", stt_policy_fingerprint: "c".repeat(64),
+    } as never);
+    await reauth(root);
+    expect(api.setVoiceConsent).toHaveBeenCalledOnce();
+    await act(async () => oldPress(true));
+    expect(textOf(root)).not.toContain("Confirm with password");
+    const current = switchByA11y(root, "Allow voice journaling");
+    expect(current.props.disabled).toBe(false);
+    await act(async () => current.props.onValueChange(true));
+    expect(textOf(root)).toContain("Confirm with password");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps newer server disclosure metadata when an earlier foreground reload finally answers", async () => {
+  const { Activity } = await import("react");
+  const { default: Renderer } = await import("react-test-renderer");
+  const { ApiError } = await import("../../src/api/client");
+  vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+  vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+  vi.mocked(api.setVoiceConsent).mockRejectedValueOnce(new ApiError(409, "terms changed", "consent_review_required"));
+  const screen = (mode: "hidden" | "visible") =>
+    <Activity mode={mode}><SettingsScreen navigation={nav} /></Activity>;
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  let release!: (value: typeof voiceConsentMeta) => void;
+  const old = new Promise<typeof voiceConsentMeta>(resolve => { release = resolve; });
+  await act(async () => { root = Renderer.create(screen("visible")); });
+  try {
+    await flush();
+    await act(async () => switchByA11y(root, "Allow voice journaling").props.onValueChange(true));
+    expect(textOf(root)).toContain("Confirm with password");
+    await act(async () => root.update(screen("hidden")));
+    vi.mocked(api.meta).mockReturnValueOnce(old as never).mockResolvedValue({
+      ...voiceConsentMeta, stt_provider_name: "Current disclosure provider", stt_policy_fingerprint: "c".repeat(64),
+    } as never);
+    await act(async () => root.update(screen("visible")));
+    await reauth(root);
+    expect(api.setVoiceConsent).toHaveBeenCalledOnce();
+    expect(textOf(root)).toContain("Current disclosure provider");
+    await act(async () => release({ ...voiceConsentMeta, stt_provider_name: "Previous disclosure provider" }));
+    expect(textOf(root)).toContain("Current disclosure provider");
+    expect(textOf(root)).not.toContain("Previous disclosure provider");
+  } finally {
+    release(voiceConsentMeta);
+    await act(async () => root.unmount());
+  }
+});
+
+it("opens the next password card empty after a same-account credential refresh retires a consent submission", async () => {
+  const { default: Renderer } = await import("react-test-renderer");
+  const { touchableByLabel } = await import("../helpers/rtr");
+  const { changeLocalSessionOwner } = await import("../../src/localWriteGuard");
+  vi.mocked(api.meta).mockResolvedValue(voiceConsentMeta as never);
+  vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: false, active_for_current_policy: false });
+  let release!: (value: Awaited<ReturnType<typeof api.setVoiceConsent>>) => void;
+  const delivery = new Promise<Awaited<ReturnType<typeof api.setVoiceConsent>>>(resolve => { release = resolve; });
+  vi.mocked(api.setVoiceConsent).mockReturnValueOnce(delivery);
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  let settled: Promise<void> | undefined;
+  await act(async () => { root = Renderer.create(<SettingsScreen navigation={nav} />); });
+  try {
+    await flush();
+    await act(async () => switchByA11y(root, "Allow voice journaling").props.onValueChange(true));
+    await typeInto(root, "password", "correct horse");
+    await act(async () => { settled = touchableByLabel(root, "Confirm with password").props.onPress(); });
+    expect(api.setVoiceConsent).toHaveBeenCalledOnce();
+    // Credential adoption fences the previous request without changing the
+    // app's physical key, the mounted route, or the vault subscription.
+    await act(async () => changeLocalSessionOwner(vault.ownerUserId()));
+    await act(async () => { release({ enabled: true, active_for_current_policy: true }); await settled; });
+    expect(textOf(root)).not.toContain("Confirm with password");
+    await pressLabel(root, "Create recovery kit");
+    expect(inputByPlaceholder(root, "password").props.value).toBe("");
+  } finally {
+    release({ enabled: false, active_for_current_policy: false });
+    await settled;
+    await act(async () => root.unmount());
+  }
 });

@@ -200,6 +200,18 @@ it("accepts the documented size boundaries and a pattern-scoped operation", asyn
   await expect(loadPortalDraft("therapist-1", "patient-1", [key])).resolves.toEqual(boundary);
 });
 
+it("keeps an existing empty draft slot unreadable until its owner resolves it", async () => {
+  const slot = "portal.draft.therapist-1.patient-1";
+  stored.set(slot, "");
+  await expect(loadPortalDraft("therapist-1", "patient-1", [key])).rejects.toThrow("could not be authenticated");
+  expect(stored.get(slot)).toBe("");
+});
+
+it.each(["text", "pending"] as const)("requires a dictionary for saved draft %s", async field => {
+  await seed({ v: 1, state: { ...state, [field]: [] } });
+  await expect(loadPortalDraft("therapist-1", "patient-1", [key])).rejects.toThrow("could not be authenticated");
+});
+
 const invalidStates = [
   { v: 2, state }, { v: 1 }, { v: 1, state: null },
   { v: 1, state: { ...state, text: 42 } },

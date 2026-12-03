@@ -58,17 +58,21 @@ export async function savePortalDraft(owner: string, patient: string, key: Bytes
   await result;
 }
 
+function isDraftMap(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 export async function loadPortalDraft(owner: string, patient: string, keys: Bytes[]): Promise<DraftState | null> {
   await pendingDraftWrites.get(draftStorageKey(owner, patient));
   const raw = await kv.getItem(draftStorageKey(owner, patient));
-  if (!raw)
+  if (raw === null)
     return null;
   for (const key of keys) {
     let plain: Bytes | null = null;
     try {
       plain = await decrypt(key, fromBase64(raw), buildAad("portal-draft", owner, patient));
       const row = JSON.parse(new TextDecoder().decode(plain));
-      if (row?.v !== 1 || !row.state || typeof row.state.text !== "object" || !row.state.pending || typeof row.state.pending !== "object")
+      if (row?.v !== 1 || !isDraftMap(row.state?.text) || !isDraftMap(row.state?.pending))
         throw new Error("Invalid draft.");
       for (const [scope, text] of Object.entries(row.state.text))
         if (scope.length > 1200 || typeof text !== "string" || text.length > 100000)

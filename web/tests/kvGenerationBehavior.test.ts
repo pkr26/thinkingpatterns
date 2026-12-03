@@ -30,6 +30,24 @@ async function storageOutcome(operation: Promise<unknown>): Promise<StorageOutco
   return outcome;
 }
 
+it("completes the first journal read after a newly opened browser database reports success", async () => {
+  expect(await storageOutcome(kv.getItem(content))).toEqual({ state: "fulfilled", value: null });
+});
+
+it("persists account preferences and allows an authenticated migration CAS while a rotation checkpoint is open", async () => {
+  await initialize();
+  const permit = await kv.captureWritePermit(owner, key);
+  await kv.setItem(content, "old encrypted draft", permit);
+  await kv.setItem(`mindpattern.localRotation.${owner}`, "rotation checkpoint");
+  await expect(kv.setItem(metadata, "reminders enabled")).resolves.toBeUndefined();
+  expect(await kv.getItem(metadata)).toBe("reminders enabled");
+  // Ordinary content writes stay fenced. The already authenticated migration
+  // protocol must be able to complete its compare-and-set in this same state.
+  await expect(kv.setItem(content, "late producer", permit)).rejects.toBeInstanceOf(StorageCommitError);
+  await expect(kv.compareAndSetForMigration(content, "old encrypted draft", "rotated ciphertext", permit)).resolves.toBe(true);
+  expect(await kv.getItem(content)).toBe("rotated ciphertext");
+});
+
 it("uses an independent HKDF key proof to accept the correct encryption generation and refuse a different key", async () => {
   const before = key.slice(), raw = await initialize();
   expect(JSON.parse(raw)).toMatchObject({ v: 1, deleted: false, keyTag: tag(key) });

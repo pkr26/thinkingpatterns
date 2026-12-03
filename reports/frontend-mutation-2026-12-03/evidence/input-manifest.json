@@ -1,0 +1,27 @@
+{
+  "startedUTC": "2026-12-03T11:19:17.487860+00:00",
+  "frozenAuditCommit": "22af3f84b342a806500b32728f7a5b4f5d3f6859",
+  "auditLedgerSha256": "9882d1f9f1c26c96ac55e091a5598dd90f0501f77593db02ac967eb0023b4dc1",
+  "expectedResiduals": 10526,
+  "inputCategories": {
+    "equivalent_proven": 529,
+    "invalid_mutant": 1151,
+    "fixable_coverage_gap": 1832,
+    "already_detected": 543,
+    "nonfunctional_difference": 444,
+    "fixable_test_gap": 3724,
+    "contract_only_difference": 773,
+    "outside_active_scope": 316,
+    "unresolved": 1153,
+    "fixable_harness_gap": 61
+  },
+  "preexistingTrackedChanges": [
+    "mobile/ios/MindPattern/HealthBridge/RCTAppleHealthKit+MindPatternStateOfMind.m",
+    "mobile/ios/NativeTests/NativeHealthBridgeTests.m",
+    "mobile/tests/healthBridge.pins.test.ts",
+    "web/src/measureCadence.ts",
+    "web/tests/storageBehavior.test.ts"
+  ],
+  "authorization": "User requested survivor remediation, including tests/coverage/harness repairs and actual reproducible pristine-code bugs.",
+  "originalCampaignUnchanged": true
+}

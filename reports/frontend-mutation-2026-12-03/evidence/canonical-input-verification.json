@@ -1,0 +1,22 @@
+{
+  "frozenCommit": "22af3f84b342a806500b32728f7a5b4f5d3f6859",
+  "canonicalResidualIdentitiesVerified": 10526,
+  "uniqueSources": 206,
+  "partitions": {
+    "mobile-runtime": 1549,
+    "native-assets-config": 2939,
+    "mobile-tools": 2647,
+    "portal-runtime": 430,
+    "portal-tools": 77,
+    "web-runtime": 2687,
+    "web-tools": 197
+  },
+  "inputLedgerSha256": "9882d1f9f1c26c96ac55e091a5598dd90f0501f77593db02ac967eb0023b4dc1",
+  "originalPrimaryArtifactsUnchanged": {
+    "results.jsonl.gz": "a86300016d1003106f38f9c51f299be09873da28b2c9355bbd62662d2b20cdef",
+    "results.csv": "fbb44ffd661a5581621664b8edf587a8b585bec91072cd008bf6e8541c09cba0",
+    "summary.json": "90c76b8cf2a5fb32c885c6204a8eabe2234230a127a05370fc2baefb4c500826",
+    "global-primary.jsonl": "549ec2cca464d9d92f578801132b3c63183131e08a4f7d6daa17eead60e12a54"
+  },
+  "canonicalCampaignRescored": false
+}

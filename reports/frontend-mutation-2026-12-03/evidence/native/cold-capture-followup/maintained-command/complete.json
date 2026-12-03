@@ -1,0 +1,115 @@
+{
+  "complete": true,
+  "command": [
+    "python3",
+    "mobile/tools/test-ios-cold-capture.py",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Products/Release-iphonesimulator/MindPattern.app"
+  ],
+  "maintainedPristineCliPassed": true,
+  "checkedInCommandSha256": "52d2385f4e9f661a84b0ba20f448ffc03b470d6099c2209d4990b7136c521192",
+  "checkedInSimulatorObserverSha256": "6a25aed5b6dbbdb371c9b23338322d87637b80b822b4509b8b0e78d3b8d744f2",
+  "qualifiedReleaseApp": {
+    "app": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Products/Release-iphonesimulator/MindPattern.app",
+    "closedRestoredExactBuildReceiptSha256": "3f779ccaab37c570e915637380e2b93a024b25b82ee5a6ea353a7db09f0546d9",
+    "buildLogSha256": "fe5836ba6c0ad5dab893c987301c52b92c1d9e9ade4e9e7268e6b6d1bd3132d4",
+    "executableSha256": "fc9fa521a628ddbed39705041fd9b452e00c7ba83146cd9a2233179a54aeb304",
+    "JSBundleSha256": "777fe73111ebf5fc3f3d363bbdd29e95bb4c6ea3b269feea0b5b083240e3e033",
+    "testRunnerSha256": "52d2385f4e9f661a84b0ba20f448ffc03b470d6099c2209d4990b7136c521192",
+    "observerSourceSha256": "6a25aed5b6dbbdb371c9b23338322d87637b80b822b4509b8b0e78d3b8d744f2"
+  },
+  "ownedSimulator": "EF400FA3-6D33-45D2-B399-D89EAE1B8587",
+  "ownedSimulatorDeleted": true,
+  "observed": {
+    "appExecutableSha256": "fc9fa521a628ddbed39705041fd9b452e00c7ba83146cd9a2233179a54aeb304",
+    "runtime": "27.2",
+    "sensor": "capture supplied as true",
+    "foreground": {
+      "sequence": 2,
+      "sceneState": 1,
+      "subjectMatchesApplication": 1,
+      "mainThread": true,
+      "nonce": "852dfbab7edf4a52acb1f91b2fba6e2d",
+      "event": "UIApplicationWillEnterForegroundNotification",
+      "keyWindow": true,
+      "subjectMatchesScene": 0,
+      "visible": true,
+      "sceneConnected": true,
+      "pid": 66543,
+      "applicationState": 1,
+      "sensorReadsBeforeObservation": 15,
+      "curtains": [
+        {
+          "modal": true,
+          "label": "Fathom privacy screen",
+          "front": 1,
+          "fillsWindow": true,
+          "accessibilityElement": true,
+          "visible": 1
+        }
+      ]
+    },
+    "activeScene": {
+      "sequence": 3,
+      "sceneState": 0,
+      "subjectMatchesApplication": 0,
+      "mainThread": true,
+      "nonce": "852dfbab7edf4a52acb1f91b2fba6e2d",
+      "event": "UISceneDidActivateNotification",
+      "keyWindow": true,
+      "subjectMatchesScene": 1,
+      "visible": true,
+      "sceneConnected": true,
+      "pid": 66543,
+      "applicationState": 1,
+      "sensorReadsBeforeObservation": 24,
+      "curtains": [
+        {
+          "modal": true,
+          "label": "Fathom privacy screen",
+          "front": 1,
+          "fillsWindow": true,
+          "accessibilityElement": true,
+          "visible": 1
+        }
+      ]
+    }
+  },
+  "actualPositiveLogSha256": "fb5daed9f474b45ac857ebc3b91e729c89ba206b3c589d0562f63e235a9ece79",
+  "canonicalSource": "mobile/ios/MindPattern/AppDelegate.swift",
+  "id": "extra-d6fd9aedf8b17c42518c",
+  "archivedPhysicalTripletSealSha256": "f0957a3ec31864c597222fd976f37d80da0d38d99770f5ec48fa829734b51227",
+  "maintainedAssertionOnArchivedRealLaunches": [
+    {
+      "phase": "original",
+      "editedSourceSha256": "5bfcd15f12d2388214f536b6011f9e431f3ed6a34ab65a561ad75e3279b2e0cc",
+      "observer": "original narrowly scoped simulator observer from the archived real launch",
+      "rawEventsSha256": "2869230acf087bea4db7472abb982db6b82a9621d3df5b3f5cf49bdd7dafff12",
+      "sourceAndExecutableReceiptSha256": "5020243e49cb9fb9f47625ed67810b8e9af0eff04b0bd6758d6ed7887e73fb17",
+      "currentAssertionPassed": true,
+      "currentAssertionFailure": null
+    },
+    {
+      "phase": "changed",
+      "editedSourceSha256": "29f7c95cdc9137cca7f1f4aa93c6ef302537634247d2b2799bb37a639b3420df",
+      "observer": "original narrowly scoped simulator observer from the archived real launch",
+      "rawEventsSha256": "3540fc4be6e9e25450280f0c246651c395e7e6d487eb8d6fb55961d388fa3196",
+      "sourceAndExecutableReceiptSha256": "6ebebb6926759ac6937e4e92fa60abc4eb14cb16f5265fc9ddd385cde109f590",
+      "currentAssertionPassed": false,
+      "currentAssertionFailure": "Expected one front, visible, full-window accessible privacy cover at UIApplicationWillEnterForegroundNotification; observed []."
+    },
+    {
+      "phase": "restored",
+      "editedSourceSha256": "5bfcd15f12d2388214f536b6011f9e431f3ed6a34ab65a561ad75e3279b2e0cc",
+      "observer": "original narrowly scoped simulator observer from the archived real launch",
+      "rawEventsSha256": "0985580a7f626b0206eed4c323450d236aaa1d217bca528075317ee3228f35c7",
+      "sourceAndExecutableReceiptSha256": "3f779ccaab37c570e915637380e2b93a024b25b82ee5a6ea353a7db09f0546d9",
+      "currentAssertionPassed": true,
+      "currentAssertionFailure": null
+    }
+  ],
+  "freshEditedAppCliRun": false,
+  "editedArtifactSearchSha256": "2911d9684ae473f6628c688fbd9a4aec6549964e0c80022a1ef9277d652980c8",
+  "limits": "The previous exact edited executable was uninstalled and the build cache was restored. The maintained checker directly consumed the three hashed existing real-launch traces. The full new CLI and newly compiled checked-in observer were independently qualified against the final pristine app. No fresh edited executable was built. Public capture=true is the only supplied sensor state. The result measures real UIKit cover presence at foreground transition.",
+  "inputProductUnchanged": true,
+  "additionalCampaignIds": 0
+}

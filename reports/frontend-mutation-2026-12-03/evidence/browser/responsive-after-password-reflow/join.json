@@ -1,0 +1,1169 @@
+{
+  "portal/public/portal.css#extra-00e9cc18bcfc1ea44e28": {
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "153e65a1ea50f31578182fe9d9ff3a968167ba8e024759223c3f573718fa6faa",
+    "currentLocation": {
+      "end": {
+        "column": 37,
+        "line": 115
+      },
+      "start": {
+        "column": 21,
+        "line": 115
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "b1d63969892ea5a2613ee84c5eb92bdeef564a8c3c8813b54df1c5b62b547485",
+    "existingResponsiveDisposition": "DetectedByNewPresentationContract",
+    "failedObservedNamedCases": [
+      "A shared measure trend is visually centered in the clinician\u2019s tablet-width chart"
+    ],
+    "id": "extra-00e9cc18bcfc1ea44e28",
+    "location": {
+      "end": {
+        "column": 37,
+        "line": 115
+      },
+      "start": {
+        "column": 21,
+        "line": 115
+      }
+    },
+    "original": "max-width: 100%;",
+    "preLoginFixEditedSha256": "2e0ca6d6f76b02a4016122152f8b93559079ab2ab0c91a397aff0f10dc7cb6db",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [
+          "A shared measure trend is visually centered in the clinician\u2019s tablet-width chart"
+        ],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "max-width",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".portal-main svg",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "100%"
+  },
+  "portal/public/portal.css#extra-13f05eebe9dbb72ac499": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "307f01b570dd4b19647ffed822c4b012a725d1fc94a19e96f1e538bb75f80f02",
+    "currentLocation": {
+      "end": {
+        "column": 39,
+        "line": 87
+      },
+      "start": {
+        "column": 24,
+        "line": 87
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "c45c6ad0caa81abd55db7f3e329ae6fc6ecd30a64e603eb4c7c831a2214bb1cd",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-13f05eebe9dbb72ac499",
+    "location": {
+      "end": {
+        "column": 39,
+        "line": 87
+      },
+      "start": {
+        "column": 24,
+        "line": 87
+      }
+    },
+    "original": "color: inherit;",
+    "preLoginFixEditedSha256": "32e31d4e714c1df3a943a17c2ba1031df92a47360c47623371baa09e38357c8e",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "color",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": "button",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "inherit"
+  },
+  "portal/public/portal.css#extra-212ca77c279a2fbf7e25": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "48551144ac9a138b5d85bbd761020abd6754576d6a95e462ffce0110a085212f",
+    "currentLocation": {
+      "end": {
+        "column": 74,
+        "line": 287
+      },
+      "start": {
+        "column": 62,
+        "line": 287
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "706160ce66bf14c6efbcc6a1df5c0358522dd1dac7150fb15db55935e97a9d88",
+    "existingResponsiveDisposition": "ScopedPresentationEquivalence",
+    "failedObservedNamedCases": [],
+    "id": "extra-212ca77c279a2fbf7e25",
+    "location": {
+      "end": {
+        "column": 74,
+        "line": 287
+      },
+      "start": {
+        "column": 62,
+        "line": 287
+      }
+    },
+    "original": "width: 100%;",
+    "preLoginFixEditedSha256": "dcce69f75dea18b4ba36a373afdc7a5bc7d12d39fa3ee209a3fc2cbd50ba58fc",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "width",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".divider",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "100%"
+  },
+  "portal/public/portal.css#extra-38cf103499f7a988ccc3": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "5c4e32bc452c7d05743282e266da01a3c2c8e723c2e4b5478dd007dcd4e90e93",
+    "currentLocation": {
+      "end": {
+        "column": 60,
+        "line": 155
+      },
+      "start": {
+        "column": 47,
+        "line": 155
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "4c227f78739526ecaca743f878320908d92d0b5eac3e9b71b4c97c569d6421cf",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-38cf103499f7a988ccc3",
+    "location": {
+      "end": {
+        "column": 43,
+        "line": 155
+      },
+      "start": {
+        "column": 30,
+        "line": 155
+      }
+    },
+    "original": "min-width: 0;",
+    "preLoginFixEditedSha256": "da62a2ef9fcdce08ca29f7ba829e2f9680ef6e62a605481baab11a18119e544a",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "min-width",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".field__row .input",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "0"
+  },
+  "portal/public/portal.css#extra-3c0443723aa618f148d4": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "5064639635cf783ffa932c7bbd31d29b38f623cfdb13c07d97d5e8c1c4e9d80f",
+    "currentLocation": {
+      "end": {
+        "column": 23,
+        "line": 87
+      },
+      "start": {
+        "column": 9,
+        "line": 87
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "90b5c8025b35520e01494ad55eb1f59db80bfd292a58c070da91ae4d6e153b61",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-3c0443723aa618f148d4",
+    "location": {
+      "end": {
+        "column": 23,
+        "line": 87
+      },
+      "start": {
+        "column": 9,
+        "line": 87
+      }
+    },
+    "original": "font: inherit;",
+    "preLoginFixEditedSha256": "38fbe266fac47ca04c5427d194e43bbce0dd317a0b65c164364c9cc6da587be6",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "font",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": "button",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "inherit"
+  },
+  "portal/public/portal.css#extra-400313d2930958945a16": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "d68af10b765502f43365b24aed0172829d314d17626a164af5ab0fd9a31c3851",
+    "currentLocation": {
+      "end": {
+        "column": 150,
+        "line": 241
+      },
+      "start": {
+        "column": 134,
+        "line": 241
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "f3b4d17577b16734bfba65c589740665fced38aa138e3ffc45fcc52779507468",
+    "existingResponsiveDisposition": "ScopedPresentationEquivalence",
+    "failedObservedNamedCases": [],
+    "id": "extra-400313d2930958945a16",
+    "location": {
+      "end": {
+        "column": 150,
+        "line": 241
+      },
+      "start": {
+        "column": 134,
+        "line": 241
+      }
+    },
+    "original": "margin-top: 8px;",
+    "preLoginFixEditedSha256": "85e07e51a529fcbc34e9ea2fcaee7982943dec0fc0931f6cf4680097da1e6f27",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "margin-top",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".section-label",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "8px"
+  },
+  "portal/public/portal.css#extra-75c2b2302ba94691cdd8": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "317f0c634be402cd91ae35c7c3e0a8b8f2a282199ae1a531c660d495d2b42829",
+    "currentLocation": {
+      "end": {
+        "column": 49,
+        "line": 246
+      },
+      "start": {
+        "column": 36,
+        "line": 246
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "5991047a8c1ee6281a9fe7c0bc0389de04e5290af49abfb7d4ebdc4848b66b63",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-75c2b2302ba94691cdd8",
+    "location": {
+      "end": {
+        "column": 49,
+        "line": 246
+      },
+      "start": {
+        "column": 36,
+        "line": 246
+      }
+    },
+    "original": "min-width: 0;",
+    "preLoginFixEditedSha256": "fbcd429a6363cf5d6dea5ec6ba72c1878503e008c250806e8036f9bc8027928a",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "min-width",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".toolbar__search",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "0"
+  },
+  "portal/public/portal.css#extra-89b6797386254ad22ac6": {
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "e6ab697668e64f97f2ef4ab076e64925938eab18220281226d79fd870a562a7f",
+    "currentLocation": {
+      "end": {
+        "column": 93,
+        "line": 346
+      },
+      "start": {
+        "column": 83,
+        "line": 346
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "101e4fdf78d279ca44712ca822bd45ac187683ba8596315e5c78704d4cfdd839",
+    "existingResponsiveDisposition": "DetectedByNewPresentationContract",
+    "failedObservedNamedCases": [
+      "Patient names leave visible separation from their chart actions"
+    ],
+    "id": "extra-89b6797386254ad22ac6",
+    "location": {
+      "end": {
+        "column": 93,
+        "line": 346
+      },
+      "start": {
+        "column": 83,
+        "line": 346
+      }
+    },
+    "original": "gap: 12px;",
+    "preLoginFixEditedSha256": "2c8ba7dbf5208e38a989b0a4959c156c9b36d7df9c52f2a631f2f348ceac2166",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [
+          "Patient names leave visible separation from their chart actions"
+        ],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [
+          "Patient names leave visible separation from their chart actions"
+        ],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "gap",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".row-between",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "12px"
+  },
+  "portal/public/portal.css#extra-92e58dfd799597195f78": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "bd94ae59417e5f8527f9bcbd9b5fbeaa2ad4a560f608d26b5bbf141be148216e",
+    "currentLocation": {
+      "end": {
+        "column": 23,
+        "line": 120
+      },
+      "start": {
+        "column": 2,
+        "line": 120
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "a94019e647a02b84323b771282900bdbf512c326e30ea513f6ca0a6f472e054a",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-92e58dfd799597195f78",
+    "location": {
+      "end": {
+        "column": 23,
+        "line": 120
+      },
+      "start": {
+        "column": 2,
+        "line": 120
+      }
+    },
+    "original": "display: inline-flex;",
+    "preLoginFixEditedSha256": "8c5fa98632889ca0d243c4f28848981e3d8ba7015d77d4010c5f40abf0217670",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "display",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".btn",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "inline-flex"
+  },
+  "portal/public/portal.css#extra-9a0e0eda3fff93436609": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "009513aa861f531517918436afa6e027c5f1c2fff039442f21ea9bab86cfc6ea",
+    "currentLocation": {
+      "end": {
+        "column": 57,
+        "line": 242
+      },
+      "start": {
+        "column": 37,
+        "line": 242
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "db31bd37495b77e866080802aed9824539a861513a66e58650731beb7cfd35e2",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-9a0e0eda3fff93436609",
+    "location": {
+      "end": {
+        "column": 57,
+        "line": 242
+      },
+      "start": {
+        "column": 37,
+        "line": 242
+      }
+    },
+    "original": "align-items: center;",
+    "preLoginFixEditedSha256": "a745155a08dcff5ee171c99905d8787355d7f9131b36f99f9408cf73cbf07296",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "align-items",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".toolbar",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "center"
+  },
+  "portal/public/portal.css#extra-be222c1f51f84a799f2b": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "5f8e94c4c74f1eaab671e476279f26900923bb238c2ea83fb5ed71baf09c53bb",
+    "currentLocation": {
+      "end": {
+        "column": 28,
+        "line": 372
+      },
+      "start": {
+        "column": 13,
+        "line": 372
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "b68d34af17e9a211db6ccf25a457d228c90445302e19bda079b22316bdf1a69f",
+    "existingResponsiveDisposition": "ScopedPresentationEquivalence",
+    "failedObservedNamedCases": [],
+    "id": "extra-be222c1f51f84a799f2b",
+    "location": {
+      "end": {
+        "column": 28,
+        "line": 372
+      },
+      "start": {
+        "column": 13,
+        "line": 372
+      }
+    },
+    "original": "display: block;",
+    "preLoginFixEditedSha256": "f0a65d0d5e1784918585627da90d552cd0f38986a371a41e12a4fbaf565743a1",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "display",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".sparkline",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "block"
+  },
+  "portal/public/portal.css#extra-d09c638eec2a45ac675c": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "b5de2b55b29322b07cc6c256043d8af6cbac14e5a343b0cffad978556dc27d3c",
+    "currentLocation": {
+      "end": {
+        "column": 56,
+        "line": 172
+      },
+      "start": {
+        "column": 35,
+        "line": 172
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "0eb4d09fb50f8c12603f99c514dd211ee7a771873cd59a00d0019d91b9685d57",
+    "existingResponsiveDisposition": "RequiresFurtherOracleOrAdjudication",
+    "failedObservedNamedCases": [],
+    "id": "extra-d09c638eec2a45ac675c",
+    "location": {
+      "end": {
+        "column": 56,
+        "line": 172
+      },
+      "start": {
+        "column": 35,
+        "line": 172
+      }
+    },
+    "original": "display: inline-flex;",
+    "preLoginFixEditedSha256": "28f9810340cfc398a33ba2877969c6c3f85ce84bded413461ed74100247ac9d7",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "display",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".select-wrap",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "inline-flex"
+  },
+  "portal/public/portal.css#extra-e8f05afd8e72b91cb810": {
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "a5d68a8ca9637e94188ed6434f9bd264d6ba293f79bc408dd4588e8c6d52167e",
+    "currentLocation": {
+      "end": {
+        "column": 70,
+        "line": 145
+      },
+      "start": {
+        "column": 53,
+        "line": 145
+      }
+    },
+    "currentSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "editedSha256": "8e895babef65283b82f00627fe14433bbc25ddcdda23ba1d67c79d30e39b8bf9",
+    "existingResponsiveDisposition": "ScopedPresentationEquivalence",
+    "failedObservedNamedCases": [],
+    "id": "extra-e8f05afd8e72b91cb810",
+    "location": {
+      "end": {
+        "column": 70,
+        "line": 145
+      },
+      "start": {
+        "column": 53,
+        "line": 145
+      }
+    },
+    "original": "font-weight: 700;",
+    "preLoginFixEditedSha256": "0f723c32724c3b8ceed83b01f9d71034ff705a5e0433ab4b7a18b542f4f0ea04",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "profiles": [
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-0.json",
+          "sha256": "ed41e4d9379abacadb6de68f9e5c1fe99af63612811cdc54bbe23b2bca2349d5"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 22,
+          "route": "patients",
+          "width": 390
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-1.json",
+          "sha256": "830914f3f2d01a3ed339a23cc05d324c187db9881df799a48f9f05a50c59f4b1"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 28,
+          "route": "patients",
+          "width": 320
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-2.json",
+          "sha256": "51268ac7696a2451a8674c2114ad90eaedd6d4c6d5b38b0704ca68ef7f1b671e"
+        }
+      },
+      {
+        "failedNamedCases": [],
+        "profile": {
+          "font": 0,
+          "route": "chart",
+          "width": 730
+        },
+        "raw": {
+          "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/current-trials/portal-3.json",
+          "sha256": "dc4893902f4986296d532ef8213a4d028c333bf0aa3e98b201fb54e8d44a3625"
+        }
+      }
+    ],
+    "property": "font-weight",
+    "replacement": "",
+    "scope": "Original maintained responsive assertions and profiles only; separate interaction followup remains applicable to other IDs.",
+    "selector": ".card__title",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "value": "700"
+  }
+}

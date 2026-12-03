@@ -183,3 +183,16 @@ it.each(["entries","measures","consents"] as const)("accepts headerless native-c
   const result=resource==="entries"?await api.listEntriesPage():resource==="measures"?await api.listMeasuresPage():await api.listConsentsPage();
   expect(result).toMatchObject({[resource]:rows,nextOffset:null,revision:null});
 });
+
+it("rejects an overflow page even when the server could return a finite journal on its next request", async () => {
+  const offsets: number[] = [];
+  serve(url => {
+    const offset = Number(new URL(url).searchParams.get("offset"));
+    offsets.push(offset);
+    return offset <= 100
+      ? answer([entry("entry-" + offset)], 200, { "X-Next-Offset": String(offset + 1) })
+      : answer([]);
+  });
+  await expect(api.listEntries()).rejects.toMatchObject({ status: 0, message: expect.stringContaining("continuations") });
+  expect(offsets).toEqual(Array.from({ length: 101 }, (_, index) => index));
+});

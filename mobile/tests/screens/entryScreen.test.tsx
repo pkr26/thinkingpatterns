@@ -1861,3 +1861,176 @@ describe("save key custody (2026-09-29 audit CRITICAL: mid-save zeroization race
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
+
+it("backs up and renders new words after the same journal editor is hidden and shown", async () => {
+  const { default: TestRenderer, act } = await import("react-test-renderer");
+  const { TextInput } = await import("react-native");
+  const { journalDraftScope, loadJournalDraft, waitJournalDraftWrites } = await import("../../src/journalDraft");
+  const Activity = (React as typeof React & { Activity: React.ComponentType<{ mode: "hidden" | "visible"; children: React.ReactNode }> }).Activity;
+  const screen = (mode: "hidden" | "visible") => <Activity mode={mode}><EntryScreen navigation={nav} /></Activity>;
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = TestRenderer.create(screen("visible")); });
+  const field = () => root.root.findAllByType(TextInput).find(input => input.props.multiline)!;
+  try {
+    await act(async () => field().props.onChangeText("Before hiding the editor"));
+    expect(field().props.value).toBe("Before hiding the editor");
+    await act(async () => root.update(screen("hidden")));
+    await waitJournalDraftWrites();
+    await act(async () => root.update(screen("visible")));
+    await act(async () => field().props.onChangeText("New words after returning"));
+    expect(field().props.value).toBe("New words after returning");
+    const scope = await journalDraftScope("user-1");
+    await vi.waitFor(async () => {
+      expect((await loadJournalDraft(keys.dataKey, scope))?.draft.text).toBe("New words after returning");
+    });
+  } finally {
+    await act(async () => root.unmount());
+    await waitJournalDraftWrites();
+  }
+});
+
+it("a hidden journal's retained storage read cannot publish into the revealed editor", async () => {
+  const { default: TestRenderer, act } = await import("react-test-renderer");
+  const { TextInput } = await import("react-native");
+  const { acknowledgeJournalDraft, journalDraftScope, newJournalDraft, saveJournalDraft, waitJournalDraftWrites } = await import("../../src/journalDraft");
+  const Activity = (React as typeof React & { Activity: React.ComponentType<{ mode: "hidden" | "visible"; children: React.ReactNode }> }).Activity;
+  const scope = await journalDraftScope("user-1");
+  const previous = { ...newJournalDraft(), revision: 1, text: "Retired native draft read" };
+  const replacement = { ...newJournalDraft(), revision: 1, text: "Current native draft read" };
+  await saveJournalDraft(keys.dataKey, scope, previous);
+  const nativeRead = storage.getItem.bind(storage);
+  let releaseRead!: () => void, releaseOwner!: () => void, announceRead!: () => void;
+  const heldRead = new Promise<void>(resolve => { releaseRead = resolve; });
+  const heldOwner = new Promise<void>(resolve => { releaseOwner = resolve; });
+  const requested = new Promise<void>(resolve => { announceRead = resolve; });
+  let first = true;
+  const read = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    const value = await nativeRead(key);
+    if (key === scope.slot && first) { first = false; announceRead(); await heldRead; }
+    return value;
+  });
+  const screen = (mode: "hidden" | "visible") => <Activity mode={mode}><EntryScreen navigation={nav} /></Activity>;
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  const field = () => root.root.findAllByType(TextInput).find(input => input.props.multiline)!;
+  try {
+    await act(async () => { root = TestRenderer.create(screen("visible")); });
+    await requested;
+    await act(async () => root.update(screen("hidden")));
+    await acknowledgeJournalDraft(keys.dataKey, scope, previous.editorId, previous.revision);
+    await saveJournalDraft(keys.dataKey, scope, replacement);
+    vi.mocked(api.getUserId).mockImplementation(async () => { await heldOwner; return "user-1"; });
+    await act(async () => root.update(screen("visible")));
+    await act(async () => releaseRead());
+    expect(field().props.value).toBe("");
+    await act(async () => releaseOwner());
+    expect(field().props.value).toBe(replacement.text);
+  } finally {
+    releaseRead(); releaseOwner();
+    if (root) await act(async () => root.unmount());
+    await waitJournalDraftWrites();
+    read.mockRestore();
+  }
+});
+
+it("keeps the revealed draft writable when an earlier hidden account lookup fails", async () => {
+  const { default: TestRenderer, act } = await import("react-test-renderer");
+  const { TextInput } = await import("react-native");
+  const { journalDraftScope, loadJournalDraft, waitJournalDraftWrites } = await import("../../src/journalDraft");
+  const Activity = (React as typeof React & { Activity: React.ComponentType<{ mode: "hidden" | "visible"; children: React.ReactNode }> }).Activity;
+  const screen = (mode: "hidden" | "visible") => <Activity mode={mode}><EntryScreen navigation={nav} /></Activity>;
+  let rejectHidden!: (error: Error) => void;
+  const oldRead = new Promise<string>((_resolve, reject) => { rejectHidden = reject; });
+  vi.mocked(api.getUserId).mockReturnValueOnce(oldRead);
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = TestRenderer.create(screen("visible")); });
+  try {
+    await act(async () => root.update(screen("hidden")));
+    await act(async () => root.update(screen("visible")));
+    await act(async () => rejectHidden(new Error("old native credential read failed")));
+    const field = root.root.findAllByType(TextInput).find(input => input.props.multiline)!;
+    await act(async () => field.props.onChangeText("The current editor still backs up"));
+    expect(field.props.value).toBe("The current editor still backs up");
+    const scope = await journalDraftScope("user-1");
+    const { emitAppState } = await import("../helpers/rnMock");
+    await act(async () => emitAppState("background"));
+    await waitJournalDraftWrites();
+    expect((await loadJournalDraft(keys.dataKey, scope))?.draft.text).toBe("The current editor still backs up");
+  } finally {
+    await act(async () => root.unmount());
+    await waitJournalDraftWrites();
+  }
+});
+
+for (const { name, afterReveal } of [
+  { name: "a retired cleanup cannot replace the confirmed draft status while the revealed editor awaits its owner", afterReveal: false },
+  { name: "an old cleanup failure delivered after reveal cannot become the current backup status", afterReveal: true },
+]) {
+  it(name, async () => {
+    const { TextInput } = await import("react-native");
+    const { default: TestRenderer } = await import("react-test-renderer");
+    const { emitAppState } = await import("../helpers/rnMock");
+    const { journalDraftScope, waitJournalDraftWrites } = await import("../../src/journalDraft");
+    const screen = (mode: "visible" | "hidden") => <React.Activity mode={mode}><EntryScreen navigation={nav} /></React.Activity>;
+    let root!: ReturnType<typeof TestRenderer.create>;
+    let releaseRead!: () => void, rejectCleanup!: () => void;
+    const ownerReady = new Promise<void>(resolve => { releaseRead = resolve; });
+    const cleanupReady = new Promise<void>(resolve => { rejectCleanup = resolve; });
+    await act(async () => { root = TestRenderer.create(screen("visible")); });
+    try {
+      const field = root.root.findAllByType(TextInput).find(input => input.props.multiline)!;
+      await act(async () => field.props.onChangeText("Already protected on this device"));
+      await act(async () => emitAppState("background"));
+      await waitJournalDraftWrites();
+      await vi.waitFor(() => expect(textOf(root)).toContain("Encrypted draft saved on this device"));
+
+      const slot = (await journalDraftScope("user-1")).slot;
+      const get = storage.getItem.bind(storage);
+      let nextCleanup = true;
+      vi.spyOn(storage, "getItem").mockImplementation(async key => {
+        if (nextCleanup && key === slot) {
+          nextCleanup = false;
+          await cleanupReady;
+          throw new Error("The retired native draft read failed");
+        }
+        return get(key);
+      });
+      vi.mocked(api.getUserId).mockImplementation(async () => { await ownerReady; return "user-1"; });
+      await act(async () => root.update(screen("hidden")));
+      await vi.waitFor(() => expect(nextCleanup).toBe(false));
+      if (afterReveal) await act(async () => root.update(screen("visible")));
+      await act(async () => { rejectCleanup(); await waitJournalDraftWrites(); });
+      if (!afterReveal) await act(async () => root.update(screen("visible")));
+      expect(textOf(root).includes("Draft backup failed."), "retired cleanup published its error into the revealed editor").toBe(false);
+      expect(textOf(root)).toContain("Encrypted draft saved on this device");
+    } finally {
+      releaseRead();
+      rejectCleanup();
+      await act(async () => root.unmount());
+      await waitJournalDraftWrites();
+    }
+  });
+}
+
+it("an already queued text event on a hidden editor cannot publish into the newly revealed field before ownership returns", async () => {
+  const { default: TestRenderer } = await import("react-test-renderer");
+  const { TextInput } = await import("react-native");
+  const screen = (mode: "visible" | "hidden") => <React.Activity mode={mode}><EntryScreen navigation={nav} /></React.Activity>;
+  let root!: ReturnType<typeof TestRenderer.create>;
+  let release!: () => void;
+  const owner = new Promise<void>(resolve => { release = resolve; });
+  await act(async () => { root = TestRenderer.create(screen("visible")); });
+  const field = () => root.root.findAllByType(TextInput).find(input => input.props.multiline)!;
+  try {
+    await act(async () => field().props.onChangeText("Visible writing"));
+    const queuedInput = field().props.onChangeText;
+    vi.mocked(api.getUserId).mockImplementation(async () => { await owner; return "user-1"; });
+    await act(async () => root.update(screen("hidden")));
+    await act(async () => queuedInput("Input delivered after the editor closed"));
+    await act(async () => root.update(screen("visible")));
+    expect(field().props.value).toBe("Visible writing");
+  } finally {
+    release();
+    await act(async () => root.unmount());
+    await waitJournalDraftWrites();
+  }
+});

@@ -58,7 +58,11 @@
         {
           "path": "scripts/ios/project_integrator.rb",
           "before": "7deb5a7ed06637a266bbb9f8f9c6c394c2ccf42dbad2cd40aef04d5a46774120",
-          "after": "9d404145c40bfda1158eb890425c3780223cab20b62253dad9dd3d1f05cafff5",
+          "previous": [
+            "9d404145c40bfda1158eb890425c3780223cab20b62253dad9dd3d1f05cafff5",
+            "cd04c11b38ea1c1533568876f5b2eb97760714913fcc7b1a01494f6da919ec12"
+          ],
+          "after": "5935a2b65a486823503a3ea1ee4daf4fe8c2c7ec0f0c24eb93aef407dfce199f",
           "source": "https://github.com/expo/expo/commit/1ae6855e399930d57322c84cc73f76c36a8a3e62"
         }
       ]
@@ -93,7 +97,10 @@
         {
           "path": "ios/AppDelegates/ExpoReactNativeFactory.swift",
           "before": "fff6c0bd8c132272675db99583e1cc990dc776820e12a60dfd4809337f7f6529",
-          "after": "9b022b6a83f62413f21b8852a05ed7c95fbe44832d5223e69bbca7008afd9581"
+          "after": "0b9944e2972cb8a03fb0e59a9c7b3587b49f0cc3bbe967aa0917b05fed54e933",
+          "previous": [
+            "9b022b6a83f62413f21b8852a05ed7c95fbe44832d5223e69bbca7008afd9581"
+          ]
         }
       ]
     },

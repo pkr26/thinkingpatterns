@@ -122,6 +122,14 @@ describe("offline queue scope", () => {
     expect(api.createQueuedEntry).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves an explicitly recorded zero retry count on an entry rejected on its first upload", async () => {
+    const item = { ...entry("alice", "first-rejection"), attempts: 0 };
+    await enqueue(item);
+    vi.mocked(api.createQueuedEntry).mockRejectedValueOnce(new ApiError(422, "could not accept this entry"));
+    await flushQueue("alice");
+    await expect(rejectedEntries("alice")).resolves.toEqual([item]);
+  });
+
   it("keeps rejected recovery scoped to the same account and origin", async () => {
     await enqueue(entry("alice", "a-rejected"));
     await enqueue(entry("bob", "b-live"));
@@ -1224,4 +1232,35 @@ describe("drainPendingQueueForRotation + rewrapQueue", () => {
     const corrupt = parsed.items.find((i) => i.clientEntryId === "corrupt-1")!;
     expect(corrupt.blobB64).toBe(corruptB64);
   });
+});
+
+it.each(["accepted", "rejected"] as const)("does not send a finished %s entry a second time when the connection subsequently fails", async outcome => {
+  const row = entry("alice", "finite-network-receipt");
+  await enqueue(row);
+  let observedDuplicate!: () => void;
+  let releaseDuplicate!: () => void;
+  const duplicate = new Promise<void>(resolve => { observedDuplicate = resolve; });
+  const connectionFailure = new Promise<void>(resolve => { releaseDuplicate = resolve; });
+  api.createQueuedEntry.mockImplementation(async () => {
+    observedDuplicate();
+    await connectionFailure;
+    throw new ApiError(503, "temporarily unavailable");
+  });
+  if (outcome === "accepted") api.createQueuedEntry.mockResolvedValueOnce({});
+  else api.createQueuedEntry.mockRejectedValueOnce(new ApiError(422, "entry was rejected"));
+
+  const flushing = flushQueue("alice");
+  try {
+    // Either delivery finishes or the transport actually receives a duplicate.
+    // Both are observable without a timer, including from a looping sender.
+    await Promise.race([flushing, duplicate]);
+    expect(api.createQueuedEntry).toHaveBeenCalledTimes(1);
+    await expect(flushing).resolves.toBe(outcome === "accepted" ? 1 : 0);
+    expect(await queueLength("alice")).toBe(0);
+    expect(await rejectedEntryCount("alice")).toBe(outcome === "rejected" ? 1 : 0);
+  } finally {
+    abortInFlightFlush();
+    releaseDuplicate();
+    await flushing;
+  }
 });

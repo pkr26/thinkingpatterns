@@ -184,9 +184,9 @@ RCT_EXPORT_METHOD(saveStateOfMind
   NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
   formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
   formatter.dateFormat = @"yyyy-MM-dd";
-  formatter.lenient = NO;
-  // No timeZone set: the seam's contract is the LOCAL calendar day, which
-  // is what a nil (device-default) zone parses.
+  // A local day can begin after midnight. Allow that time adjustment, then
+  // reject dates that rolled into a different day or changed spelling.
+  formatter.lenient = YES;
   NSDate *date = [formatter dateFromString:dateISO];
   if (date == nil || ![[formatter stringFromDate:date] isEqualToString:dateISO]) {
     reject(@"E_ARGUMENT", @"saveStateOfMind: date must be yyyy-MM-dd", nil);

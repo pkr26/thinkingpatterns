@@ -127,6 +127,11 @@ jobs:
       - name: Mobile tests (global coverage thresholds enforced)
         working-directory: mobile
         run: npm test
+      - name: Verify authenticated export limits and terminal password cleanup
+        working-directory: mobile
+        run: |
+          node --test tests/exportPlaintextBudget.integration.mjs
+          python3 tests/exportPasswordTerminal.integration.py
       - name: Mobile history paging admission tests
         working-directory: mobile
         env:
@@ -145,7 +150,7 @@ jobs:
     # A static preflight cannot detect Expo/Gradle/C++ incompatibilities.
     # Compile from npm ci on every change; signing stays a release input.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -160,11 +165,68 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            'platforms;android-37' 'build-tools;37.0.0' \
+            'platforms;android-37.0' 'build-tools;37.0.0' \
             'ndk;27.1.12297006' 'cmake;3.22.1'
       - name: Compile Android application and native modules
         working-directory: mobile/android
         run: ./gradlew :app:assembleDebug --dependency-verification strict --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify packaged native libraries support 16 KB pages
+        run: python3 mobile/tools/verify_android_product.py mobile/android/app/build/outputs/apk/debug/app-debug.apk --abi arm64-v8a --abi x86_64
+      - name: Verify Android release admission and signing policy
+        run: node mobile/tools/test-android-release-policy.mjs
+      - name: Run Android security contracts on current and minimum supported systems
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/fathom-avd
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'emulator' 'system-images;android-37.0;google_apis;x86_64' \
+            'system-images;android-24;default;x86_64'
+          mkdir -p "$ANDROID_AVD_HOME"
+          if [ -c /dev/kvm ]; then
+            sudo chown "$(id -u):$(id -g)" /dev/kvm
+          fi
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          fathom_adb="$ANDROID_HOME/platform-tools/adb"
+          fathom_emulator_pid=""
+          fathom_stop_emulator() {
+            if [ -n "$fathom_emulator_pid" ]; then
+              "$fathom_adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+              kill "$fathom_emulator_pid" 2>/dev/null || true
+              wait "$fathom_emulator_pid" 2>/dev/null || true
+              fathom_emulator_pid=""
+            fi
+          }
+          trap fathom_stop_emulator EXIT
+          for fathom_android_case in modern legacy; do
+            if [ "$fathom_android_case" = legacy ]; then
+              fathom_image='system-images;android-24;default;x86_64'
+              fathom_port=5586
+            else
+              fathom_image='system-images;android-37.0;google_apis;x86_64'
+              fathom_port=5584
+            fi
+            fathom_avd="fathom-ci-security-$fathom_android_case"
+            printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+              --name "$fathom_avd" --package "$fathom_image" --device pixel_7
+            "$ANDROID_HOME/emulator/emulator" -avd "$fathom_avd" -port "$fathom_port" \
+              -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader \
+              -memory 2048 -cores 2 > "$RUNNER_TEMP/$fathom_avd.log" 2>&1 &
+            fathom_emulator_pid=$!
+            export ANDROID_SERIAL="emulator-$fathom_port"
+            fathom_boot_deadline=$((SECONDS + 300))
+            until [ "$("$fathom_adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+              kill -0 "$fathom_emulator_pid"
+              if [ "$SECONDS" -ge "$fathom_boot_deadline" ]; then
+                cat "$RUNNER_TEMP/$fathom_avd.log"
+                exit 1
+              fi
+              sleep 2
+            done
+            (cd mobile && npm run test:android:native -- -PreactNativeArchitectures=x86_64 \
+              "-Pandroid.testInstrumentationRunnerArguments.fathomDevice=$fathom_android_case")
+            fathom_stop_emulator
+          done
       - name: Prove Gradle resolution reproduces the committed lock state
         working-directory: mobile/android
         run: |
@@ -176,7 +238,14 @@ jobs:
     # simulator without signing. This catches Podfile/Xcode/native-module
     # drift while leaving certificates and store credentials outside CI.
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    env:
+      # The unsigned simulator product is a test fixture, with no deployed service.
+      MINDPATTERN_API_ORIGIN: https://synthetic-release-origin.mindpattern-audit.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -195,17 +264,56 @@ jobs:
           npm ci
           cd ios
           bundle exec pod install --deployment
+      - name: Verify generated Expo native project contracts
+        working-directory: mobile/ios
+        run: |
+          bundle exec ruby ../tools/test_expo_xcconfig_backport.rb
+          bundle exec ruby ../tools/verify_expo_autolinking.rb .
       - name: Compile the iOS app without signing
         working-directory: mobile/ios
         run: |
+          set -o pipefail
           xcodebuild \
             -workspace MindPattern.xcworkspace \
             -scheme MindPattern \
-            -configuration Debug \
+            -configuration '${{ matrix.configuration }}' \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/fathom-ios" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build 2>&1 | tee "$RUNNER_TEMP/fathom-ios-build.log"
+      - name: Verify packaged iOS resources and dependencies
+        run: python3 mobile/tools/verify_ios_product.py "$RUNNER_TEMP/fathom-ios/Build/Products/${{ matrix.configuration }}-iphonesimulator/MindPattern.app" --configuration '${{ matrix.configuration }}' --build-log "$RUNNER_TEMP/fathom-ios-build.log"
+      - name: Exercise packaged Expo Release selection
+        if: matrix.configuration == 'Release'
+        working-directory: mobile
+        run: python3 tools/test_expo_release_levels.py "$RUNNER_TEMP/fathom-ios/Build/Products/Release-iphonesimulator/MindPattern.app"
+      - name: Verify the cold-launch recording privacy cover
+        if: matrix.configuration == 'Release'
+        run: python3 mobile/tools/test-ios-cold-capture.py "$RUNNER_TEMP/fathom-ios/Build/Products/Release-iphonesimulator/MindPattern.app"
+      - name: Run hosted iOS bridge, privacy and event tests
+        working-directory: mobile
+        env:
+          IOS_TEST_CONFIGURATION: ${{ matrix.configuration }}
+          IOS_TEST_DERIVED_DATA: ${{ runner.temp }}/fathom-ios
+          IOS_TEST_RESULTS: ${{ runner.temp }}/fathom-native-tests.xcresult
+        run: npm run test:ios:native
+      - name: Install browser fixture dependencies for WebKit
+        if: matrix.configuration == 'Debug'
+        working-directory: web
+        run: npm ci
+      - name: Check text sizing through iOS WebKit rotation
+        if: matrix.configuration == 'Debug'
+        working-directory: web
+        run: npm run test:webkit
+      - name: Install portal browser fixture dependencies
+        if: matrix.configuration == 'Debug'
+        working-directory: portal
+        run: npm ci
+      - name: Check enlarged portal controls in native WebKit
+        if: matrix.configuration == 'Debug'
+        working-directory: portal
+        run: npm run test:webkit
 
   native-release-preflight:
     # mobile/tools/verify_native_release.mjs is the fail-closed gate for the
@@ -254,6 +362,23 @@ jobs:
       - name: Production build
         working-directory: portal
         run: npm run build
+      - name: Exercise built portal in Chrome
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-startup.mjs portal
+      - name: Check portal presentation and interaction contracts
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-presentation-contracts.mjs portal
+      - name: Check portal responsive views and native pointer actions
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-responsive-contexts.mjs portal
+      - name: Check portal text scaling and native editing interactions
+        working-directory: portal
+        env:
+          CHROME_BIN: google-chrome
+        run: npm run test:interaction
       - name: Portal dependency audit
         working-directory: portal
         run: npm audit --audit-level=moderate
@@ -283,6 +408,23 @@ jobs:
       - name: Production build
         working-directory: web
         run: npm run build
+      - name: Exercise built web in Chrome
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-startup.mjs web
+      - name: Check web presentation and interaction contracts
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-presentation-contracts.mjs web
+      - name: Check web responsive views and native pointer actions
+        env:
+          CHROME_BIN: google-chrome
+        run: node tools/browser-responsive-contexts.mjs web
+      - name: Check web menu hit targets and progress painting
+        working-directory: web
+        env:
+          CHROME_BIN: google-chrome
+        run: npm run test:interaction
       - name: Web dependency audit
         working-directory: web
         run: npm audit --audit-level=moderate

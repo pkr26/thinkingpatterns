@@ -1,0 +1,466 @@
+{
+  "frozen": 46,
+  "observed": 46,
+  "counts": {
+    "DetectedByDocumentContract": 6,
+    "DetectedByBrowser": 38,
+    "BuildRejected": 2
+  },
+  "browser": "Chrome/158.0.8127.89",
+  "driverSha256": "623122d99df55888835bfd94b10ca017102ed63b02cb386fb399aa072d7d5af6",
+  "observerSha256": "892730ec3674f21632d2f9768970807bd02dd894a728b1abc39d9b44254e3aa0",
+  "inputSha256": "1220fe33bdd68861b17777268f7230c0b18fd4dbb38765d3431d18ddc92359d5",
+  "restored": true,
+  "results": [
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "pristine",
+      "outcome": "Survived",
+      "canonical": false,
+      "receipt": "web/pristine/receipt.json",
+      "sha256": "6ce00a7e40ab55fe11ee618c5b8ef2e8bc6399e3c77a3b048508b2285ff1aab2"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-320f9ca20e8e3b420f2b",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "web/extra-320f9ca20e8e3b420f2b/receipt.json",
+      "sha256": "b8946682c85828511f5c768288ec70519656a72a308b5dd8af165c568ceedc38"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-52f5b225dc87faf79329",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-52f5b225dc87faf79329/receipt.json",
+      "sha256": "06aba6d35f20178373748125df2bc19f83d741d0841be0bb3564a052b596d48b"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-751705bdcb8c01c3f128",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-751705bdcb8c01c3f128/receipt.json",
+      "sha256": "9690dd7f031b6c7cc2d6618147c0463a4f08dfe962fb63ae6d361135f12ef93f"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-59bf823819f070bcbd02",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-59bf823819f070bcbd02/receipt.json",
+      "sha256": "93aaec52e991e0508e6ad3ac402e76f42473b8c5248d7eccec7a8c7897fef1de"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-664cc4227013d7332a96",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-664cc4227013d7332a96/receipt.json",
+      "sha256": "e79d42680d2423e7373b4c39a5f248a26ae9d818b421acfb9462d030c541f833"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-9229aa94028dd1bb856f",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-9229aa94028dd1bb856f/receipt.json",
+      "sha256": "95a626b09f05a8f7e4a953795bb838efadeb13ba89856ddf95381187a1cc4dd3"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-261eb8a9ef0898940795",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-261eb8a9ef0898940795/receipt.json",
+      "sha256": "c89679658c4b443f1e9a5d7b776ed2726347df5d88109746d9dca6e014509db3"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-3e16df3459c0c50ad57a",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-3e16df3459c0c50ad57a/receipt.json",
+      "sha256": "d337e7b64a9bc4533a47bba8eb65fa9db3e01c2b840e1f4f5b56526f53f294fb"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-c836e02b1814ab58dfd4",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-c836e02b1814ab58dfd4/receipt.json",
+      "sha256": "54ef1cafa283d533bf599d7efb3973c2baf6bda7f1e901a5593fe9e80d1c1f32"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-2fa9f738883831d9279d",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "web/extra-2fa9f738883831d9279d/receipt.json",
+      "sha256": "1f80c2eb829e292978717d00329f6d0509cbf29414a4311202349b5d2b9facb9"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-4192f13b7c165fba4191",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "web/extra-4192f13b7c165fba4191/receipt.json",
+      "sha256": "7f4e4ef5aeeeec36a16103a99ada2a71bd3887a06fb97159ff100b29640a14c3"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-7b79755f8852036cf351",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "web/extra-7b79755f8852036cf351/receipt.json",
+      "sha256": "dfd454c0fc26b7b375d4240a7838e33fa0ca2240c62a72d9071c3b4966478633"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-d005010dc8e6e2cc4c1f",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-d005010dc8e6e2cc4c1f/receipt.json",
+      "sha256": "cbd7f316c2c2c6650a3bdbc05582e184f7d000b9fc0498e5e2dc7a205ec9f54c"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-d828bba8d44329b54e8b",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-d828bba8d44329b54e8b/receipt.json",
+      "sha256": "54f4c1ab7688b36bffcfa9ea0176cd3391d76a971e25196d3ce7850cd63de6e7"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-64ac4dce72de1c58087c",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-64ac4dce72de1c58087c/receipt.json",
+      "sha256": "9dee283d0c1ed704703ae021d6a5ae0aece47c6434fdedf535e0a3665a5b7a3e"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-3ca5ee78beb970aee313",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-3ca5ee78beb970aee313/receipt.json",
+      "sha256": "5bab035ebd7d31c91aa37c25cb2277b8bf0dc53ecec07ff59282b8955b0b71b9"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-986b973f433c18016c7e",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-986b973f433c18016c7e/receipt.json",
+      "sha256": "a4fabc1d3be054e8ed954dbfaff95d512a3ebfb505e44f5cf288f70b11e88d65"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-cbaf1527b266b81fc66b",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-cbaf1527b266b81fc66b/receipt.json",
+      "sha256": "cd626a1f11fa479e19ead792996a0ae1a062dea65cb1b8e058a9633410db8be2"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-32be58ab180d086daeb6",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-32be58ab180d086daeb6/receipt.json",
+      "sha256": "afefd297152abbd172393b6aca957974e5efc5d9a6eede668c1c05b00f66e62c"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-4822d218f2a121deb721",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-4822d218f2a121deb721/receipt.json",
+      "sha256": "67eed19089589e3f2e98dcdd4781f3439913854991ee3e7dc78391ec15720dd1"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-504f6a58f4776d7ef8e8",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-504f6a58f4776d7ef8e8/receipt.json",
+      "sha256": "07bccb54acc1159722048e4f98f4e4aba7af3f25fa3b80d4648cda935782eff8"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-407f53d7dd790847e21e",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-407f53d7dd790847e21e/receipt.json",
+      "sha256": "8259d71cfd0fdf8765800e47bc6452163dea81a70c0d42d434802638706b121a"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-7cb609d308e1112cf7a0",
+      "outcome": "BuildRejected",
+      "canonical": true,
+      "receipt": "web/extra-7cb609d308e1112cf7a0/receipt.json",
+      "sha256": "28f0465d641bd9d2b4fac14d030628210d274ebfcd7fafdaa514529fc7a892ce"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "extra-ad505cbe0bb5b3f54b6c",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "web/extra-ad505cbe0bb5b3f54b6c/receipt.json",
+      "sha256": "73f9dca34b4ea11bc9a0f5bf8fd1e150d20b3bd8ced6248b56cce2bd82bdaef0"
+    },
+    {
+      "source": "web/index.html",
+      "component": "web",
+      "id": "restored",
+      "outcome": "Survived",
+      "canonical": false,
+      "receipt": "web/restored/receipt.json",
+      "sha256": "71fa87c337faa4d973a5677caf47fe81914499c9e7f9fe697ce6d069b7b337e5"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "pristine",
+      "outcome": "Survived",
+      "canonical": false,
+      "receipt": "portal/pristine/receipt.json",
+      "sha256": "490856b1b55e2b99783b7b03bf5204e337215b5028a714dbfcf5414f5de25026"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-28e4c5f47a72627543bc",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "portal/extra-28e4c5f47a72627543bc/receipt.json",
+      "sha256": "75912d541e33af82918147a74e53f5b7194c903fbbe23b7c35908afc6e1c3532"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-1a4b5f2a97449fdf172b",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-1a4b5f2a97449fdf172b/receipt.json",
+      "sha256": "068d3808e6cd1c8dc92cb8aff81a125fe48dc23ea858345007a2ce5ae267cf5c"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-d22162bb01d117ef53bc",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-d22162bb01d117ef53bc/receipt.json",
+      "sha256": "39d75879c4f2157bfd1e288763cde1ab4480702893d9086861cea419d11d2444"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-7910d7696c7064782615",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-7910d7696c7064782615/receipt.json",
+      "sha256": "cc1cdfff7bfeb2023141ff663dd3950a1457b222e5cf8ac55d04ef38dd5cd36f"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-90422aea45dc84cabb84",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-90422aea45dc84cabb84/receipt.json",
+      "sha256": "082b5a0b3695cf90a4724c9c6aa114d934036ff96d6ae92e39f8bdb704f4e125"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-9a65844f15e3818c4ba1",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-9a65844f15e3818c4ba1/receipt.json",
+      "sha256": "4c96024f06e2e2e2936770a35873c9f2a12e024067da8c0175eb5acad4bdfcef"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-af2dcdf0e1d3ab199fe5",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-af2dcdf0e1d3ab199fe5/receipt.json",
+      "sha256": "4401296aa0ffba5d5da02a5f30dbbdf0de5ca7d4ed2fcf4f7760d732970d1a9d"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-b8ea272b76050d73b1f7",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-b8ea272b76050d73b1f7/receipt.json",
+      "sha256": "de7cf094ea6347a902378606270c98706ab428f9ea181a45871eea0c519b3585"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-e46bc6cd441832b20ee2",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-e46bc6cd441832b20ee2/receipt.json",
+      "sha256": "95fe41b0e4a7f7913e9ebea797f39b9ae9421936e729884915b8c1d97d358171"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-027ff9d3b7db2a5e988c",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-027ff9d3b7db2a5e988c/receipt.json",
+      "sha256": "7e0ae97400821415d4f923de3e3fbade36c7a395573a4433669dcd5a535410c7"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-41d2b3b6361d7bf3fab8",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-41d2b3b6361d7bf3fab8/receipt.json",
+      "sha256": "4a63d17995be76fcac74d26573d35d5b67d6e4d502a025acc9b75879cc3d2623"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-79e334fc6ea25d4b8325",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-79e334fc6ea25d4b8325/receipt.json",
+      "sha256": "03bf81510569c1773e17e8f639557049fb48e20ac2a9ad0498c4fdae7db45f1d"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-a7ffc54a63b98546290c",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-a7ffc54a63b98546290c/receipt.json",
+      "sha256": "e124db254bbeec300717ba75c75de8ed799d8768a97d7954c2b886d4de93fc9f"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-86c8734fd0b066ede522",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-86c8734fd0b066ede522/receipt.json",
+      "sha256": "1576f09835aed5f3a281481968a1d67cbb3ffd2073752fcf0c05e5cc457d6aba"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-f4fd8f0889ce12daa4e2",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-f4fd8f0889ce12daa4e2/receipt.json",
+      "sha256": "cdeee2737721e3ed6a818616931010f21d852f9b5a74f68567ba510575017978"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-1dd0ab266cb749a5d64e",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-1dd0ab266cb749a5d64e/receipt.json",
+      "sha256": "381942376267f9919abcbc6f185ff11b83eb2172044826898dc063893fc86076"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-3244cd1ee847c834340c",
+      "outcome": "DetectedByDocumentContract",
+      "canonical": true,
+      "receipt": "portal/extra-3244cd1ee847c834340c/receipt.json",
+      "sha256": "602018185ffa697663e203c43d39600cb1406a61d4c3eb0678ca52c046f2bebc"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-514264b7be57ec4f7c90",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-514264b7be57ec4f7c90/receipt.json",
+      "sha256": "b61a12d01d3385c6ce65c606f1a8bd8888ee8d6ef0a8b8c9d9d19223827640bb"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-9dda192a8a39dd0dedfa",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-9dda192a8a39dd0dedfa/receipt.json",
+      "sha256": "c00659a846885212e6083c91071c285009191e34865d348a7d897814bb4a9678"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-102b5b017331f6daee38",
+      "outcome": "BuildRejected",
+      "canonical": true,
+      "receipt": "portal/extra-102b5b017331f6daee38/receipt.json",
+      "sha256": "62d73620bec5342d176f4650ca825e177020cb4c5dc397e0a823deab54df45f1"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-bf4ac68a426abe21858f",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-bf4ac68a426abe21858f/receipt.json",
+      "sha256": "e6a9d2bf51836b44288fa5f03554b93bc571dad53efd329abc832453108ab974"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "extra-feb0051ead4edbc97216",
+      "outcome": "DetectedByBrowser",
+      "canonical": true,
+      "receipt": "portal/extra-feb0051ead4edbc97216/receipt.json",
+      "sha256": "032cbe9f02d6091036a998b2fc98119b9cc465a694be7d3352f1753ef5519291"
+    },
+    {
+      "source": "portal/index.html",
+      "component": "portal",
+      "id": "restored",
+      "outcome": "Survived",
+      "canonical": false,
+      "receipt": "portal/restored/receipt.json",
+      "sha256": "54adceec937b809f9e889759e262cd1ad61fb2d349b52f3b8b73a0691d2de9ed"
+    }
+  ]
+}

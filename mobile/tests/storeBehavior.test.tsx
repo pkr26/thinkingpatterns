@@ -1,4 +1,7 @@
 import React from "react";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import * as clientModule from "../src/api/client";
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { Text } from "react-native";
 import { api,ApiError,canonicalOrigin,setBaseUrl,getBaseUrl } from "../src/api/client";
@@ -398,3 +401,124 @@ it("keeps the current Native reminder intent after a retired boot owner read spa
   for(let i=0;i<256;i++)await Promise.resolve();
  }
 });
+
+it("refuses to hand a progress-read ticket to the previous account after native credential replacement", async () => {
+  await mount();
+  let entered!: () => void;
+  let resume!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const released = new Promise<void>(resolve => { resume = resolve; });
+  const read = secureStore.getItem.bind(secureStore);
+  let holdFirst = true;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async key => {
+    const value = await read(key);
+    if (holdFirst && key === "@mindpattern/user_id") {
+      holdFirst = false;
+      entered();
+      await released;
+    }
+    return value;
+  });
+  let pending!: ReturnType<typeof session.beginProgressRead>;
+  try {
+    await act(async () => {
+      pending = session.beginProgressRead();
+      await Promise.race([waiting, pending]);
+    });
+    expect(holdFirst).toBe(false);
+    await api.setSession("replacement-native-bearer", OTHER, "bob");
+    let ticket: Awaited<typeof pending> | undefined;
+    await act(async () => {
+      resume();
+      ticket = await pending;
+    });
+    expect(ticket).toBeNull();
+    expect(await api.getUserId()).toBe(OTHER);
+  } finally {
+    resume();
+    await pending;
+  }
+});
+
+it("retiring a session provider releases its origin-change callback and the closed account view it captured", async () => {
+  const register = clientModule.setOriginChangeHandler;
+  let first: WeakRef<object> | undefined;
+  const observer = vi.spyOn(clientModule, "setOriginChangeHandler").mockImplementation(handler => {
+    if (handler && !first) first = new WeakRef(handler);
+    return register(handler);
+  });
+  await mount();
+  expect(first?.deref()).toBeTypeOf("function");
+  await act(async () => { root!.unmount(); root = undefined; });
+  observer.mockRestore();
+
+  const positive = {};
+  const keep = new WeakRef(positive);
+  const discard = () => new WeakRef({});
+  const dead = discard();
+  setFlagsFromString("--expose_gc");
+  const gc = runInNewContext("gc") as () => void;
+  for (let i = 0; i < 8; i++) {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    gc();
+  }
+  expect(keep.deref()).toBe(positive);
+  expect(dead.deref()).toBeUndefined();
+  expect(first?.deref()).toBeUndefined();
+});
+
+it("reconnecting the same locked provider does not repeat the progress request until an unlock occurs", async () => {
+  const provider = (mode: "visible" | "hidden") => (
+    <React.Activity mode={mode}><SessionProvider><Probe /></SessionProvider></React.Activity>
+  );
+  root = await render(provider("visible"));
+  await vi.waitFor(() => expect(state()).toMatchObject({ auth: "loggedIn", unlocked: false, days: 5, loading: false }));
+  const meta = vi.spyOn(api, "meta");
+  const insights = vi.spyOn(api, "insights");
+  await act(async () => root!.update(provider("hidden")));
+  await act(async () => root!.update(provider("visible")));
+  await vi.waitFor(() => expect(meta).toHaveBeenCalled());
+  expect(insights).not.toHaveBeenCalled();
+
+  await act(async () => vault.unlock({
+    masterKey: Buffer.alloc(32, 1),
+    authKey: Buffer.alloc(32, 2),
+    dataKey: Buffer.alloc(32, 3),
+  }, USER));
+  await vi.waitFor(() => expect(insights).toHaveBeenCalledOnce());
+});
+
+it.each(["deletion", "server change", "sign-out"] as const)(
+  "a delayed startup cleanup cannot close the next login after %s retires the previous account",
+  async boundary => {
+    let admit!: () => void, release!: () => void;
+    const admitted = new Promise<void>(resolve => { admit = resolve; });
+    const completion = new Promise<void>(resolve => { release = resolve; });
+    files.deleteAsync.mockImplementationOnce(async () => {
+      admit();
+      await completion;
+      throw new Error("The previously requested native scratch removal failed");
+    });
+    root = await render(<SessionProvider><Probe /></SessionProvider>);
+    await admitted;
+    try {
+      if (boundary === "deletion") {
+        responseStatus = 410;
+        await act(async () => { await expect(api.insights()).rejects.toMatchObject({ status: 410 }); });
+        responseStatus = 200;
+      } else if (boundary === "server change") {
+        await act(async () => { expect(await setBaseUrl("https://replacement.native.test")).toBeNull(); });
+      } else {
+        await act(async () => { await session.signOut(); });
+      }
+      expect(state().auth).toBe("loggedOut");
+      await api.setSession("new-account-bearer", OTHER, "bob");
+      await act(async () => session.markLoggedIn());
+      await act(async () => { release(); await new Promise<void>(resolve => setImmediate(resolve)); });
+      expect(await api.getUserId()).toBe(OTHER);
+      expect(state()).toMatchObject({ auth: "loggedIn", erasure: false });
+    } finally {
+      release();
+    }
+  },
+);

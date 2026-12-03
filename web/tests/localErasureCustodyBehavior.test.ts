@@ -131,7 +131,8 @@ it.each(["remove", "append"] as const)("handles an independent browser agent's %
 });
 it("finishes durable erasure in a DOM-free caller", async () => {
   physical.set(id, JSON.stringify(row())); physical.set(plan, "encrypted plan"); vi.stubGlobal("window", undefined);
-  await confirmLocalErasure(owner); expect(physical.has(plan)).toBe(false); expect(physical.has(id)).toBe(false);
+  await expect(confirmLocalErasure(owner)).resolves.toBeUndefined();
+  expect(physical.has(plan)).toBe(false); expect(physical.has(id)).toBe(false);
 });
 
 it.each(["stage", "remote", "confirm", "resume"])("the exported %s operation waits for the shared account-erasure browser lock", async operation => {

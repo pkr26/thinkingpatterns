@@ -10,7 +10,7 @@ import { kv, StorageReadError, StorageCommitError } from "../src/kvstore";
 import { vault } from "../src/vault";
 import { __setLocaleForTests, t } from "../src/strings";
 import { resetTestState, installSession } from "./helpers/api";
-import { isDisabled, press, pressAria, pressSwitch, render, textOf, textOfNode, typeArea } from "./helpers/rtr";
+import { buttonByLabel, isDisabled, press, pressAria, pressSwitch, render, textOf, textOfNode, typeArea } from "./helpers/rtr";
 import { publicSurface } from "./helpers/publicSurface";
 import { promptChipsFor } from "../src/promptChips";
 import * as crisis from "../src/crisisDialog";
@@ -205,7 +205,7 @@ it.each(["new", "already shown", "read failure", "write failure"] as const)("kee
   if (state === "write failure") vi.spyOn(crisis, "recordCrisisDialogShown").mockRejectedValue(new Error("sensitive stamp cannot commit"));
   const support = vi.fn(), root = await mount(vi.fn(), support); await typeArea(root, t("entry.question"), "I want to kill myself"); await press(root, t("entry.save")); await flush();
   const wire = vi.mocked(api.createEntry).mock.calls[0]!; expect((await decryptEntry(key, owner, wire[0], wire[1], wire[3])).text).toBe("I want to kill myself");
-  if (state === "already shown") expect(textOf(root)).not.toContain(t("entry.crisisPromptTitle")); else { expect(textOf(root)).toContain(t("entry.crisisPromptTitle")); expect(textOf(root)).toContain(t("entry.crisisPromptProceed")); await press(root, t("measures.getSupport")); expect(support).toHaveBeenCalledTimes(1); await press(root, t("common.notNow")); expect(textOf(root)).not.toContain(t("entry.crisisPromptTitle")); }
+  if (state === "already shown") expect(textOf(root)).not.toContain(t("entry.crisisPromptTitle")); else { expect(textOf(root)).toContain(t("entry.crisisPromptTitle")); expect(textOf(root)).toContain(t("entry.crisisPromptProceed")); expect(buttonByLabel(root, t("measures.getSupport"))).toBe(true); await press(root, t("measures.getSupport")); expect(support).toHaveBeenCalledTimes(1); await press(root, t("common.notNow")); expect(textOf(root)).not.toContain(t("entry.crisisPromptTitle")); }
   if (state === "new") {
     await act(async () => { root.unmount(); });
     const actualQuery = crisis.crisisDialogShownOn, actualStamp = crisis.recordCrisisDialogShown;
@@ -243,7 +243,7 @@ it("exposes live native recording time, meter and recording guidance, then resto
   const root = await mount(); await press(root, t("entry.micRecord")); await flush();
   await act(async () => { vi.setSystemTime(new Date(2026, 9, 5, 10, 12, 17)); clock(); frame(); });
   expect(root.root.findAllByType("span").find(n => n.props.role === "timer")!.children.join("")).toBe("01:05");
-  const meter = root.root.findAllByType("span").find(n => n.props.style?.width === 12)!; expect(meter.props.style).toEqual({ display: "inline-block", width: 12, height: 12, borderRadius: "50%", background: "var(--danger, #c0392b)", opacity: 0.675 });
+  const meter = root.root.findAllByType("span").find(n => n.props.style?.width === 12); expect(meter?.props.style).toEqual({ display: "inline-block", width: 12, height: 12, borderRadius: "50%", background: "var(--danger, #c0392b)", opacity: 0.675 });
   expect(textOf(root)).toContain(t("entry.micRecordingNote")); expect(root.root.findAllByType("button").some(node => node.children.includes(t("entry.micRecord")))).toBe(false); await press(root, t("entry.micStop")); await flush(); expect(textOf(root)).toContain(t("entry.voiceReviewTitle")); await press(root, t("entry.voiceDiscardTake")); await flush(); expect(root.root.findAllByType("audio")).toHaveLength(0); expect(isDisabled(root, t("entry.micRecord"))).toBe(false);
 });
 it("honestly disables native microphone preflight and shows transcription progress while each public operation is unresolved", async () => {
@@ -270,7 +270,9 @@ it.each(["en", "es"] as const)("reports the actual singular local streak and plu
 it("retains newer typing and structured check-ins while an accepted encrypted entry is visibly saving", async () => {
   const accepted = deferred<Awaited<ReturnType<typeof api.createEntry>>>(), began = deferred<void>(); vi.mocked(api.createEntry).mockImplementation(async () => { began.resolve(); return accepted.promise; });
   const root = await mount(); await typeArea(root, t("entry.question"), "The writing submitted"); await pressAria(root, t("mood.option.low")); await pressAria(root, t("energy.option.steady")); await pressAria(root, `1 — ${t("sleep.option.1")}`); await press(root, t("activityTag.work")); await press(root, t("entry.save")); await began.promise;
-  try { expect(isDisabled(root, t("entry.saving"))).toBe(true); expect(isDisabled(root, t("entry.micRecord"))).toBe(true); expect(isDisabled(root, t("entry.discard"))).toBe(true); await typeArea(root, t("entry.question"), "Newer writing retained"); }
+  try {
+    expect(buttonByLabel(root, t("entry.saving"))).toBe(true);
+    expect(isDisabled(root, t("entry.saving"))).toBe(true); expect(isDisabled(root, t("entry.micRecord"))).toBe(true); expect(isDisabled(root, t("entry.discard"))).toBe(true); await typeArea(root, t("entry.question"), "Newer writing retained"); }
   finally { await act(async () => { accepted.resolve({ id: "actual accepted entry" }); }); await flush(); }
   expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("Newer writing retained"); expect(isDisabled(root, t("entry.discard"))).toBe(false);
   await drafts.preserveActiveDraft(); expect(await drafts.loadActiveDraft(key, owner)).toMatchObject({ text: "Newer writing retained", mood: -0.5, energy: 0, sleep: 1, tags: ["work"] });
@@ -776,3 +778,24 @@ it("entry public boundary: refreshes the visible streak and queue after same-vie
   expect(textOf(root)).toContain(t("entry.queuedOne", { count: 1 }));
   expect(textOf(root)).not.toContain(t("entry.queuedMany", { count: 2 }));
 });
+
+it.each(["writing", "mood", "energy", "sleep", "activity"] as const)(
+  "enables discard for an individual %s value and disables it when that check-in is cleared",
+  async field => {
+    const root = await mount();
+    const discard = t("entry.discard");
+    expect(isDisabled(root, discard)).toBe(true);
+    await typeArea(root, t("entry.question"), "   ");
+    expect(isDisabled(root, discard)).toBe(true);
+    if (field === "writing") await typeArea(root, t("entry.question"), "A new note");
+    if (field === "mood") await pressAria(root, t("mood.option.low"));
+    if (field === "energy") await pressAria(root, t("energy.option.steady"));
+    if (field === "sleep") await pressAria(root, `1 — ${t("sleep.option.1")}`);
+    if (field === "activity") await press(root, t("activityTag.work"));
+    expect(isDisabled(root, discard)).toBe(false);
+    await press(root, discard);
+    await flush();
+    expect(isDisabled(root, discard)).toBe(true);
+    expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("");
+  },
+);

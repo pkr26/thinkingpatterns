@@ -34,6 +34,36 @@ async function assertApiPlaintextCleared(): Promise<void> {
   for (const [, plaintext] of vi.mocked(encrypt).mock.calls) expect(plaintext.every(byte => byte === 0)).toBe(true);
 }
 
+it("erases the actual key and plaintext buffers sent to WebCrypto after saving and preparing question feedback", async () => {
+  const originalKey = key.slice();
+  const nativeImport = crypto.subtle.importKey.bind(crypto.subtle);
+  const nativeEncrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  const keys: Uint8Array[] = [], payloads: Uint8Array[] = [];
+  const bytes = (value: BufferSource): Uint8Array => value instanceof ArrayBuffer
+    ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  vi.spyOn(crypto.subtle, "importKey").mockImplementation(async (...args) => {
+    if (args[0] === "raw" && args[2] === "AES-GCM") keys.push(bytes(args[1] as BufferSource));
+    return nativeImport(...args);
+  });
+  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
+    const input = bytes(args[2]);
+    if (new TextDecoder().decode(input).includes("feedback-custody-topic")) payloads.push(input);
+    return nativeEncrypt(...args);
+  });
+  const expectErased = () => {
+    expect(keys.length).toBeGreaterThan(0);
+    expect(payloads.length).toBeGreaterThan(0);
+    expect([...keys, ...payloads].every(input => input.every(byte => byte === 0))).toBe(true);
+    expect(key).toEqual(originalKey);
+  };
+  await recordFeedbackTap(key, owner, "feedback-custody-topic", true);
+  expectErased();
+  keys.length = 0;
+  payloads.length = 0;
+  await expect(buildFeedbackBlob(key, owner)).resolves.toEqual(expect.any(String));
+  expectErased();
+});
+
 describe("persisted optional account metadata consumed by patient views", () => {
   it("round trips the muted set, isolates accounts, removes its legacy plaintext and erases public crypto buffers", async () => {
     await writeMutedPids(key, owner, ["old", "duplicate", "duplicate"]);
@@ -134,7 +164,7 @@ describe("persisted optional account metadata consumed by patient views", () => 
     await clearPendingMeasure(owner); expect(await loadPendingMeasure(key, owner)).toBeNull();
   });
   it.each([
-    null, [], "text", { kind: "constructor" }, { kind: "unknown" },
+    null, [], "text", { kind: "constructor" }, { kind: "unknown" }, { kind: ["phq2"] },
     { clientMeasureId: "" }, { clientMeasureId: "x".repeat(129) }, { clientMeasureId: 1 },
     { picks: "invalid" }, { picks: [0] }, { picks: [0, 0, 0] }, { picks: [0, -1] }, { picks: [0, 4] }, { picks: [0, 1.2] }, { picks: [0, "1"] }, { picks: [0, null] },
     { date: 1 }, { date: "2026-1-05" }, { date: "prefix2026-10-05" }, { date: "2026-10-05suffix" },
@@ -186,6 +216,26 @@ describe("check-in cadence and generation rollback contracts", () => {
     for (const date of [null, 1, "2026-1-05", "prefix2026-10-05", "2026-10-05suffix"]) expect(parseCadence(JSON.stringify({ snoozedUntil: date }))).toEqual(off);
     await writeMeasureCadence(owner, { enabled: true, intervalWeeks: 8, snoozedUntil: null }); expect(await readMeasureCadence(owner)).toEqual({ enabled: true, intervalWeeks: 8, snoozedUntil: null });
     expect(await readMeasureCadence(other)).toEqual(off); await clearMeasureCadence(owner); expect(await readMeasureCadence(owner)).toEqual(off);
+  });
+  it.each(["2026-02-31", "2025-02-29", "1900-02-29", "2026-04-31", "2026-00-01", "2026-13-01", "2026-03-00", "2026-03-32"])(
+    "drops the impossible stored snooze %s while keeping an opted-in first reminder due",
+    snoozedUntil => {
+      const pref = parseCadence(JSON.stringify({ enabled: true, intervalWeeks: 8, snoozedUntil }));
+      expect({ pref, due: cadenceDue(pref, null, "2026-03-01") }).toEqual({
+        pref: { enabled: true, intervalWeeks: 8, snoozedUntil: null },
+        due: true,
+      });
+    },
+  );
+  it("honors a valid stored leap-day snooze up to its calendar date", () => {
+    for (const year of ["0004", "2000", "2024"]) {
+      const snoozedUntil = `${year}-02-29`;
+      const pref = parseCadence(JSON.stringify({ enabled: true, intervalWeeks: 2, snoozedUntil }));
+      expect(pref.snoozedUntil).toBe(snoozedUntil);
+      expect(cadenceDue(pref, null, `${year}-02-28`)).toBe(false);
+      expect(cadenceDue(pref, null, snoozedUntil)).toBe(true);
+      expect(cadenceDue(pref, null, `${year}-03-01`)).toBe(true);
+    }
   });
   it("shows opt-in reminders exactly at each interval, suppresses unknown history and snoozes across month/year boundaries", () => {
     for (const intervalWeeks of [2, 4, 8] as const) {

@@ -67,7 +67,7 @@ it.each([false, true])("surfaces a real generation commit refusal correctly: ret
   event = (kind, name) => {
     if (kind === "write" && name === stateKey) { if (retired) retire("fresh-key"); throw new Error("device commit receipt failed"); }
   };
-  if (retired) expect(await reconcileInsights()).toEqual({ kind: "locked" });
+  if (retired) await expect(reconcileInsights()).resolves.toEqual({ kind: "locked" });
   else await expect(reconcileInsights()).rejects.toBeInstanceOf(StorageCommitError);
 });
 it("refuses the vault's foreign owner before Native HTTP or crypto admission", async () => {

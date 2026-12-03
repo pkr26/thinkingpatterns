@@ -299,3 +299,53 @@ describe("encrypted safety-plan interruption drafts", () => {
     expect(await storage.getItem(`@mindpattern/safety_plan_draft_${USER}`)).toBeNull();
   });
 });
+
+it("overlapping native save receipts retain the final editor revision with one encrypted backup", async () => {
+  const { accountStorageKey } = await import("../../src/accountStorage");
+  const { loadSafetyPlan, loadSafetyPlanDraft } = await import("../../src/safetyPlan");
+  const { default: TestRenderer } = await import("react-test-renderer");
+  let root!: ReturnType<typeof TestRenderer.create>;
+  await act(async () => { root = TestRenderer.create(<SafetyPlanScreen navigation={nav} />); });
+  roots.push(root);
+  await flush();
+  const edit = inputByLabel(root, "My warning signs").props.onChangeText;
+  const save = touchableByLabel(root, "Save my safety plan").props.onPress;
+  const set = storage.setItem.bind(storage), remove = storage.removeItem.bind(storage);
+  const releases: Array<() => void> = [];
+  let releaseRemoval!: () => void;
+  let beginRemoval!: () => void;
+  const removalStarted = new Promise<void>(resolve => { beginRemoval = resolve; });
+  const removalDone = new Promise<void>(resolve => { releaseRemoval = resolve; });
+  let backups = 0;
+  vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+    await set(key, value);
+    if (key === accountStorageKey.safetyPlan(USER)) await new Promise<void>(resolve => releases.push(resolve));
+    if (key === accountStorageKey.safetyPlanDraft(USER)) backups++;
+  });
+  vi.spyOn(storage, "removeItem").mockImplementation(async key => {
+    if (key === accountStorageKey.safetyPlanDraft(USER)) { beginRemoval(); await removalDone; }
+    await remove(key);
+  });
+  let a!: Promise<void>, b!: Promise<void>;
+  try {
+    // A native text edit and two already queued saves can enter in one render batch.
+    await act(async () => {
+      edit("First explicitly saved words"); a = save();
+      edit("Second explicitly saved words"); b = save();
+      edit("First explicitly saved words");
+    });
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    await act(async () => { releases[0](); await removalStarted; });
+    await act(async () => { releases[1](); });
+    await act(async () => { releaseRemoval(); await Promise.all([a, b]); await waitLocalWriteCommits(); });
+    await vi.waitFor(async () => {
+      expect((await loadSafetyPlanDraft(dataKey, USER))?.warningSigns).toBe("First explicitly saved words");
+    });
+    expect((await loadSafetyPlan(dataKey, USER))?.warningSigns).toBe("Second explicitly saved words");
+    expect(backups).toBe(1);
+  } finally {
+    for (const release of releases) release();
+    releaseRemoval();
+    await Promise.allSettled([a, b]);
+  }
+});

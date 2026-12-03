@@ -799,3 +799,43 @@ describe("rewrapQueue (rotation custody, audit 2026-09-27)", () => {
     expect(queuedAfter.items[0]!.blobB64).toBe("AAECAwQFBgcICQoL");
   });
 });
+
+it("keeps queued ciphertext on its device when the old document loses access to its origin during a read", async () => {
+  const { backend } = freshBackend();
+  setKvBackendForTests(backend);
+  const queued = item(1);
+  await enqueue(queued);
+  let resume!: () => void;
+  let reading!: () => void;
+  const reached = new Promise<void>(resolve => { reading = resolve; });
+  const permit = new Promise<void>(resolve => { resume = resolve; });
+  const read = backend.getItem;
+  backend.getItem = async name => {
+    const value = await read(name);
+    if (name.includes(".items.")) {
+      reading();
+      await permit;
+    }
+    return value;
+  };
+  const upload = stubFetch(() => jsonResponse({ id: "unexpected" }, { status: 201 }));
+  const pending = flushQueue(queued.userId);
+  try {
+    await reached;
+    // Code retained from a replaced browser document loses access to the
+    // browsing context's new cross-origin location. Its old login may still
+    // exist in memory while an outstanding storage read settles.
+    vi.stubGlobal("window", {
+      ...window,
+      get location() { throw new DOMException("The browsing context has a different origin", "SecurityError"); },
+    });
+    resume();
+    expect(await pending).toBe(0);
+    expect(upload).not.toHaveBeenCalled();
+  } finally {
+    resume();
+    vi.unstubAllGlobals();
+    await pending;
+  }
+  expect(await queueLength(queued.userId)).toBe(1);
+});

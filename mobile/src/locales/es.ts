@@ -782,6 +782,7 @@ export const es: Record<string, string> = {
   "settings.consentReviewUnavailable": "Estos términos no están disponibles. Vuelva a abrir Ajustes para intentarlo de nuevo o actualice la app.",
   "settings.withdrawConsent": "Retirar el consentimiento",
   "settings.notDisclosed": "no indicado por este servidor",
+  "settings.undisclosedProvider": "un proveedor no identificado",
   "settings.reauthDeleteTitle": "Escriba su contraseña para eliminar todo",
   "settings.reauthBioTitle": "Escriba su contraseña para activar el desbloqueo biométrico",
   "settings.changePasswordLabel": "Cambiar contraseña",

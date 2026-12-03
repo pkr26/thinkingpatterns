@@ -101,3 +101,26 @@ describe("kvstore over IndexedDB", () => {
     expect(fake.dump().get("k")).toBe("v");
   });
 });
+
+it("reads records that a prior release committed to the named journal database", async () => {
+  const { IDBFactory } = await import("fake-indexeddb");
+  const factory = new IDBFactory();
+  vi.stubGlobal("indexedDB", factory);
+  setKvBackendForTests(null);
+  resetKvConnectionForTests();
+  const previous = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = factory.open("mindpattern", 1);
+    request.onupgradeneeded = () => { request.result.createObjectStore("kv"); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = previous.transaction("kv", "readwrite");
+      transaction.objectStore("kv").put("earlier-value", "existing-preference");
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally { previous.close(); }
+  await expect(kv.getItem("existing-preference")).resolves.toBe("earlier-value");
+});

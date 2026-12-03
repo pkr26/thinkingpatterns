@@ -13,6 +13,7 @@ of current release readiness.
 | [e2e_live](e2e_live/README.md) | Live API and client evidence |
 | [simulation1y](simulation1y/SIMULATION_REPORT.md) | Reproducible one-year synthetic simulation |
 | [simulation60](simulation60/SIMULATION_REPORT.md) | Reproducible 60-day simulation |
+| [frontend-mutation-2026-12-03](frontend-mutation-2026-12-03/README.md) | Mutation remediation, complete result records and 64 deferred cases |
 
 See [current remediation status](../docs/remediation-status.md) for open release
 work and the [audit archive](../docs/archive/README.md) for earlier reviews.

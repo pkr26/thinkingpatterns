@@ -35,3 +35,22 @@ describe("user-visible bilingual catalog output", () => {
     }
   }
 });
+
+const recoverableSettings = [
+  ["queueInventoryFailed", /offline writing/i, /escritura sin conexión/i],
+  ["queueInventoryRetry", /retry.+offline/i, /reintentar.+sin conexión/i],
+  ["rekeyHintReadFailed", /encryption-key reminder/i, /recordatorio de la clave de cifrado/i],
+  ["rekeyHintRetry", /retry.+key/i, /reintentar.+clave/i],
+  ["rekeyHintDismissFailed", /dismiss.+key reminder/i, /descartar.+clave de cifrado/i],
+  ["cadenceReadFailed", /check-in reminders/i, /recordatorios de registro/i],
+  ["cadenceRetry", /retry reminders/i, /reintentar recordatorios/i],
+] as const;
+
+it.each(["en", "es"] as const)("names every recoverable settings failure and retry in %s", async locale => {
+  const strings = await import("../src/strings");
+  await strings.loadFullCatalogs(locale);
+  strings.__setLocaleForTests(locale);
+  for (const [key, english, spanish] of recoverableSettings) {
+    expect(strings.t(`settings.${key}`), key).toMatch(locale === "en" ? english : spanish);
+  }
+});

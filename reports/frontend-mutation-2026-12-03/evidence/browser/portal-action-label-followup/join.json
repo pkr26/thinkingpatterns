@@ -1,0 +1,668 @@
+{
+  "portal/public/portal.css#extra-38cf103499f7a988ccc3": {
+    "canonicalKey": "portal/public/portal.css#extra-38cf103499f7a988ccc3",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+    "currentLayoutProbeCounts": {
+      "global-ios/ios.json": [
+        4,
+        0
+      ],
+      "global-mac.json": [
+        20,
+        0
+      ]
+    },
+    "currentLocation": {
+      "end": {
+        "column": 60,
+        "line": 157
+      },
+      "start": {
+        "column": 47,
+        "line": 157
+      }
+    },
+    "currentScopeRechecked": "Original/edited/restored current source: unchanged workflow and scoped conditional reasoning. Public typed/focused actions, changed CSS hashes, unrelated viewport/work differences and prior qualified evidence remain separate.",
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7253,
+      7266
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "equivalenceScope": "Real password typing, reveal/hide, sufficient readable text lane and wrap in tested Chrome plus macOS/iOS WKWebView layout.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-password.json",
+        "sha256": "562a7d760b3ac3c1acef74d60b99d0ad1035a4c72b4264b6a51d9fe6553e5dad"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-mac.json",
+        "sha256": "6883419db92a60e5db8ab6c576d506e55b8ad9b72d6d049dc5f4401224854431"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/ios.json",
+        "sha256": "a97432e416fdf92fc6849aa222a86d353bff756313df31f7577547ef21080f87"
+      }
+    ],
+    "finitePublicCounterexampleAtEarlierEpoch": false,
+    "globalEquivalenceProven": false,
+    "id": "extra-38cf103499f7a988ccc3",
+    "layoutProbeCounts": {
+      "after-ios/ios.json": {
+        "comparisons": 4,
+        "observedGeometryDifferences": 0
+      },
+      "after-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "global-ios/ios.json": {
+        "comparisons": 4,
+        "observedGeometryDifferences": 0
+      },
+      "global-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "mac.json": {
+        "comparisons": 36,
+        "observedGeometryDifferences": 0
+      },
+      "minimum-wave.json": {
+        "comparisons": 22,
+        "observedGeometryDifferences": 0
+      }
+    },
+    "location": {
+      "end": {
+        "column": 43,
+        "line": 155
+      },
+      "start": {
+        "column": 30,
+        "line": 155
+      }
+    },
+    "mutatedSourceSha256": "4c227f78739526ecaca743f878320908d92d0b5eac3e9b71b4c97c569d6421cf",
+    "original": "min-width: 0;",
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "physicalBindings": {
+      "01fc": {
+        "editedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+        "originalSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49"
+      },
+      "0ea": {
+        "editedSha256": "5c4e32bc452c7d05743282e266da01a3c2c8e723c2e4b5478dd007dcd4e90e93",
+        "originalSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      },
+      "5c2a": {
+        "editedSha256": "67ae44ccda7c226d77077b2de6955b9916250d9a0d0771febf7d4a96d4423caf",
+        "originalSha256": "5c2a717ff129b1218a2b82bd68f74018765b0871096d705b10a996ff69b24e90"
+      },
+      "e789": {
+        "editedSha256": "d0cb075cc46d0e1054325ae803cac5230fa118e99aae4ac0a63f155bcd8dfcbe",
+        "originalSha256": "e78988b2dce70a20a4e82b7a0e27925d2bac2968e0fd470d61a0608425cf3806"
+      }
+    },
+    "priorEpochRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/join.json",
+      "sha256": "784f0add04147f05d8acada1dfdedc91513b6b5d63b0a53dd99aaf5cff6e08cd"
+    },
+    "priorEvidencePreserved": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-password.json",
+        "sha256": "91a9d4b10f66fa59d2e24b240d8115acbdcd59af176e5bec4517b808d8124909"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/mac.json",
+        "sha256": "2c42f7c0e362c49a8651b018f051061dd9b0bf551abf876ffa19a2829a5261dc"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/minimum-wave.json",
+        "sha256": "0c189d8702b7e0027af50811c5db76e5b624d0e7348a243e927cafd267b5aa5e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/ios/ios.json",
+        "sha256": "d08ae005bc1f853ad8d03be6343299409ac64f6343e5ead1a68d1fa4f403f6b3"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-mac.json",
+        "sha256": "61ad7fe1a0b838a90c7678e11e028c04404e410996bad8c4f0b163669deeda79"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-ios/ios.json",
+        "sha256": "4a92d36a51a0dd0786ef6c5a778b1d0b816efd4e32dd763ccebcafd0f8acd350"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-mac.json",
+        "sha256": "d92f201f337ba21ebf87d1c3f98a908c2b048a8930307151134bb4e166edfdc1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-ios/ios.json",
+        "sha256": "50c0f66ee340cd3f79266f475ec64cd7ab3769ef0ea7c59c4d16d99eaad31910"
+      }
+    ],
+    "proofStrength": "ConditionalLayoutReasoningAndQualifiedObservableScope",
+    "reason": "Field emits one native input and reveal button. Its wrapping flex row gives the input min(100%,6ch) as its basis. When the automatic input minimum stays below the basis and the row can accommodate that basis, zero and auto cannot redistribute space or change the line decision: the flex item only grows once it fits. Typed input and both hidden/revealed lanes stayed intact in the three actual Chrome cases, and both WebKit engines retained the same measured native boxes.",
+    "remainingObservableDifferences": [
+      "Automatic native form-control minimums can exceed that precondition, e.g. platform-specific input decorations, autofill or unusual input metrics. The declaration is still different and the untouched clients do not establish a universal minimum."
+    ],
+    "replacement": "",
+    "selector": ".field__row .input",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "technicalReferences": [
+      "https://www.w3.org/TR/css-flexbox-1/#min-size-auto",
+      "https://www.w3.org/TR/css-sizing-3/#min-content-zero"
+    ]
+  },
+  "portal/public/portal.css#extra-75c2b2302ba94691cdd8": {
+    "canonicalKey": "portal/public/portal.css#extra-75c2b2302ba94691cdd8",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+    "currentLayoutProbeCounts": {
+      "global-ios/ios.json": [
+        6,
+        0
+      ],
+      "global-mac.json": [
+        20,
+        0
+      ]
+    },
+    "currentLocation": {
+      "end": {
+        "column": 49,
+        "line": 248
+      },
+      "start": {
+        "column": 36,
+        "line": 248
+      }
+    },
+    "currentScopeRechecked": "Original/edited/restored current source: unchanged workflow and scoped conditional reasoning. Public typed/focused actions, changed CSS hashes, unrelated viewport/work differences and prior qualified evidence remain separate.",
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      12015,
+      12028
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "equivalenceScope": "Caseload input, filtering and visible query under tested stock and enlarged settings in Blink and WebKit; repaired native 256/60 case exercised a genuine typed backend-fixture result.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-search.json",
+        "sha256": "838acc2628c1a496f65201d687f088b71529b342e01e5784fee28671d33d4397"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-mac.json",
+        "sha256": "6883419db92a60e5db8ab6c576d506e55b8ad9b72d6d049dc5f4401224854431"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/ios.json",
+        "sha256": "a97432e416fdf92fc6849aa222a86d353bff756313df31f7577547ef21080f87"
+      }
+    ],
+    "finitePublicCounterexampleAtEarlierEpoch": false,
+    "globalEquivalenceProven": false,
+    "id": "extra-75c2b2302ba94691cdd8",
+    "layoutProbeCounts": {
+      "after-ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "after-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "global-ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "global-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "mac.json": {
+        "comparisons": 36,
+        "observedGeometryDifferences": 0
+      },
+      "minimum-wave.json": {
+        "comparisons": 22,
+        "observedGeometryDifferences": 9
+      }
+    },
+    "location": {
+      "end": {
+        "column": 49,
+        "line": 246
+      },
+      "start": {
+        "column": 36,
+        "line": 246
+      }
+    },
+    "mutatedSourceSha256": "5991047a8c1ee6281a9fe7c0bc0389de04e5290af49abfb7d4ebdc4848b66b63",
+    "original": "min-width: 0;",
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "physicalBindings": {
+      "01fc": {
+        "editedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+        "originalSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49"
+      },
+      "0ea": {
+        "editedSha256": "317f0c634be402cd91ae35c7c3e0a8b8f2a282199ae1a531c660d495d2b42829",
+        "originalSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      },
+      "5c2a": {
+        "editedSha256": "631e0af75053202638b2525dd0b6d840e2fa62e1c86ba5a4f32684adeb333f6e",
+        "originalSha256": "5c2a717ff129b1218a2b82bd68f74018765b0871096d705b10a996ff69b24e90"
+      },
+      "e789": {
+        "editedSha256": "1b66011e5509b0f8c77ad00387e777e7c6bae845a40c9e940df5b03276894061",
+        "originalSha256": "e78988b2dce70a20a4e82b7a0e27925d2bac2968e0fd470d61a0608425cf3806"
+      }
+    },
+    "priorEpochRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/join.json",
+      "sha256": "784f0add04147f05d8acada1dfdedc91513b6b5d63b0a53dd99aaf5cff6e08cd"
+    },
+    "priorEvidencePreserved": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-search.json",
+        "sha256": "a8ef60ff836d6e960cc689801779ef5746fcaafedeb29a766b81150a069f4ba6"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/public-controls.json",
+        "sha256": "6bf2ecee0ee93d734f4f2cc4345922704e52226cfea9f58d0cce4a2de73deaa4"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/minimum-wave.json",
+        "sha256": "0c189d8702b7e0027af50811c5db76e5b624d0e7348a243e927cafd267b5aa5e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/mac.json",
+        "sha256": "2c42f7c0e362c49a8651b018f051061dd9b0bf551abf876ffa19a2829a5261dc"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/minimum-wave.json",
+        "sha256": "0c189d8702b7e0027af50811c5db76e5b624d0e7348a243e927cafd267b5aa5e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/ios/ios.json",
+        "sha256": "d08ae005bc1f853ad8d03be6343299409ac64f6343e5ead1a68d1fa4f403f6b3"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-mac.json",
+        "sha256": "61ad7fe1a0b838a90c7678e11e028c04404e410996bad8c4f0b163669deeda79"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-ios/ios.json",
+        "sha256": "4a92d36a51a0dd0786ef6c5a778b1d0b816efd4e32dd763ccebcafd0f8acd350"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-mac.json",
+        "sha256": "d92f201f337ba21ebf87d1c3f98a908c2b048a8930307151134bb4e166edfdc1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-ios/ios.json",
+        "sha256": "50c0f66ee340cd3f79266f475ec64cd7ab3769ef0ea7c59c4d16d99eaad31910"
+      }
+    ],
+    "proofStrength": "ConditionalLayoutReasoningAndQualifiedObservableScope",
+    "reason": "Before the fix a 60\u201372px native minimum made the intrinsic outer search label larger after deletion in nine measured configurations. The input and its value remained in the same place; both original and edited accepted mar but painted no characters at 256/60. The repaired search label wraps and the text input has a positive 6ch basis. At 256/60 both sides now have a 187px editable lane and paint 1,429 glyph pixels. For the 180px flex basis, if the automatic minimum does not exceed the basis and the toolbar can fit 180px, flex-wrap prevents row overflow from forcing that label below its minimum.",
+    "remainingObservableDifferences": [
+      "The semantics of the automatic minimum and explicit zero still differ. Narrower width plus sufficiently large text may change the outer label rectangle and empty label hit area even where the input and filter agree."
+    ],
+    "replacement": "",
+    "selector": ".toolbar__search",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "technicalReferences": [
+      "https://www.w3.org/TR/css-flexbox-1/#min-size-auto",
+      "https://www.w3.org/TR/css-sizing-3/#min-content-zero"
+    ]
+  },
+  "portal/public/portal.css#extra-92e58dfd799597195f78": {
+    "canonicalKey": "portal/public/portal.css#extra-92e58dfd799597195f78",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+    "currentLayoutProbeCounts": {
+      "global-ios/ios.json": [
+        10,
+        4
+      ],
+      "global-mac.json": [
+        40,
+        12
+      ]
+    },
+    "currentLocation": {
+      "end": {
+        "column": 23,
+        "line": 120
+      },
+      "start": {
+        "column": 2,
+        "line": 120
+      }
+    },
+    "currentScopeRechecked": "Original/edited/restored current source: unchanged workflow and scoped conditional reasoning. Public typed/focused actions, changed CSS hashes, unrelated viewport/work differences and prior qualified evidence remain separate.",
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      4882,
+      4903
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "equivalenceScope": "Two genuine published pre-repair label-readability differences are protected by the shared button correction. Replayed label containment, contrast and native action delivery on both LoginView and the actual pairing action on final CSS.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/public-button.json",
+        "sha256": "81338808463de2712d29e75e60ebc6ee795c968734e13bbe393bae9122b18e9b"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-mac.json",
+        "sha256": "6883419db92a60e5db8ab6c576d506e55b8ad9b72d6d049dc5f4401224854431"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/ios.json",
+        "sha256": "a97432e416fdf92fc6849aa222a86d353bff756313df31f7577547ef21080f87"
+      }
+    ],
+    "finitePublicCounterexampleAtEarlierEpoch": true,
+    "globalEquivalenceProven": false,
+    "id": "extra-92e58dfd799597195f78",
+    "layoutProbeCounts": {
+      "after-ios/ios.json": {
+        "comparisons": 10,
+        "observedGeometryDifferences": 4
+      },
+      "after-mac.json": {
+        "comparisons": 40,
+        "observedGeometryDifferences": 17
+      },
+      "global-ios/ios.json": {
+        "comparisons": 10,
+        "observedGeometryDifferences": 4
+      },
+      "global-mac.json": {
+        "comparisons": 40,
+        "observedGeometryDifferences": 12
+      },
+      "ios/ios.json": {
+        "comparisons": 12,
+        "observedGeometryDifferences": 7
+      },
+      "mac.json": {
+        "comparisons": 72,
+        "observedGeometryDifferences": 37
+      },
+      "minimum-wave.json": {
+        "comparisons": 44,
+        "observedGeometryDifferences": 30
+      }
+    },
+    "location": {
+      "end": {
+        "column": 23,
+        "line": 120
+      },
+      "start": {
+        "column": 2,
+        "line": 120
+      }
+    },
+    "mutatedSourceSha256": "a94019e647a02b84323b771282900bdbf512c326e30ea513f6ca0a6f472e054a",
+    "original": "display: inline-flex;",
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "physicalBindings": {
+      "01fc": {
+        "editedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+        "originalSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49"
+      },
+      "0ea": {
+        "editedSha256": "bd94ae59417e5f8527f9bcbd9b5fbeaa2ad4a560f608d26b5bbf141be148216e",
+        "originalSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      },
+      "5c2a": {
+        "editedSha256": "66b5665412eb79a02ccc3670d424fe8569be0155183cca05db89d15b33929a7e",
+        "originalSha256": "5c2a717ff129b1218a2b82bd68f74018765b0871096d705b10a996ff69b24e90"
+      },
+      "e789": {
+        "editedSha256": "512de62d4ed18b9504308751453114d606b5bb206077cf4302c72cb1a68e5545",
+        "originalSha256": "e78988b2dce70a20a4e82b7a0e27925d2bac2968e0fd470d61a0608425cf3806"
+      }
+    },
+    "priorEpochRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/join.json",
+      "sha256": "784f0add04147f05d8acada1dfdedc91513b6b5d63b0a53dd99aaf5cff6e08cd"
+    },
+    "priorEvidencePreserved": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-button/qualification.json",
+        "sha256": "c8bc350f8e52340c00840abe83bf79ab6a59b4b8332fbaedb88e94a4bc8b2b50"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/public-controls.json",
+        "sha256": "6bf2ecee0ee93d734f4f2cc4345922704e52226cfea9f58d0cce4a2de73deaa4"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/pairing-final.json",
+        "sha256": "7933cd485d31cc621559e3151d712879851844f251f43240f37adf66f7cd0ebe"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/current-login.json",
+        "sha256": "81a4f8a9fdd2ec5f2249b3fdf80691a96579ca9b4b61c593c287ac88ffade8ad"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/ordinary-global.log",
+        "sha256": "ff60d5fb6aa45754f69d979893660c98c80d45095634c0f7c336a57e63a90b6c"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/mac.json",
+        "sha256": "2c42f7c0e362c49a8651b018f051061dd9b0bf551abf876ffa19a2829a5261dc"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/minimum-wave.json",
+        "sha256": "0c189d8702b7e0027af50811c5db76e5b624d0e7348a243e927cafd267b5aa5e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/ios/ios.json",
+        "sha256": "d08ae005bc1f853ad8d03be6343299409ac64f6343e5ead1a68d1fa4f403f6b3"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-mac.json",
+        "sha256": "61ad7fe1a0b838a90c7678e11e028c04404e410996bad8c4f0b163669deeda79"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-ios/ios.json",
+        "sha256": "4a92d36a51a0dd0786ef6c5a778b1d0b816efd4e32dd763ccebcafd0f8acd350"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-mac.json",
+        "sha256": "d92f201f337ba21ebf87d1c3f98a908c2b048a8930307151134bb4e166edfdc1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-ios/ios.json",
+        "sha256": "50c0f66ee340cd3f79266f475ec64cd7ab3769ef0ea7c59c4d16d99eaad31910"
+      }
+    ],
+    "proofStrength": "RepairedFiniteWitnessesReplayedOnCurrent",
+    "reason": "At 0ea, the 300/48 account label changed from zero to 86 low-contrast glyph pixels beyond the face. At e789, actual 288/48 pairing changed 0\u2192156\u21920. The native mouse activated the actual controls on all genuine glyph targets; original color-only target misses were background, excluded. The shared wrapping and 24px radius cap make the final original, edit and restored labels fully readable with minimum 9.54:1, preserve trusted clicks and supersede both finite label counterexamples.",
+    "remainingObservableDifferences": [
+      "Removing inline-flex still changes the button formatting context and can change fractional placement or multiline layout in other contexts. No global equivalence or final finite detection follows from the repaired witnesses."
+    ],
+    "replacement": "",
+    "selector": ".btn",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "technicalReferences": []
+  },
+  "portal/public/portal.css#extra-d09c638eec2a45ac675c": {
+    "canonicalKey": "portal/public/portal.css#extra-d09c638eec2a45ac675c",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+    "currentLayoutProbeCounts": {
+      "global-ios/ios.json": [
+        6,
+        0
+      ],
+      "global-mac.json": [
+        20,
+        0
+      ]
+    },
+    "currentLocation": {
+      "end": {
+        "column": 56,
+        "line": 174
+      },
+      "start": {
+        "column": 35,
+        "line": 174
+      }
+    },
+    "currentScopeRechecked": "Original/edited/restored current source: unchanged workflow and scoped conditional reasoning. Public typed/focused actions, changed CSS hashes, unrelated viewport/work differences and prior qualified evidence remain separate.",
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      8336,
+      8357
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "equivalenceScope": "The only shipped sort select and arrow, using the normal native control metric/line box observed in the tested Blink, macOS and iOS WKWebView layouts and the real macOS keyboard selection workflow.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-select.json",
+        "sha256": "8c7dbffe76873e74e9f0fe44820b197c1303ee55535899d9faa690358397ec51"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-mac.json",
+        "sha256": "6883419db92a60e5db8ab6c576d506e55b8ad9b72d6d049dc5f4401224854431"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/ios.json",
+        "sha256": "a97432e416fdf92fc6849aa222a86d353bff756313df31f7577547ef21080f87"
+      }
+    ],
+    "finitePublicCounterexampleAtEarlierEpoch": false,
+    "globalEquivalenceProven": false,
+    "id": "extra-d09c638eec2a45ac675c",
+    "layoutProbeCounts": {
+      "after-ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "after-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "global-ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "global-mac.json": {
+        "comparisons": 20,
+        "observedGeometryDifferences": 0
+      },
+      "ios/ios.json": {
+        "comparisons": 6,
+        "observedGeometryDifferences": 0
+      },
+      "mac.json": {
+        "comparisons": 36,
+        "observedGeometryDifferences": 0
+      },
+      "minimum-wave.json": {
+        "comparisons": 22,
+        "observedGeometryDifferences": 0
+      }
+    },
+    "location": {
+      "end": {
+        "column": 56,
+        "line": 172
+      },
+      "start": {
+        "column": 35,
+        "line": 172
+      }
+    },
+    "mutatedSourceSha256": "0eb4d09fb50f8c12603f99c514dd211ee7a771873cd59a00d0019d91b9685d57",
+    "original": "display: inline-flex;",
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "physicalBindings": {
+      "01fc": {
+        "editedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+        "originalSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49"
+      },
+      "0ea": {
+        "editedSha256": "b5de2b55b29322b07cc6c256043d8af6cbac14e5a343b0cffad978556dc27d3c",
+        "originalSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      },
+      "5c2a": {
+        "editedSha256": "9c8c874ba4cae814ed7850d367ddfc55fea32c98a76a42693efdc4667da87f4a",
+        "originalSha256": "5c2a717ff129b1218a2b82bd68f74018765b0871096d705b10a996ff69b24e90"
+      },
+      "e789": {
+        "editedSha256": "c30ff4d19592f88dcc32a69d2ab2e845bc5bf0c3cc87886ccca5f602838bf682",
+        "originalSha256": "e78988b2dce70a20a4e82b7a0e27925d2bac2968e0fd470d61a0608425cf3806"
+      }
+    },
+    "priorEpochRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/join.json",
+      "sha256": "784f0add04147f05d8acada1dfdedc91513b6b5d63b0a53dd99aaf5cff6e08cd"
+    },
+    "priorEvidencePreserved": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-select.json",
+        "sha256": "14b2b96d55fc78d02632e168a1676604c3e61ae3151305e48c52438796076a77"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/mac.json",
+        "sha256": "2c42f7c0e362c49a8651b018f051061dd9b0bf551abf876ffa19a2829a5261dc"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/minimum-wave.json",
+        "sha256": "0c189d8702b7e0027af50811c5db76e5b624d0e7348a243e927cafd267b5aa5e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/ios/ios.json",
+        "sha256": "d08ae005bc1f853ad8d03be6343299409ac64f6343e5ead1a68d1fa4f403f6b3"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-mac.json",
+        "sha256": "61ad7fe1a0b838a90c7678e11e028c04404e410996bad8c4f0b163669deeda79"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/after-ios/ios.json",
+        "sha256": "4a92d36a51a0dd0786ef6c5a778b1d0b816efd4e32dd763ccebcafd0f8acd350"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-mac.json",
+        "sha256": "d92f201f337ba21ebf87d1c3f98a908c2b048a8930307151134bb4e166edfdc1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/global-ios/ios.json",
+        "sha256": "50c0f66ee340cd3f79266f475ec64cd7ab3769ef0ea7c59c4d16d99eaad31910"
+      }
+    ],
+    "proofStrength": "ConditionalLayoutReasoningAndQualifiedObservableScope",
+    "reason": "The wrapper is a flex item of the sort label, so both forms are blockified externally. The only in-flow child is the native select; its decorative arrow is absolutely positioned and excluded from intrinsic sizing. Internally the formats differ. When the control supplies the full height of the single line box (both ascent and descent cover the parent strut), and its width fills this unpadded wrapper, both give the same box/arrow position. On both edited and original WebKit the wrapper and select bounds matched, the arrow hit the select, and the trusted keyboard changed shared to username.",
+    "remainingObservableDifferences": [
+      "Other native control font/baseline metrics or UA chrome can make an ordinary inline line box taller than its select. Native popup rendering on untested engines is outside the demonstrated geometry and input scope."
+    ],
+    "replacement": "",
+    "selector": ".select-wrap",
+    "source": "portal/public/portal.css",
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80",
+    "technicalReferences": []
+  }
+}

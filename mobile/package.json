@@ -20,7 +20,9 @@
     "audit:dependencies": "node tools/verify_dependency_patches.mjs && node --test tools/audit_dependencies.test.mjs && node tools/audit_dependencies.mjs",
     "test:gc:settled-slot": "node tools/run-native-gc.mjs settled-slot",
     "test:gc:local-rekey-tail": "node tools/run-native-gc.mjs local-rekey-tail",
-    "verify:dependency-patches:ios": "node tools/apply_dependency_patches.mjs && BUNDLE_GEMFILE=ios/Gemfile bundle exec ruby tools/test_expo_xcconfig_backport.rb"
+    "verify:dependency-patches:ios": "node tools/apply_dependency_patches.mjs && BUNDLE_GEMFILE=ios/Gemfile bundle exec ruby tools/test_expo_xcconfig_backport.rb",
+    "test:ios:native": "node tools/run-ios-native-tests.mjs",
+    "test:android:native": "cd android && ./gradlew :app:connectedDebugAndroidTest --dependency-verification strict --max-workers=2"
   },
   "overrides": {
     "decode-uri-component": "^0.5.0",
@@ -59,6 +61,7 @@
     "@types/react": "^19.0.0",
     "@types/react-test-renderer": "^19.1.0",
     "@vitest/coverage-v8": "4.1.11",
+    "plist": "3.1.1",
     "react-test-renderer": "19.2.3",
     "typescript": "^5.6.0",
     "vitest": "4.1.11"

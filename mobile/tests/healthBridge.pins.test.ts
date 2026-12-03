@@ -75,7 +75,7 @@ describe("HealthKit State-of-Mind native bridge (NEW-2)", () => {
     expect(src).toContain("en_US_POSIX");
     expect(src).toContain('#import "RCTAppleHealthKit.h"');
     expect(src).toContain("metadata:nil");
-    expect(src).toContain("formatter.lenient = NO");
+    expect(src).toContain("[[formatter stringFromDate:date] isEqualToString:dateISO]");
     expect(src).toContain('dateFormat = @"yyyy-MM-dd"');
   });
 

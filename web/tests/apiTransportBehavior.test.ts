@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
+import { getEventListeners } from "node:events";
 import type { Socket } from "node:net";
 import { ApiError, hasSession } from "../src/api/client";
 import { api, apiBaseUrl, auth, clearSession, detailToMessage, normalizeApiBaseUrl, parseRetryAfter, sessionAbortSignal, sessionUserId, setSession, setSessionExpiredHandler } from "../src/api/client";
@@ -13,6 +14,96 @@ function observe<T>(request: Promise<T>) {
   void request.then(value => { result.value = value; result.settled = true; }, error => { result.error = error; result.settled = true; });
   return result;
 }
+
+it("reports a host-aborted fetch as a timeout while preserving the live patient session", async () => {
+  // A native transport can abort a request even with the caller's signal live.
+  stubFetch(() => { throw new DOMException("transport aborted", "AbortError"); });
+  await expect(api.meta()).rejects.toMatchObject({ status: 0, message: "request timed out after 15s" });
+  expect(sessionAbortSignal()?.aborted).toBe(false);
+});
+
+it("releases the header and session cancellation listeners after a rejected network operation", async () => {
+  const session = sessionAbortSignal()!;
+  const initial = getEventListeners(session, "abort").length;
+  let transport!: AbortSignal;
+  stubFetch(async (_url, init) => {
+    transport = init.signal!;
+    throw new TypeError("network unavailable");
+  });
+  await expect(api.meta()).rejects.toMatchObject({ status: 0 });
+  expect(getEventListeners(transport, "abort")).toHaveLength(0);
+  expect(getEventListeners(session, "abort")).toHaveLength(initial);
+});
+
+it.each([false, true])("stops the export deadline and detaches the session after the consumer cancels its download: buffered=%s", async buffered => {
+  vi.useFakeTimers();
+  const session = sessionAbortSignal()!;
+  const initialListeners = getEventListeners(session, "abort").length;
+  const initialTimers = vi.getTimerCount();
+  const canceled = vi.fn();
+  stubFetch(() => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { if (buffered) controller.enqueue(new Uint8Array([1, 2, 3])); },
+    cancel: canceled,
+  })));
+  const download = await api.exportAccountRaw();
+  await settle();
+  expect(vi.getTimerCount()).toBeGreaterThan(initialTimers);
+  await download.body!.cancel("user canceled export");
+  expect(canceled).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(initialTimers);
+  expect(getEventListeners(session, "abort")).toHaveLength(initialListeners);
+});
+
+it("notifies the account only once when an export transport rejects repeated requests as unauthorized", async () => {
+  const expired = vi.fn();
+  const unauthorized = new ApiError(401, "export access expired", "unauthorized");
+  setSessionExpiredHandler(expired);
+  stubFetch(async () => { throw unauthorized; });
+  await expect(api.exportAccountRaw()).rejects.toBe(unauthorized);
+  await expect(api.exportAccountRaw()).rejects.toBe(unauthorized);
+  expect(expired).toHaveBeenCalledTimes(1);
+  expect(expired.mock.calls[0]?.[1]).toMatchObject({ userId: sessionUserId(), accountDeleted: false });
+});
+
+it("preserves a replacement sign-in completed inside the expiry notification", async () => {
+  vi.useFakeTimers();
+  setSession("expiring-token", "expiring-owner", "old-account", 61);
+  const expired = vi.fn(() => { setSession("fresh-token", "fresh-owner", "new-account", 3600); });
+  setSessionExpiredHandler(expired);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(expired).toHaveBeenCalledOnce();
+  expect(sessionUserId()).toBe("fresh-owner");
+  expect(sessionAbortSignal()?.aborted).toBe(false);
+});
+
+it("releases delivered headers and completes an export reader when its host closes the stream", async () => {
+  let host!: ReadableStreamDefaultController<Uint8Array>;
+  stubFetch(() => new Response(new ReadableStream<Uint8Array>({ start(controller) { host = controller; } })));
+  const exported = observe(api.exportAccountRaw());
+  // Move beyond the host's already fulfilled fetch promise and its native
+  // stream microtasks; there is no unfulfilled network or timer fixture.
+  await new Promise<void>(done => setImmediate(done));
+  expect(exported.settled).toBe(true);
+  expect(exported.value).toBeInstanceOf(Response);
+  const reader = exported.value!.body!.getReader();
+  const ended = observe(reader.read());
+  host.close();
+  await new Promise<void>(done => setImmediate(done));
+  expect(ended).toMatchObject({ settled: true, value: { done: true } });
+});
+
+it("does not wait for a transport that signs out synchronously and ignores cancellation", async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(done => { finish = done; });
+  stubFetch(() => { clearSession(); return pending; });
+  const result = observe(api.meta());
+  try {
+    await new Promise<void>(done => setImmediate(done));
+    expect(result).toMatchObject({ settled: true, error: { status: 0, message: "session ended" } });
+  } finally {
+    finish(new Response(null));
+  }
+});
 
 it("retires the expiry timer of a session installed by a synchronous signout listener", () => {
   vi.useFakeTimers();

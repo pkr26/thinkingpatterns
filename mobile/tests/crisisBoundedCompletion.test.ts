@@ -75,3 +75,33 @@ it("normalizes empty journal text without allocating an expanded result",async()
   expect(normalizeCrisisText("")).toBe("");
   expect(detectCrisisLanguage("")).toBe(false);
 });
+
+it("keeps string transformation work proportional for an ordinary word followed by a run of mapped digits", async () => {
+  const { normalizeCrisisText } = await import("../src/crisisDetect");
+  const replace = String.prototype.replace;
+  function normalizeRun(length: number) {
+    let examined = 0;
+    const observe = vi.spyOn(String.prototype, "replace").mockImplementation(function (
+      this: string, ...args: Parameters<String["replace"]>
+    ) {
+      const value = String(this);
+      if (value.startsWith("rating")) examined += value.length;
+      return Reflect.apply(replace, this, args) as string;
+    });
+    try {
+      const normalized = normalizeCrisisText("rating" + "3".repeat(length));
+      return { normalized, examined };
+    } finally {
+      observe.mockRestore();
+    }
+  }
+  const smaller = normalizeRun(16);
+  const larger = normalizeRun(64);
+  expect(smaller.normalized).toBe("rating" + "e".repeat(16));
+  expect(larger.normalized).toBe("rating" + "e".repeat(64));
+  expect(smaller.examined).toBeGreaterThan(0);
+  // Four times as many characters allows six times the observed string
+  // work, accommodating fixed setup without admitting a repeated full scan
+  // for every single digit in the run.
+  expect(larger.examined).toBeLessThanOrEqual(6 * smaller.examined);
+});

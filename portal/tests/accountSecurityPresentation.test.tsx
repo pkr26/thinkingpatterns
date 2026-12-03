@@ -317,8 +317,40 @@ it.each(["resolve","reject"])("ignores retired account-status %s after reopening
  let resolve!:(value:Awaited<ReturnType<typeof api.me>>)=>void,reject!:(error:unknown)=>void;vi.mocked(api.me).mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));const root=await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={()=>{}} onSignOut={()=>{}}/>);await press(root,"Show account security");await flush();await press(root,"Hide account security");vi.mocked(api.me).mockResolvedValueOnce({username:"drportal",display_name:"Dr. Portal",totp_enabled:true,wrap_pub_key:session.publicKeyB64,wrap_key_blob:"sealed"});await press(root,"Show account security");await flush();try{if(result==="resolve")resolve({username:"drportal",display_name:"Dr. Portal",totp_enabled:false,wrap_pub_key:session.publicKeyB64,wrap_key_blob:"sealed"});else reject(null);await flush();expect(textOf(root)).toContain("Disable two-factor");expect(textOf(root)).not.toContain("Set up authenticator");}finally{resolve({username:"drportal",display_name:"Dr. Portal",totp_enabled:true,wrap_pub_key:session.publicKeyB64,wrap_key_blob:"sealed"});await flush();}
 });
 
-it("keeps the newest public custody fingerprint when an older session's host digest finishes late",async()=>{
- let release!:(value:string)=>void;vi.spyOn(cryptography,"keyFingerprint").mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;})).mockResolvedValueOnce("NEW SESSION FINGERPRINT");const root=await renderRaw(<PatientsView displayName="Dr. Portal" session={session} onOpen={()=>{}} onSignOut={()=>{}}/>);await act(async()=>root.update(<PatientsView displayName="Dr. Portal" session={{...session,publicKeyB64:"NEW PUBLIC KEY"}} onOpen={()=>{}} onSignOut={()=>{}}/>));await flush();try{expect(textOf(root)).toContain("NEW SESSION FINGERPRINT");release("OLD SESSION FINGERPRINT");await flush();expect(textOf(root)).toContain("NEW SESSION FINGERPRINT");expect(textOf(root)).not.toContain("OLD SESSION FINGERPRINT");}finally{release("OLD SESSION FINGERPRINT");await flush();}
+it.each(["resolve", "reject"] as const)("keeps the current custody fingerprint after an older host digest finishes with %s", async outcome => {
+  let resolve!: (value: string) => void;
+  let reject!: (error: Error) => void;
+  const previous = new Promise<string>((ok, failed) => { resolve = ok; reject = failed; });
+  vi.spyOn(cryptography, "keyFingerprint").mockReturnValueOnce(previous).mockResolvedValueOnce("NEW SESSION FINGERPRINT");
+  const makeView = (publicKeyB64: string) => <PatientsView displayName="Dr. Portal" session={{ ...session, publicKeyB64 }} onOpen={vi.fn()} onSignOut={vi.fn()} />;
+  const root = await renderRaw(makeView(session.publicKeyB64));
+  try {
+    await act(async () => root.update(makeView("NEW PUBLIC KEY")));
+    await flush();
+    expect(textOf(root)).toContain("NEW SESSION FINGERPRINT");
+    if (outcome === "resolve") resolve("OLD SESSION FINGERPRINT");
+    else reject(new Error("the retired digest failed"));
+    await flush();
+    expect(textOf(root)).toContain("NEW SESSION FINGERPRINT");
+    expect(textOf(root)).not.toContain("OLD SESSION FINGERPRINT");
+  } finally {
+    resolve("OLD SESSION FINGERPRINT");
+    await flush();
+  }
+});
+
+it("removes the previous public fingerprint when a replacement custody key cannot be fingerprinted", async () => {
+  vi.spyOn(cryptography, "keyFingerprint")
+    .mockResolvedValueOnce("OLD SESSION FINGERPRINT")
+    .mockRejectedValueOnce(new Error("digest unavailable"));
+  const makeView = (publicKeyB64: string) => <PatientsView displayName="Dr. Portal" session={{ ...session, publicKeyB64 }} onOpen={vi.fn()} onSignOut={vi.fn()} />;
+  const root = await renderRaw(makeView(session.publicKeyB64));
+  await flush();
+  expect(textOf(root)).toContain("OLD SESSION FINGERPRINT");
+  await act(async () => root.update(makeView("NEW PUBLIC KEY")));
+  await flush();
+  expect(textOf(root)).not.toContain("OLD SESSION FINGERPRINT");
+  expect(textOf(root)).not.toContain("Your key fingerprint");
 });
 
 it.each([

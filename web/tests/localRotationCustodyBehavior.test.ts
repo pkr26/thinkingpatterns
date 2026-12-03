@@ -61,7 +61,7 @@ it("an upgraded legacy checkpoint remains authenticated for recovery after a ref
  failedDestination=slot;await expect(resumeLocalRotation(owner,newKey,credential.new_salt)).rejects.toThrow("not saved atomically");failedDestination=undefined;
  // The public retry opens the actual retained ciphertext with its normal
  // authenticated domain, then completes the same migration.
- expect(await stageLocalRotation(owner,oldKey,newKey,credential)).toEqual(credential);
+ await expect(stageLocalRotation(owner,oldKey,newKey,credential)).resolves.toEqual(credential);
  await resumeLocalRotation(owner,newKey,credential.new_salt);expect(physical.has(journalKey)).toBe(false);
 });
 it("reports conflicting current ciphertext before acquiring an unfinished destination comparison",async()=>{

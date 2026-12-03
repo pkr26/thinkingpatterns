@@ -228,8 +228,9 @@ export function HistoryView(): React.JSX.Element {
       const newlyBound = new Set<string>();
       const decoded: DecodedEntry[] = [];
       const tampered: string[] = [];
-      for (const row of listed) {
-        if (decoded.length > 0 && decoded.length % DECRYPT_YIELD_EVERY === 0) {
+      // Failed decryptions still consume browser work and need the same scheduling budget.
+      for (const [index, row] of listed.entries()) {
+        if (index > 0 && index % DECRYPT_YIELD_EVERY === 0) {
           await yieldToHost();
           if (generation.current !== run || !operation.current()) return;
         }
@@ -469,8 +470,19 @@ export function HistoryView(): React.JSX.Element {
         try {
           const fresh = await api.getEntry(target.clientEntryId);
           if (!operation.current()) return;
-          const freshPayload = await decryptEntry(dataKey, owner, fresh.client_entry_id, fresh.blob, fresh.content_version ?? undefined);
+          const bindings = await entryV2Bindings(owner, dataKey);
           if (!operation.current()) return;
+          const alreadyBound = bindings.has(fresh.client_entry_id);
+          const newlyBound = new Set<string>();
+          const freshPayload = await decryptEntry(dataKey, owner, fresh.client_entry_id, fresh.blob, fresh.content_version ?? undefined, {
+            forbidLegacyAad: alreadyBound,
+            onV2Bound: () => { newlyBound.add(fresh.client_entry_id); },
+          });
+          if (!operation.current()) return;
+          if (!alreadyBound && newlyBound.size > 0) {
+            await noteV2BoundBatch(owner, dataKey, newlyBound);
+            if (!operation.current()) return;
+          }
           setConflict({
             theirs: {
               clientEntryId: fresh.client_entry_id,
@@ -582,7 +594,7 @@ export function HistoryView(): React.JSX.Element {
         {/* role=group, not grid: the cells are independent day buttons
             (no rows/roving cells), and a mis-announced "grid" is worse
             than an honest group (audit 2026-09-26 fix). */}
-        <div className="cal-grid" role="group" aria-label={t("history.calendarTitle")}>
+        <div className="cal-grid" role="group" aria-label={t("history.calendarTitle")} tabIndex={0}>
           {weekdays.map((label) => (
             <span key={label} className="cal-weekday" aria-hidden="true">{label}</span>
           ))}

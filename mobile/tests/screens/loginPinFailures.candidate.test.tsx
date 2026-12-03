@@ -1453,6 +1453,11 @@ it("a retired server save cannot alert the revealed screen and a fresh check sti
     expect(await getBaseUrl()).toBe(oldUrl);
     expect(inputByPlaceholder(root, "password").props.value).toBe("");
 
+    const retry = root.root.findAllByType(TouchableOpacity).find(button =>
+      button.props.accessibilityLabel === "Retry server check",
+    );
+    expect(retry, "A failed retired server save must leave the revealed screen with a verification retry").toBeDefined();
+    expect(retry!.props.disabled).not.toBe(true);
     await pressLabel(root, "Retry server check"); await flush(8);
     expect(inputByPlaceholder(root, "password").props.editable).not.toBe(false);
     expect(root.root.findAll(node => node.props.accessibilityRole === "alert")).toHaveLength(0);
@@ -1508,5 +1513,158 @@ it("an acknowledged server save stays unverified until the requested address is 
   } finally {
     releaseWrite.resolve();
     try { await flush(8); } finally { await act(async () => root.unmount()); }
+  }
+});
+
+it("first presents server settings as available while it checks the saved server", async () => {
+  let root!: ReturnType<typeof RTR.create>;
+  let firstServerControl: { disabled: boolean; visible: boolean } | undefined;
+  try {
+    await act(async () => {
+      root = RTR.create(
+        <React.Profiler id="initial-login-view" onRender={(_id, phase) => {
+          if (phase !== "mount") return;
+          const control = root.root.findAllByType(TouchableOpacity).find(item =>
+            item.findAllByType(Text).some(text => text.props.children === "Change server"));
+          firstServerControl = { disabled: control?.props.disabled === true, visible: control !== undefined };
+        }}>
+          <LoginScreen navigation={{ navigate: () => undefined }} />
+        </React.Profiler>,
+      );
+    });
+    expect(firstServerControl).toEqual({ disabled: false, visible: true });
+  } finally {
+    await act(async () => root?.unmount());
+  }
+});
+
+it.each(["initial", "after saving"] as const)(
+  "a retired %s address check presents empty registration fields and no previous address",
+  async check => {
+    const pin = deferred<boolean>();
+    const replacement = deferred<boolean>();
+    const originCheck = vi.spyOn(api, "originPinChanged");
+    if (check === "after saving") originCheck.mockResolvedValueOnce(false);
+    originCheck.mockReturnValueOnce(pin.promise).mockReturnValue(replacement.promise);
+    let root: ReturnType<typeof RTR.create> | undefined;
+    let watching = false;
+    const snapshots: Array<{ password: string; confirmation: string; address: boolean; warning: boolean }> = [];
+    const observe = () => {
+      if (!watching || !root) return;
+      const texts = root.root.findAllByType(Text);
+      if (!texts.some(node => node.props.children === "Could not verify the saved server address. Check the address before entering credentials.")) return;
+      snapshots.push({
+        password: inputByPlaceholder(root, "password").props.value,
+        confirmation: inputByPlaceholder(root, "confirm password").props.value,
+        address: texts.some(node => node.props.accessibilityLabel === "Selected server address"),
+        warning: changedWarning(root),
+      });
+    };
+    try {
+      root = await render(<React.Profiler id="registration" onRender={observe}><LoginScreen navigation={{ navigate: () => undefined }} /></React.Profiler>);
+      await flush();
+      await pressLabel(root, "New here? Create an account");
+      if (check === "after saving") {
+        await typeInto(root, "password", "private value before the address update");
+        await typeInto(root, "confirm password", "private value before the address update");
+        await pressLabel(root, "Change server");
+        const address = root.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Selected server address");
+        expect(address).toBeDefined();
+        await act(async () => address!.props.onChangeText(nextUrl));
+        await pressLabel(root, "Save server");
+        await flush();
+      }
+      expect(originCheck).toHaveBeenCalledTimes(check === "initial" ? 1 : 2);
+      watching = true;
+      await act(async () => { pin.resolve(true); advanceLocalWriteScope(); });
+      await flush();
+      expect(snapshots).toContainEqual({ password: "", confirmation: "", address: false, warning: false });
+      for (const snapshot of snapshots) expect(snapshot).toEqual({ password: "", confirmation: "", address: false, warning: false });
+    } finally {
+      watching = false;
+      await act(async () => { pin.resolve(false); replacement.resolve(false); });
+      await act(async () => root?.unmount());
+    }
+  },
+);
+
+it("accepts a registration-mode choice while the reactivated login is still reading its server", async () => {
+  const address = deferred<string | null>();
+  const read = storage.getItem.bind(storage);
+  const nativeRead = vi.spyOn(storage, "getItem").mockImplementation(key => key === BASE ? address.promise : read(key));
+  const root = await render(<React.StrictMode><LoginScreen navigation={{ navigate: () => undefined }} /></React.StrictMode>);
+  try {
+    expect(root.root.findAllByType(Switch)).toHaveLength(0);
+    await pressLabel(root, "New here? Create an account");
+    expect(root.root.findAllByType(Switch).some(control => control.props.accessibilityLabel !== undefined)).toBe(true);
+    expect(inputByPlaceholder(root, "confirm password").props.editable).toBe(false);
+  } finally {
+    await act(async () => address.resolve(nextUrl));
+    await act(async () => root.unmount());
+    nativeRead.mockRestore();
+  }
+});
+
+it("keeps a queued registration confirmation edit out of the sign-in error announcement", async () => {
+  const screen = await render(<LoginScreen navigation={{ navigate: () => undefined }} />);
+  try {
+    await flush();
+    await pressLabel(screen, "New here? Create an account");
+    await typeInto(screen, "password", "a private password");
+    const confirm = inputByPlaceholder(screen, "confirm password");
+    const login = screen.root.findAllByType(TouchableOpacity).find(button =>
+      button.findAllByType(Text).some(text => text.props.children === "Already have an account? Sign in"));
+    expect(login).toBeDefined();
+
+    // Native can deliver both events in one React batch before the old
+    // confirmation input disappears from its committed view.
+    await act(async () => {
+      login!.props.onPress();
+      confirm.props.onChangeText("a different password");
+    });
+
+    expect(screen.root.findAllByType(TextInput).some(input => input.props.placeholder === "confirm password")).toBe(false);
+    expect(screen.root.findAllByType(Text).some(text =>
+      text.props.accessibilityRole === "alert" && text.props.children === "Passwords don't match.")).toBe(false);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+it("restores editable credentials when a native server save completed while the login view was hidden", async () => {
+  const root = await render(host("visible"));
+  const hold = deferred<void>();
+  const entered = deferred<void>();
+  const write = storage.setItem.bind(storage);
+  let changed = false;
+  try {
+    await flush();
+    vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+      await write(key, value);
+      if (key === BASE && value === nextUrl) changed = true;
+      if (changed && key === "@mindpattern/insecure_http_ok") {
+        entered.resolve();
+        await hold.promise;
+      }
+    });
+    await pressLabel(root, "Change server");
+    const address = root.root.findAllByType(TextInput).find(field => field.props.accessibilityLabel === "Selected server address");
+    expect(address).toBeDefined();
+    await act(async () => address!.props.onChangeText(nextUrl));
+    await pressLabel(root, "Save server");
+    await entered.promise;
+    expect(inputByPlaceholder(root, "password").props.editable).toBe(false);
+    await act(async () => root.update(host("hidden")));
+    await act(async () => hold.resolve());
+    await flush();
+    expect(await getBaseUrl()).toBe(nextUrl);
+    await act(async () => root.update(host("visible")));
+    await flush();
+    expect(inputByPlaceholder(root, "password").props.editable).not.toBe(false);
+    await typeInto(root, "password", "a new visible password");
+    expect(inputByPlaceholder(root, "password").props.value).toBe("a new visible password");
+  } finally {
+    hold.resolve();
+    await act(async () => root.unmount());
   }
 });

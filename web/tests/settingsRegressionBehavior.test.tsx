@@ -38,6 +38,90 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); applyLanguagePref("auto"); vi.unstubAllGlobals(); __setLocaleForTests("en"); });
 
+it.each([
+  { field: "llm_provider_name", label: "settings.llmStatusOff", unaffected: "settings.voiceStatusOff" },
+  { field: "stt_data_retention", label: "settings.voiceStatusOff", unaffected: "settings.llmStatusOff" },
+] as const)("requires a meaningful $field before offering that provider's opt-in", async ({ field, label, unaffected }) => {
+  vi.mocked(api.meta).mockResolvedValue({ ...meta, [field]: "  \t " });
+  const root = await mount();
+  const toggle = (key: typeof label) => root.root.findAllByType("button")
+    .find(button => button.props.role === "switch" && button.props["aria-label"] === t(key));
+  expect(toggle(label)?.props.disabled).toBe(true);
+  expect(toggle(unaffected)?.props.disabled).toBe(false);
+  expect(textOf(root)).toContain(t("settings.consentTermsUnavailable"));
+});
+
+it("renders the rest of settings when the server returns a non-text consent field", async () => {
+  vi.mocked(api.meta).mockRestore();
+  stubFetch(() => jsonResponse({ ...meta, stt_data_retention: 30 }));
+  const mounted = mount();
+  await expect(mounted).resolves.toBeDefined();
+  const root = await mounted;
+  const voiceToggle = root.root.findAllByType("button").find(button => button.props["aria-label"] === t("settings.voiceStatusOff"));
+  expect(voiceToggle?.props.disabled).toBe(true);
+  expect(textOf(root)).toContain(t("settings.consentTermsUnavailable"));
+});
+
+it("clears an earlier consent withdrawal action when a retry cannot establish that consent", async () => {
+  vi.mocked(api.meta).mockRejectedValueOnce(new Error("capabilities unavailable"));
+  vi.mocked(api.getLlmConsent).mockResolvedValueOnce(llm(true, false)).mockRejectedValueOnce(new Error("consent unavailable"));
+  const root = await mount();
+  expect(buttonByLabel(root, t("settings.llmDisable"))).toBe(true);
+  await press(root, t("settings.llmRetry"));
+  await flush();
+  expect(buttonByLabel(root, t("settings.llmDisable"))).toBe(false);
+  expect(textOf(root)).toContain(t("settings.llmUnknown"));
+});
+
+it("hides both previous withdrawal actions while a consent retry is still loading", async () => {
+  const refreshed = deferred<typeof meta>();
+  vi.mocked(api.meta).mockRejectedValueOnce(new Error("metadata unavailable")).mockImplementationOnce(() => refreshed.promise);
+  vi.mocked(api.getLlmConsent).mockResolvedValue(llm(true, false));
+  vi.mocked(api.getVoiceConsent).mockResolvedValue(voice(true, false));
+  const root = await mount();
+  for (const name of ["settings.llmDisable", "settings.voiceDisable"]) expect(buttonByLabel(root, t(name))).toBe(true);
+  await press(root, t("settings.llmRetry"));
+  for (const name of ["settings.llmDisable", "settings.voiceDisable"]) expect(buttonByLabel(root, t(name))).toBe(false);
+  refreshed.resolve(meta);
+  await flush();
+  for (const name of ["settings.llmDisable", "settings.voiceDisable"]) expect(buttonByLabel(root, t(name))).toBe(true);
+});
+
+it.each([true, false])("hides the previous voice availability during a pending retry: offered=%s", async offered => {
+  const refreshed = deferred<typeof meta>();
+  vi.mocked(api.meta).mockResolvedValueOnce({ ...meta, audio_available: offered }).mockImplementationOnce(() => refreshed.promise);
+  vi.mocked(api.getLlmConsent).mockRejectedValueOnce(new Error("provider consent unavailable"));
+  const root = await mount();
+  const oldMessage = t(offered ? "settings.voiceTitle" : "settings.voiceNotOffered");
+  expect(textOf(root)).toContain(oldMessage);
+  await press(root, t("settings.llmRetry"));
+  expect(textOf(root)).not.toContain(oldMessage);
+  refreshed.resolve(meta);
+  await flush();
+  expect(textOf(root)).toContain(t("settings.voiceTitle"));
+});
+
+it("does not describe unrecognized disclosure versions as previously reviewed provider terms", async () => {
+  vi.mocked(api.meta).mockResolvedValue({ ...meta, llm_disclosure_version: "unreviewed", stt_disclosure_version: "unreviewed" });
+  const root = await mount();
+  expect(textOf(root)).toContain(t("settings.consentTermsUnavailable"));
+  expect(textOf(root)).not.toContain(meta.llm_provider_name);
+  expect(textOf(root)).not.toContain(meta.stt_provider_name);
+});
+
+it("withdraws a stale voice grant after fresh authentication even while its service is unavailable", async () => {
+  vi.mocked(api.meta).mockResolvedValue({ ...meta, audio_available: false });
+  vi.mocked(api.getVoiceConsent).mockResolvedValue(voice(true, false));
+  const withdraw = vi.spyOn(api, "setVoiceConsent").mockResolvedValue(voice(false));
+  const root = await mount();
+  await press(root, t("settings.voiceDisable"));
+  expect(buttonByLabel(root, t("settings.reauthConfirm"))).toBe(true);
+  expect(withdraw).not.toHaveBeenCalled();
+  await confirm(root);
+  expect(withdraw).toHaveBeenCalledWith(false, "sensitive-proof");
+  expect(textOf(root)).toContain(t("settings.voiceDisabledNote"));
+});
+
 it("retains an undismissed device key reminder after a failed removal and retries it", async () => {
   const slot = `mindpattern.rekeyHint.${owner}`; await kv.setItem(slot, "1");
   vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v2", salt: "", kdf_params: null, wrapped_data_key: null });
@@ -181,7 +265,7 @@ it("keeps unrelated settings usable and retries a failed device key-reminder rea
     expect(textOf(root)).toContain("independent-key-hint-access");
     expect(await nativeRead(slot)).toBe("1");
     failHint = false;
-    await press(root, t("settings.rekeyHintRetry")); await flush();
+    expect(buttonByLabel(root, t("settings.rekeyHintRetry"))).toBe(true); await press(root, t("settings.rekeyHintRetry")); await flush();
     expect(textOf(root)).not.toContain(t("settings.rekeyHintReadFailed"));
     expect(textOf(root)).toContain(t("settings.rekeyHintNote"));
     expect(await nativeRead(slot)).toBe("1");
@@ -333,6 +417,23 @@ it.each(["llm", "voice"] as const)("requires fresh authentication for processing
     reviewed_policy_fingerprint: kind === "llm" ? meta.llm_policy_fingerprint : meta.stt_policy_fingerprint,
     reviewed_disclosure_version: kind === "llm" ? meta.llm_disclosure_version : meta.stt_disclosure_version,
   }); expect(textOf(root)).toContain(t(kind === "llm" ? "settings.llmEnabledNote" : "settings.voiceEnabledNote")); expect(publicSurface(root.toJSON())).toMatchSnapshot();
+});
+
+it.each([
+  [400, "consent_review_required", false],
+  [409, "conflict", false],
+  [409, "consent_review_required", true],
+] as const)("keeps consent errors distinct from a required new opt-in: %i %s withdrawing=%s", async (status, code, withdrawing) => {
+  vi.mocked(api.getLlmConsent).mockResolvedValue(llm(withdrawing));
+  const change = vi.spyOn(api, "setLlmConsent").mockRejectedValue(new ApiError(status, "Consent request rejected", code));
+  const root = await mount();
+  await pressSwitch(root, t(withdrawing ? "settings.llmStatusEnabled" : "settings.llmStatusOff"));
+  await confirm(root);
+  expect(change).toHaveBeenCalledOnce();
+  expect(textOf(root)).toContain(t("settings.llmToggleFailed"));
+  expect(textOf(root)).not.toContain(t("settings.consentReviewRequired"));
+  expect(buttonByLabel(root, t("settings.reauthConfirm"))).toBe(true);
+  expect(api.meta).toHaveBeenCalledTimes(1);
 });
 
 it.each(["llm", "voice"] as const)("requires a new explicit %s approval after provider terms change", async kind => {
@@ -550,7 +651,7 @@ it.each(["queued", "rejected", "losses"] as const)("shows an offline inventory r
   if (failed !== "rejected") expect(textOf(root)).toContain(t("settings.rejectedOne", { count: 1 }));
   else expect(root.root.findAllByType("button").some(node => textOfNode(node) === t("settings.requeue"))).toBe(false);
   if (failed !== "losses") expect(textOf(root)).toContain(t("settings.queueEvictions", { count: 5 }));
-  await press(root, t("settings.queueInventoryRetry")); await flush();
+  expect(buttonByLabel(root, t("settings.queueInventoryRetry"))).toBe(true); await press(root, t("settings.queueInventoryRetry")); await flush();
   expect(textOf(root)).not.toContain(t("settings.queueInventoryFailed"));
   expect(textOf(root)).toContain(t("settings.queuedOne", { count: 1 }));
   expect(textOf(root)).toContain(t("settings.rejectedOne", { count: 1 }));
@@ -948,4 +1049,13 @@ it("does not hold a new account's native queue read behind retired recovery inve
   try { await press(root,t("settings.requeue")); await began.promise; clearSession(); installSession("replacement-native-recovery-reader", "replacement-native-recovery-reader-user"); vault.unlock({ authKey: new Uint8Array(32).fill(73), dataKey: new Uint8Array(32).fill(75) }, "replacement-native-recovery-reader"); retired = true; await act(async () => { gate.resolve(); }); await flush(); expect(oldReads).toBe(0);
     let timer!: ReturnType<typeof setTimeout>; const readable = await Promise.race([queue.queueLength("replacement-native-recovery-reader").then(count => count === 0), new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 120); })]); clearTimeout(timer); expect(readable).toBe(true);
   } finally { await act(async () => { gate.resolve(); nativeGate.resolve(); }); await flush(); }
+});
+
+it("keeps account access history available when both metadata and voice consent cannot load", async () => {
+  vi.mocked(api.meta).mockRejectedValue(new ApiError(503, "Metadata unavailable"));
+  vi.mocked(api.getVoiceConsent).mockRejectedValue(new ApiError(503, "Consent unavailable"));
+  vi.mocked(api.accessLogPage).mockResolvedValue({ rows: [row("Independent account history")], nextCursor: null });
+  const root = await mount();
+  expect(textOf(root)).toContain("Independent account history");
+  expect(textOf(root)).toContain(t("settings.llmUnknown"));
 });

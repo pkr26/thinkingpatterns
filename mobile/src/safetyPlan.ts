@@ -132,7 +132,7 @@ export async function loadSafetyPlan(dataKey: Buffer, userId: string): Promise<S
   let plain: Buffer | null = null;
   try {
     const raw = await AsyncStorage.getItem(key(userId));
-    if (!raw) return null;
+    if (raw === null) return null;
     plain = decrypt(keyCopy, Buffer.from(raw, "base64"), buildAad("safety-plan", userId));
     const parsed = parsePlan(plain.toString("utf8"));
     if (parsed === null) throw new SafetyPlanReadError();

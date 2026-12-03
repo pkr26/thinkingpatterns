@@ -175,3 +175,20 @@ it("late native reads cannot restore version and binding marks for a deleted ent
     observe.mockRestore();
   }
 });
+
+it("recognizes completion of a reset before reading the next entry version", async () => {
+  const user = openOwner();
+  await observeEntryVersions(user, KEY, [{ clientEntryId: "saved", contentVersion: 3 }]);
+  await forgetAllEntryVersions(user);
+  const has = Map.prototype.has;
+  let ownerLookups = 0;
+  const observation = vi.spyOn(Map.prototype, "has").mockImplementation(function (this: Map<unknown, unknown>, key) {
+    if (key === user && ++ownerLookups > 24) throw new Error("Entry version lookup repeatedly waits for a completed reset");
+    return has.call(this, key);
+  });
+  try {
+    await expect(knownEntryVersion(user, KEY, "saved")).resolves.toBeNull();
+  } finally {
+    observation.mockRestore();
+  }
+});

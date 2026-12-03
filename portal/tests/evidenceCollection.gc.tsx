@@ -16,7 +16,16 @@ const gc = (globalThis as typeof globalThis & { gc?: () => void }).gc;
 const retained = new Map<string, object>();
 let witness: Record<string, unknown> = {};
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
-const save = () => { const path = process.env.FRONTEND_PORTAL_EVIDENCE_COLLECTION_RECEIPT; if (path) writeFileSync(path, JSON.stringify(witness, null, 2) + "\n"); };
+// One profile runs both public actions. Preserve each action's signed controls
+// and owner count even when the following test writes its own progress.
+const observations: Partial<Record<"back" | "retry", Record<string, unknown>>> = {};
+function save() {
+  const path = process.env.FRONTEND_PORTAL_EVIDENCE_COLLECTION_RECEIPT;
+  if (!path) return;
+  const action = witness.action;
+  if (action === "back" || action === "retry") observations[action] = { ...witness };
+  writeFileSync(path, JSON.stringify({ ...witness, observations }, null, 2) + "\n");
+}
 type Heap = { snapshot: { meta: { node_fields: string[]; node_types: string[][]; edge_fields: string[]; edge_types: string[][] } }; nodes: number[]; edges: number[]; strings: string[] };
 
 function ownerCensus(): Record<string, number> {
@@ -59,7 +68,7 @@ async function collectorControl(stage: string): Promise<void> {
 
 it("releases decrypted evidence owners after public Back and current chart interactions", async () => {
   vi.useRealTimers(); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  witness = { stage: "collector-setup", nodeVersion: process.version, gcCapability: typeof gc === "function", limits: ["Actual frozen Node22 V8 plain-object lifetime; no browser/device heap guarantee or unbounded-growth claim.", "Only the synthetic authenticated EntryRow public id/text/date data shape is counted; no React-private state, queue, ref or variable-name inspection.", "Public Back plus subsequent legitimate current writing retires React's preceding commit before collection."] }; save();
+  witness = { action: "back", stage: "collector-setup", nodeVersion: process.version, gcCapability: typeof gc === "function", limits: ["Actual frozen Node22 V8 plain-object lifetime; no browser/device heap guarantee or unbounded-growth claim.", "Only the synthetic authenticated EntryRow public id/text/date data shape is counted; no React-private state, queue, ref or variable-name inspection.", "Public Back plus subsequent legitimate current writing retires React's preceding commit before collection."] }; save();
   await collectorControl("before-public-producer");
   witness.stage = "public-producer"; save();
   const chart = await openNativeChart();
@@ -83,7 +92,7 @@ it("releases decrypted evidence owners after public Back and current chart inter
 
 it("releases decrypted evidence owners after public Retry and current chart interactions", async () => {
   vi.useRealTimers(); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  witness = { stage: "collector-setup", nodeVersion: process.version, gcCapability: typeof gc === "function", limits: ["Actual frozen Node22 V8 plain-object lifetime; no browser/device heap guarantee or unbounded-growth claim.", "Only the synthetic authenticated EntryRow public id/text/date data shape is counted; no React-private state, queue, ref or variable-name inspection.", "Public Retry plus subsequent legitimate current writing retires React's preceding commit before collection."] }; save();
+  witness = { action: "retry", stage: "collector-setup", nodeVersion: process.version, gcCapability: typeof gc === "function", limits: ["Actual frozen Node22 V8 plain-object lifetime; no browser/device heap guarantee or unbounded-growth claim.", "Only the synthetic authenticated EntryRow public id/text/date data shape is counted; no React-private state, queue, ref or variable-name inspection.", "Public Retry plus subsequent legitimate current writing retires React's preceding commit before collection."] }; save();
   await collectorControl("before-public-producer");
   witness.stage = "public-producer"; save();
   const chart = await openNativeChart({ gcRetry: true });

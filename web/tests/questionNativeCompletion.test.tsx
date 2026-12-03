@@ -7,8 +7,9 @@ import { decrypt,encrypt,fromBase64,toBase64 } from "../src/crypto/core";
 import { buildFeedbackBlob,recordFeedbackTap } from "../src/questionFeedback";
 import { setKvBackendForTests,writeGenerationKey } from "../src/kvstore";
 import { vault } from "../src/vault";
+import { t } from "../src/strings";
 import { jsonResponse,installSession,resetTestState,stubFetch } from "./helpers/api";
-import { isDisabled,press,render,settle,textOf,textOfNode } from "./helpers/rtr";
+import { buttonByLabel,isDisabled,press,render,settle,textOf,textOfNode } from "./helpers/rtr";
 const USER="a".repeat(32),KEY=new Uint8Array(32).fill(6),DATE="2026-10-07";
 beforeEach(()=>{resetTestState();installSession(USER);vault.unlock({authKey:new Uint8Array(32).fill(6),dataKey:new Uint8Array(KEY)},USER);});
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -16,6 +17,26 @@ async function question(text="Native question",pid:string|undefined="topic:nativ
 function routes(first:unknown,recompute:unknown={phase:"insight"},latest?:unknown){let questions=0;return stubFetch(url=>{if(url.endsWith("/questions/today"))return jsonResponse(++questions===1?first:latest??first);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse(recompute);if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});if(url.includes("/entries?"))return jsonResponse([],{headers:{"X-Entries-Revision":"1"}});return jsonResponse({code:"not_found"},{status:404});});}
 async function ready(_first:unknown,onRefreshed=(message:string)=>{void message;}){const root=await render(<QuestionView onRefreshed={onRefreshed}/>);await settle(30,5);return root;}
 describe("native reflection completion",()=>{
+ it("offers both feedback choices and announces a held refresh through its disabled action", async () => {
+   const content = await question();
+   routes(content);
+   const root = await ready(content);
+   const session = { session_token: "held-processing", expires_in: 300 };
+   let finish!: (value: typeof session) => void;
+   const held = new Promise<typeof session>(resolve => { finish = resolve; });
+   vi.spyOn(api, "openProcessingSession").mockReturnValue(held);
+   try {
+     const buttons = () => root.root.findAllByType("button");
+     expect(buttons().map(textOfNode)).toEqual(expect.arrayContaining([t("question.resonated"), t("question.notMe")]));
+     await press(root, t("question.refreshPatterns"));
+     const refreshing = buttons().filter(button => textOfNode(button) === t("question.refreshing"));
+     expect(refreshing).toHaveLength(1);
+     expect(refreshing[0]!.props.disabled).toBe(true);
+   } finally {
+     await act(async () => { finish(session); });
+     await act(async () => root.unmount());
+   }
+ });
  it("does not publish a retired refresh failure or release its busy state into a replacement view", async () => {
    const first = await question();
    routes(first);
@@ -40,7 +61,7 @@ describe("native reflection completion",()=>{
  });
  it("a native lock before the next feedback tap does not publish an acknowledgement",async()=>{const value=await question();routes(value);const root=await ready(value);vault.lock();await press(root,"This resonated");await settle(25,4);expect(textOf(root)).not.toContain("Noted — it shapes");});
  it("retired initial HTTP work cannot consume the next native cipher failure reserved for the current question",async()=>{const old=await question("Retired prior question"),latest=await question("Current encrypted question");let releaseOld!:()=>void,releaseLatest!:()=>void;const oldGate=new Promise<void>(r=>releaseOld=r),latestGate=new Promise<void>(r=>releaseLatest=r);let reads=0;stubFetch(async url=>{if(url.endsWith("/questions/today")){if(++reads===1){await oldGate;return jsonResponse(old);}await latestGate;return jsonResponse(latest);}if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse({phase:"insight"});if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});return jsonResponse({}, {status:404});});const native=crypto.subtle.decrypt.bind(crypto.subtle);let refused=false;vi.spyOn(crypto.subtle,"decrypt").mockImplementation(async(...args)=>{if(!refused){refused=true;throw new DOMException("native cipher provider unavailable","OperationError");}return native(...args);});const root=await render(<QuestionView onRefreshed={()=>undefined}/>);try{await press(root,"Refresh patterns");await settle(25,6);expect(reads).toBe(2);releaseOld();await settle(25,4);releaseLatest();await settle(25,6);expect(textOf(root)).not.toContain("Current encrypted question");expect(textOf(root)).not.toContain("Retired prior question");expect(root.root.findAll(n=>n.props.role==="alert")).toHaveLength(1);}finally{releaseOld();releaseLatest();await settle(25,4);}});
- it("refreshing without a submitted queue does not wait for an acknowledgement-only native read",async()=>{const value=await question();const map=new Map<string,string>();let reads=0,release!:()=>void;const gate=new Promise<void>(r=>release=r);setKvBackendForTests({async getItem(k){if(k===`mindpattern.feedback.${USER}`&&++reads===2)await gate;return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});routes(value);const messages:string[]=[],root=await ready(value,m=>messages.push(m));try{await press(root,"Refresh patterns");await settle(25,8);expect(messages).toEqual(["Patterns refreshed."]);expect(isDisabled(root,"Refresh patterns")).toBe(false);}finally{release();await settle(25,4);}});
+ it("refreshing without a submitted queue does not wait for an acknowledgement-only native read",async()=>{const value=await question();const map=new Map<string,string>();let reads=0,release!:()=>void;const gate=new Promise<void>(r=>release=r);setKvBackendForTests({async getItem(k){if(k===`mindpattern.feedback.${USER}`&&++reads===2)await gate;return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});routes(value);const messages:string[]=[],root=await ready(value,m=>messages.push(m));try{await press(root,"Refresh patterns");await settle(25,8);expect(messages).toEqual(["Patterns refreshed."]);expect(buttonByLabel(root,"Refresh patterns")).toBe(true);expect(isDisabled(root,"Refresh patterns")).toBe(false);}finally{release();await settle(25,4);}});
  it("navigation during the native processing response promptly erases the retired operation's owned key",async()=>{const value=await question();const map=new Map<string,string>();let releaseResponse!:()=>void,releaseRead!:()=>void,reached=false,holdFeedback=false;const responseGate=new Promise<void>(r=>releaseResponse=r),readGate=new Promise<void>(r=>releaseRead=r);setKvBackendForTests({async getItem(k){if(holdFeedback&&k===`mindpattern.feedback.${USER}`){holdFeedback=false;await readGate;}return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});stubFetch(async url=>{if(url.endsWith("/questions/today"))return jsonResponse(value);if(url.endsWith("/processing/sessions")){reached=true;await responseGate;return jsonResponse({session_token:"native-processing",expires_in:300});}return jsonResponse({phase:"insight"});});const root=await ready(value);await recordFeedbackTap(KEY,USER,"topic:retained",true);const Native=Uint8Array,owned=new Set<Uint8Array>(),nativeSet=Native.prototype.set;vi.stubGlobal("Uint8Array",new Proxy(Native,{construct(target,args){const bytes=Reflect.construct(target,args)as Uint8Array;if(bytes.length===32&&bytes.every(x=>x===6))owned.add(bytes);return bytes;}}));vi.spyOn(Native.prototype,"set").mockImplementation(function(this:Uint8Array,values,offset){nativeSet.call(this,values,offset);if(this.length===32&&this.every(x=>x===6))owned.add(this);});try{await press(root,"Refresh patterns");await settle(25,4);expect(reached).toBe(true);await act(async()=>root.unmount());holdFeedback=true;releaseResponse();await settle(25,6);expect(owned.size).toBeGreaterThan(0);expect([...owned].every(bytes=>bytes.every(x=>x===0))).toBe(true);releaseRead();expect(await buildFeedbackBlob(KEY,USER)).not.toBeNull();}finally{releaseResponse();releaseRead();await settle(25,4);}});
  it("navigation while native recompute is held preserves the original queue instead of acknowledging from a retired screen",async()=>{const value=await question();routes(value);const root=await ready(value);await recordFeedbackTap(KEY,USER,"topic:retained",true);let release!:()=>void,reached=false;const gate=new Promise<void>(r=>release=r);stubFetch(async url=>{if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute")){reached=true;await gate;return jsonResponse({phase:"insight"});}return jsonResponse(value);});await press(root,"Refresh patterns");await settle(25,4);expect(reached).toBe(true);await act(async()=>root.unmount());release();await settle(25,6);const blob=await buildFeedbackBlob(KEY,USER);expect(blob).not.toBeNull();const plaintext=await decrypt(KEY,fromBase64(blob!),buildAad("feedback",USER,new Date().toISOString().slice(0,10)));expect(JSON.parse(new TextDecoder().decode(plaintext)).feedback).toEqual([{pid:"topic:retained",resonated:true}]);});
  it("navigation during native acknowledgement cannot start a later protected insights request",async()=>{const value=await question();const map=new Map<string,string>();let release!:()=>void,reached=false,insights=0;const gate=new Promise<void>(r=>release=r);setKvBackendForTests({async getItem(k){return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){if(k===`mindpattern.feedback.${USER}`){reached=true;await gate;}map.delete(k);}});stubFetch(url=>{if(url.endsWith("/questions/today"))return jsonResponse(value);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse({phase:"insight"});if(url.endsWith("/insights")){insights++;return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});}return jsonResponse({}, {status:404});});const root=await ready(value);await recordFeedbackTap(KEY,USER,"topic:delivered",true);await press(root,"Refresh patterns");await settle(25,6);expect(reached).toBe(true);await act(async()=>root.unmount());release();await settle(25,6);expect(insights).toBe(0);});
@@ -70,4 +91,19 @@ describe("native reflection completion",()=>{
 
  for(const seeded of [false,true])it(`a native recompute ${seeded?"with earlier feedback":"without earlier feedback"} preserves a later public tap for the next refresh`,async()=>{const value=await question();routes(value);const root=await ready(value);if(seeded)await recordFeedbackTap(KEY,USER,"topic:earlier",true);let release!:()=>void,reached=false;const gate=new Promise<void>(r=>release=r);stubFetch(async url=>{if(url.endsWith("/questions/today"))return jsonResponse(value);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute")){reached=true;await gate;return jsonResponse({phase:"insight"});}if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});return jsonResponse({code:"not_found"},{status:404});});await press(root,"Refresh patterns");await settle(25,4);expect(reached).toBe(true);await press(root,"Not me");await settle(25,4);await act(async()=>release());await settle(25,8);const blob=await buildFeedbackBlob(KEY,USER);expect(blob).not.toBeNull();const plain=await decrypt(KEY,fromBase64(blob!),buildAad("feedback",USER,new Date().toISOString().slice(0,10)));expect(JSON.parse(new TextDecoder().decode(plain)).feedback).toEqual([{pid:"topic:native",resonated:false}]);});
 
+});
+
+it("keeps offline question copy separate from a successful baseline refresh", async () => {
+  const value = await question();
+  const refreshed = vi.fn();
+  routes(value, { phase: "baseline", days_remaining: 1 });
+  const root = await ready(value, refreshed);
+  await press(root, "Refresh patterns");
+  await settle(30, 5);
+  expect(refreshed).toHaveBeenCalledWith("Baseline updated — 1 active day to go.");
+  await act(async () => { root.unmount(); });
+
+  stubFetch(() => { throw new TypeError("Offline"); });
+  const offline = await ready(null);
+  expect(textOf(offline)).toContain("Can't reach the server right now");
 });

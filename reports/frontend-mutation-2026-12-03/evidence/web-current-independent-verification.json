@@ -1,0 +1,130 @@
+{
+  "verifiedUTC": "2026-12-03T19:40:16.157845+00:00",
+  "ledgerSha256": "71eee3bab3461ef0e2d3e0ad6adfc1a3592d02ea90d4d93abbfa672945f80a69",
+  "rows": 2687,
+  "exactCurrentEditedFilesReconstructed": 2673,
+  "retiredOriginalSpans": 3,
+  "retiredRows": [
+    {
+      "source": "web/src/views/Patterns.tsx",
+      "id": "392"
+    },
+    {
+      "source": "web/src/views/Patterns.tsx",
+      "id": "393"
+    },
+    {
+      "source": "web/src/views/Patterns.tsx",
+      "id": "394"
+    }
+  ],
+  "nonliteralLogicalCounterpartsExcluded": [
+    {
+      "source": "web/src/measureCadence.ts",
+      "id": "28",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "PriorDisposition",
+      "counterpartOnlyCurrentFinite": false
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "198",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "PriorDisposition",
+      "counterpartOnlyCurrentFinite": false
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "199",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "PriorDisposition",
+      "counterpartOnlyCurrentFinite": false
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "200",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "201",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "202",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "203",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "204",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "PriorDisposition",
+      "counterpartOnlyCurrentFinite": false
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "205",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "206",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "Detected",
+      "counterpartOnlyCurrentFinite": true
+    },
+    {
+      "source": "web/src/views/History.tsx",
+      "id": "207",
+      "mapping": "LogicalCounterpartOnly",
+      "status": "PriorDisposition",
+      "counterpartOnlyCurrentFinite": false
+    }
+  ],
+  "canonicalCurrentFinitePublic": 1288,
+  "counterpartOnlyCurrentFinite": 6,
+  "finalStatuses": {
+    "PriorDisposition": 853,
+    "Detected": 1274,
+    "ScopedEquivalent": 205,
+    "ScopedPublicContractEquivalence": 27,
+    "FinitePublicBehavior": 20,
+    "ObservedHostWork": 13,
+    "HostDiagnosticOnly": 5,
+    "DeclaredContractDetected": 280,
+    "WithinDeclaredNumericalTolerance": 1,
+    "DeclaredMarkupDifference": 1,
+    "RetiredByPresentationFix": 3,
+    "SourceDefenseOnly": 5
+  },
+  "additiveEvidenceFilesChecked": 10,
+  "additiveEvidenceSha256": {
+    "web-runtime/final-web/current-decisions.jsonl": "b6516bbe9e3acc3b8cf7f58114f032bab2fe8140f407dc85b40e976c05ae9adb",
+    "web-runtime/final-web/mapping-classes.jsonl": "d518d0df954eb4f7c5fb08f0e334956bc0f768c6fa234c7eafaf54823d5a4aba",
+    "web-runtime/history-focus/verified.json": "0641fb5b9cab063c75adb5a31ce19cbcd398f0bec2cf53b96766fc68238b30db",
+    "web-runtime/history-focus/whole-file-confirmations/decisions.jsonl": "ecce2b0016b520a65ced7a7cb9d9afd6d2bd7d5e94a66a6b95d2805d15b95aa7",
+    "web-runtime/lifecycle-completion/current-all.py": "4cdc99be2ffc538973d139334dbe50e8fab83a7a74bf5434cf13a180e423efae",
+    "web-runtime/lifecycle-completion/decisions.jsonl": "f89bc90a128a1fd514d6ee7ec1c65f49c0ae5b945ebd477daeb098e096ab67f1",
+    "web-runtime/lifecycle-completion/ordinary-checks.json": "37813cacec1ce353866b54244acb0411d1a393d7ce1bb8f4aa10afc304e4806e",
+    "web-runtime/lifecycle-completion/settings-consent-fix/complete.json": "38c7d9d017436fb0f1c5795bfad3f7533b84e4e99ccf2df8a7e041344713d9ea",
+    "web-runtime/lifecycle-completion/settings-consent-fix/validated-mapping-and-replays.jsonl": "a16a9f83d9c0b88cde6121cc1f50fad664f9c96efe8b7001ec35eabaae8e0b9b",
+    "web-runtime/normalization-scope/decisions.jsonl": "d571b03dcb0b1018b6e707e464d0d810a7cadd3d33345f3e56de4f2db6e976b5"
+  },
+  "scope": "Canonical identities, exact literal and declared successor hashes, current source hashes and every final component seal. Logical successors receive no exact canonical current credit; historical scope proofs retain their stated limits."
+}

@@ -1,0 +1,55 @@
+{
+  "canonicalAddition": 0,
+  "coverage": [
+    "npm",
+    "test",
+    "--",
+    "--reporter=default",
+    "--reporter=json",
+    "--outputFile.json=/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/web-runtime/lifecycle-completion/current-ordinary.json"
+  ],
+  "coverageMinimum": {
+    "branches": 75,
+    "functions": 85,
+    "lines": 90,
+    "statements": 85
+  },
+  "coverageObserved": {
+    "branches": 98.02,
+    "functions": 96.98,
+    "lines": 99.81,
+    "statements": 98.71
+  },
+  "currentStatus": "Passed",
+  "cwd": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web",
+  "inputDigest": "f895235217252f3182612415168735f03265bd0deb27b111d81d76c3ed0d14eb",
+  "inputsCount": 291,
+  "newerThanRunInputs": [],
+  "node": "v22.23.5",
+  "passedFiles": 186,
+  "receipts": {
+    "complete.json": "d6da6f61d2d551508eeecc6ec28c475cc6b2d7ed909eabbf7473722961818342",
+    "current-checks-exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "current-npm-test.log": "b2b5aebb3c278229b1ae98a6ad83da370690db1812aad6bbd4b9a788800a95ea",
+    "current-ordinary.json": "2ba6229fea3b369e5c8aca594e1f9244d371e9c20d5163a3d514027e017e5e02",
+    "current-typecheck.log": "bb2aeed91e90d26322da0402b0ac1f5d3e2ef16e1daaab608a78a908d35dca26",
+    "decisions.jsonl": "f89bc90a128a1fd514d6ee7ec1c65f49c0ae5b945ebd477daeb098e096ab67f1",
+    "ordinary-checks.py": "af5e27f5cc542345d8ff4f3e7d8bc03f01298e3543298c605e40bce6ae15af40"
+  },
+  "skippedCases": [
+    "tests/interop.generate.test.ts#interop fixture generator (web) writes the web_generated section",
+    "tests/live/drill.test.ts#live drill against the dev backend register \u2192 session \u2192 meta \u2192 insights(baseline) \u2192 re-login \u2192 logout",
+    "tests/live/drill.test.ts#live drill against the dev backend P4: entry create \u2192 byte-paged walk \u2192 decrypt \u2192 edit (versioned) \u2192 delete",
+    "tests/live/drill.test.ts#P6: the seeded demo account surfaces real pattern cards login \u2192 insights \u2192 decrypt \u2192 patterns with evidence fields",
+    "tests/live/dualClient.test.ts#dual-client sync drill (two sessions, one account) matrix rows: create-create, edit race (CAS), cross-visibility, delete-vs-edit, epoch death"
+  ],
+  "testsFailed": 0,
+  "testsPassed": 3179,
+  "testsSkipped": 5,
+  "typecheck": [
+    "npm",
+    "run",
+    "typecheck"
+  ],
+  "vitestVersion": "5.0.2"
+}

@@ -1,0 +1,57 @@
+{
+  "platform": "darwin",
+  "architecture": "arm64",
+  "browser": "Chrome/158.0.8127.89",
+  "cases": [
+    {
+      "name": "portal/desktop/rendered-presentation",
+      "result": "passed",
+      "sha256": "f9f9a24273db6e9e775f910556277a9f1983dfaa0f2b9cd777f28a2200c24bf6",
+      "width": 1440,
+      "height": 4196
+    },
+    {
+      "name": "portal/mobile/rendered-presentation",
+      "result": "passed",
+      "sha256": "b4801825c4ad7cc6a7bb8cb7ff3917fc508652dc0dd37a9a5a09625d82bcf13e",
+      "width": 390,
+      "height": 4505
+    },
+    {
+      "name": "portal/keyboard-and-pointer/rendered-presentation",
+      "result": "passed",
+      "sha256": "f54629dbddcc2f5164095c0fe412fb23d3f74107cc7fb52a70aeebaec741b0ec",
+      "width": 900,
+      "height": 4238
+    },
+    {
+      "name": "portal/paper-summary/rendered-presentation",
+      "result": "passed",
+      "sha256": "5f42dc31957b0b8f9207ef1906d89028937902a113fb132799911ec524e42953",
+      "width": 850,
+      "height": 900
+    },
+    {
+      "name": "portal/reduced-motion/rendered-presentation",
+      "result": "passed",
+      "sha256": "b4801825c4ad7cc6a7bb8cb7ff3917fc508652dc0dd37a9a5a09625d82bcf13e",
+      "width": 390,
+      "height": 4505
+    }
+  ],
+  "scope": "Actual React component presentation, print privacy, control affordances and reduced-motion preference. PNGs require this reviewed browser/OS combination.",
+  "rasterVariants": {
+    "keyboard-and-pointer": [
+      {
+        "file": "keyboard-and-pointer-raster-variant.png",
+        "sha256": "534924130e69c88b43433db63f4d5de57d5833d69fb88533352d35be48076292"
+      }
+    ]
+  },
+  "rasterVariantScope": "Two exact whole-page images from the unchanged source in the pinned browser/OS. Alternate rounded-edge antialiasing observed with identical computed layout, fonts and animation state. No general pixel tolerance or mutant-derived reference.",
+  "reviewedResponsiveActionRows": {
+    "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "scope": "Multiple actions keep whole labels and wrap onto another line, retaining contrast and hit targets. Reviewed pristine before/after action crops and complete page; all other modes retain identical reference bytes.",
+    "archivedReview": "reports/frontend-mutation-2026-12-03/evidence/browser/gallery-final-row-review/review.json"
+  }
+}

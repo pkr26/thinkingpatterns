@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { decryptEntry, decryptInsights } from "../src/crypto/patient";
+import { encryptEntry, decryptEntry, decryptInsights } from "../src/crypto/patient";
 import { decrypt, encrypt, toBase64 } from "../src/crypto/core";
 
 const key = new Uint8Array(32).fill(11);
@@ -122,4 +122,17 @@ const insightMessages = [
 if (insightMessages.length !== invalidInsights.length) throw new Error("Insight fixture message count mismatch");
 it.each(invalidInsights.map((payload, index) => ({ payload, index, message: insightMessages[index]! })))("rejects authenticated unsafe insight shape $index with actionable copy", async ({ payload, message }) => {
   await expect(openInsights(payload)).rejects.toMatchObject({ message });
+});
+
+it("preserves an authenticated, unknown JSON property through an edit while replacing the core entry fields", async () => {
+  const original = await openEntry({
+    v: 1, text: "Earlier draft", sentiment: 0.5, created_at: "2026-10-05T09:00:00Z",
+    "": { nested: [1, "retained"] },
+  });
+  const id = "edited-payload";
+  const { blobB64 } = await encryptEntry(key, "patient-schema", id, "Updated writing", "2026-10-06T12:00:00Z", null, undefined, 2, undefined, original);
+  await expect(decryptEntry(key, "patient-schema", id, blobB64, 2)).resolves.toMatchObject({
+    v: 1, text: "Updated writing", sentiment: null, created_at: "2026-10-06T12:00:00Z",
+    "": { nested: [1, "retained"] },
+  });
 });

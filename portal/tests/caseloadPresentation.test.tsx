@@ -393,3 +393,64 @@ it("uses singular fresh-scan grammar and breaks equal triage counts by the lates
   if(orderingRoot)await act(async()=>orderingRoot!.unmount());
  }
 });
+
+it.each(["roster", "failure"] as const)(
+  "keeps the newest caseload when an earlier refresh later returns a %s",
+  async lateResult => {
+    type Roster = Awaited<ReturnType<typeof api.patients>>;
+    let finishEarlier!: (rows: Roster) => void;
+    let failEarlier!: (reason: Error) => void;
+    let finishNewest!: (rows: Roster) => void;
+    vi.mocked(api.patients)
+      .mockRejectedValueOnce(new Error("temporarily unavailable"))
+      .mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finishEarlier = resolve;
+        failEarlier = reject;
+      }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishNewest = resolve; }));
+    const root = await render(
+      <PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />,
+    );
+    await act(() => {
+      const retry = root.root.findAllByType("button").find(button => button.props.children === "Retry loading patients");
+      expect(retry).toBeDefined();
+      retry!.props.onClick();
+      retry!.props.onClick();
+    });
+    await act(async () => finishNewest([row("current", "Current patient", "2026-09-09")]));
+    expect(textOf(root)).toContain("Current patient");
+    await act(async () => {
+      if (lateResult === "roster") finishEarlier([row("former", "Former patient", "2026-09-01")]);
+      else failEarlier(new Error("earlier refresh failed"));
+    });
+    expect(textOf(root)).toContain("Current patient");
+    expect(textOf(root)).not.toContain("Former patient");
+    expect(textOf(root)).not.toContain("Retry loading patients");
+  },
+);
+
+it("discards completed triage results when a refreshed roster no longer contains that patient", async () => {
+  type Roster = Awaited<ReturnType<typeof api.patients>>;
+  let publishRoster!: (patients: Roster) => void;
+  vi.mocked(api.patients)
+    .mockRejectedValueOnce(new Error("roster unavailable"))
+    .mockResolvedValueOnce([row("a", "Former patient", "2026-09-02"), row("b", "Another former patient", "2026-09-04")])
+    .mockImplementationOnce(() => new Promise(resolve => { publishRoster = resolve; }));
+  const root = await render(
+    <PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />,
+  );
+  await act(() => {
+    const retry = root.root.findAllByType("button").find(button => button.props.children === "Retry loading patients");
+    expect(retry).toBeDefined();
+    retry!.props.onClick();
+    retry!.props.onClick();
+  });
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  await flush(12);
+  expect(textOf(root)).toContain("scanned just now");
+  expect(textOf(root)).toContain("has a sensitive card");
+  await act(async () => publishRoster([]));
+  expect(textOf(root)).not.toContain("Former patient");
+  expect(textOf(root)).not.toContain("has a sensitive card");
+});

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import nodeCrypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Alert } from "react-native";
+import { Alert, TextInput } from "react-native";
 import { deriveWrapKek, WRAP_CONTEXT } from "../../src/crypto/sharing";
 import { buildAad, decrypt } from "../../src/crypto/envelope";
 
@@ -195,6 +195,42 @@ describe("grant", () => {
     await flush();
   }
 
+  it("clears a previously queued native password edit when sharing returns after a hidden grant settled", async () => {
+    const { default: Renderer, act } = await import("react-test-renderer");
+    const { TextInput } = await import("react-native");
+    const screen = (mode: "hidden" | "visible") =>
+      <React.Activity mode={mode}><TherapistShareScreen navigation={nav} /></React.Activity>;
+    let release!: (value: Awaited<ReturnType<typeof api.grantConsent>>) => void;
+    let entered!: () => void;
+    const admitted = new Promise<void>(resolve => { entered = resolve; });
+    const held = new Promise<Awaited<ReturnType<typeof api.grantConsent>>>(resolve => { release = resolve; });
+    vi.mocked(api.grantConsent).mockImplementationOnce(() => { entered(); return held; });
+    let root!: import("react-test-renderer").ReactTestRenderer;
+    let finished: Promise<void> | undefined;
+    await act(async () => { root = Renderer.create(screen("visible")); });
+    try {
+      await driveToPasswordCard(root);
+      await typeInto(root, "password", "correct horse");
+      const field = () => root.root.findAllByType(TextInput).find(input => input.props.placeholder === "password")!;
+      const queuedEdit = field().props.onChangeText;
+      await act(async () => { finished = touchableByLabel(root, "Confirm with password").props.onPress(); });
+      await Promise.race([admitted, finished]);
+      expect(api.grantConsent).toHaveBeenCalledOnce();
+      await act(async () => root.update(screen("hidden")));
+      await act(async () => { release(undefined as never); await finished; });
+      // A text change already queued by the editable native input can be
+      // dispatched after the grant acknowledgment while the route is hidden.
+      await act(async () => queuedEdit("old hidden password text"));
+      await act(async () => root.update(screen("visible")));
+      expect(field().props.value).toBe("");
+      expect(api.grantConsent).toHaveBeenCalledOnce();
+    } finally {
+      release(undefined as never);
+      await finished;
+      await act(async () => root.unmount());
+    }
+  });
+
   it("C-7: a fingerprint mismatch never opens the grant path", async () => {
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
@@ -203,6 +239,10 @@ describe("grant", () => {
     await flush();
     await pressLabel(root, "Share with Dr. Real");
     await flush();
+    const { t } = await import("../../src/strings");
+    const fingerprint = nodeCrypto.createHash("sha256").update(Buffer.from(THERAPIST_PUB, "base64"))
+      .digest("hex").slice(0, 32).toUpperCase().match(/.{4}/g)!.join(" ");
+    expect(lastAlert()[1]).toBe([t("share.grantBody"), t("share.fingerprintNote", { fingerprint })].join("\n\n"));
     await pressAlertButton("They don’t match");
     await flush();
     // Guidance, not the password card: the grant cannot proceed.
@@ -239,6 +279,9 @@ describe("grant", () => {
     expect(lastAlert()[0]).toBe("Could not verify");
     expect(vi.mocked(api.grantConsent)).not.toHaveBeenCalled();
     expect(textOf(root)).toContain("Enter your password to share with Dr. Real");
+    const field = root.root.findAllByType(TextInput).find(node => node.props.secureTextEntry)!;
+    expect(field.props.value).toBe("");
+    expect(touchableByLabel(root, "Confirm with password").props.disabled).toBe(true);
   });
 
   it("a server-side verifier rejection (403) stays retryable", async () => {
@@ -251,6 +294,9 @@ describe("grant", () => {
     await reauth(root);
     expect(lastAlert()[0]).toBe("That password didn't match");
     expect(textOf(root)).toContain("Enter your password to share with Dr. Real");
+    const field = root.root.findAllByType(TextInput).find(node => node.props.secureTextEntry)!;
+    expect(field.props.value).toBe("");
+    expect(touchableByLabel(root, "Confirm with password").props.disabled).toBe(true);
   });
 
   it("an ordinary failure ends the flow honestly", async () => {
@@ -269,7 +315,7 @@ describe("grant", () => {
     await flush();
     await driveToPasswordCard(root);
     await reauth(root);
-    expect(lastAlert()[0]).toBe("Could not complete");
+    expect(lastAlert().slice(0, 2)).toEqual(["Could not complete", "Something went wrong — try again."]);
     expect(vi.mocked(api.grantConsent)).not.toHaveBeenCalled();
   });
 });
@@ -1242,3 +1288,32 @@ async function exercisePendingProofAfterVaultChange(kind: "owner" | "key"): Prom
 }
 it("retired proof cannot grant after the vault owner changes", async () => { await exercisePendingProofAfterVaultChange("owner"); });
 it("retired proof cannot grant after the same-owner data key changes", async () => { await exercisePendingProofAfterVaultChange("key"); });
+
+it("keeps sharing status unknown when a hidden consent read settles before the current read", async () => {
+  const { default: Renderer, act } = await import("react-test-renderer");
+  type Consents = Awaited<ReturnType<typeof api.listConsents>>;
+  let finishOld!: (value: Consents) => void;
+  let finishCurrent!: (value: Consents) => void;
+  const old = new Promise<Consents>(resolve => { finishOld = resolve; });
+  const current = new Promise<Consents>(resolve => { finishCurrent = resolve; });
+  vi.mocked(api.listConsents).mockReturnValueOnce(old).mockReturnValueOnce(current);
+  const screen = (mode: "hidden" | "visible") =>
+    <React.Activity mode={mode}><TherapistShareScreen navigation={nav} /></React.Activity>;
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = Renderer.create(screen("visible")); });
+  try {
+    expect(api.listConsents).toHaveBeenCalledTimes(1);
+    await act(async () => root.update(screen("hidden")));
+    await act(async () => root.update(screen("visible")));
+    expect(api.listConsents).toHaveBeenCalledTimes(2);
+    await act(async () => finishOld([]));
+    expect(textOf(root)).not.toContain("You are not sharing with anyone");
+    await act(async () => finishCurrent([activeConsent] as Consents));
+    expect(textOf(root)).toContain("Dr. Active");
+    expect(textOf(root)).not.toContain("You are not sharing with anyone");
+  } finally {
+    finishOld([]);
+    finishCurrent([]);
+    await act(async () => root.unmount());
+  }
+});

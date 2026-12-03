@@ -9,7 +9,11 @@
  * elsewhere in the report from masking a malformed or newly vulnerable node.
  */
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptPath = realpathSync(fileURLToPath(import.meta.url));
 
 export const ALLOWED_ADVISORIES = new Map([
   ["https://github.com/advisories/GHSA-vfj7-8cjw-p6xm", "braces"],
@@ -115,7 +119,7 @@ export function validateAuditResult(report, status) {
 
 function main() {
   const audit = spawnSync("npm", ["audit", "--json", "--audit-level=moderate"], {
-    cwd: new URL("../", import.meta.url),
+    cwd: dirname(dirname(scriptPath)),
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
@@ -150,4 +154,13 @@ function main() {
   for (const [url, name] of [...advisories].sort()) console.log(`- ${name}: ${url}`);
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main();
+function isEntrypoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === scriptPath;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntrypoint()) main();

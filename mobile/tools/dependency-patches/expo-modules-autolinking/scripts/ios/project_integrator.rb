@@ -79,9 +79,9 @@ module Expo
     def self.recursively_remove_group(group)
       return if group.nil?
 
-      UI.message '- Removing ' << group.name.green << ' group' do
+      UI.message '- Removing ' << group.display_name.green << ' group' do
         group.recursive_children.each do |child|
-          UI.message ' - Removing a reference to ' << child.name.green
+          UI.message ' - Removing a reference to ' << child.display_name.green
           child.remove_from_project
         end
 
@@ -111,27 +111,42 @@ module Expo
     def self.set_autolinking_configuration(project)
       project.native_targets.each do |native_target|
         native_target.build_configurations.each do |build_configuration|
-          configuration_flag = "-D #{CONFIGURATION_FLAG_PREFIX}#{build_configuration.debug? ? "DEBUG" : "RELEASE"}"
+          configuration = "#{CONFIGURATION_FLAG_PREFIX}#{build_configuration.debug? ? "DEBUG" : "RELEASE"}"
           build_settings = build_configuration.build_settings
+          flags = build_settings[SWIFT_FLAGS]
+          updated = swift_flags_for_configuration(flags || '$(inherited)', configuration)
+          next if flags == updated
 
-          # For some targets it might be `nil` by default which is an equivalent to `$(inherited)`
-          if build_settings[SWIFT_FLAGS].nil?
-            build_settings[SWIFT_FLAGS] ||= '$(inherited)'
-          end
-
-          # If the correct flag is not set yet
-          if !build_settings[SWIFT_FLAGS].include?(configuration_flag)
-            # Remove existing flag to make sure we don't put another one each time
-            build_settings[SWIFT_FLAGS] = build_settings[SWIFT_FLAGS].gsub(/\b-D\s+#{Regexp.quote(CONFIGURATION_FLAG_PREFIX)}\w+/, '')
-
-            # Add the correct flag
-            build_settings[SWIFT_FLAGS] << ' ' << configuration_flag
-
-            # Make sure the project will be saved as we did some changes
-            project.mark_dirty!
-          end
+          build_settings[SWIFT_FLAGS] = updated
+          project.mark_dirty!
         end
       end
+    end
+
+    def self.swift_flags_for_configuration(flags, configuration)
+      # Xcode accepts either a string or an array. Keep each original compiler
+      # argument, including quotes/escapes on paths, when replacing our defines.
+      tokens = flags.is_a?(Array) ? flags : flags.scan(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+/)
+      owned = ["#{CONFIGURATION_FLAG_PREFIX}DEBUG", "#{CONFIGURATION_FLAG_PREFIX}RELEASE"]
+      found = []
+      retained = []
+      index = 0
+      while index < tokens.length
+        token = tokens[index]
+        if token == '-D' && owned.include?(tokens[index + 1])
+          index += 1
+          found << tokens[index]
+        elsif token.start_with?('-D') && owned.include?(token.delete_prefix('-D').strip)
+          found << token.delete_prefix('-D').strip
+        else
+          retained << token
+        end
+        index += 1
+      end
+      return flags if found == [configuration]
+
+      retained.concat(['-D', configuration])
+      flags.is_a?(Array) ? retained : retained.join(' ')
     end
 
     # Integrates the core macro plugins into the targets.

@@ -76,6 +76,14 @@ describe("checkAnalysisGeneration", () => {
     // END resource metadata settled ownership assertion
   });
 
+  it.each(["+41", "4e1", " 41"])("ignores a legacy generation stored as non-decimal text %j", async raw => {
+    const user = "non-decimal-" + raw;
+    const slot = "mindpattern.stateSeq." + user;
+    store.set(slot, raw);
+    await expect(checkAnalysisGeneration(user, 2, 2)).resolves.toBeUndefined();
+    expect(await secureStore.getItem(slot)).toBe("2");
+  });
+
   it("rejects a replayed-older blob: payload disagrees with the echo", async () => {
     await checkAnalysisGeneration("u2", 2, 2); // pin 2
     await expect(checkAnalysisGeneration("u2", 1, 2)).rejects.toThrow(FRESHNESS_ERROR);
@@ -127,6 +135,26 @@ describe("checkAnalysisGeneration", () => {
     // A rolled-back value would now pass: the pin is genuinely gone.
     await expect(checkAnalysisGeneration("u9", 1, 1)).resolves.toBeUndefined();
   });
+});
+
+it("rejects a retired insights view without adopting the sealed mark returned to it", async () => {
+  const user = "retired-pattern-view";
+  let current = true;
+  let release!: (value: string) => void;
+  const pendingRead = new Promise<string>(resolve => { release = resolve; });
+  const read = vi.spyOn(secureStore, "getItem").mockReturnValueOnce(pendingRead);
+  const checking = checkAnalysisGeneration(user, 8, 8, () => current);
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    current = false;
+    release("8");
+    await expect(checking).rejects.toThrow("The pattern view has retired");
+  } finally {
+    release("8");
+    await checking.catch(() => undefined);
+    read.mockRestore();
+  }
+  await expect(checkAnalysisGeneration(user, 1, 1)).resolves.toBeUndefined();
 });
 
 describe("sealed persistence (2026-09-26 audit LOW)", () => {

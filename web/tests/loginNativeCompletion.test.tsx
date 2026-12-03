@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginView, passwordPolicyError, type LoginSuccess } from "../src/views/LoginView";
 import { ApiError, auth, clearSession, hasSession, sessionAbortSignal, sessionUserId, setSession } from "../src/api/client";
 import { vault } from "../src/vault";
+import { t } from "../src/strings";
 import { deriveMasterKey, fromBase64 } from "../src/crypto/core";
 import * as loginCrypto from "../src/crypto/core";
 import * as loginKeys from "../src/crypto/keys";
@@ -41,6 +42,20 @@ function ownHeldLoginProducers() {
   };
 }
 describe("native login UI completion",()=>{
+ it("starts a new registration with both password fields empty after switching from sign-in", async () => {
+   const root = await filled();
+   await press(root, "Create an account");
+   expect(root.root.findAllByType("input").filter(input => input.props.type === "password")
+     .map(input => input.props.value)).toEqual(["", ""]);
+ });
+ it("keeps a sign-in conflict separate from the registration username-taken message", async () => {
+   const root = await filled();
+   routes({ code: "conflict" }, 409);
+   await press(root, "Sign in");
+   await finishLogin(root);
+   expect(textOf(root)).toContain(t("errors.conflict"));
+   expect(textOf(root)).not.toContain(t("login.usernameTakenWeb"));
+ });
  it("retires keys when the application callback signs out synchronously", async () => {
    routes();
    const root = await filled(false, () => clearSession());
@@ -104,11 +119,13 @@ describe("native login UI completion",()=>{
    const root = await filled();
    await press(root, "Sign in");
    expect(salt).toHaveBeenCalledOnce();
+   expect(buttonByLabel(root, "Working…")).toBe(true);
    expect(isDisabled(root, "Working…")).toBe(true);
    await act(async () => {
      refuse(new ApiError(503, "Authentication service unavailable", "server_error"));
      await refusal.catch(() => undefined);
    });
+   expect(buttonByLabel(root, "Sign in")).toBe(true);
    expect(isDisabled(root, "Sign in")).toBe(false);
    expect(textOf(root)).toContain("The server hit a problem");
  });
@@ -118,7 +135,7 @@ describe("native login UI completion",()=>{
  it("an empty sign-in password stays a local validation error",async()=>{let dispatched=0;stubFetch(()=>{dispatched++;return jsonResponse(token());});const root=await filled();await typeInto(root,"Password","");await press(root,"Sign in");expect(textOf(root)).toContain("Enter your password");expect(dispatched).toBe(0);});
  it("a form submission cancels navigation and completes native sign-in",async()=>{routes();const root=await filled();let prevented=false;await act(async()=>{root.root.findByType("form").props.onSubmit({preventDefault(){prevented=true;}});});await finishLogin(root);expect(prevented).toBe(true);expect(hasSession()).toBe(true);expect(textOf(root)).not.toContain("invalid response");expect(vault.ownerUserId()).toBe(USER);});
  it("a held native login disables submission and then restores its public action",async()=>{let release!:()=>void;const gate=new Promise<void>(r=>release=r);let reached=false;stubFetch(async url=>{if(url.endsWith("/auth/salt"))return jsonResponse({salt:SALT});reached=true;await gate;return jsonResponse({code:"invalid_credentials"},{status:401});});const producers=ownHeldLoginProducers();let mounted: Awaited<ReturnType<typeof render>> | undefined;
-  try { const root=await filled();mounted=root;await press(root,"Sign in");await waitForResult(() => reached, "held native login request");expect(reached).toBe(true);expect(isDisabled(root,"Working…")).toBe(true);await act(async()=>release());await finishLogin(root);expect(isDisabled(root,"Sign in")).toBe(false);expect(textOf(root)).toContain("check your username and password");
+  try { const root=await filled();mounted=root;await press(root,"Sign in");await waitForResult(() => reached, "held native login request");expect(reached).toBe(true);expect(buttonByLabel(root,"Working…")).toBe(true);expect(isDisabled(root,"Working…")).toBe(true);await act(async()=>release());await finishLogin(root);expect(isDisabled(root,"Sign in")).toBe(false);expect(textOf(root)).toContain("check your username and password");
   } finally {
     clearSession(); vault.lock();
     try { await act(async () => { mounted?.unmount(); }); }
@@ -149,7 +166,7 @@ describe("native login UI completion",()=>{
  for(const v2 of [false,true])it(`native registration ${v2?"v2":"legacy v1"} erases the discarded data key`,async()=>{const root=await filled(true);const nativeBits=crypto.subtle.deriveBits.bind(crypto.subtle),nativeRandom=crypto.getRandomValues.bind(crypto);let label:Uint8Array|undefined,random:Uint8Array|undefined;vi.spyOn(crypto.subtle,"deriveBits").mockImplementation(async(...args)=>{const result=await nativeBits(...args);const params=args[0]as HkdfParams;if(params.name==="HKDF"&&new TextDecoder().decode(params.info).endsWith("data/v1"))label=new Uint8Array(result);return result;});vi.spyOn(crypto,"getRandomValues").mockImplementation(array=>{const result=nativeRandom(array);if((result as unknown as Uint8Array).length===32)random=result as unknown as Uint8Array;return result;});routes(token(v2?{key_scheme:"v2"}:{}));await press(root,"Create journal");await finishLogin(root);expect(hasSession()).toBe(true);expect(textOf(root)).not.toContain("invalid response");expect(label).toBeDefined();expect(random).toBeDefined();if(v2){expect(label!.every(x=>x===0)).toBe(true);expect(vault.get().dataKey).toEqual(random);}else{expect(random!.every(x=>x===0)).toBe(true);expect(vault.get().dataKey).toEqual(label);}});
  it("native rejected credentials erase all actual KDF allocations",async()=>{const root=await filled();const owned:Uint8Array[]=[];const native=crypto.subtle.deriveBits.bind(crypto.subtle);vi.spyOn(crypto.subtle,"deriveBits").mockImplementation(async(...args)=>{const result=await native(...args);owned.push(new Uint8Array(result));return result;});routes({code:"invalid_credentials"},401);await press(root,"Sign in");await finishLogin(root);expect(hasSession()).toBe(false);expect(owned).toHaveLength(3);expect(owned.every(bytes=>bytes.every(x=>x===0))).toBe(true);});
 
- it("registration headings, password autofill and advice follow the native account form",async()=>{const root=await filled(true);expect(root.root.findByType("h2").props.children).toBe("Create your journal");expect(root.root.findAllByType("input").filter(n=>n.props.type==="password").map(n=>n.props.autoComplete)).toEqual(["new-password","new-password"]);expect(textOf(root)).toContain("12+ characters (16+, or three character classes");const strengthText=root.root.findAllByType("span").find(n=>n.props.className==="note note--muted"&&n.props.children==="Strong");expect(strengthText?.props.style).toEqual({whiteSpace:"nowrap"});await press(root,"I have an account");expect(root.root.findByType("h2").props.children).toBe("Sign in");expect(root.root.findAllByType("input").find(n=>n.props.type==="password")?.props.autoComplete).toBe("current-password");expect(root.root.findAll((node) => node.props.role === "alert")).toHaveLength(0);});
+ it("registration headings, password autofill and advice follow the native account form",async()=>{const root=await filled(true);expect(root.root.findAllByType("h2").map(node => node.props.children)).toContain("Create your journal");expect(root.root.findAllByType("input").filter(n=>n.props.type==="password").map(n=>n.props.autoComplete)).toEqual(["new-password","new-password"]);expect(textOf(root)).toContain("12+ characters (16+, or three character classes");const strengthText=root.root.findAllByType("span").find(n=>n.props.className==="note note--muted"&&n.props.children==="Strong");expect(strengthText?.props.style).toEqual({whiteSpace:"nowrap"});expect(buttonByLabel(root,"I have an account")).toBe(true);await press(root,"I have an account");expect(root.root.findByType("h2").props.children).toBe("Sign in");expect(root.root.findAllByType("input").find(n=>n.props.type==="password")?.props.autoComplete).toBe("current-password");expect(root.root.findAll((node) => node.props.role === "alert")).toHaveLength(0);});
  it("native Enter submission without age attestation has its own exact error alert",async()=>{const root=await filled(true);await setCheckbox(root,"I am 18 or older",false);await act(async()=>root.root.findByType("form").props.onSubmit({preventDefault(){}}));expect(root.root.findAll(n=>n.props.role==="alert").map(n=>n.props.children)).toHaveLength(1);expect(textOfNode(root.root.findAll(n=>n.props.role==="alert")[0])).toContain("Please confirm you are 18 or older to");});
  it("native unknown HTTP refusal uses the localized generic fallback",async()=>{const root=await filled();routes({code:"unknown",detail:"private"},400);await press(root,"Sign in");await finishLogin(root);expect(textOf(root)).toContain("Something went wrong");expect(textOf(root)).not.toContain("private");});
  for(const variant of ["argon2","salt","scheme","tamper","v2-therapist","v2-invalid-id","cost800k"]){it(`owns every native v2 allocation through ${variant}`,async()=>{const salt=fromBase64(SALT),iterations=variant==="cost800k"?800000:600000,master=await deriveMasterKey(PASSWORD,salt,iterations),env=await createRegistrationEnvelope(master,salt,"alice",{algorithm:"pbkdf2-sha256",version:1,iterations});const envelope={key_scheme:variant==="scheme"?"v3":"v2",salt:variant==="salt"?"AQEBAQEBAQEBAQEBAQEBAQ==":SALT,kdf_params:variant==="argon2"?{algorithm:"argon2id",version:1,iterations:3,memory_kib:65536,parallelism:1}:env.kdfParams,wrapped_data_key:variant==="tamper"?env.wrappedDataKeyB64.slice(0,-4)+"AAAA":env.wrappedDataKeyB64};stubFetch(url=>url.endsWith("/auth/salt")?jsonResponse({salt:SALT}):url.endsWith("/auth/login")?jsonResponse(token({key_scheme:"v2",...(variant==="v2-therapist"?{role:"therapist"}:{}),...(variant==="v2-invalid-id"?{user_id:USER+"f"}:{})})):jsonResponse(envelope));const root=await filled();const owned:Uint8Array[]=[];const native=crypto.subtle.deriveBits.bind(crypto.subtle);vi.spyOn(crypto.subtle,"deriveBits").mockImplementation(async(...args)=>{const value=await native(...args);owned.push(new Uint8Array(value));return value;});if(variant!=="cost800k")vault.unlock({authKey:new Uint8Array(32).fill(91),dataKey:new Uint8Array(32).fill(93)},"previous-owner");await press(root,"Sign in");await finishLogin(root);if(variant==="cost800k"){expect(hasSession()).toBe(true);expect(vault.get().dataKey).toEqual(env.dataKey);expect(owned.filter(bytes=>bytes.buffer!==vault.get().authKey.buffer).every(bytes=>bytes.every(x=>x===0))).toBe(true);}else{expect(hasSession()).toBe(false);expect(vault.isUnlocked()).toBe(false);expect(owned.length).toBeGreaterThanOrEqual(3);expect(owned.every(bytes=>bytes.every(x=>x===0))).toBe(true);}expect(root.root.findAll((node) => node.props.role === "alert")).toHaveLength(variant === "cost800k" ? 0 : 1);});}
@@ -159,4 +176,67 @@ describe("native login UI completion",()=>{
  it("the default envelope uses its already-owned master when a later native KDF provider is unavailable",async()=>{const salt=fromBase64(SALT),master=await deriveMasterKey(PASSWORD,salt),env=await createRegistrationEnvelope(master,salt,"alice");stubFetch(url=>url.endsWith("/auth/salt")?jsonResponse({salt:SALT}):url.endsWith("/auth/login")?jsonResponse(token({key_scheme:"v2"})):jsonResponse({key_scheme:"v2",salt:SALT,kdf_params:env.kdfParams,wrapped_data_key:env.wrappedDataKeyB64}));const root=await filled();const native=crypto.subtle.deriveBits.bind(crypto.subtle);let derives=0;vi.spyOn(crypto.subtle,"deriveBits").mockImplementation(async(...args)=>{if((args[0] as Algorithm).name==="PBKDF2"&&++derives===2)throw new DOMException("native KDF provider unavailable","OperationError");return native(...args);});await press(root,"Sign in");await finishLogin(root);expect(hasSession()).toBe(true);expect(vault.get().dataKey).toEqual(env.dataKey);expect(textOf(root)).not.toContain("could not");});
 
  it("refuses a native JSON array whose only element is an otherwise authenticated envelope",async()=>{const salt=fromBase64(SALT),master=await deriveMasterKey(PASSWORD,salt),env=await createRegistrationEnvelope(master,salt,"alice");stubFetch(url=>url.endsWith("/auth/salt")?jsonResponse({salt:SALT}):url.endsWith("/auth/login")?jsonResponse(token({key_scheme:"v2"})):jsonResponse({key_scheme:"v2",salt:SALT,kdf_params:env.kdfParams,wrapped_data_key:[env.wrappedDataKeyB64]}));const root=await filled();await press(root,"Sign in");await finishLogin(root);expect(hasSession()).toBe(false);expect(vault.isUnlocked()).toBe(false);expect(textOf(root)).toContain("key envelope could not be opened");});
+});
+
+it("shows the policy strength at the exact twelve- and sixteen-character registration boundaries", async () => {
+  const root = await render(<LoginView onSuccess={() => undefined} />);
+  await press(root, "Create an account");
+  for (const [password, level] of [["Blue8Poppies", 3], ["Blue8PoppiesZest", 4]] as const) {
+    await typeInto(root, "Password", password);
+    const meter = root.root.findByProps({ className: "strength" });
+    expect(meter.props["aria-label"]).toBe(level === 3 ? "Password strength: Good" : "Password strength: Strong");
+    expect(meter.findAllByType("span").filter(span => String(span.props.className).includes(`strength__bar--${level}`))).toHaveLength(level);
+  }
+  expect(passwordPolicyError("Acacia-qwer-8Rz")).toBeNull();
+});
+
+it.each([
+  { side: "prefix", userId: " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  { side: "suffix", userId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!" },
+])(
+  "rejects extra data on either side of a server account identifier ($side)", async ({ userId }) => {
+    const accepted = vi.fn();
+    routes(token({ user_id: userId }));
+    const root = await filled(false, accepted);
+    await press(root, "Sign in");
+    await finishLogin(root);
+    expect(accepted).not.toHaveBeenCalled();
+    expect(hasSession()).toBe(false);
+    expect(vault.isUnlocked()).toBe(false);
+    expect(textOf(root)).toContain("invalid");
+  },
+);
+
+it("does not dispatch a second salt request when Enter is pressed during the first one", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const fetch = stubFetch(async url => {
+    if (url.endsWith("/auth/salt")) { await gate; return jsonResponse({ salt: SALT }); }
+    return jsonResponse({ code: "invalid_credentials" }, { status: 401 });
+  });
+  const root = await filled();
+  try {
+    await press(root, "Sign in");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => { root.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    release();
+    await finishLogin(root);
+  }
+});
+
+it("reenables submission when a successful application adoption finishes", async () => {
+  routes();
+  let reached!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>(yes => { reached = yes; });
+  const gate = new Promise<void>(yes => { release = yes; });
+  const root = await filled(false, async () => { reached(); await gate; });
+  await press(root, "Sign in");
+  await entered;
+  expect(isDisabled(root, "Working…")).toBe(true);
+  await act(async () => { release(); await gate; });
+  expect(buttonByLabel(root, "Sign in")).toBe(true);
+  expect(buttonByLabel(root, "Working…")).toBe(false);
 });

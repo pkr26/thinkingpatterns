@@ -1,5 +1,5 @@
 import { drainPortalDraftWritesForTests, runTestControl } from "./helpers/testControl";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { encrypt, toBase64 } from "../src/crypto";
 import { setKvBackendForTests } from "../src/kvstore";
@@ -11,8 +11,8 @@ const empty = (): DraftState => ({ text: {}, editing: null, pending: {} });
 const saved: DraftState = { text: { general: "Saved earlier", pattern: "Earlier pattern note" }, editing: { id: "saved-note", text: "Saved edit" }, pending: { general: { client_note_id: "saved-request", blob: "sealed", text: "Saved pending text", pattern_pid: null } } };
 let current!: ReturnType<typeof usePortalDrafts>;
 let stored: Map<string, string>;
-function Harness() {
-  current = usePortalDrafts("therapist-1", "patient-1", key, []);
+function Harness({ patient = "patient-1" }: { patient?: string }) {
+  current = usePortalDrafts("therapist-1", patient, key, []);
   return <p>{current.status}|{current.state.text.general ?? ""}</p>;
 }
 async function encoded(state: DraftState): Promise<string> {
@@ -323,4 +323,134 @@ it("keeps the draft locked after a restore failure and recovers through an expli
   await act(async () => { await current.restore(); });
   expect(current.restored).toBe(true);
   expect(textOf(root)).toContain("Drafts are encrypted on this device.");
+});
+
+it("keeps the draft locked throughout effect reactivation and restores it with the current custody key", async () => {
+  const previous = await encoded(saved);
+  let allowRead!: () => void;
+  const held = new Promise<void>(resolve => { allowRead = resolve; });
+  const write = vi.fn(async (id: string, value: string) => { stored.set(id, value); });
+  runTestControl(setKvBackendForTests, {
+    getItem: async () => { await held; return previous; },
+    setItem: write,
+    removeItem: async id => { stored.delete(id); },
+  });
+  const root = await render(<StrictMode><Harness /></StrictMode>);
+  try {
+    expect(current.restored).toBe(false);
+    expect(textOf(root)).toContain("Loading encrypted local draft");
+    await expect(current.persist()).rejects.toThrow("Existing local drafts have not been restored");
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => { allowRead(); });
+    await vi.waitFor(() => expect(current.restored).toBe(true));
+    expect(current.state).toEqual(saved);
+    expect(textOf(root)).toContain("Restored encrypted local draft.");
+    await act(async () => { await current.persist(); });
+    expect(write).toHaveBeenCalledOnce();
+  } finally {
+    allowRead();
+    await act(async () => root.unmount());
+    await drainPortalDraftWritesForTests();
+  }
+});
+
+it("retains the restored draft when the previous mount's storage read fails later", async () => {
+  const encrypted = await encoded(saved);
+  let rejectEarlier!: (error: Error) => void;
+  let acceptCurrent!: (value: string) => void;
+  const earlier = new Promise<string>((_resolve, reject) => { rejectEarlier = reject; });
+  const currentRead = new Promise<string>(resolve => { acceptCurrent = resolve; });
+  const read = vi.fn<() => Promise<string | null>>()
+    .mockReturnValueOnce(earlier)
+    .mockReturnValueOnce(currentRead);
+  runTestControl(setKvBackendForTests, {
+    getItem: read,
+    setItem: async (id, value) => { stored.set(id, value); },
+    removeItem: async id => { stored.delete(id); },
+  });
+  const root = await render(<StrictMode><Harness /></StrictMode>);
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => { acceptCurrent(encrypted); });
+    await vi.waitFor(() => expect(textOf(root)).toContain("Restored encrypted local draft."));
+    await act(async () => {
+      rejectEarlier(new Error("the retired storage request was aborted"));
+      await earlier.catch(() => {});
+    });
+    expect(current.restored).toBe(true);
+    expect(current.state).toEqual(saved);
+    expect(textOf(root)).toContain("Restored encrypted local draft.");
+  } finally {
+    acceptCurrent(encrypted);
+    rejectEarlier(new Error("retired test read"));
+    await act(async () => root.unmount());
+    await drainPortalDraftWritesForTests();
+  }
+});
+
+it.each(["saved", "storage failure"] as const)(
+  "a previous custody write ending in %s cannot publish into the newly restoring draft",
+  async outcome => {
+    let finishWrite!: () => void, finishRead!: () => void;
+    const previousWrite = new Promise<void>(resolve => { finishWrite = resolve; });
+    const restoredRead = new Promise<void>(resolve => { finishRead = resolve; });
+    let reads = 0, writes = 0;
+    runTestControl(setKvBackendForTests, {
+      getItem: async id => {
+        if (++reads > 1) await restoredRead;
+        return stored.get(id) ?? null;
+      },
+      setItem: async (id, value) => {
+        if (++writes === 1) {
+          await previousWrite;
+          if (outcome === "storage failure") throw new DOMException("Previous storage operation failed", "AbortError");
+        }
+        stored.set(id, value);
+      },
+      removeItem: async id => { stored.delete(id); },
+    });
+    const screen = (patient: string) => <Harness key={patient} patient={patient} />;
+    const root = await render(screen("patient-1"));
+    try {
+      await vi.waitFor(() => expect(current.restored).toBe(true));
+      const prior = current.persist({ ...empty(), text: { general: "Earlier draft" } }).then(
+        () => "saved",
+        () => "storage failure",
+      );
+      await vi.waitFor(() => expect(writes).toBe(1));
+      await act(async () => root.update(screen("patient-2")));
+      expect(current.restored).toBe(false);
+      expect(textOf(root)).toContain("Loading encrypted local draft");
+      await act(async () => { finishWrite(); expect(await prior).toBe(outcome); });
+      await vi.waitFor(() => expect(reads).toBe(2));
+      expect(current.restored).toBe(false);
+      expect(textOf(root)).toContain("Loading encrypted local draft");
+      await act(async () => finishRead());
+      await vi.waitFor(() => expect(current.restored).toBe(true));
+    } finally {
+      finishWrite();
+      finishRead();
+      await act(async () => root.unmount());
+      await drainPortalDraftWritesForTests();
+    }
+  },
+);
+
+it("a queued edit on a retired chart cannot change its last published draft handle", async () => {
+  const root = await render(<Harness key="original" />);
+  try {
+    await vi.waitFor(() => expect(current.restored).toBe(true));
+    await act(async () => current.setState(saved));
+    const closed = current;
+    await act(async () => root.update(<Harness key="replacement" patient="patient-2" />));
+    await vi.waitFor(() => expect(current.restored).toBe(true));
+    await act(async () => closed.setState(previous => ({ ...previous, text: { general: "Old queued edit" } })));
+    expect(closed.latest.current.text).toEqual(saved.text);
+    expect(current.latest.current.text).toEqual({});
+    await drainPortalDraftWritesForTests();
+    expect((await loadPortalDraft("therapist-1", "patient-1", [key]))?.text).toEqual(saved.text);
+  } finally {
+    await act(async () => root.unmount());
+    await drainPortalDraftWritesForTests();
+  }
 });

@@ -1,0 +1,2767 @@
+{
+  "portal/public/portal.css#extra-0ff2dbd33c7ff2ea8043": {
+    "beforeFormFixEditedSha256": "1c92f78b2306dee51f87e0294002fc0dba6dd6871965a91b178cb1d7b020223a",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-0ff2dbd33c7ff2ea8043",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 12,
+    "currentEditedSha256": "56256628d5eab63901bf6bc355acecd1b4def9d1dd0a75028bf17d7d9f67607e",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      10177,
+      10196
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": "Closed current screen tree, current theme and normal author cascade. The print stylesheet and external consumers are outside this screen-ink proof.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-0ff2dbd33c7ff2ea8043",
+    "location": {
+      "end": {
+        "column": 83,
+        "line": 212
+      },
+      "start": {
+        "column": 64,
+        "line": 212
+      }
+    },
+    "mutatedSourceSha256": "76939728ab81063a8bb71aaff58ca69c6bfd724a97d73f53fefb5548a5f751f3",
+    "original": "color: var(--body);",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "ScopedPresentationEquivalence",
+    "preLoginFixEditedSha256": "b0356a69773f4e208a1b8b4f0634e3b5a6c6128784c2d8feda6d56e269834703",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ClosedWorldCascadeProof",
+    "rawObservation": null,
+    "reason": "Every Note with an explicit tone gets its ink from a more specific tone rule. For untoned Note and NoteText sites, the JSX hierarchy reaches body through ordinary Cards, form/stack/chart wrappers, login shells and plain divs. None of those ancestors changes text color. The .card__title, .field__label and colored secret/code classes belong to sibling or descendant elements. The inherited body ink and the removed --body value coincide.",
+    "remainingObservableDifferences": [
+      "Closed current screen tree, current theme and normal author cascade. The print stylesheet and external consumers are outside this screen-ink proof."
+    ],
+    "replacement": "",
+    "selector": ".note",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-13f05eebe9dbb72ac499": {
+    "beforeFormFixEditedSha256": "307f01b570dd4b19647ffed822c4b012a725d1fc94a19e96f1e538bb75f80f02",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-13f05eebe9dbb72ac499",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "e63d6581d004723b65e7cd156437c03f4413c01b40dcdad8accc7bb722f102c6",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-13f05eebe9dbb72ac499.json",
+        "sha256": "12788078cf39adb3d8c0f88cf5c4bb978ea867f88a561aeeab4d9a03bf5d4286"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      3280,
+      3295
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-13f05eebe9dbb72ac499.json",
+        "sha256": "fc41778e116ad39ad3b565dcab90d97f838704cee365db36c6c3715c98ca1707"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-13f05eebe9dbb72ac499",
+    "location": {
+      "end": {
+        "column": 39,
+        "line": 87
+      },
+      "start": {
+        "column": 24,
+        "line": 87
+      }
+    },
+    "mutatedSourceSha256": "c45c6ad0caa81abd55db7f3e329ae6fc6ecd30a64e603eb4c7c831a2214bb1cd",
+    "original": "color: inherit;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "32e31d4e714c1df3a943a17c2ba1031df92a47360c47623371baa09e38357c8e",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-13f05eebe9dbb72ac499.json",
+      "sha256": "83b061df73c4eff60a02fd018a85e2958fad412850becea0d5cde95038a8642d"
+    },
+    "reason": "The live translated-entry action still toggles correctly but its glyphs use native white in place of the surrounding evidence text ink.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": "button",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-38cf103499f7a988ccc3": {
+    "beforeFormFixEditedSha256": "5c4e32bc452c7d05743282e266da01a3c2c8e723c2e4b5478dd007dcd4e90e93",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-38cf103499f7a988ccc3",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 22,
+    "currentEditedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json",
+        "sha256": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7253,
+      7266
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-38cf103499f7a988ccc3",
+    "location": {
+      "end": {
+        "column": 43,
+        "line": 155
+      },
+      "start": {
+        "column": 30,
+        "line": 155
+      }
+    },
+    "mutatedSourceSha256": "4c227f78739526ecaca743f878320908d92d0b5eac3e9b71b4c97c569d6421cf",
+    "original": "min-width: 0;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "da62a2ef9fcdce08ca29f7ba829e2f9680ef6e62a605481baab11a18119e544a",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "Original, removal and restoration all kept matching input widths and target extents in the expanded real-Chrome matrix. The automatic flex minimum and explicit zero are different sizing contracts. The previously discovered zero-width password text lane reproduced with either version and was repaired separately, by allowing the row to wrap with a 6ch basis. No detection is transferred to this removal.",
+    "remainingObservableDifferences": [
+      "A different native form-control intrinsic minimum, supported platform, or real form width may distinguish auto from zero."
+    ],
+    "replacement": "",
+    "selector": ".field__row .input",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-3b1da92a9697ce719536": {
+    "beforeFormFixEditedSha256": "df5eed77c0c90a2d594251cb17f838af3ecd19fcae1ed134765f8d7d4c38fece",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-3b1da92a9697ce719536",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 12,
+    "currentEditedSha256": "3dfaaaf37fb390cf540e0ca869f97a1c1494ede5f6c67fa5ec334f7850d274a0",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3b1da92a9697ce719536.json",
+        "sha256": "5059ea1b825655051fa9ec8e1f2d299c3dce9a76266abe180566d5ae0b7a2063"
+      }
+    ],
+    "currentNamedWitness": "audit-history-action",
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentTestFiles": {
+      "portal/tests/browser-visual/interaction-actions.mjs": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/tests/browser-visual/interaction-actions.mjs",
+        "sha256": "bd8832b6bab59ab6eff04dff54d001ec02d02acbdf24c901bd8e17079ef4d37b"
+      },
+      "portal/tests/browser-visual/interaction-contexts.tsx": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/tests/browser-visual/interaction-contexts.tsx",
+        "sha256": "1e8da2e57400053e981946021e9272cf9bc8442021ff7653cc7ee2b234d74282"
+      },
+      "portal/tests/browser-visual/responsive-contexts.tsx": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/tests/browser-visual/responsive-contexts.tsx",
+        "sha256": "51b41def01a9d9a214743a534b0a25b55aac978bdf28ad03740d4e11767973f9"
+      },
+      "portal/tools/browser-interaction-regressions.mjs": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/tools/browser-interaction-regressions.mjs",
+        "sha256": "2961b891ff6ed7853b683f09e573f1af9f79ec7c687c4b07ab2cb9c046e77039"
+      },
+      "portal/tools/test-action-rows.mjs": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/tools/test-action-rows.mjs",
+        "sha256": "c94e90460c3294c949a4cba1d9fdfad4a4b5b5f236fc292b6c9bacdc72028a2c"
+      },
+      "tools/browser-cdp.mjs": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/tools/browser-cdp.mjs",
+        "sha256": "623122d99df55888835bfd94b10ca017102ed63b02cb386fb399aa072d7d5af6"
+      },
+      "tools/component-browser-session.mjs": {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/tools/component-browser-session.mjs",
+        "sha256": "3d21071385ea5e61996470faac58087be5cb175252052a558118c758795cfefa"
+      }
+    },
+    "currentUtf16Span": [
+      14585,
+      14601
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "The general-sibling rule now protects the original multi-button chart-header workflow. The original single-button Load access history and explanatory text still use the unchanged .row--wrap declaration. Its deletion splits ordinary words inside the 320-pixel action; pointer activation still loads real audit results.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-3b1da92a9697ce719536.json",
+        "sha256": "b567408890dbb897debd621fd5ea6029274d6ea2eb6c0d07aca451d10bbfcea2"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-3b1da92a9697ce719536",
+    "location": {
+      "end": {
+        "column": 29,
+        "line": 285
+      },
+      "start": {
+        "column": 13,
+        "line": 285
+      }
+    },
+    "mutatedSourceSha256": "71d69266d2496802db02ae749b9ade2ea8f77b8c3e7925ef53efd0f61b4a8cfd",
+    "original": "flex-wrap: wrap;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "ea137c521d3ea08cc4f0428f032164fb0849fe24da0a4108d8d36a3b3f671882",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-3b1da92a9697ce719536.json",
+      "sha256": "4879199cc6179bd713d9b208665d2b7c758700298899eb52d98a458c601055f8"
+    },
+    "reason": "At 320px Print session summary and Back to patients keep single-line labels on separate rows. After removal, both are squeezed into one row and each label wraps internally.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".row--wrap",
+    "selectorOwner": ".row--wrap",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-3c0443723aa618f148d4": {
+    "beforeFormFixEditedSha256": "5064639635cf783ffa932c7bbd31d29b38f623cfdb13c07d97d5e8c1c4e9d80f",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-3c0443723aa618f148d4",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "abdda94c88adfb09563e1b03522d1e074874c074f53cab1e34821daf9e457320",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3c0443723aa618f148d4.json",
+        "sha256": "152c093fe59ea5a616d4c74062167b0b1284d80b66fcca4f9395f07e82435f0a"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      3265,
+      3279
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-3c0443723aa618f148d4.json",
+        "sha256": "a9ae1c06e4ff87a8cd92a6f35f3543cfe7f14408e3144bad8a9a6301d47b5b65"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-3c0443723aa618f148d4",
+    "location": {
+      "end": {
+        "column": 23,
+        "line": 87
+      },
+      "start": {
+        "column": 9,
+        "line": 87
+      }
+    },
+    "mutatedSourceSha256": "90b5c8025b35520e01494ad55eb1f59db80bfd292a58c070da91ae4d6e153b61",
+    "original": "font: inherit;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "38fbe266fac47ca04c5427d194e43bbce0dd317a0b65c164364c9cc6da587be6",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-3c0443723aa618f148d4.json",
+      "sha256": "6d4dd6e8a7de42dbd981e6aa1e5e61e96fd1c9af2d4c0d6138b19cdb9f30c3f5"
+    },
+    "reason": "A consented chart decrypts an actual translated entry. The functional translation toggle drops from a 30px box/15px inherited font to a 21px box/13.33px font. Its original-language action works in both.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": "button",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-70d529451187b1436660": {
+    "beforeFormFixEditedSha256": "53111afcd6e73a6d89e34d8b49616771d9213304468d20961cf95698f0c076ca",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-70d529451187b1436660",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 6,
+    "currentEditedSha256": "c98dba4a7288e0412359fd78b9e9bdb1120f6f58c0374a4f394009590cf7d990",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7611,
+      7628
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": "Current shipped note composer and note editor, authored screen stylesheet. A textarea under a different line-height or a user stylesheet can distinguish the rule.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-70d529451187b1436660",
+    "location": {
+      "end": {
+        "column": 47,
+        "line": 163
+      },
+      "start": {
+        "column": 30,
+        "line": 163
+      }
+    },
+    "mutatedSourceSha256": "aab9752307a2b62e28d5075ad0f586c71ba40823ca963ffd5eeb90dfbc2fe073",
+    "original": "line-height: 1.6;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "ScopedPresentationEquivalence",
+    "preLoginFixEditedSha256": "4eebbdfde795d6b3266e913380c62c78ebd1f82d4165f97415720773940241f1",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ClosedWorldCascadeProof",
+    "rawObservation": null,
+    "reason": "Both textarea producers reside under a chart Card, either directly or in .entry-row. Neither the Card nor intervening wrappers sets a compact line height. Body supplies unitless 1.6, and the immediately preceding shared form font shorthand inherits it. Both declarations resolve to the same used line height and text wrapping.",
+    "remainingObservableDifferences": [
+      "Current shipped note composer and note editor, authored screen stylesheet. A textarea under a different line-height or a user stylesheet can distinguish the rule."
+    ],
+    "replacement": "",
+    "selector": ".textarea",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-75c2b2302ba94691cdd8": {
+    "beforeFormFixEditedSha256": "317f0c634be402cd91ae35c7c3e0a8b8f2a282199ae1a531c660d495d2b42829",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-75c2b2302ba94691cdd8",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 22,
+    "currentEditedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json",
+        "sha256": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      12015,
+      12028
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-75c2b2302ba94691cdd8",
+    "location": {
+      "end": {
+        "column": 49,
+        "line": 246
+      },
+      "start": {
+        "column": 36,
+        "line": 246
+      }
+    },
+    "mutatedSourceSha256": "5991047a8c1ee6281a9fe7c0bc0389de04e5290af49abfb7d4ebdc4848b66b63",
+    "original": "min-width: 0;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "fbcd429a6363cf5d6dea5ec6ba72c1878503e008c250806e8036f9bc8027928a",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "The real roster search flex item coexists with the scan action and native sort control. Both versions wrapped/shrank identically in the sampled existing workflows and actual Blink font preferences through 60px. The CSS minimum changes from 0 to auto, and the intrinsic min-content contribution of the label/input can differ by browser.",
+    "remainingObservableDifferences": [
+      "Cross-engine intrinsic input sizing and other supported viewport/zoom combinations are unresolved."
+    ],
+    "replacement": "",
+    "selector": ".toolbar__search",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-817c32403ad6dbebbde9": {
+    "beforeFormFixEditedSha256": "f057bb496e3795b4ccdcee49dd9a5956fd3a49b72d4f03f47444d7712a2573db",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-817c32403ad6dbebbde9",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "eac7813aeffbb2cf94bc31b15ff397ef8c6de7761e29bcb0eb6196dfe9414a63",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-817c32403ad6dbebbde9.json",
+        "sha256": "54323981a7796665f6c90143d00dfd92b7fcf358e84730d33b24c76eab702d30"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      19781,
+      19796
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-817c32403ad6dbebbde9.json",
+        "sha256": "70e21d593c9feee037d32492753f3b23ab40391a1eda30033ce1e293e66d4112"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-817c32403ad6dbebbde9",
+    "location": {
+      "end": {
+        "column": 24,
+        "line": 375
+      },
+      "start": {
+        "column": 9,
+        "line": 375
+      }
+    },
+    "mutatedSourceSha256": "759aa95657a7c7c977798910f79649024af739a8a5ed2b2ca1303c05ef3b6b2c",
+    "original": "display: block;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "717459aab14ca08f26d1de66ef73032146523e68d2f223f055aadd9ee44a7c7b",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-817c32403ad6dbebbde9.json",
+      "sha256": "ce6ee9f9c0e1c2a919e48b91a8a8379f4997d0d7bfaec0f23b23646aac00c572"
+    },
+    "reason": "The actual PHQ-2 trend and its adjacent dated score text have a 4px gap. Deleting block display adds a 6px inline baseline gap, producing 10px with both declared margins unchanged.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".trend",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-914fd5554f206dbae174": {
+    "beforeFormFixEditedSha256": "e0079aeb859c9a0281ce44729c9194ca4ea567cc1b8db5cc9cc091fe72a83a8d",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-914fd5554f206dbae174",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 12,
+    "currentEditedSha256": "0989feb0069c99bf73398b4c98c4bd48c1d4c4ceb4cf89338173829663f30d89",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7457,
+      7483
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": "Authored screen CSS, current portal components, selected theme and normal font inheritance. Native user styles that replace font size for a particular element or use of these classes outside the app are outside the scope.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-914fd5554f206dbae174",
+    "location": {
+      "end": {
+        "column": 63,
+        "line": 159
+      },
+      "start": {
+        "column": 37,
+        "line": 159
+      }
+    },
+    "mutatedSourceSha256": "ff50308c0a293693fad9b3c522890fdc0d50554ec04089365773a83c027f6ff8",
+    "original": "font-size: var(--text-md);",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "ScopedPresentationEquivalence",
+    "preLoginFixEditedSha256": "1f4ed2e3a7725b0bb544516246f7f8d2c3c0dfe401b6eddefea885e0e84733bd",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ClosedWorldCascadeProof",
+    "rawObservation": null,
+    "reason": "The preceding font shorthand already inherits the parent size. Every standalone production Field input and both chart textareas inherit the 15px body size: .field__label is a sibling, not their parent. The only roster search/sort consumers and the chart note-search have explicit smaller, winning font-size overrides. The JSX caller inventory includes login, account controls, scan/search, and both creating and editing notes.",
+    "remainingObservableDifferences": [
+      "Authored screen CSS, current portal components, selected theme and normal font inheritance. Native user styles that replace font size for a particular element or use of these classes outside the app are outside the scope."
+    ],
+    "replacement": "",
+    "selector": ".input, .textarea, .select",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-92e58dfd799597195f78": {
+    "beforeFormFixEditedSha256": "bd94ae59417e5f8527f9bcbd9b5fbeaa2ad4a560f608d26b5bbf141be148216e",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-92e58dfd799597195f78",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 22,
+    "currentEditedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json",
+        "sha256": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      4882,
+      4903
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-92e58dfd799597195f78",
+    "location": {
+      "end": {
+        "column": 23,
+        "line": 120
+      },
+      "start": {
+        "column": 2,
+        "line": 120
+      }
+    },
+    "mutatedSourceSha256": "a94019e647a02b84323b771282900bdbf512c326e30ea513f6ca0a6f472e054a",
+    "original": "display: inline-flex;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "8c5fa98632889ca0d243c4f28848981e3d8ba7015d77d4010c5f40abf0217670",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "Button emits exactly one string label. On real chart and roster buttons, including narrow wrapping and enlarged system font, intrinsic size, wrapping and descendant geometry matched. Removing inline-flex changes its formatting context, and a multiline button in an inline baseline context can still differ.",
+    "remainingObservableDifferences": [
+      "No generic cross-browser proof for all current inline and form button placements."
+    ],
+    "replacement": "",
+    "selector": ".btn",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-9a0e0eda3fff93436609": {
+    "beforeFormFixEditedSha256": "009513aa861f531517918436afa6e027c5f1c2fff039442f21ea9bab86cfc6ea",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-9a0e0eda3fff93436609",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 22,
+    "currentEditedSha256": "178f440b7a2dd716c3e877927487b6b2a88f414358961b4034b41568b602221c",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json",
+        "sha256": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-9a0e0eda3fff93436609.json",
+        "sha256": "a80eb3c7036da445a7658225f1a9bb4ef9b6200a32f2dcf5642d20651a45ebae"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      11744,
+      11764
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-9a0e0eda3fff93436609.json",
+        "sha256": "b7b7b6cc5538fc3778daf78090f57da37500602587a3c44838843da0a8fe3f1d"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-9a0e0eda3fff93436609",
+    "location": {
+      "end": {
+        "column": 57,
+        "line": 242
+      },
+      "start": {
+        "column": 37,
+        "line": 242
+      }
+    },
+    "mutatedSourceSha256": "db31bd37495b77e866080802aed9824539a861513a66e58650731beb7cfd35e2",
+    "original": "align-items: center;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "a745155a08dcff5ee171c99905d8787355d7f9131b36f99f9408cf73cbf07296",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-9a0e0eda3fff93436609.json",
+      "sha256": "f900e7249445bc5d30e3c94d35d020c8563fff0c31c3dbb060eaf73826226bd1"
+    },
+    "reason": "The one-line real scan action gains 4px of painted button height when stretched to the neighboring native selector instead of keeping its natural centered size.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".toolbar",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-c39cf97f123b7a1e4ecb": {
+    "beforeFormFixEditedSha256": "272bd412eb3c55a1a3d865581212a964eded251493dc7491cb5393914936ac99",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-c39cf97f123b7a1e4ecb",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "8c39d09b0dfe75b8900f760a1efc8dc59ec4cd4dccff9522d29055a5965c2e48",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c39cf97f123b7a1e4ecb.json",
+        "sha256": "45041fb8bddd1c3443ed42d524cb84287ca37d6f3011917eda7a1fe257f21cd2"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7641,
+      7657
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-c39cf97f123b7a1e4ecb.json",
+        "sha256": "4d657f86d34d434e5c2c9e994816b5702f7f037c99e70fc34c3c63f39c8dbd47"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-c39cf97f123b7a1e4ecb",
+    "location": {
+      "end": {
+        "column": 26,
+        "line": 164
+      },
+      "start": {
+        "column": 10,
+        "line": 164
+      }
+    },
+    "mutatedSourceSha256": "204ab7b5450664b0ffb28f9280dac9d67edc69455df254a42fb06efd528328a7",
+    "original": "cursor: pointer;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "339ce0ef67403a08757dd775b637acb32b087aa12ba6f6ec28e3398b0b151840",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-c39cf97f123b7a1e4ecb.json",
+      "sha256": "7fabd9982b16018602c07ee4fc8a7064dbf8678af5cc962ac80aad85a03cd807"
+    },
+    "reason": "A trusted pointer overlaps the real native roster sort. Its displayed cursor changes from pointer to default.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".select",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-c8cbfc74e1094eab4689": {
+    "beforeFormFixEditedSha256": "913436825fd6b47db01ddfbe2f0d1ec37bc36481ca83415c8e07e7a94a627e57",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-c8cbfc74e1094eab4689",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "0036f246e40efb1f76783b187e1d3b3863b4001467ae3a3114650d91d556f319",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c8cbfc74e1094eab4689.json",
+        "sha256": "0614b28d46a6adf98de150f932cc7f6670a1c8ea302a25db317a598b4b0239b3"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      7593,
+      7610
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-c8cbfc74e1094eab4689.json",
+        "sha256": "6fea6555105ab7d25377b09737cbd088313db1e9964b8db0baa11e65a2dbb351"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-c8cbfc74e1094eab4689",
+    "location": {
+      "end": {
+        "column": 29,
+        "line": 163
+      },
+      "start": {
+        "column": 12,
+        "line": 163
+      }
+    },
+    "mutatedSourceSha256": "88046b7a1f3b6cb8d8e09ecb018e796e4d587c54f99a00700c78cd940bbd7384",
+    "original": "resize: vertical;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "93be0a382f7283338601bf6e32c4c91d28ff8c4286a4a11a65cd0b19b7dbedb2",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-c8cbfc74e1094eab4689.json",
+      "sha256": "6d731e7166dfca94bff585eb779268a1492e2d12c0df65c2916025e748c5128b"
+    },
+    "reason": "Real downward/leftward drag grows the editor by 48px with either sheet; only deletion narrows the clinical form by 80px.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".textarea",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-c9001115b584ed116657": {
+    "beforeFormFixEditedSha256": "d58edd4fbc491fa0ef0f45c9125df5ca9083e19c14cc44a302955a270828895d",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-c9001115b584ed116657",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "f01872f4a0f66556504c31e47f6e492b0234e2790f1ef97665ce93304f1a16a5",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c9001115b584ed116657.json",
+        "sha256": "9699ecb6db29f808b0cab8be41b957bd3a0f388c50d66780624404223ec29efe"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      21240,
+      21256
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-c9001115b584ed116657.json",
+        "sha256": "5f7bdb1c0cd595a986d94a6b4b1a64ef56498494def0c042133386ba6efdc4e4"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-c9001115b584ed116657",
+    "location": {
+      "end": {
+        "column": 52,
+        "line": 395
+      },
+      "start": {
+        "column": 36,
+        "line": 395
+      }
+    },
+    "mutatedSourceSha256": "02d8637b35ed61c170752927a3878d00775c479363396590d1f3e1aeac996201",
+    "original": "flex-wrap: wrap;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "f7ec6de34e84c260fca7756ee128ad7f2b227e49ca69182524c1ddeb9bfac25a",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-c9001115b584ed116657.json",
+      "sha256": "474bc6173a21408f4bbc4235bb1416c98c9182cbd029376eba622a5416595139"
+    },
+    "reason": "At 320px the final real note template is visible, responds to the actual pointer, and populates the composer. Removing wrap moves its center beyond the viewport and the same action no longer fills the note.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".tpl-row",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-d09c638eec2a45ac675c": {
+    "beforeFormFixEditedSha256": "b5de2b55b29322b07cc6c256043d8af6cbac14e5a343b0cffad978556dc27d3c",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-d09c638eec2a45ac675c",
+    "currentBehavioralDetection": false,
+    "currentContextCount": 22,
+    "currentEditedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json",
+        "sha256": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      8336,
+      8357
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/portal-jsx-contexts.json",
+        "sha256": "c7c549473cc3e937c19b5fe2896fea82a38ec083a8ad983a3d076ce3daaf4780"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-explore.json",
+        "sha256": "47e807c0b7469bdddc5a84e695402dae921a8d9d6a122b38ef4f01c09f9d0914"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/post-additional-contexts.json",
+        "sha256": "9aa550e348135ecc4c3722ab1a74d771bf9e3bea038169cfb79bb93d5e2b0147"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-d09c638eec2a45ac675c",
+    "location": {
+      "end": {
+        "column": 56,
+        "line": 172
+      },
+      "start": {
+        "column": 35,
+        "line": 172
+      }
+    },
+    "mutatedSourceSha256": "0eb4d09fb50f8c12603f99c514dd211ee7a771873cd59a00d0019d91b9685d57",
+    "original": "display: inline-flex;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "28f9810340cfc398a33ba2877969c6c3f85ce84bded413461ed74100247ac9d7",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "The only shipped select wrapper contains a single native select and an absolutely positioned chevron, inside the inline-flex sort label. Both blockify as label flex items. Internal formatting changes from flex to ordinary block; the tested select/arrow geometry stayed stable.",
+    "remainingObservableDifferences": [
+      "Native select baseline/appearance, wrapper intrinsic height and other platforms remain outside the observed scope."
+    ],
+    "replacement": "",
+    "selector": ".select-wrap",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "portal/public/portal.css#extra-f890e3ae4e5ad4abcb64": {
+    "beforeFormFixEditedSha256": "ce59d00b7eec5b5275dd94acad756b5e5567b90f8eba6cde3ef0cf3c3b04a6aa",
+    "beforeFormFixSourceSha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698",
+    "canonicalKey": "portal/public/portal.css#extra-f890e3ae4e5ad4abcb64",
+    "currentBehavioralDetection": true,
+    "currentContextCount": 6,
+    "currentEditedSha256": "7213c128c317e5af24cc48d52e76224637a389f8f10a1de882c07cc7f44ea991",
+    "currentEvidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json",
+        "sha256": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-f890e3ae4e5ad4abcb64.json",
+        "sha256": "48bef851c25ff1354a5a903bf9edc1fd1d81ca1a583df6727f51f7e11dd50c60"
+      }
+    ],
+    "currentSourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "currentUtf16Span": [
+      15789,
+      15807
+    ],
+    "earlierStageStatus": "RejectedPriorImageOnlyDetection",
+    "epochReview": "Checked the unchanged named public interaction on current code, or reran the causal component contexts and reviewed the existing scoped selector proof. The separate four-form supplement records narrower follow-up evidence.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-f890e3ae4e5ad4abcb64.json",
+        "sha256": "76ce7d4cf003b8fcd06e422bde33033e3d6e30b5a4df118baca2c925a41588de"
+      }
+    ],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "rechecked-nine",
+    "id": "extra-f890e3ae4e5ad4abcb64",
+    "location": {
+      "end": {
+        "column": 65,
+        "line": 303
+      },
+      "start": {
+        "column": 47,
+        "line": 303
+      }
+    },
+    "mutatedSourceSha256": "0b7f9e3c4ab4a69c4936353ffad459229bab2998ce35fdc1218e54f492273976",
+    "original": "user-select: none;",
+    "originalInteractionRow": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    "originalScreenshotRecheck": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "9c7934c75880ad8d9506d72e085447711926fd42fbbd4d16d82e1ce55dab135f",
+    "preLoginFixSourceSha256": "5ca3395f020bd3316349690c2c40f49143113603d90e789986428f7fa5831a35",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-post/extra-f890e3ae4e5ad4abcb64.json",
+      "sha256": "451eca96a6e97f0d7a829d788e70f57971ce5e102ba7519a9919bc4f8d25c393"
+    },
+    "reason": "A trusted drag selects part of the clinician privacy-disclosure label only after deleting selection suppression.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".disclose > summary",
+    "source": "portal/public/portal.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/ui.tsx",
+        "sha256": "fd108817291f44b1fd5f98206922304651f5a898955cb0a7d64e6d5425528905"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/LoginView.tsx",
+        "sha256": "29524b52fac67cf4cf4c6868af7a4aa839ff7e3f97a94f65f8edc128bb1187b8"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientView.tsx",
+        "sha256": "ab7e3a23e5d5a687da83b33ebcf0501f061c1a7a3d427c7386eb64ea97f1acd1"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/src/views/PatientsView.tsx",
+        "sha256": "17c49856ddf2e73ecdd1ff1d601a01fcfaa9590e041e3ce37521e257dbb6e07d"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/portal/public/portal.css",
+        "sha256": "0ea2d2ce3278f9addfca3704762d7627ca67b6913078f38f6b8b891df0967698"
+      }
+    ],
+    "sourceSha256": "da8293138b6625d962801d4a3df0fb7cbc891241a4a3e413d5526a8491da9b80"
+  },
+  "web/public/app.css#extra-0349eb579cd1944221ea": {
+    "canonicalKey": "web/public/app.css#extra-0349eb579cd1944221ea",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "21e118f0af13bba70bb57182133115640affcac9cdcdd336694ee504cd1b39fc",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      26093,
+      26107
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/calendar-all.json",
+        "sha256": "3192297ba21270852d5933eac021b78b34ca21da6db5a43e2818a210729acbda"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-0349eb579cd1944221ea",
+    "location": {
+      "end": {
+        "column": 16,
+        "line": 597
+      },
+      "start": {
+        "column": 2,
+        "line": 597
+      }
+    },
+    "mutatedSourceSha256": "0ad9709dd50078fe13cdb9b270d33d605841e6775abc31207e66cfee32a11850",
+    "original": "display: flex;",
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "21e118f0af13bba70bb57182133115640affcac9cdcdd336694ee504cd1b39fc",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "Every shipping calendar button contains a single numeric day. The additional full-month native measurements covered all 30 dates of September, 240\u2013768 CSS pixels, English/Spanish and actual browser font preferences through 72px. Text bounds and actionable button extents matched after route animation settled. Edited layout uses the browser\u2019s native button formatting in place of authored flex centering.",
+    "remainingObservableDifferences": [
+      "Ordinary Chromium centered a single numeric label; another native button baseline or a supported font metric can differ. No universal layout equivalence."
+    ],
+    "replacement": "",
+    "selector": ".cal-day",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-1c6357f403bfc3890694": {
+    "canonicalKey": "web/public/app.css#extra-1c6357f403bfc3890694",
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "ec8c4fb2d6ad6c562a623b469029587bf56d0bed9a0ac08c710652b0915cc4a4",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      33240,
+      33260
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-1c6357f403bfc3890694",
+    "location": {
+      "end": {
+        "column": 67,
+        "line": 722
+      },
+      "start": {
+        "column": 47,
+        "line": 722
+      }
+    },
+    "mutatedSourceSha256": "d820430cd9f8c37ac8aa3348ae4d87d3f0e99e1d6bfa00d65b6b88a2b807ed3a",
+    "original": "color: var(--muted);",
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "ec8c4fb2d6ad6c562a623b469029587bf56d0bed9a0ac08c710652b0915cc4a4",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-1c6357f403bfc3890694.json",
+      "sha256": "82a437cc17f6012e2a2d73c2b811e3e43226bdb6f1ce7438c40a5aab77be6426"
+    },
+    "reason": "A real collapsed History disclosure paints its secondary-theme glyph ink. After removal, the settled glyph region changes to inherited primary ink.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".disclosure > summary",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-31c4d2e20bb5262c7cad": {
+    "canonicalKey": "web/public/app.css#extra-31c4d2e20bb5262c7cad",
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "15c1b0afb999974e55090deeb6e7b1ff353aa3a5f1a96d8870d8649a217e9f0e",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      28154,
+      28171
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-31c4d2e20bb5262c7cad",
+    "location": {
+      "end": {
+        "column": 150,
+        "line": 628
+      },
+      "start": {
+        "column": 133,
+        "line": 628
+      }
+    },
+    "mutatedSourceSha256": "b00b711f7063dce61f77916cfeace0443ac7de7540d32926573908c761ea0244",
+    "original": "overflow: hidden;",
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "15c1b0afb999974e55090deeb6e7b1ff353aa3a5f1a96d8870d8649a217e9f0e",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-31c4d2e20bb5262c7cad.json",
+      "sha256": "f59a0a1195157318af91d60139112ca02291b1c47ff0e045315f006a52006497"
+    },
+    "reason": "A real first answer changes the assessment from 0/9 to 1/9 and begins the normal width transition. At its narrow starting frame the edited fill paints into the rounded corner; original and restored corners keep their settled ink.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".progress-track",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-57aef6137a427f52dadb": {
+    "canonicalKey": "web/public/app.css#extra-57aef6137a427f52dadb",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "c74d17d9f4b56bc4f8a8af0a1730d2adb0df845c7e19b56dbf555ed0d6f2aef9",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      35481,
+      35500
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-57aef6137a427f52dadb",
+    "location": {
+      "end": {
+        "column": 71,
+        "line": 771
+      },
+      "start": {
+        "column": 52,
+        "line": 771
+      }
+    },
+    "mutatedSourceSha256": "ac6eb18df4e2d1f66163fe6beb78a0ad44299903fe44e9f62a4b380d554d4df0",
+    "original": "min-inline-size: 0;",
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "c74d17d9f4b56bc4f8a8af0a1730d2adb0df845c7e19b56dbf555ed0d6f2aef9",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "The production Entry view mounted its real disabled/ready check-in fieldset in four language/font/width contexts. The zero minimum removal yielded no different visible fieldset or child layout. The default fieldset min-content width still depends on browser form controls and the intrinsic width of its real descendants.",
+    "remainingObservableDifferences": [
+      "No proof over every platform, keyboard, inline size or real check-in control state."
+    ],
+    "replacement": "",
+    "selector": ".checkin-fields",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-665e238509a6c27d3a35": {
+    "canonicalKey": "web/public/app.css#extra-665e238509a6c27d3a35",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "5c895210d6db573d6e67d6f38a1f645b272994b7cf45b7eff0bb115100313a86",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      26303,
+      26319
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": "Shipping disabled History dates on the calibrated Chromium UA with ordinary author styling; alternate UA or user cursor overrides are excluded.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-targets.json",
+        "sha256": "391c97942eabb097e4014f75d428b4483aa2597572bdb73029dcca0d67dfe70e"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-665e238509a6c27d3a35",
+    "location": {
+      "end": {
+        "column": 36,
+        "line": 601
+      },
+      "start": {
+        "column": 20,
+        "line": 601
+      }
+    },
+    "mutatedSourceSha256": "2d9b7a6b5dfa9441de4fb8dc86726a3ac2b65acf6a80376dcf82b5ce2dc4736b",
+    "original": "cursor: default;",
+    "originalScreenshotRecheck": null,
+    "outcome": "ScopedPresentationEquivalence",
+    "preLoginFixEditedSha256": "5c895210d6db573d6e67d6f38a1f645b272994b7cf45b7eff0bb115100313a86",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ClosedWorldCascadeProof",
+    "rawObservation": null,
+    "reason": "History sets disabled exactly when hasEntry is false, so .cal-day--entry cannot match a disabled button. The actual matched Chromium UA button rule supplies cursor: default after deletion. A trusted pointer hit the native disabled date, sampled the same default cursor and left it unselected in original, edited and restored states.",
+    "remainingObservableDifferences": [
+      "Shipping disabled History dates on the calibrated Chromium UA with ordinary author styling; alternate UA or user cursor overrides are excluded."
+    ],
+    "replacement": "",
+    "selector": ".cal-day:disabled",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-774d9eb60aa2822f7a91": {
+    "canonicalKey": "web/public/app.css#extra-774d9eb60aa2822f7a91",
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "75751475e628749375d89828544eeff566d59e4920ad1467c498f5d674644716",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      16715,
+      16726
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-774d9eb60aa2822f7a91",
+    "location": {
+      "end": {
+        "column": 28,
+        "line": 429
+      },
+      "start": {
+        "column": 17,
+        "line": 429
+      }
+    },
+    "mutatedSourceSha256": "093b970e5507daf147775dbe9c021fcb122b5453b5d0088336ad6f9af6e02990",
+    "original": "flex: none;",
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "75751475e628749375d89828544eeff566d59e4920ad1467c498f5d674644716",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-774d9eb60aa2822f7a91.json",
+      "sha256": "c5f89e17e4bb7882a6eb133950e06d4c03eec13445261738c099191f3364b759"
+    },
+    "reason": "The shipping grant-confirmation text for the ordinary name Ana Ruiz wraps on a 320px screen. Its real check SVG remains 14\u00d714 originally and shrinks to 4.73px width at unchanged height after removal.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".pill-note svg",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-7ddf5d0b03df469a0f5d": {
+    "canonicalKey": "web/public/app.css#extra-7ddf5d0b03df469a0f5d",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "4814498d49a8077761191d7a37d7c79d37acfd5714977670fa4442aa6b44f88f",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      14089,
+      14100
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-targets.json",
+        "sha256": "391c97942eabb097e4014f75d428b4483aa2597572bdb73029dcca0d67dfe70e"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-7ddf5d0b03df469a0f5d",
+    "location": {
+      "end": {
+        "column": 62,
+        "line": 384
+      },
+      "start": {
+        "column": 51,
+        "line": 384
+      }
+    },
+    "mutatedSourceSha256": "df36692f3df1587656373d38f63dbef7081190c593714896ad4f257d16eba5de",
+    "original": "width: 1px;",
+    "originalScreenshotRecheck": null,
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "preLoginFixEditedSha256": "4814498d49a8077761191d7a37d7c79d37acfd5714977670fa4442aa6b44f88f",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "QualifiedPartialScopeWithExplicitDifference",
+    "rawObservation": null,
+    "reason": "The real account-age checkbox is transparently positioned inside its owning native label. A trusted click four pixels to the right of the original 1px-wide input reached the visual box in pristine/restored, but reached INPUT itself at the edited width of 13px. Native label activation and direct input activation each set checked and focused the same input.",
+    "remainingObservableDifferences": [
+      "Intermediate event target and native control/assistive bounds genuinely differ. Public checked/focus/label-activation results coincide only for the exercised path. No accessibility-platform equivalence is claimed."
+    ],
+    "replacement": "",
+    "selector": ".checkbox__input",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-8220d26ab74c641c5865": {
+    "canonicalKey": "web/public/app.css#extra-8220d26ab74c641c5865",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "b198576ec1458c03443d9110accd19a2a8a9d0b377169da2495a5648c3fb7f63",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      26079,
+      26090
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/calendar-all.json",
+        "sha256": "3192297ba21270852d5933eac021b78b34ca21da6db5a43e2818a210729acbda"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-8220d26ab74c641c5865",
+    "location": {
+      "end": {
+        "column": 51,
+        "line": 596
+      },
+      "start": {
+        "column": 40,
+        "line": 596
+      }
+    },
+    "mutatedSourceSha256": "3b2f61b54755a10084d4159a436d63eca5fe4e14cb7dcfc1cfac10d54a0d3ad3",
+    "original": "padding: 0;",
+    "originalScreenshotRecheck": null,
+    "outcome": "RequiresFurtherOracleOrAdjudication",
+    "preLoginFixEditedSha256": "b198576ec1458c03443d9110accd19a2a8a9d0b377169da2495a5648c3fb7f63",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "BoundedActualObservationsOnly",
+    "rawObservation": null,
+    "reason": "All 30 real day labels fit and had the same glyph bounds across five additional complete-month scenarios. The matched browser rule on the edit sets native 1px vertical/6px horizontal padding. Opposing edges are symmetric and the observed glyphs remained centered, but the original zero interior padding contract is observably different in CSS.",
+    "remainingObservableDifferences": [
+      "A different native padding, font metric, or more constrained actual cell can clip content."
+    ],
+    "replacement": "",
+    "selector": ".cal-day",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-83a7876efd2b423a549d": {
+    "canonicalKey": "web/public/app.css#extra-83a7876efd2b423a549d",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "83ebe2c0c04145d041a26c65308f2faf5ec0e52fa6ee1f11b46fcf9ebcaff9b8",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      14101,
+      14113
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-targets.json",
+        "sha256": "391c97942eabb097e4014f75d428b4483aa2597572bdb73029dcca0d67dfe70e"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-83a7876efd2b423a549d",
+    "location": {
+      "end": {
+        "column": 75,
+        "line": 384
+      },
+      "start": {
+        "column": 63,
+        "line": 384
+      }
+    },
+    "mutatedSourceSha256": "7175f62095b78eda2d2b2f45489d4119a37238284e92a6368505eeb0837ddba8",
+    "original": "height: 1px;",
+    "originalScreenshotRecheck": null,
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "preLoginFixEditedSha256": "83ebe2c0c04145d041a26c65308f2faf5ec0e52fa6ee1f11b46fcf9ebcaff9b8",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "QualifiedPartialScopeWithExplicitDifference",
+    "rawObservation": null,
+    "reason": "The real age checkbox increased native height from 1px to 13px. A trusted click at the same ordinate hit the custom box before and after restoration, and the INPUT itself when edited. Both were inside the same native label and both focused and checked the same original control.",
+    "remainingObservableDifferences": [
+      "Exact DOM event target, native input height and assistive bounds differ, even with identical final checked state."
+    ],
+    "replacement": "",
+    "selector": ".checkbox__input",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-b4d61d16deb46ae10e0d": {
+    "canonicalKey": "web/public/app.css#extra-b4d61d16deb46ae10e0d",
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "9595caff0b427fc0a55dae105e3437de75e75afe85b11756e172558b70adeb62",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      18411,
+      18430
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-b4d61d16deb46ae10e0d",
+    "location": {
+      "end": {
+        "column": 66,
+        "line": 467
+      },
+      "start": {
+        "column": 47,
+        "line": 467
+      }
+    },
+    "mutatedSourceSha256": "77bf27c07adac9e31eb2ba6cf8bb1589147b57514f37b41f55eb8a92fa5ff53a",
+    "original": "color: var(--body);",
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "9595caff0b427fc0a55dae105e3437de75e75afe85b11756e172558b70adeb62",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-b4d61d16deb46ae10e0d.json",
+      "sha256": "eb0717d89a9bf5048642839d03e4254d1375a1400cc76eb51bd317587ffcef26"
+    },
+    "reason": "A cropped real inactive More action showed actual theme body ink in its glyphs. The edited frame displayed different ink and contained zero pixels of the required glyph color.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".more__item",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-bc06fcaf288ab6d24f2d": {
+    "canonicalKey": "web/public/app.css#extra-bc06fcaf288ab6d24f2d",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "05ab8f3b54915334d193134b74f746d76324be0497f701f523234b52b51bfdb1",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      17162,
+      17182
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": "Authored en/es desktop navigation, ordinary current face and Latin labels. Alternate font fallback with distinct line metrics, custom user styles or a new multiword/marked-up label are outside this proof.",
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-bc06fcaf288ab6d24f2d",
+    "location": {
+      "end": {
+        "column": 74,
+        "line": 442
+      },
+      "start": {
+        "column": 54,
+        "line": 442
+      }
+    },
+    "mutatedSourceSha256": "2f2490ca90715f1dffc6606a00e8830b475eb08c81bfb0bffba8ecd6893af7a5",
+    "original": "align-items: center;",
+    "originalScreenshotRecheck": null,
+    "outcome": "ScopedPresentationEquivalence",
+    "preLoginFixEditedSha256": "05ab8f3b54915334d193134b74f746d76324be0497f701f523234b52b51bfdb1",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ClosedWorldCascadeProof",
+    "rawObservation": null,
+    "reason": "Only App renders the shipping NavTabs. Its four same-class buttons use one 16px icon and one unbroken label each: Today/History/Patterns/Question or Hoy/Historial/Patrones/Pregunta. Every button on every wrapped line has the same font, line height, padding and border. Active/hover styles do not change those measurements. The auto-height nav has no cross-axis extra space, so center vs stretch yields the same item height and positions; compact layout hides it.",
+    "remainingObservableDifferences": [
+      "Authored en/es desktop navigation, ordinary current face and Latin labels. Alternate font fallback with distinct line metrics, custom user styles or a new multiword/marked-up label are outside this proof."
+    ],
+    "replacement": "",
+    "selector": ".nav-tabs",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-c9e24af7766e8321021b": {
+    "canonicalKey": "web/public/app.css#extra-c9e24af7766e8321021b",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "2cd26b1bb40016236381233d4b5f68b0f5d1b5f5f122b913bcd256506461a72f",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      17754,
+      17765
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-c9e24af7766e8321021b",
+    "location": {
+      "end": {
+        "column": 33,
+        "line": 452
+      },
+      "start": {
+        "column": 22,
+        "line": 452
+      }
+    },
+    "mutatedSourceSha256": "abbd242f11c2080b3781763d56b6805f0c5fb813f5af85df23aa5853f72e1f23",
+    "original": "flex: none;",
+    "originalScreenshotRecheck": null,
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "preLoginFixEditedSha256": "2cd26b1bb40016236381233d4b5f68b0f5d1b5f5f122b913bcd256506461a72f",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "QualifiedPartialScopeWithExplicitDifference",
+    "rawObservation": null,
+    "reason": "On real desktop navigation the fixed 16px icon stayed at its declared size for the observed auto-sized single-word controls. Compact navigation hides that primary strip; the visible More trigger uses the same class with a column and naturally sized height. Flex shrinking is dormant while each button has adequate space in its main axis.",
+    "remainingObservableDifferences": [
+      "The edit changes the icon\u2019s shrinkability. The bounded sufficient-space proof does not cover constrained global typography, arbitrary font replacements or all supported widths."
+    ],
+    "replacement": "",
+    "selector": ".nav-tabs__item svg",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-c9e8884e3ef0fb31e225": {
+    "canonicalKey": "web/public/app.css#extra-c9e8884e3ef0fb31e225",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "1cb0a338eb45a9e2b8bf474d09fe750dc5d90d7ecbde788048405308f3970b46",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      19879,
+      19893
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/cascade.json",
+        "sha256": "37eb5604e2e78c14ca54a9dfe0105307a532cb9da15914987cc81d19c1c05617"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-c9e8884e3ef0fb31e225",
+    "location": {
+      "end": {
+        "column": 16,
+        "line": 495
+      },
+      "start": {
+        "column": 2,
+        "line": 495
+      }
+    },
+    "mutatedSourceSha256": "d94b8dbf3bc5a71ec8ac09f365bc579a1b251ad2c57b580b9f089d5907800fc9",
+    "original": "display: flex;",
+    "originalScreenshotRecheck": null,
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "preLoginFixEditedSha256": "1cb0a338eb45a9e2b8bf474d09fe750dc5d90d7ecbde788048405308f3970b46",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "QualifiedPartialScopeWithExplicitDifference",
+    "rawObservation": null,
+    "reason": "The More-menu button already has class nav-tabs__item, which supplies display:inline-flex after the deletion; the edited inner formatting context remains flex. The compact trigger retains the vertical icon/label arrangement, gap, alignment and click behavior in the tested modes.",
+    "remainingObservableDifferences": [
+      "The outer display changes from block-level flex to inline-level flex. Baseline contribution, shrink-to-fit width and surrounding line-box placement are outside the inner-flex proof."
+    ],
+    "replacement": "",
+    "selector": ".bottom-nav .more > button",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-e6030ff8170e934895ad": {
+    "canonicalKey": "web/public/app.css#extra-e6030ff8170e934895ad",
+    "currentBehavioralDetection": true,
+    "currentEditedSha256": "8f057edde7a33f700477999618d4c2561e4953c9f43140b004f6843610d2bd9b",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      19051,
+      19063
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [],
+    "finitePublicCounterexample": true,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-e6030ff8170e934895ad",
+    "location": {
+      "end": {
+        "column": 61,
+        "line": 479
+      },
+      "start": {
+        "column": 49,
+        "line": 479
+      }
+    },
+    "mutatedSourceSha256": "c0d942365395275605e716628c171fe2616afb58fb78bf8acfd5b9d0d62d73eb",
+    "original": "z-index: 50;",
+    "originalScreenshotRecheck": null,
+    "outcome": "DetectedByMaintainedBrowserInteraction",
+    "preLoginFixEditedSha256": "8f057edde7a33f700477999618d4c2561e4953c9f43140b004f6843610d2bd9b",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "ActualExactRenderedOrTrustedInputCounterexample",
+    "rawObservation": {
+      "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-e6030ff8170e934895ad.json",
+      "sha256": "a75452493cf1484e7de5bface867b6a43b657f59e346fa3823a6fea311643c4e"
+    },
+    "reason": "At a 390\u00d7350 viewport, the same physical press reaches the Measures menu item above the sticky header only with the original stacking order. Edited CSS directs the press to the header; the action receives no trusted click.",
+    "remainingObservableDifferences": [
+      "Scoped to the real UI interaction or painted output in the recorded Chromium browser/viewport. No primary score rewrite."
+    ],
+    "replacement": "",
+    "selector": ".bottom-nav",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  },
+  "web/public/app.css#extra-f0be9c4a8a81a963b81a": {
+    "canonicalKey": "web/public/app.css#extra-f0be9c4a8a81a963b81a",
+    "currentBehavioralDetection": false,
+    "currentEditedSha256": "3aa22bd5e6d4065cbf26d1b537614543e014da5bdc97ebbdb7b3c888c9b81754",
+    "currentSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "currentUtf16Span": [
+      6965,
+      6985
+    ],
+    "earlierStageStatus": "RequiresFurtherOracleOrAdjudication",
+    "epochReview": "Existing unchanged web source and unchanged qualified interaction suite.",
+    "equivalenceScope": null,
+    "evidence": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/web-explore.json",
+        "sha256": "f6791a38ea6e39694ded980bbbd58abc9aeeaadd2e114196cb6312af08891d68"
+      }
+    ],
+    "finitePublicCounterexample": false,
+    "globalEquivalenceProven": false,
+    "group": "responsive-remaining",
+    "id": "extra-f0be9c4a8a81a963b81a",
+    "location": {
+      "end": {
+        "column": 37,
+        "line": 233
+      },
+      "start": {
+        "column": 17,
+        "line": 233
+      }
+    },
+    "mutatedSourceSha256": "082c34d0153a2e0b35aaa0fd2639487174525c660711ce0aac1340561a78e9f1",
+    "original": "align-items: center;",
+    "originalScreenshotRecheck": null,
+    "outcome": "PublicActionScopeWithOtherDifferences",
+    "preLoginFixEditedSha256": "3aa22bd5e6d4065cbf26d1b537614543e014da5bdc97ebbdb7b3c888c9b81754",
+    "preLoginFixSourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "proofStrength": "QualifiedPartialScopeWithExplicitDifference",
+    "rawObservation": null,
+    "reason": "The only production header has the fixed one-word Fathom brand next to Help. Brand markup explicitly uses an internally centered flex row. The observed stretch edit increased the transparent heading box from 30px to 38.39px while leaving its glyph/icon and Help label positions unchanged.",
+    "remainingObservableDifferences": [
+      "The heading\u2019s DOM and native accessibility rectangle is larger. Mouse targeting/selection on blank heading space, user typography and other arrangements are not rendered-equivalent globally."
+    ],
+    "replacement": "",
+    "selector": ".app-header",
+    "source": "web/public/app.css",
+    "sourceFiles": [
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/ui.tsx",
+        "sha256": "497103150478201d95b0737aa9339c02433ba5febfa5d94762492357270e3741"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/App.tsx",
+        "sha256": "567cc573e98e8ffa9c76ba75727716e62590b4db81bcff0ce42268f942a21941"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/History.tsx",
+        "sha256": "7688366e53e42f3afc5b11c65097e6a25d02fb7b9a30a19b1abfd6e696207c78"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/views/Entry.tsx",
+        "sha256": "52bb6e9e52afce47268e2be562b9192d5f52d5b6991a4fb387636d3085a27f19"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/en.ts",
+        "sha256": "f1057a7227b18149b652944a200eb0598bc69827702c6f810d89a9a939589f53"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/src/locales/es.ts",
+        "sha256": "09c72d85c954633d27625d535ed0f15ab6a8d0ab81f0725d05caeff61b0ac704"
+      },
+      {
+        "path": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/web/public/app.css",
+        "sha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7"
+      }
+    ],
+    "sourceSha256": "fca2a0b97a5485cb88fc517a89d92f5050826f78a7a6d2b000a8ff2eacba3fb2"
+  }
+}

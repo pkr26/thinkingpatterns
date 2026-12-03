@@ -1,0 +1,977 @@
+{
+  "scope": "Reviewed synthetic mutation and validation records. Historical paths inside preserved records are not live dependencies. Raw child logs and native build products are not included.",
+  "files": [
+    {
+      "file": "survivor-review.csv.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/survivor-review.csv",
+      "bytes": 1442811,
+      "sha256": "c435eb44d3f2e0b7aad4083cc604d275b75d51af5363a35881d62e1bd5727479",
+      "gzip": true,
+      "originalSha256": "aab9087e6c34b8d88a84ee263856fb08b55c3a91a5e66bdcaa97e69c9c53653c",
+      "uncompressedSha256": "aab9087e6c34b8d88a84ee263856fb08b55c3a91a5e66bdcaa97e69c9c53653c"
+    },
+    {
+      "file": "survivor-review.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/survivor-review.jsonl",
+      "bytes": 2011492,
+      "sha256": "f80da20e02683901b22f14395952668b1e03887a4f1bea41163e2329d8e4dcd6",
+      "gzip": true,
+      "originalSha256": "f0aeeca617dd7a1591ea04a422b48cd4b390f33f4321223ee94ee62c5cfdc80d",
+      "uncompressedSha256": "f0aeeca617dd7a1591ea04a422b48cd4b390f33f4321223ee94ee62c5cfdc80d"
+    },
+    {
+      "file": "input-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/input-decisions.jsonl",
+      "bytes": 2494342,
+      "sha256": "1dd8df2909e91d457b8df56413ff9e1d3058d565aedcfe88d4569a413becd912",
+      "gzip": true,
+      "originalSha256": "9882d1f9f1c26c96ac55e091a5598dd90f0501f77593db02ac967eb0023b4dc1",
+      "uncompressedSha256": "9882d1f9f1c26c96ac55e091a5598dd90f0501f77593db02ac967eb0023b4dc1"
+    },
+    {
+      "file": "primary-results.jsonl.gz",
+      "originalPath": ".tools/frontend-full-mutation-2026-12-01/results.jsonl.gz",
+      "bytes": 8305289,
+      "sha256": "a86300016d1003106f38f9c51f299be09873da28b2c9355bbd62662d2b20cdef",
+      "gzip": true,
+      "originalSha256": "a86300016d1003106f38f9c51f299be09873da28b2c9355bbd62662d2b20cdef",
+      "uncompressedSha256": "bed13f4ba7c5a696a6f67517b9bd5dd374aabf1866dff45d11c38e1ae8552b8a"
+    },
+    {
+      "file": "primary-canonical.jsonl.gz",
+      "originalPath": ".tools/frontend-full-mutation-2026-12-01/global-primary.jsonl",
+      "bytes": 6409093,
+      "sha256": "6a88147756ec35382241c9d62f4a4ed5af2cb2af3f44cad5af62fe221deb427c",
+      "gzip": true,
+      "originalSha256": "549ec2cca464d9d92f578801132b3c63183131e08a4f7d6daa17eead60e12a54",
+      "uncompressedSha256": "549ec2cca464d9d92f578801132b3c63183131e08a4f7d6daa17eead60e12a54"
+    },
+    {
+      "file": "evidence/primary-summary.json",
+      "originalPath": ".tools/frontend-full-mutation-2026-12-01/summary.json",
+      "bytes": 97000,
+      "sha256": "90c76b8cf2a5fb32c885c6204a8eabe2234230a127a05370fc2baefb4c500826",
+      "gzip": false,
+      "originalSha256": "90c76b8cf2a5fb32c885c6204a8eabe2234230a127a05370fc2baefb4c500826",
+      "uncompressedSha256": "90c76b8cf2a5fb32c885c6204a8eabe2234230a127a05370fc2baefb4c500826"
+    },
+    {
+      "file": "evidence/final-review-summary.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/review-summary.json",
+      "bytes": 13683,
+      "sha256": "01d3679d7b0cc60c457576ee37d43f84ddc78113c72fbcee097c09e6812596d3",
+      "gzip": false,
+      "originalSha256": "01d3679d7b0cc60c457576ee37d43f84ddc78113c72fbcee097c09e6812596d3",
+      "uncompressedSha256": "01d3679d7b0cc60c457576ee37d43f84ddc78113c72fbcee097c09e6812596d3"
+    },
+    {
+      "file": "evidence/initial-working-tree.patch.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/baseline.patch",
+      "bytes": 2860,
+      "sha256": "145818cad1ce6871918fcc52e3bc5c808b2cfdabd25ef160119e8141ea2a83ea",
+      "gzip": true,
+      "originalSha256": "1686cc3d4616e9a8803f684c7ae1bcc51d4cff1aa59b7523e2753200eaa6d82a",
+      "uncompressedSha256": "1686cc3d4616e9a8803f684c7ae1bcc51d4cff1aa59b7523e2753200eaa6d82a"
+    },
+    {
+      "file": "evidence/validation-summary.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/validation-summary.json",
+      "bytes": 112272,
+      "sha256": "677daed88847a7d6f0b69eb82cf9e9b337b13d8293a5717ea61a5d82fe474764",
+      "gzip": false,
+      "originalSha256": "677daed88847a7d6f0b69eb82cf9e9b337b13d8293a5717ea61a5d82fe474764",
+      "uncompressedSha256": "677daed88847a7d6f0b69eb82cf9e9b337b13d8293a5717ea61a5d82fe474764"
+    },
+    {
+      "file": "evidence/android/current-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/android/current-decisions.jsonl",
+      "bytes": 20960,
+      "sha256": "56f34bb49583ed1d7dab753b7f872c6081beebc0a5b6eb8ee8c6f7ee4e29e5d5",
+      "gzip": true,
+      "originalSha256": "0c89d485a31a43c314cf47879fe9f9af0cab838e2e757bb5c89685feec3df0ff",
+      "uncompressedSha256": "0c89d485a31a43c314cf47879fe9f9af0cab838e2e757bb5c89685feec3df0ff"
+    },
+    {
+      "file": "evidence/android/followup-103/current-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/android/followup-103/current-decisions.jsonl",
+      "bytes": 31301,
+      "sha256": "bcd2c941aec8a4531e417fc652b60f4a7eed91e43c63763e7114f474a59a1018",
+      "gzip": true,
+      "originalSha256": "45cb5a7a8df8d726004634311c6b93cc6f97ca6cd45ce70fbe060aefacbb4bf7",
+      "uncompressedSha256": "45cb5a7a8df8d726004634311c6b93cc6f97ca6cd45ce70fbe060aefacbb4bf7"
+    },
+    {
+      "file": "evidence/android/launch-lifecycle-replay/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/android/launch-lifecycle-replay/results.jsonl",
+      "bytes": 7490,
+      "sha256": "315e612318ce186ed94befdbe821483ccb703f988d9b3a31a85eb4140141850f",
+      "gzip": false,
+      "originalSha256": "315e612318ce186ed94befdbe821483ccb703f988d9b3a31a85eb4140141850f",
+      "uncompressedSha256": "315e612318ce186ed94befdbe821483ccb703f988d9b3a31a85eb4140141850f"
+    },
+    {
+      "file": "evidence/android/refined-device-replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/android/refined-device-replays/results.jsonl",
+      "bytes": 10968,
+      "sha256": "fe85aaa24c02e30f54fc30b8142b1d54866b211a868a62d796204f7a0ced1bcd",
+      "gzip": true,
+      "originalSha256": "f642e3bd23315d12bc9f0c0a914a7b146a843e7e154e404c45021c14f5bf58e5",
+      "uncompressedSha256": "f642e3bd23315d12bc9f0c0a914a7b146a843e7e154e404c45021c14f5bf58e5"
+    },
+    {
+      "file": "evidence/android/replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/android/replays/results.jsonl",
+      "bytes": 37754,
+      "sha256": "a1003038142549d2c5f4136569aedf46919bfba8b38d6e092edcfabec826168b",
+      "gzip": true,
+      "originalSha256": "63c6c583740039e1722df9f8d5d30ea2b84e9b1c94f3f611c141ee436081b78f",
+      "uncompressedSha256": "63c6c583740039e1722df9f8d5d30ea2b84e9b1c94f3f611c141ee436081b78f"
+    },
+    {
+      "file": "evidence/brace-export-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/brace-export-followup/decisions.jsonl",
+      "bytes": 106203,
+      "sha256": "c310f355a977a732db481991ac935a6835bcd18e6e275848e70f5d0b1d6e1517",
+      "gzip": true,
+      "originalSha256": "c48e2663bed92554a21f20f464341fd26333d498cca3fde6b058589a119d09ff",
+      "uncompressedSha256": "c48e2663bed92554a21f20f464341fd26333d498cca3fde6b058589a119d09ff"
+    },
+    {
+      "file": "evidence/browser-startup/complete.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser-startup/complete.json",
+      "bytes": 16816,
+      "sha256": "00fab480cc84c394cb2e0ffd1ffe2020411d8a34428096d1dcaf4cb00a98837c",
+      "gzip": false,
+      "originalSha256": "00fab480cc84c394cb2e0ffd1ffe2020411d8a34428096d1dcaf4cb00a98837c",
+      "uncompressedSha256": "00fab480cc84c394cb2e0ffd1ffe2020411d8a34428096d1dcaf4cb00a98837c"
+    },
+    {
+      "file": "evidence/browser/current-independent-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/current-independent-verification.json",
+      "bytes": 8375,
+      "sha256": "27f0966d726c6ddf69aaca6dd2106792d67721c600d3f260af398408eedab616",
+      "gzip": false,
+      "originalSha256": "27f0966d726c6ddf69aaca6dd2106792d67721c600d3f260af398408eedab616",
+      "uncompressedSha256": "27f0966d726c6ddf69aaca6dd2106792d67721c600d3f260af398408eedab616"
+    },
+    {
+      "file": "evidence/browser/gallery-final-row-review/review.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/gallery-final-row-review/review.json",
+      "bytes": 3184,
+      "sha256": "12e543f3c0d9b5d1939d8d579bdc9cd9f30443ade8b6ac99a29e48441d2c12c6",
+      "gzip": false,
+      "originalSha256": "12e543f3c0d9b5d1939d8d579bdc9cd9f30443ade8b6ac99a29e48441d2c12c6",
+      "uncompressedSha256": "12e543f3c0d9b5d1939d8d579bdc9cd9f30443ade8b6ac99a29e48441d2c12c6"
+    },
+    {
+      "file": "evidence/browser/interaction-after-action-rows/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/join.json",
+      "bytes": 144985,
+      "sha256": "f7bcae0b73e56ee15b29e88d02e23b1814a108d985e662e67763e8262615dab6",
+      "gzip": false,
+      "originalSha256": "f7bcae0b73e56ee15b29e88d02e23b1814a108d985e662e67763e8262615dab6",
+      "uncompressedSha256": "f7bcae0b73e56ee15b29e88d02e23b1814a108d985e662e67763e8262615dab6"
+    },
+    {
+      "file": "evidence/browser/interaction-followup/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json",
+      "bytes": 120463,
+      "sha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f",
+      "gzip": false,
+      "originalSha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f",
+      "uncompressedSha256": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f"
+    },
+    {
+      "file": "evidence/browser/portal-action-label-followup/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/join.json",
+      "bytes": 33272,
+      "sha256": "127d078ce1ace035d2cf0a5af723f4e3ed7e0ec3f312313e51151a2342ae16d2",
+      "gzip": false,
+      "originalSha256": "127d078ce1ace035d2cf0a5af723f4e3ed7e0ec3f312313e51151a2342ae16d2",
+      "uncompressedSha256": "127d078ce1ace035d2cf0a5af723f4e3ed7e0ec3f312313e51151a2342ae16d2"
+    },
+    {
+      "file": "evidence/browser/portal-current-responsive/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-current-responsive/results.jsonl",
+      "bytes": 69637,
+      "sha256": "95cb4da8c9280042c16817f61c95b86ce633da8b5a794b5d0c4c15a817854eec",
+      "gzip": true,
+      "originalSha256": "059ab7866d4d5ad9887c914f7f6b5865496491a1ac5096f2e222f11ed706bba9",
+      "uncompressedSha256": "059ab7866d4d5ad9887c914f7f6b5865496491a1ac5096f2e222f11ed706bba9"
+    },
+    {
+      "file": "evidence/browser/portal-final-reviewed-action-rows/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/results.jsonl",
+      "bytes": 69783,
+      "sha256": "e088ba3a8fd9a10c51b79f8f3e9cba5933776903be715c7c7a83de40a9d2434b",
+      "gzip": true,
+      "originalSha256": "c11e57a4a17c3fff4b36bae5e990aff39f667b6b7deb6ac186222fe371552163",
+      "uncompressedSha256": "c11e57a4a17c3fff4b36bae5e990aff39f667b6b7deb6ac186222fe371552163"
+    },
+    {
+      "file": "evidence/browser/portal-final/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-final/results.jsonl",
+      "bytes": 47360,
+      "sha256": "a4aaa1a6bd504319c308cded4d303945e3dde7d5a424df12c6a6aeedc10e8b39",
+      "gzip": true,
+      "originalSha256": "bafb9d0d833864665dd11b07585176eef86c57c5d1f9a2d27eb073758dd8123b",
+      "uncompressedSha256": "bafb9d0d833864665dd11b07585176eef86c57c5d1f9a2d27eb073758dd8123b"
+    },
+    {
+      "file": "evidence/browser/portal-login-repaired/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-login-repaired/results.jsonl",
+      "bytes": 69329,
+      "sha256": "83404feda0fc99b1fd34e7d41512166446cd57e94cd7b533d6370e7ccf3b7833",
+      "gzip": true,
+      "originalSha256": "2471a17c5453a8ab15658b97213b53c220fdff2e6b5bfc1c63653e81dd6cd161",
+      "uncompressedSha256": "2471a17c5453a8ab15658b97213b53c220fdff2e6b5bfc1c63653e81dd6cd161"
+    },
+    {
+      "file": "evidence/browser/portal-old-image-recheck/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-old-image-recheck/results.jsonl",
+      "bytes": 11682,
+      "sha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49",
+      "gzip": false,
+      "originalSha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49",
+      "uncompressedSha256": "042dc79c6e9959b8a4e945a93aea1532fe26f85b36a3f421082df15c3edd7f49"
+    },
+    {
+      "file": "evidence/browser/presentation-current-final/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/presentation-current-final/decisions.jsonl",
+      "bytes": 72647,
+      "sha256": "1c95589f8d5ce71439dfd11e03d0b21441ef8c32560bd259962326b572e63361",
+      "gzip": true,
+      "originalSha256": "cf39d171a592ff37cfec59c1e7436a1b39e5674548f576c2b3648faaac6b9fb7",
+      "uncompressedSha256": "cf39d171a592ff37cfec59c1e7436a1b39e5674548f576c2b3648faaac6b9fb7"
+    },
+    {
+      "file": "evidence/browser/presentation-final-action-rows/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/presentation-final-action-rows/decisions.jsonl",
+      "bytes": 145996,
+      "sha256": "a98cc8b99f43c59378b2de4e3424a598d95b73feeafa2073532ecd7821108ed3",
+      "gzip": false,
+      "originalSha256": "a98cc8b99f43c59378b2de4e3424a598d95b73feeafa2073532ecd7821108ed3",
+      "uncompressedSha256": "a98cc8b99f43c59378b2de4e3424a598d95b73feeafa2073532ecd7821108ed3"
+    },
+    {
+      "file": "evidence/browser/responsive-after-action-rows/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/join.json",
+      "bytes": 48073,
+      "sha256": "f68c43e0e3034b0dd7d8fc25f821832765b2e28702accaf9862dc4abe9965532",
+      "gzip": false,
+      "originalSha256": "f68c43e0e3034b0dd7d8fc25f821832765b2e28702accaf9862dc4abe9965532",
+      "uncompressedSha256": "f68c43e0e3034b0dd7d8fc25f821832765b2e28702accaf9862dc4abe9965532"
+    },
+    {
+      "file": "evidence/browser/responsive-after-password-reflow/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-password-reflow/join.json",
+      "bytes": 43569,
+      "sha256": "6b09fecd00634cb9ef38e9329e1af7b3ac301d2cc3dba45c178a902ce3c10deb",
+      "gzip": false,
+      "originalSha256": "6b09fecd00634cb9ef38e9329e1af7b3ac301d2cc3dba45c178a902ce3c10deb",
+      "uncompressedSha256": "6b09fecd00634cb9ef38e9329e1af7b3ac301d2cc3dba45c178a902ce3c10deb"
+    },
+    {
+      "file": "evidence/browser/responsive-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-followup/decisions.jsonl",
+      "bytes": 31730,
+      "sha256": "e42e76205bfe08aa72e8ea6ad15f959068b342c2f9fe9fba20953d7911ba4b93",
+      "gzip": true,
+      "originalSha256": "0819d1f115e5b2869f580ad8cc8d078aac59b7ca67c30bed2afa548b4ccfa9a6",
+      "uncompressedSha256": "0819d1f115e5b2869f580ad8cc8d078aac59b7ca67c30bed2afa548b4ccfa9a6"
+    },
+    {
+      "file": "evidence/browser/survivor-audit/final-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/survivor-audit/final-decisions.jsonl",
+      "bytes": 112492,
+      "sha256": "5fba9d8258f4fa005a4fdbf123bffa73fc95eaea530cdadb734623cc72a10171",
+      "gzip": true,
+      "originalSha256": "3d6a6f554b5e6c3d46dcac5b55efcba1f4be79705d2147df16ebc67c362901cc",
+      "uncompressedSha256": "3d6a6f554b5e6c3d46dcac5b55efcba1f4be79705d2147df16ebc67c362901cc"
+    },
+    {
+      "file": "evidence/browser/token-contract/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/token-contract/results.jsonl",
+      "bytes": 78411,
+      "sha256": "4cae4d6a7aa8c55b7bb163ad1aab454850f51dcfc0724b431d22f46d31afcede",
+      "gzip": false,
+      "originalSha256": "4cae4d6a7aa8c55b7bb163ad1aab454850f51dcfc0724b431d22f46d31afcede",
+      "uncompressedSha256": "4cae4d6a7aa8c55b7bb163ad1aab454850f51dcfc0724b431d22f46d31afcede"
+    },
+    {
+      "file": "evidence/browser/web-current-responsive/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/results.jsonl",
+      "bytes": 156259,
+      "sha256": "c2c69f145c4f65e609796095619b91f00b71e2b876e2c095de1aff78a61a24f0",
+      "gzip": true,
+      "originalSha256": "eaf67ea885a54076c1a51f175dc50649e3cbbe2bc1b46b7814750f720018a8c0",
+      "uncompressedSha256": "eaf67ea885a54076c1a51f175dc50649e3cbbe2bc1b46b7814750f720018a8c0"
+    },
+    {
+      "file": "evidence/browser/web-final/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/web-final/results.jsonl",
+      "bytes": 108142,
+      "sha256": "2131a3f4b4a7eeb5aeea9d26d1da357445ebc979278920228a8e0edeb75a4d92",
+      "gzip": true,
+      "originalSha256": "a8313a49735c827696d82fd9401bc82aac194acc93ce7d525fec3c2b7f4ae783",
+      "uncompressedSha256": "a8313a49735c827696d82fd9401bc82aac194acc93ce7d525fec3c2b7f4ae783"
+    },
+    {
+      "file": "evidence/browser/web-old-image-recheck/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/web-old-image-recheck/results.jsonl",
+      "bytes": 25396,
+      "sha256": "00f48fb27741506c23f16596809fff235be0bd05f58aabe9f899dd7d0010165a",
+      "gzip": false,
+      "originalSha256": "00f48fb27741506c23f16596809fff235be0bd05f58aabe9f899dd7d0010165a",
+      "uncompressedSha256": "00f48fb27741506c23f16596809fff235be0bd05f58aabe9f899dd7d0010165a"
+    },
+    {
+      "file": "evidence/browser/web-withdrawn-followup/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/web-withdrawn-followup/join.json",
+      "bytes": 90675,
+      "sha256": "0a15402a7e02ad81bd956554a05bad4fc62c0b32ec8d1d991ae87b9e9e3ce751",
+      "gzip": false,
+      "originalSha256": "0a15402a7e02ad81bd956554a05bad4fc62c0b32ec8d1d991ae87b9e9e3ce751",
+      "uncompressedSha256": "0a15402a7e02ad81bd956554a05bad4fc62c0b32ec8d1d991ae87b9e9e3ce751"
+    },
+    {
+      "file": "evidence/browser/webkit-followup/join.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/webkit-followup/join.json",
+      "bytes": 4167,
+      "sha256": "91089fab02da9dfd3ecaab042303b57584958449ca568263ec75c8abf4be202e",
+      "gzip": false,
+      "originalSha256": "91089fab02da9dfd3ecaab042303b57584958449ca568263ec75c8abf4be202e",
+      "uncompressedSha256": "91089fab02da9dfd3ecaab042303b57584958449ca568263ec75c8abf4be202e"
+    },
+    {
+      "file": "evidence/browser/webkit-form-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/webkit-form-followup/decisions.jsonl",
+      "bytes": 28922,
+      "sha256": "54dc184083f118dc75d6dc2b4f4479c0ba82e245e858cd5590a37dc89856a984",
+      "gzip": false,
+      "originalSha256": "54dc184083f118dc75d6dc2b4f4479c0ba82e245e858cd5590a37dc89856a984",
+      "uncompressedSha256": "54dc184083f118dc75d6dc2b4f4479c0ba82e245e858cd5590a37dc89856a984"
+    },
+    {
+      "file": "evidence/canonical-input-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/canonical-input-verification.json",
+      "bytes": 882,
+      "sha256": "57236ef9285b850f5e2d62de9954190d7afd6407c1becbf4e3037e59fa17dd43",
+      "gzip": false,
+      "originalSha256": "57236ef9285b850f5e2d62de9954190d7afd6407c1becbf4e3037e59fa17dd43",
+      "uncompressedSha256": "57236ef9285b850f5e2d62de9954190d7afd6407c1becbf4e3037e59fa17dd43"
+    },
+    {
+      "file": "evidence/ci-local-validation.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/ci-local-validation.json",
+      "bytes": 7356,
+      "sha256": "4166ac572156579d9dec4228d4e02bd39eef0aa2e68f97b473b97de5606f6e77",
+      "gzip": false,
+      "originalSha256": "4166ac572156579d9dec4228d4e02bd39eef0aa2e68f97b473b97de5606f6e77",
+      "uncompressedSha256": "4166ac572156579d9dec4228d4e02bd39eef0aa2e68f97b473b97de5606f6e77"
+    },
+    {
+      "file": "evidence/delivery-gates-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/delivery-gates-followup/decisions.jsonl",
+      "bytes": 32193,
+      "sha256": "efb21d949d1ab32abeb20b819be1fd9352d33e4c40abc7d39adab5573bf6f4ca",
+      "gzip": true,
+      "originalSha256": "1400de91850f7233be2380ff4acc5d7ce40b20020920c682786f75c0ca4fe02c",
+      "uncompressedSha256": "1400de91850f7233be2380ff4acc5d7ce40b20020920c682786f75c0ca4fe02c"
+    },
+    {
+      "file": "evidence/delivery-gates-followup/native-history/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/delivery-gates-followup/native-history/decisions.jsonl",
+      "bytes": 135859,
+      "sha256": "352dea613af896470f1a0ac6b2b6c796e0e382807b3ff67642279375f5de0ece",
+      "gzip": true,
+      "originalSha256": "1786c213937c4527aa48d931a7445a260b6130c89b3ff9900f6070208a52f605",
+      "uncompressedSha256": "1786c213937c4527aa48d931a7445a260b6130c89b3ff9900f6070208a52f605"
+    },
+    {
+      "file": "evidence/export-budget-tty-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/export-budget-tty-followup/decisions.jsonl",
+      "bytes": 44082,
+      "sha256": "72fb59692c9fd3318ec6dea8ec491eb993e32b5d4b930d8a4a32896ad9233340",
+      "gzip": false,
+      "originalSha256": "72fb59692c9fd3318ec6dea8ec491eb993e32b5d4b930d8a4a32896ad9233340",
+      "uncompressedSha256": "72fb59692c9fd3318ec6dea8ec491eb993e32b5d4b930d8a4a32896ad9233340"
+    },
+    {
+      "file": "evidence/final-cross-shard-verification.json.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/final-cross-shard-verification.json",
+      "bytes": 135807,
+      "sha256": "8b416285beccbf16fb972fc6d6b1adf50b6a9e2321783f6cc7d6ffcc68a4f04d",
+      "gzip": true,
+      "originalSha256": "b1a51c69ebef4ad707f4638717604ad3564a7b312b043b21d2a229bdabce6f7c",
+      "uncompressedSha256": "b1a51c69ebef4ad707f4638717604ad3564a7b312b043b21d2a229bdabce6f7c"
+    },
+    {
+      "file": "evidence/final-followup-independent-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/final-followup-independent-verification.json",
+      "bytes": 123572,
+      "sha256": "5b97631e8c3b92c580d663e6c239efa75cd45de4b9d3b9d348fbf5b016ec558d",
+      "gzip": false,
+      "originalSha256": "5b97631e8c3b92c580d663e6c239efa75cd45de4b9d3b9d348fbf5b016ec558d",
+      "uncompressedSha256": "5b97631e8c3b92c580d663e6c239efa75cd45de4b9d3b9d348fbf5b016ec558d"
+    },
+    {
+      "file": "evidence/final-validation/mobile-after-purpose-receipt.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/final-validation/mobile-after-purpose-receipt.json",
+      "bytes": 78682,
+      "sha256": "60e5f9e9d3a4730910fc8783ccd591a4e709db60e7382f2a581a77e92adc7b17",
+      "gzip": false,
+      "originalSha256": "60e5f9e9d3a4730910fc8783ccd591a4e709db60e7382f2a581a77e92adc7b17",
+      "uncompressedSha256": "60e5f9e9d3a4730910fc8783ccd591a4e709db60e7382f2a581a77e92adc7b17"
+    },
+    {
+      "file": "evidence/final-validation/portal-final-action-rows.json.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/final-validation/portal-final-action-rows.json",
+      "bytes": 189607,
+      "sha256": "538b7f8e6251e6caf400dd16cdd09b82f48d3fba74507c5fc872deb1c4324d59",
+      "gzip": true,
+      "originalSha256": "6e9f9236586bd2adb0b3ac1858c5c526ed6165737caf21834c0bf7b5f70fa6d8",
+      "uncompressedSha256": "6e9f9236586bd2adb0b3ac1858c5c526ed6165737caf21834c0bf7b5f70fa6d8"
+    },
+    {
+      "file": "evidence/forge-final-boundaries/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/forge-final-boundaries/decisions.jsonl",
+      "bytes": 31526,
+      "sha256": "a7d442325acef96790eb35b777c5ea00e24d1aeb336a947e7f095cd6c002323f",
+      "gzip": false,
+      "originalSha256": "a7d442325acef96790eb35b777c5ea00e24d1aeb336a947e7f095cd6c002323f",
+      "uncompressedSha256": "a7d442325acef96790eb35b777c5ea00e24d1aeb336a947e7f095cd6c002323f"
+    },
+    {
+      "file": "evidence/forge-independent-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/forge-independent-verification.json",
+      "bytes": 73625,
+      "sha256": "f32c1e1caf9ab00cb96e4365606a8fd97ecdb64a3e125b9be24352390d30edb8",
+      "gzip": false,
+      "originalSha256": "f32c1e1caf9ab00cb96e4365606a8fd97ecdb64a3e125b9be24352390d30edb8",
+      "uncompressedSha256": "f32c1e1caf9ab00cb96e4365606a8fd97ecdb64a3e125b9be24352390d30edb8"
+    },
+    {
+      "file": "evidence/forge-interop-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/forge-interop-followup/decisions.jsonl",
+      "bytes": 74116,
+      "sha256": "c19dcfa3c8c3cc44b10cb84c83c9ff49036ba249e9b5a5cca5422fb88814e505",
+      "gzip": true,
+      "originalSha256": "647b5e208f791960ced08c79e0c8a58776cba46d515ad0324179b4439a428b83",
+      "uncompressedSha256": "647b5e208f791960ced08c79e0c8a58776cba46d515ad0324179b4439a428b83"
+    },
+    {
+      "file": "evidence/forge-public-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/forge-public-followup/decisions.jsonl",
+      "bytes": 184125,
+      "sha256": "d4390ab421ef219d829adf31f6a8814f662039811217b4888fe35eac191ee46d",
+      "gzip": true,
+      "originalSha256": "704978dc20b9836eefdd185d7f3b9ecf1ce236a66344e29143b4cd77f3b06415",
+      "uncompressedSha256": "704978dc20b9836eefdd185d7f3b9ecf1ce236a66344e29143b4cd77f3b06415"
+    },
+    {
+      "file": "evidence/forge-public-independent-verification.json.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/forge-public-independent-verification.json",
+      "bytes": 62053,
+      "sha256": "cd618d98c0fdd9192a11d513a53c10d859dc7047809dd5da7cc50e4ea7cd9644",
+      "gzip": true,
+      "originalSha256": "61fcd617e84cefb44d14f954349672f205887027032c2cf5cf76cc3a5ce80de6",
+      "uncompressedSha256": "61fcd617e84cefb44d14f954349672f205887027032c2cf5cf76cc3a5ce80de6"
+    },
+    {
+      "file": "evidence/input-manifest.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/input-manifest.json",
+      "bytes": 1063,
+      "sha256": "1c13dc85317169f8e6ac11fbcc865b1b1e4a9465a3db44f8922da6e0a6c781f7",
+      "gzip": false,
+      "originalSha256": "1c13dc85317169f8e6ac11fbcc865b1b1e4a9465a3db44f8922da6e0a6c781f7",
+      "uncompressedSha256": "1c13dc85317169f8e6ac11fbcc865b1b1e4a9465a3db44f8922da6e0a6c781f7"
+    },
+    {
+      "file": "evidence/mobile-portal-current-independent-verification.json.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/mobile-portal-current-independent-verification.json",
+      "bytes": 167231,
+      "sha256": "4136e8d0a16e7002669fa9da0c24264a0d4fe40c488a70e28cc626b826bb0039",
+      "gzip": true,
+      "originalSha256": "932fa956140d5df777ad514cd75b37574c6bc8be5a8c2340e52d937156ba12bc",
+      "uncompressedSha256": "932fa956140d5df777ad514cd75b37574c6bc8be5a8c2340e52d937156ba12bc"
+    },
+    {
+      "file": "evidence/mobile-portal-runtime/current-effective-join.json.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/mobile-portal-runtime/current-effective-join.json",
+      "bytes": 391634,
+      "sha256": "df989c0de75e922f5ec797fcdc17227f90ba9a6ba3523faeebca0e25f2233e8a",
+      "gzip": true,
+      "originalSha256": "9746aac18b3fd07486b5aed9cd1506f819d8fe95cd65f600ee94387598b0afc0",
+      "uncompressedSha256": "9746aac18b3fd07486b5aed9cd1506f819d8fe95cd65f600ee94387598b0afc0"
+    },
+    {
+      "file": "evidence/mobile-portal-runtime/remediation-ledger.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/mobile-portal-runtime/remediation-ledger.jsonl",
+      "bytes": 607303,
+      "sha256": "b146e5f594818231c9aca5f848fe39f10235eac5d75ce59c47c09785a21175d5",
+      "gzip": true,
+      "originalSha256": "46b9b978b1f7394ba290caaff61e4faca6a8d9478c0255bbaf1f60cb5f672184",
+      "uncompressedSha256": "46b9b978b1f7394ba290caaff61e4faca6a8d9478c0255bbaf1f60cb5f672184"
+    },
+    {
+      "file": "evidence/native-android-independent-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native-android-independent-verification.json",
+      "bytes": 64599,
+      "sha256": "90a3ae4e6cbeb3e58c2f0563f886ec67814b82aa22877d98598079e25e6f2cbc",
+      "gzip": false,
+      "originalSha256": "90a3ae4e6cbeb3e58c2f0563f886ec67814b82aa22877d98598079e25e6f2cbc",
+      "uncompressedSha256": "90a3ae4e6cbeb3e58c2f0563f886ec67814b82aa22877d98598079e25e6f2cbc"
+    },
+    {
+      "file": "evidence/native-health-purpose-followup/final-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native-health-purpose-followup/final-decisions.jsonl",
+      "bytes": 125359,
+      "sha256": "ce4a78ee4140d70f3fa6ebfe6a3ca7dd8b28983756d609e5ff32f0072b2f43bc",
+      "gzip": true,
+      "originalSha256": "fb2c9e428231caeece5cf0679c7ba1448e24e6803e745e62016eb43628c179f5",
+      "uncompressedSha256": "fb2c9e428231caeece5cf0679c7ba1448e24e6803e745e62016eb43628c179f5"
+    },
+    {
+      "file": "evidence/native/asset-catalog-qualified/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/asset-catalog-qualified/decisions.jsonl",
+      "bytes": 19281,
+      "sha256": "e6fb2a4976997abc02808ece9623d1a49a7804abcc70522c963e9a01ad26988b",
+      "gzip": false,
+      "originalSha256": "e6fb2a4976997abc02808ece9623d1a49a7804abcc70522c963e9a01ad26988b",
+      "uncompressedSha256": "e6fb2a4976997abc02808ece9623d1a49a7804abcc70522c963e9a01ad26988b"
+    },
+    {
+      "file": "evidence/native/bundle-dispatch-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/bundle-dispatch-followup/decisions.jsonl",
+      "bytes": 19000,
+      "sha256": "aebfa86e428934d12ab872297b518eff2f5f235b8ce22cc232b2290e15444c0f",
+      "gzip": false,
+      "originalSha256": "aebfa86e428934d12ab872297b518eff2f5f235b8ce22cc232b2290e15444c0f",
+      "uncompressedSha256": "aebfa86e428934d12ab872297b518eff2f5f235b8ce22cc232b2290e15444c0f"
+    },
+    {
+      "file": "evidence/native/cold-capture-followup/final-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/cold-capture-followup/final-verification.json",
+      "bytes": 6838,
+      "sha256": "f0957a3ec31864c597222fd976f37d80da0d38d99770f5ec48fa829734b51227",
+      "gzip": false,
+      "originalSha256": "f0957a3ec31864c597222fd976f37d80da0d38d99770f5ec48fa829734b51227",
+      "uncompressedSha256": "f0957a3ec31864c597222fd976f37d80da0d38d99770f5ec48fa829734b51227"
+    },
+    {
+      "file": "evidence/native/cold-capture-followup/maintained-command/complete.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/cold-capture-followup/maintained-command/complete.json",
+      "bytes": 5624,
+      "sha256": "e4822067a631298fe7c36d5b914f5afe0b72a40d2950272004220a2dd9a99d8e",
+      "gzip": false,
+      "originalSha256": "e4822067a631298fe7c36d5b914f5afe0b72a40d2950272004220a2dd9a99d8e",
+      "uncompressedSha256": "e4822067a631298fe7c36d5b914f5afe0b72a40d2950272004220a2dd9a99d8e"
+    },
+    {
+      "file": "evidence/native/config-replays/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/config-replays/decisions.jsonl",
+      "bytes": 25120,
+      "sha256": "dc97d01296d85d81bbe637bc94ecf3794fbfb1884c5df945cb6d73f27348a528",
+      "gzip": true,
+      "originalSha256": "53dc351d4425cb18522ddf43764e090257080dc0ebda8509458c8393823fe4c4",
+      "uncompressedSha256": "53dc351d4425cb18522ddf43764e090257080dc0ebda8509458c8393823fe4c4"
+    },
+    {
+      "file": "evidence/native/config-scope-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/config-scope-followup/decisions.jsonl",
+      "bytes": 29292,
+      "sha256": "67c856eed3f68c430fa1ad6d081441a84943d48b58bd45c0f05161507dc94a6f",
+      "gzip": true,
+      "originalSha256": "eb6faa2eeaab094927e22516d47d43bbce66875f2ac2460b68286120d294a4d1",
+      "uncompressedSha256": "eb6faa2eeaab094927e22516d47d43bbce66875f2ac2460b68286120d294a4d1"
+    },
+    {
+      "file": "evidence/native/durable-final-listener-command/receipt.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/durable-final-listener-command/receipt.json",
+      "bytes": 5350,
+      "sha256": "14e7416d83b3985290fe2ada2681e1787bf5e345a06c3b0437d43b4ca2a187b7",
+      "gzip": false,
+      "originalSha256": "14e7416d83b3985290fe2ada2681e1787bf5e345a06c3b0437d43b4ca2a187b7",
+      "uncompressedSha256": "14e7416d83b3985290fe2ada2681e1787bf5e345a06c3b0437d43b4ca2a187b7"
+    },
+    {
+      "file": "evidence/native/durable-final-listener-release-qualified/complete.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/durable-final-listener-release-qualified/complete.json",
+      "bytes": 17060,
+      "sha256": "9baf2ca02b90162369c2e8e6b54e8c8e39be49d861c767a7ffeb86fbfd2f1f22",
+      "gzip": false,
+      "originalSha256": "9baf2ca02b90162369c2e8e6b54e8c8e39be49d861c767a7ffeb86fbfd2f1f22",
+      "uncompressedSha256": "9baf2ca02b90162369c2e8e6b54e8c8e39be49d861c767a7ffeb86fbfd2f1f22"
+    },
+    {
+      "file": "evidence/native/expo-patch/current-decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/current-decisions.jsonl",
+      "bytes": 143953,
+      "sha256": "288b2bdf23a1b111a1020b3ac88e12f593047cce0bb7931314a34c252652cfc6",
+      "gzip": false,
+      "originalSha256": "288b2bdf23a1b111a1020b3ac88e12f593047cce0bb7931314a34c252652cfc6",
+      "uncompressedSha256": "288b2bdf23a1b111a1020b3ac88e12f593047cce0bb7931314a34c252652cfc6"
+    },
+    {
+      "file": "evidence/native/expo-patch/installer-final-factory-rebase/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/decisions.jsonl",
+      "bytes": 127766,
+      "sha256": "a6820437bb8b0099929e92d621ae227e5d845ae2f1f4ca86491e917aa46f6864",
+      "gzip": false,
+      "originalSha256": "a6820437bb8b0099929e92d621ae227e5d845ae2f1f4ca86491e917aa46f6864",
+      "uncompressedSha256": "a6820437bb8b0099929e92d621ae227e5d845ae2f1f4ca86491e917aa46f6864"
+    },
+    {
+      "file": "evidence/native/info-metadata-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/info-metadata-followup/decisions.jsonl",
+      "bytes": 37811,
+      "sha256": "9361d1d6137630d89af38029f8087c56ba17328be8982ba9223212df7f0827df",
+      "gzip": false,
+      "originalSha256": "9361d1d6137630d89af38029f8087c56ba17328be8982ba9223212df7f0827df",
+      "uncompressedSha256": "9361d1d6137630d89af38029f8087c56ba17328be8982ba9223212df7f0827df"
+    },
+    {
+      "file": "evidence/native/info-product-replays/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/info-product-replays/results.jsonl",
+      "bytes": 19557,
+      "sha256": "60ce0624e6c7b01017431b5d756fce4d4e79fd72f60478cd2ec4959c9fa995e3",
+      "gzip": false,
+      "originalSha256": "60ce0624e6c7b01017431b5d756fce4d4e79fd72f60478cd2ec4959c9fa995e3",
+      "uncompressedSha256": "60ce0624e6c7b01017431b5d756fce4d4e79fd72f60478cd2ec4959c9fa995e3"
+    },
+    {
+      "file": "evidence/native/launch-compiled-equivalence.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-compiled-equivalence.jsonl",
+      "bytes": 56623,
+      "sha256": "bbc23f9bbf202e64d7f1391b27887c911d2f59444d70f3cf9d51cf4542f12e06",
+      "gzip": false,
+      "originalSha256": "bbc23f9bbf202e64d7f1391b27887c911d2f59444d70f3cf9d51cf4542f12e06",
+      "uncompressedSha256": "bbc23f9bbf202e64d7f1391b27887c911d2f59444d70f3cf9d51cf4542f12e06"
+    },
+    {
+      "file": "evidence/native/launch-final-scope/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-final-scope/decisions.jsonl",
+      "bytes": 15385,
+      "sha256": "7c49a1a3d4cfd37468ca311dd590b7573a406b27eb98cd11a4be4b4fcc1a0921",
+      "gzip": true,
+      "originalSha256": "57c01cb1e8cb7633e536e3dfc2ee12ffb2be74e24716d56a286030ac394093bb",
+      "uncompressedSha256": "57c01cb1e8cb7633e536e3dfc2ee12ffb2be74e24716d56a286030ac394093bb"
+    },
+    {
+      "file": "evidence/native/launch-presentation-replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-presentation-replays/results.jsonl",
+      "bytes": 14908,
+      "sha256": "e9f49eb2acd0e09595f95daa102c3a34e2948db3f6f80b5bfc99c6d0ce22e0ff",
+      "gzip": true,
+      "originalSha256": "cb2d1f5d8848212bda0f1af3acb9d82839c95b8c2734602bc4cc39779cb3cbeb",
+      "uncompressedSha256": "cb2d1f5d8848212bda0f1af3acb9d82839c95b8c2734602bc4cc39779cb3cbeb"
+    },
+    {
+      "file": "evidence/native/launch-replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-replays/results.jsonl",
+      "bytes": 22472,
+      "sha256": "e90303d99bc0f3f06dcf9298d6d2f16b91ba225faf886ef0458248913b694561",
+      "gzip": true,
+      "originalSha256": "428444d946aacc3a8a0102c0c89d1f7f53e0387ddf6ea6cb2025e0688d395a81",
+      "uncompressedSha256": "428444d946aacc3a8a0102c0c89d1f7f53e0387ddf6ea6cb2025e0688d395a81"
+    },
+    {
+      "file": "evidence/native/launch-scene-confirmation/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-scene-confirmation/results.jsonl",
+      "bytes": 4249,
+      "sha256": "0c4213571eb703628ef4519f7469804da14f5eec3c1329e01152d733f3569728",
+      "gzip": false,
+      "originalSha256": "0c4213571eb703628ef4519f7469804da14f5eec3c1329e01152d733f3569728",
+      "uncompressedSha256": "0c4213571eb703628ef4519f7469804da14f5eec3c1329e01152d733f3569728"
+    },
+    {
+      "file": "evidence/native/launch-scene-safe-presentation/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-scene-safe-presentation/results.jsonl",
+      "bytes": 4857,
+      "sha256": "dbe81debbfc5f66a11efa3e748050c1d55e54c2babe422ee4340aeee049908db",
+      "gzip": false,
+      "originalSha256": "dbe81debbfc5f66a11efa3e748050c1d55e54c2babe422ee4340aeee049908db",
+      "uncompressedSha256": "dbe81debbfc5f66a11efa3e748050c1d55e54c2babe422ee4340aeee049908db"
+    },
+    {
+      "file": "evidence/native/launch-scope-followup/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/launch-scope-followup/decisions.jsonl",
+      "bytes": 40026,
+      "sha256": "e13ddac81789d0ee6692f0eb7c69dff092f0fb6f1cff73c41d4fe91b89e3927c",
+      "gzip": true,
+      "originalSha256": "9b983ceb875627e3a9711a290fb417b9ed4ff9d263bf2ff131fd9ad059e0ef9a",
+      "uncompressedSha256": "9b983ceb875627e3a9711a290fb417b9ed4ff9d263bf2ff131fd9ad059e0ef9a"
+    },
+    {
+      "file": "evidence/native/legacy-runtime-unavailable.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/legacy-runtime-unavailable.json",
+      "bytes": 1031,
+      "sha256": "f0c969f2473ae7ee308ffa88b88aed1bd4e0f50a06dfc79878425ba30898af40",
+      "gzip": false,
+      "originalSha256": "f0c969f2473ae7ee308ffa88b88aed1bd4e0f50a06dfc79878425ba30898af40",
+      "uncompressedSha256": "f0c969f2473ae7ee308ffa88b88aed1bd4e0f50a06dfc79878425ba30898af40"
+    },
+    {
+      "file": "evidence/native/listener-state-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/decisions.jsonl",
+      "bytes": 2524,
+      "sha256": "9ce7ba2a5e17c16039d8cf0b34c08be6b16fea2444c950acaf85dda39d0a59de",
+      "gzip": false,
+      "originalSha256": "9ce7ba2a5e17c16039d8cf0b34c08be6b16fea2444c950acaf85dda39d0a59de",
+      "uncompressedSha256": "9ce7ba2a5e17c16039d8cf0b34c08be6b16fea2444c950acaf85dda39d0a59de"
+    },
+    {
+      "file": "evidence/native/package-version-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/package-version-followup/decisions.jsonl",
+      "bytes": 1427,
+      "sha256": "de2f39aed7d865872ae3b4d41428b99f0fef42c1e245a0eba1d9814f7d2b27c9",
+      "gzip": false,
+      "originalSha256": "de2f39aed7d865872ae3b4d41428b99f0fef42c1e245a0eba1d9814f7d2b27c9",
+      "uncompressedSha256": "de2f39aed7d865872ae3b4d41428b99f0fef42c1e245a0eba1d9814f7d2b27c9"
+    },
+    {
+      "file": "evidence/native/platform-replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/platform-replays/results.jsonl",
+      "bytes": 21893,
+      "sha256": "7d7e77518aa5c962c9709643b383662ef829c6a49706dfdde22f17eb68c20ad6",
+      "gzip": true,
+      "originalSha256": "470e1825a3114c6664bd88e3126995513faf0454b2702e718269254f599e6616",
+      "uncompressedSha256": "470e1825a3114c6664bd88e3126995513faf0454b2702e718269254f599e6616"
+    },
+    {
+      "file": "evidence/native/privacy-followup-replays/results.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/privacy-followup-replays/results.jsonl",
+      "bytes": 17408,
+      "sha256": "0fc299806c0812da83cb079daf408aa1a1fcba699def0650747f5236bc17b507",
+      "gzip": false,
+      "originalSha256": "0fc299806c0812da83cb079daf408aa1a1fcba699def0650747f5236bc17b507",
+      "uncompressedSha256": "0fc299806c0812da83cb079daf408aa1a1fcba699def0650747f5236bc17b507"
+    },
+    {
+      "file": "evidence/native/privacy-ink-followup/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/privacy-ink-followup/decisions.jsonl",
+      "bytes": 13827,
+      "sha256": "966cbd965f5acdc09016df88b3c6d02765b037c3f38e94b69944d1f9b190cc62",
+      "gzip": false,
+      "originalSha256": "966cbd965f5acdc09016df88b3c6d02765b037c3f38e94b69944d1f9b190cc62",
+      "uncompressedSha256": "966cbd965f5acdc09016df88b3c6d02765b037c3f38e94b69944d1f9b190cc62"
+    },
+    {
+      "file": "evidence/native/replays/results.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/replays/results.jsonl",
+      "bytes": 16104,
+      "sha256": "f8020169c6afcad78e803044b59f04502ce6724846a6122474cccfbad628629d",
+      "gzip": true,
+      "originalSha256": "1dff7b6474dbd5908152a4e2e88982bef0a854efe0bbb1b416022292bf625609",
+      "uncompressedSha256": "1dff7b6474dbd5908152a4e2e88982bef0a854efe0bbb1b416022292bf625609"
+    },
+    {
+      "file": "evidence/native/runtime-final-scope/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/runtime-final-scope/decisions.jsonl",
+      "bytes": 25537,
+      "sha256": "470b35437f7b3956ddbb55cba008fddf26ad4187afb98f610d415e0a241eb609",
+      "gzip": false,
+      "originalSha256": "470b35437f7b3956ddbb55cba008fddf26ad4187afb98f610d415e0a241eb609",
+      "uncompressedSha256": "470b35437f7b3956ddbb55cba008fddf26ad4187afb98f610d415e0a241eb609"
+    },
+    {
+      "file": "evidence/native/semantic-proofs.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/native/semantic-proofs.jsonl",
+      "bytes": 2938,
+      "sha256": "326b85fc9228d3f1c3c2ef1344388ac954790341a094589f778500e896fab1e9",
+      "gzip": false,
+      "originalSha256": "326b85fc9228d3f1c3c2ef1344388ac954790341a094589f778500e896fab1e9",
+      "uncompressedSha256": "326b85fc9228d3f1c3c2ef1344388ac954790341a094589f778500e896fab1e9"
+    },
+    {
+      "file": "evidence/tools/final-current-binding/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/decisions.jsonl",
+      "bytes": 116747,
+      "sha256": "01fa704ddf2e75a9a86d3c02fd34b99b2167293a09d0bb2a1bcd843fc792441b",
+      "gzip": false,
+      "originalSha256": "01fa704ddf2e75a9a86d3c02fd34b99b2167293a09d0bb2a1bcd843fc792441b",
+      "uncompressedSha256": "01fa704ddf2e75a9a86d3c02fd34b99b2167293a09d0bb2a1bcd843fc792441b"
+    },
+    {
+      "file": "evidence/tools/final-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/tools/final-decisions.jsonl",
+      "bytes": 1180575,
+      "sha256": "617b9afa97d64e6e6a5aba7784916c7ecefb6ee9d4992b1e0a73dc8642bb6e75",
+      "gzip": true,
+      "originalSha256": "d2f834be7f3a4335b7389d92910eb3602b19429ec7cad11aa8a1847ca1d52547",
+      "uncompressedSha256": "d2f834be7f3a4335b7389d92910eb3602b19429ec7cad11aa8a1847ca1d52547"
+    },
+    {
+      "file": "evidence/web-current-independent-verification.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-current-independent-verification.json",
+      "bytes": 4800,
+      "sha256": "03c54a94f15d40d2c9ad5bbb9407fa83ee592cdf4387cd4f9cc5d31db003be7a",
+      "gzip": false,
+      "originalSha256": "03c54a94f15d40d2c9ad5bbb9407fa83ee592cdf4387cd4f9cc5d31db003be7a",
+      "uncompressedSha256": "03c54a94f15d40d2c9ad5bbb9407fa83ee592cdf4387cd4f9cc5d31db003be7a"
+    },
+    {
+      "file": "evidence/web-runtime/binding-addendum/verified-rebases.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/binding-addendum/verified-rebases.json",
+      "bytes": 1220,
+      "sha256": "2eccc26fae263c7caf3466d763c6cbb4292e198428bb7128553600acb3226cae",
+      "gzip": false,
+      "originalSha256": "2eccc26fae263c7caf3466d763c6cbb4292e198428bb7128553600acb3226cae",
+      "uncompressedSha256": "2eccc26fae263c7caf3466d763c6cbb4292e198428bb7128553600acb3226cae"
+    },
+    {
+      "file": "evidence/web-runtime/consent-transition-addendum/replays.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/consent-transition-addendum/replays.json",
+      "bytes": 1407,
+      "sha256": "583d93539d305cc98fe1c9af989b6762a9e7600e1e35fc08c295e8834be1f928",
+      "gzip": false,
+      "originalSha256": "583d93539d305cc98fe1c9af989b6762a9e7600e1e35fc08c295e8834be1f928",
+      "uncompressedSha256": "583d93539d305cc98fe1c9af989b6762a9e7600e1e35fc08c295e8834be1f928"
+    },
+    {
+      "file": "evidence/web-runtime/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/decisions.jsonl",
+      "bytes": 884355,
+      "sha256": "8ab4815dc230c23156fe2aaa5a68c49b73a301c8f261c44c899d68c9372485ee",
+      "gzip": true,
+      "originalSha256": "0dc6f886d3ef992a78a9bb3b0a969362f85e904eb3b0f976bc2af99a240f9662",
+      "uncompressedSha256": "0dc6f886d3ef992a78a9bb3b0a969362f85e904eb3b0f976bc2af99a240f9662"
+    },
+    {
+      "file": "evidence/web-runtime/final-web/current-decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/final-web/current-decisions.jsonl",
+      "bytes": 599910,
+      "sha256": "8c68d43b3add44e7c7a4355eb00b86ae6085b3162bf09325129c8bce529f9932",
+      "gzip": true,
+      "originalSha256": "b6516bbe9e3acc3b8cf7f58114f032bab2fe8140f407dc85b40e976c05ae9adb",
+      "uncompressedSha256": "b6516bbe9e3acc3b8cf7f58114f032bab2fe8140f407dc85b40e976c05ae9adb"
+    },
+    {
+      "file": "evidence/web-runtime/final-web/mapping-class-summary.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/final-web/mapping-class-summary.json",
+      "bytes": 13074,
+      "sha256": "f3627e18c0745f0c053de192b691514a904c25df4488b2feefe55b2eff51a838",
+      "gzip": false,
+      "originalSha256": "f3627e18c0745f0c053de192b691514a904c25df4488b2feefe55b2eff51a838",
+      "uncompressedSha256": "f3627e18c0745f0c053de192b691514a904c25df4488b2feefe55b2eff51a838"
+    },
+    {
+      "file": "evidence/web-runtime/lifecycle-completion/current-all-2687.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/lifecycle-completion/current-all-2687.jsonl",
+      "bytes": 350937,
+      "sha256": "8b942e057712ca0362c1b3063f5b8ff228b1355caebb8f99d7eef76b0d9e498a",
+      "gzip": true,
+      "originalSha256": "71eee3bab3461ef0e2d3e0ad6adfc1a3592d02ea90d4d93abbfa672945f80a69",
+      "uncompressedSha256": "71eee3bab3461ef0e2d3e0ad6adfc1a3592d02ea90d4d93abbfa672945f80a69"
+    },
+    {
+      "file": "evidence/web-runtime/lifecycle-completion/ordinary-checks.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/lifecycle-completion/ordinary-checks.json",
+      "bytes": 2430,
+      "sha256": "37813cacec1ce353866b54244acb0411d1a393d7ce1bb8f4aa10afc304e4806e",
+      "gzip": false,
+      "originalSha256": "37813cacec1ce353866b54244acb0411d1a393d7ce1bb8f4aa10afc304e4806e",
+      "uncompressedSha256": "37813cacec1ce353866b54244acb0411d1a393d7ce1bb8f4aa10afc304e4806e"
+    },
+    {
+      "file": "evidence/web-runtime/normalization-scope/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/normalization-scope/decisions.jsonl",
+      "bytes": 4057,
+      "sha256": "d571b03dcb0b1018b6e707e464d0d810a7cadd3d33345f3e56de4f2db6e976b5",
+      "gzip": false,
+      "originalSha256": "d571b03dcb0b1018b6e707e464d0d810a7cadd3d33345f3e56de4f2db6e976b5",
+      "uncompressedSha256": "d571b03dcb0b1018b6e707e464d0d810a7cadd3d33345f3e56de4f2db6e976b5"
+    },
+    {
+      "file": "evidence/web-runtime/numeric-addendum/complete.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/numeric-addendum/complete.json",
+      "bytes": 1821,
+      "sha256": "5562c0db1761aa167d37f5b2d9f80e3f6e71dbc14e7c7f8f41b7aedc89bcdb04",
+      "gzip": false,
+      "originalSha256": "5562c0db1761aa167d37f5b2d9f80e3f6e71dbc14e7c7f8f41b7aedc89bcdb04",
+      "uncompressedSha256": "5562c0db1761aa167d37f5b2d9f80e3f6e71dbc14e7c7f8f41b7aedc89bcdb04"
+    },
+    {
+      "file": "evidence/web-runtime/reachability-addendum/decisions.jsonl.gz",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/reachability-addendum/decisions.jsonl",
+      "bytes": 22820,
+      "sha256": "c425afec3701b214557fc483a0cfbe12c98cfc361be28179cb2cac4c7845f2f7",
+      "gzip": true,
+      "originalSha256": "8650ec8003f3b6d5bd095aeff7262590cb3f0d40165b6185d25567b6003aaaa0",
+      "uncompressedSha256": "8650ec8003f3b6d5bd095aeff7262590cb3f0d40165b6185d25567b6003aaaa0"
+    },
+    {
+      "file": "evidence/web-runtime/settings-addendum/replays.json",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/settings-addendum/replays.json",
+      "bytes": 1272,
+      "sha256": "d366740e1b940da5135a919027960488c2d546e652b1e640c32d6ad5c5357d70",
+      "gzip": false,
+      "originalSha256": "d366740e1b940da5135a919027960488c2d546e652b1e640c32d6ad5c5357d70",
+      "uncompressedSha256": "d366740e1b940da5135a919027960488c2d546e652b1e640c32d6ad5c5357d70"
+    },
+    {
+      "file": "evidence/web-runtime/settings-defense-scope/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/settings-defense-scope/decisions.jsonl",
+      "bytes": 14450,
+      "sha256": "341fc24b2900846236725ee8d70a1b3d13d4c90f21282862e087c9d572c0b03a",
+      "gzip": false,
+      "originalSha256": "341fc24b2900846236725ee8d70a1b3d13d4c90f21282862e087c9d572c0b03a",
+      "uncompressedSha256": "341fc24b2900846236725ee8d70a1b3d13d4c90f21282862e087c9d572c0b03a"
+    },
+    {
+      "file": "evidence/web-runtime/view-invariants/decisions.jsonl",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/web-runtime/view-invariants/decisions.jsonl",
+      "bytes": 42707,
+      "sha256": "eed2c9a9b524566b587119953d269a85af28db1bdae963f424b1e14cd6f479ec",
+      "gzip": false,
+      "originalSha256": "eed2c9a9b524566b587119953d269a85af28db1bdae963f424b1e14cd6f479ec",
+      "uncompressedSha256": "eed2c9a9b524566b587119953d269a85af28db1bdae963f424b1e14cd6f479ec"
+    },
+    {
+      "file": "evidence/browser/gallery-final-row-review/before-after-mobile-actions.png",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/gallery-final-row-review/before-after-mobile-actions.png",
+      "bytes": 45126,
+      "sha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701",
+      "gzip": false,
+      "originalSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701",
+      "uncompressedSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701"
+    },
+    {
+      "file": "evidence/browser/gallery-final-row-review/before-after-reduced-motion-actions.png",
+      "originalPath": ".tools/frontend-survivor-remediation-2026-12-03/browser/gallery-final-row-review/before-after-reduced-motion-actions.png",
+      "bytes": 45126,
+      "sha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701",
+      "gzip": false,
+      "originalSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701",
+      "uncompressedSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701"
+    }
+  ],
+  "generatedFiles": [
+    {
+      "file": "README.md",
+      "bytes": 6215,
+      "sha256": "7dcb68c47999ad09cc46fd53591ddb59ea20413807ed723c50f604a16fcdd65c"
+    },
+    {
+      "file": "summary.json",
+      "bytes": 14209,
+      "sha256": "8c17ea3d0722cac5dc6302e9383d382e939dd40192c2f2a1c7f40801c7b07a53"
+    },
+    {
+      "file": "remaining-cases.csv",
+      "bytes": 87750,
+      "sha256": "c80e90b94228e421cd59cc0ab0b19cf6396acd0ad88767bc5044c6c4f0b5fb9c"
+    },
+    {
+      "file": "remaining-cases.json",
+      "bytes": 1139531,
+      "sha256": "4cc67ffebf16997d1be7e9139344beb71f9fbc8aeb27144c0e092cfa84a1d732"
+    },
+    {
+      "file": "commit-preparation-checks.json",
+      "bytes": 551,
+      "sha256": "56a4517b7c8a03dab4bcee312de6f207cc5000a798f1161808fade2b4706c3d1"
+    }
+  ]
+}

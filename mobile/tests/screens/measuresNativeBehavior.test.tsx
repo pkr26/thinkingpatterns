@@ -537,3 +537,33 @@ it("a Native receipt cannot erase a newly restarted questionnaire with the same 
   expect(button("Question 2: Not at all").props.accessibilityState.selected).toBe(true);
   expect(button("Record this check-in").props.disabled).toBe(false);
 });
+
+it("a granted check-in tap delivered after its view hides cannot record or retain the answers", async () => {
+  const screen = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><MeasuresScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+  await vi.waitFor(() => expect(words()).toContain("Nothing recorded yet."));
+  const tap = async (name: string) => {
+    const control = button(name);
+    expect(control.props.disabled).not.toBe(true);
+    await act(async () => control.props.onPress());
+  };
+  await tap("PHQ-2 (brief, 2 items)");
+  await tap("Question 1: Not at all");
+  await tap("Question 2: Several days");
+  const granted = nativeGrantedPress(button("Record this check-in").props);
+  try {
+    await act(async () => root!.update(screen("hidden")));
+    await act(async () => granted.release());
+    await flush();
+    expect(sent).toHaveLength(0);
+    expect(await storage.getItem(accountStorageKey.pendingMeasure(USER))).toBeNull();
+
+    await act(async () => root!.update(screen("visible")));
+    await tap("Record this check-in");
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+  } finally {
+    granted.dispose();
+  }
+});

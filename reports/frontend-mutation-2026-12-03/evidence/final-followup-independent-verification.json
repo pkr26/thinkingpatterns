@@ -1,0 +1,1591 @@
+{
+  "verified": true,
+  "verifiedAt": "2026-12-03T19:24:19.566477+00:00",
+  "frozenCommit": "22af3f84b342a806500b32728f7a5b4f5d3f6859",
+  "additionalCampaignIds": 0,
+  "portalCssSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+  "webCssSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+  "method": "Read-only independent reconstruction from original Git blobs and the frozen canonical inventory. CSS declarations were cross-checked against their enclosing rule and exact edited byte output. Named failures were qualified against real positive bracketing observations. Historical or non-UI diagnostic evidence retains its original scope. Native results were independently read from the original xcresult bundles.",
+  "datasets": {
+    "interactive": {
+      "count": 31,
+      "finiteByPackage": {
+        "portal": 9,
+        "web": 5
+      },
+      "rows": {
+        "extra-0ff2dbd33c7ff2ea8043": {
+          "source": "portal/public/portal.css",
+          "id": "extra-0ff2dbd33c7ff2ea8043",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "56256628d5eab63901bf6bc355acecd1b4def9d1dd0a75028bf17d7d9f67607e",
+          "selectorOwner": ".note",
+          "sourceLine": 215,
+          "finite": false
+        },
+        "extra-13f05eebe9dbb72ac499": {
+          "source": "portal/public/portal.css",
+          "id": "extra-13f05eebe9dbb72ac499",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "e63d6581d004723b65e7cd156437c03f4413c01b40dcdad8accc7bb722f102c6",
+          "selectorOwner": "button",
+          "sourceLine": 88,
+          "finite": true,
+          "namedConsumer": "translation-ink",
+          "failure": "The original-language toggle must share its evidence text ink\n+ actual - expected\n\n+ 'rgb(255, 255, 255)'\n- 'rgb(207, 199, 186)'\n        ^\n",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-13f05eebe9dbb72ac499.json"
+        },
+        "extra-38cf103499f7a988ccc3": {
+          "source": "portal/public/portal.css",
+          "id": "extra-38cf103499f7a988ccc3",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+          "selectorOwner": ".field__row .input",
+          "sourceLine": 158,
+          "finite": false
+        },
+        "extra-3b1da92a9697ce719536": {
+          "source": "portal/public/portal.css",
+          "id": "extra-3b1da92a9697ce719536",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "3dfaaaf37fb390cf540e0ca869f97a1c1494ede5f6c67fa5ec334f7850d274a0",
+          "selectorOwner": ".row--wrap",
+          "sourceLine": 288,
+          "finite": true,
+          "namedConsumer": "audit-history-action",
+          "failure": "The explanatory text must leave ordinary words on the audit history action readable\n+ actual - expected\n\n+ [\n+   'access',\n+   'history'\n+ ]\n- []\n",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3b1da92a9697ce719536.json"
+        },
+        "extra-3c0443723aa618f148d4": {
+          "source": "portal/public/portal.css",
+          "id": "extra-3c0443723aa618f148d4",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "abdda94c88adfb09563e1b03522d1e074874c074f53cab1e34821daf9e457320",
+          "selectorOwner": "button",
+          "sourceLine": 88,
+          "finite": true,
+          "namedConsumer": "translation-font",
+          "failure": "The translation control must retain the chart text size and a 24px target",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3c0443723aa618f148d4.json"
+        },
+        "extra-70d529451187b1436660": {
+          "source": "portal/public/portal.css",
+          "id": "extra-70d529451187b1436660",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "c98dba4a7288e0412359fd78b9e9bdb1120f6f58c0374a4f394009590cf7d990",
+          "selectorOwner": ".textarea",
+          "sourceLine": 166,
+          "finite": false
+        },
+        "extra-75c2b2302ba94691cdd8": {
+          "source": "portal/public/portal.css",
+          "id": "extra-75c2b2302ba94691cdd8",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+          "selectorOwner": ".toolbar__search",
+          "sourceLine": 249,
+          "finite": false
+        },
+        "extra-817c32403ad6dbebbde9": {
+          "source": "portal/public/portal.css",
+          "id": "extra-817c32403ad6dbebbde9",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "eac7813aeffbb2cf94bc31b15ff397ef8c6de7761e29bcb0eb6196dfe9414a63",
+          "selectorOwner": ".trend",
+          "sourceLine": 380,
+          "finite": true,
+          "namedConsumer": "chart-caption",
+          "failure": "The trend and its exact score caption must respect their intended block spacing",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-817c32403ad6dbebbde9.json"
+        },
+        "extra-914fd5554f206dbae174": {
+          "source": "portal/public/portal.css",
+          "id": "extra-914fd5554f206dbae174",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "0989feb0069c99bf73398b4c98c4bd48c1d4c4ceb4cf89338173829663f30d89",
+          "selectorOwner": ".input, .textarea, .select",
+          "sourceLine": 162,
+          "finite": false
+        },
+        "extra-92e58dfd799597195f78": {
+          "source": "portal/public/portal.css",
+          "id": "extra-92e58dfd799597195f78",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+          "selectorOwner": ".btn",
+          "sourceLine": 121,
+          "finite": false
+        },
+        "extra-9a0e0eda3fff93436609": {
+          "source": "portal/public/portal.css",
+          "id": "extra-9a0e0eda3fff93436609",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "178f440b7a2dd716c3e877927487b6b2a88f414358961b4034b41568b602221c",
+          "selectorOwner": ".toolbar",
+          "sourceLine": 245,
+          "finite": true,
+          "namedConsumer": "toolbar-centering",
+          "failure": "Centering the single-line scan action must preserve its natural button height",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-9a0e0eda3fff93436609.json"
+        },
+        "extra-c39cf97f123b7a1e4ecb": {
+          "source": "portal/public/portal.css",
+          "id": "extra-c39cf97f123b7a1e4ecb",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "8c39d09b0dfe75b8900f760a1efc8dc59ec4cd4dccff9522d29055a5965c2e48",
+          "selectorOwner": ".select",
+          "sourceLine": 167,
+          "finite": true,
+          "namedConsumer": "select-cursor",
+          "failure": "The sortable patient list must advertise the pointer action\n+ actual - expected\n\n+ 'default'\n- 'pointer'\n",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c39cf97f123b7a1e4ecb.json"
+        },
+        "extra-c8cbfc74e1094eab4689": {
+          "source": "portal/public/portal.css",
+          "id": "extra-c8cbfc74e1094eab4689",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "0036f246e40efb1f76783b187e1d3b3863b4001467ae3a3114650d91d556f319",
+          "selectorOwner": ".textarea",
+          "sourceLine": 166,
+          "finite": true,
+          "namedConsumer": "resize",
+          "failure": "Resizing a note must preserve the clinical form width\n\n-80 !== 0\n",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c8cbfc74e1094eab4689.json"
+        },
+        "extra-c9001115b584ed116657": {
+          "source": "portal/public/portal.css",
+          "id": "extra-c9001115b584ed116657",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "f01872f4a0f66556504c31e47f6e492b0234e2790f1ef97665ce93304f1a16a5",
+          "selectorOwner": ".tpl-row",
+          "sourceLine": 400,
+          "finite": true,
+          "namedConsumer": "templates",
+          "failure": "The last note template must be reachable and insert its text without horizontal scrolling",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c9001115b584ed116657.json"
+        },
+        "extra-d09c638eec2a45ac675c": {
+          "source": "portal/public/portal.css",
+          "id": "extra-d09c638eec2a45ac675c",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+          "selectorOwner": ".select-wrap",
+          "sourceLine": 175,
+          "finite": false
+        },
+        "extra-f890e3ae4e5ad4abcb64": {
+          "source": "portal/public/portal.css",
+          "id": "extra-f890e3ae4e5ad4abcb64",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "7213c128c317e5af24cc48d52e76224637a389f8f10a1de882c07cc7f44ea991",
+          "selectorOwner": ".disclose > summary",
+          "sourceLine": 308,
+          "finite": true,
+          "namedConsumer": "summary-select",
+          "failure": "Dragging the disclosure handle must not select its label\n+ actual - expected\n\n+ 'How private cl'\n- ''\n",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-f890e3ae4e5ad4abcb64.json"
+        },
+        "extra-0349eb579cd1944221ea": {
+          "source": "web/public/app.css",
+          "id": "extra-0349eb579cd1944221ea",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "21e118f0af13bba70bb57182133115640affcac9cdcdd336694ee504cd1b39fc",
+          "selectorOwner": ".cal-day",
+          "sourceLine": 606,
+          "finite": false
+        },
+        "extra-1c6357f403bfc3890694": {
+          "source": "web/public/app.css",
+          "id": "extra-1c6357f403bfc3890694",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "ec8c4fb2d6ad6c562a623b469029587bf56d0bed9a0ac08c710652b0915cc4a4",
+          "selectorOwner": ".disclosure > summary",
+          "sourceLine": 731,
+          "finite": true,
+          "namedConsumer": "disclosure-ink",
+          "failure": "The collapsed evidence summary must paint its secondary ink",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-1c6357f403bfc3890694.json"
+        },
+        "extra-31c4d2e20bb5262c7cad": {
+          "source": "web/public/app.css",
+          "id": "extra-31c4d2e20bb5262c7cad",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "15c1b0afb999974e55090deeb6e7b1ff353aa3a5f1a96d8870d8649a217e9f0e",
+          "selectorOwner": ".progress-track",
+          "sourceLine": 637,
+          "finite": true,
+          "namedConsumer": "progress-corners",
+          "failure": "The narrow first answer must remain inside the rounded track corner",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-31c4d2e20bb5262c7cad.json"
+        },
+        "extra-57aef6137a427f52dadb": {
+          "source": "web/public/app.css",
+          "id": "extra-57aef6137a427f52dadb",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "c74d17d9f4b56bc4f8a8af0a1730d2adb0df845c7e19b56dbf555ed0d6f2aef9",
+          "selectorOwner": ".checkin-fields",
+          "sourceLine": 780,
+          "finite": false
+        },
+        "extra-665e238509a6c27d3a35": {
+          "source": "web/public/app.css",
+          "id": "extra-665e238509a6c27d3a35",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "5c895210d6db573d6e67d6f38a1f645b272994b7cf45b7eff0bb115100313a86",
+          "selectorOwner": ".cal-day:disabled",
+          "sourceLine": 610,
+          "finite": false
+        },
+        "extra-774d9eb60aa2822f7a91": {
+          "source": "web/public/app.css",
+          "id": "extra-774d9eb60aa2822f7a91",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "75751475e628749375d89828544eeff566d59e4920ad1467c498f5d674644716",
+          "selectorOwner": ".pill-note svg",
+          "sourceLine": 430,
+          "finite": true,
+          "namedConsumer": "grant-status-icon",
+          "failure": "The confirmation symbol must remain square and readable beside a wrapped grant message",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-774d9eb60aa2822f7a91.json"
+        },
+        "extra-7ddf5d0b03df469a0f5d": {
+          "source": "web/public/app.css",
+          "id": "extra-7ddf5d0b03df469a0f5d",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "4814498d49a8077761191d7a37d7c79d37acfd5714977670fa4442aa6b44f88f",
+          "selectorOwner": ".checkbox__input",
+          "sourceLine": 385,
+          "finite": false
+        },
+        "extra-8220d26ab74c641c5865": {
+          "source": "web/public/app.css",
+          "id": "extra-8220d26ab74c641c5865",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "b198576ec1458c03443d9110accd19a2a8a9d0b377169da2495a5648c3fb7f63",
+          "selectorOwner": ".cal-day",
+          "sourceLine": 605,
+          "finite": false
+        },
+        "extra-83a7876efd2b423a549d": {
+          "source": "web/public/app.css",
+          "id": "extra-83a7876efd2b423a549d",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "83ebe2c0c04145d041a26c65308f2faf5ec0e52fa6ee1f11b46fcf9ebcaff9b8",
+          "selectorOwner": ".checkbox__input",
+          "sourceLine": 385,
+          "finite": false
+        },
+        "extra-b4d61d16deb46ae10e0d": {
+          "source": "web/public/app.css",
+          "id": "extra-b4d61d16deb46ae10e0d",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "9595caff0b427fc0a55dae105e3437de75e75afe85b11756e172558b70adeb62",
+          "selectorOwner": ".more__item",
+          "sourceLine": 468,
+          "finite": true,
+          "namedConsumer": "menu-ink",
+          "failure": "An inactive More action must paint its label using the theme body ink",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-b4d61d16deb46ae10e0d.json"
+        },
+        "extra-bc06fcaf288ab6d24f2d": {
+          "source": "web/public/app.css",
+          "id": "extra-bc06fcaf288ab6d24f2d",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "05ab8f3b54915334d193134b74f746d76324be0497f701f523234b52b51bfdb1",
+          "selectorOwner": ".nav-tabs",
+          "sourceLine": 443,
+          "finite": false
+        },
+        "extra-c9e24af7766e8321021b": {
+          "source": "web/public/app.css",
+          "id": "extra-c9e24af7766e8321021b",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "2cd26b1bb40016236381233d4b5f68b0f5d1b5f5f122b913bcd256506461a72f",
+          "selectorOwner": ".nav-tabs__item svg",
+          "sourceLine": 453,
+          "finite": false
+        },
+        "extra-c9e8884e3ef0fb31e225": {
+          "source": "web/public/app.css",
+          "id": "extra-c9e8884e3ef0fb31e225",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "1cb0a338eb45a9e2b8bf474d09fe750dc5d90d7ecbde788048405308f3970b46",
+          "selectorOwner": ".bottom-nav .more > button",
+          "sourceLine": 496,
+          "finite": false
+        },
+        "extra-e6030ff8170e934895ad": {
+          "source": "web/public/app.css",
+          "id": "extra-e6030ff8170e934895ad",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "8f057edde7a33f700477999618d4c2561e4953c9f43140b004f6843610d2bd9b",
+          "selectorOwner": ".bottom-nav",
+          "sourceLine": 480,
+          "finite": true,
+          "namedConsumer": "menu-stacking",
+          "failure": "The physically hit More action must receive the click when it overlaps the header",
+          "receipt": ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-e6030ff8170e934895ad.json"
+        },
+        "extra-f0be9c4a8a81a963b81a": {
+          "source": "web/public/app.css",
+          "id": "extra-f0be9c4a8a81a963b81a",
+          "sourceSha256": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+          "editedSha256": "3aa22bd5e6d4065cbf26d1b537614543e014da5bdc97ebbdb7b3c888c9b81754",
+          "selectorOwner": ".app-header",
+          "sourceLine": 234,
+          "finite": false
+        }
+      }
+    },
+    "responsive": {
+      "count": 13,
+      "changedProfileTrials": 52,
+      "finite": 2,
+      "rows": {
+        "extra-00e9cc18bcfc1ea44e28": {
+          "source": "portal/public/portal.css",
+          "id": "extra-00e9cc18bcfc1ea44e28",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "5f4d9503c07d4d8399c3508b684c896ca465b71a69c22de432f8750928708522",
+          "selectorOwner": ".portal-main svg",
+          "sourceLine": 116,
+          "finite": true,
+          "namedFailures": [
+            "A shared measure trend is visually centered in the clinician\u2019s tablet-width chart"
+          ],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-13f05eebe9dbb72ac499": {
+          "source": "portal/public/portal.css",
+          "id": "extra-13f05eebe9dbb72ac499",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "e63d6581d004723b65e7cd156437c03f4413c01b40dcdad8accc7bb722f102c6",
+          "selectorOwner": "button",
+          "sourceLine": 88,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-212ca77c279a2fbf7e25": {
+          "source": "portal/public/portal.css",
+          "id": "extra-212ca77c279a2fbf7e25",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "71fb85a0e98052603a3a2077af2f8b0d8a69356fe82269203b95fb0084dca551",
+          "selectorOwner": ".divider",
+          "sourceLine": 292,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-38cf103499f7a988ccc3": {
+          "source": "portal/public/portal.css",
+          "id": "extra-38cf103499f7a988ccc3",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+          "selectorOwner": ".field__row .input",
+          "sourceLine": 158,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-3c0443723aa618f148d4": {
+          "source": "portal/public/portal.css",
+          "id": "extra-3c0443723aa618f148d4",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "abdda94c88adfb09563e1b03522d1e074874c074f53cab1e34821daf9e457320",
+          "selectorOwner": "button",
+          "sourceLine": 88,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-400313d2930958945a16": {
+          "source": "portal/public/portal.css",
+          "id": "extra-400313d2930958945a16",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "e31e4d1661e436808cee49eac0b15ff7f705e5cc0b3b9bd8ae45a2b53d533418",
+          "selectorOwner": ".section-label",
+          "sourceLine": 244,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-75c2b2302ba94691cdd8": {
+          "source": "portal/public/portal.css",
+          "id": "extra-75c2b2302ba94691cdd8",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+          "selectorOwner": ".toolbar__search",
+          "sourceLine": 249,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-89b6797386254ad22ac6": {
+          "source": "portal/public/portal.css",
+          "id": "extra-89b6797386254ad22ac6",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "51ae290ae388345f42161b05e43bf9467e8e4b8fac9358fa9db6a978e001b77f",
+          "selectorOwner": ".row-between",
+          "sourceLine": 351,
+          "finite": true,
+          "namedFailures": [
+            "Patient names leave visible separation from their chart actions"
+          ],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-92e58dfd799597195f78": {
+          "source": "portal/public/portal.css",
+          "id": "extra-92e58dfd799597195f78",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+          "selectorOwner": ".btn",
+          "sourceLine": 121,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-9a0e0eda3fff93436609": {
+          "source": "portal/public/portal.css",
+          "id": "extra-9a0e0eda3fff93436609",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "178f440b7a2dd716c3e877927487b6b2a88f414358961b4034b41568b602221c",
+          "selectorOwner": ".toolbar",
+          "sourceLine": 245,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-be222c1f51f84a799f2b": {
+          "source": "portal/public/portal.css",
+          "id": "extra-be222c1f51f84a799f2b",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "6eb054f185cfaf3bbed2ffce3993a4ff9153a7008d1747e51677613906c11c1d",
+          "selectorOwner": ".sparkline",
+          "sourceLine": 377,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-d09c638eec2a45ac675c": {
+          "source": "portal/public/portal.css",
+          "id": "extra-d09c638eec2a45ac675c",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+          "selectorOwner": ".select-wrap",
+          "sourceLine": 175,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        },
+        "extra-e8f05afd8e72b91cb810": {
+          "source": "portal/public/portal.css",
+          "id": "extra-e8f05afd8e72b91cb810",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "c11657bdabc0fcc66e2357c5fb2b84b93e9ccfcadabe1cc4f61c798818274b02",
+          "selectorOwner": ".card__title",
+          "sourceLine": 148,
+          "finite": false,
+          "namedFailures": [],
+          "profiles": [
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json"
+          ]
+        }
+      }
+    },
+    "formActions": {
+      "count": 4,
+      "finite": 0,
+      "geometryComparisons": {
+        "global-ios/ios.json": {
+          "extra-38cf103499f7a988ccc3": [
+            4,
+            0
+          ],
+          "extra-92e58dfd799597195f78": [
+            10,
+            4
+          ],
+          "extra-75c2b2302ba94691cdd8": [
+            6,
+            0
+          ],
+          "extra-d09c638eec2a45ac675c": [
+            6,
+            0
+          ]
+        },
+        "global-mac.json": {
+          "extra-92e58dfd799597195f78": [
+            40,
+            12
+          ],
+          "extra-38cf103499f7a988ccc3": [
+            20,
+            0
+          ],
+          "extra-75c2b2302ba94691cdd8": [
+            20,
+            0
+          ],
+          "extra-d09c638eec2a45ac675c": [
+            20,
+            0
+          ]
+        }
+      },
+      "excludedUnstableControls": [
+        [
+          "global-ios/ios.json",
+          402,
+          2,
+          "login"
+        ],
+        [
+          "global-ios/ios.json",
+          750,
+          2,
+          "login"
+        ]
+      ],
+      "actionStages": {
+        "extra-38cf103499f7a988ccc3": {
+          "original": 3,
+          "edited": 3,
+          "restored": 3
+        },
+        "extra-75c2b2302ba94691cdd8": {
+          "original": 1,
+          "edited": 1,
+          "restored": 1
+        },
+        "extra-92e58dfd799597195f78": {
+          "original": 4,
+          "edited": 4,
+          "restored": 4
+        },
+        "extra-d09c638eec2a45ac675c": {
+          "original": 2,
+          "edited": 2,
+          "restored": 2
+        }
+      },
+      "rows": {
+        "extra-38cf103499f7a988ccc3": {
+          "source": "portal/public/portal.css",
+          "id": "extra-38cf103499f7a988ccc3",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "7e1e167824ad743b0470e694c9c2cbb2cf38846ecfca5c972d4850b1bb9b1e5e",
+          "selectorOwner": ".field__row .input",
+          "sourceLine": 158
+        },
+        "extra-75c2b2302ba94691cdd8": {
+          "source": "portal/public/portal.css",
+          "id": "extra-75c2b2302ba94691cdd8",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "d62662d0da0716a080aca14c175f6b9e519f05f2330298bbbdc1e4ce9c1726be",
+          "selectorOwner": ".toolbar__search",
+          "sourceLine": 249
+        },
+        "extra-92e58dfd799597195f78": {
+          "source": "portal/public/portal.css",
+          "id": "extra-92e58dfd799597195f78",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "f6532395ea9b3fb87dfeffd54af235461158b9fd7f74b683e948fecab9a837b6",
+          "selectorOwner": ".btn",
+          "sourceLine": 121
+        },
+        "extra-d09c638eec2a45ac675c": {
+          "source": "portal/public/portal.css",
+          "id": "extra-d09c638eec2a45ac675c",
+          "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+          "editedSha256": "bd1e4cbbdfae9eb616521e1d6c76c9b17f77f36d4fdf4c09b3ab3d9b5d3e5540",
+          "selectorOwner": ".select-wrap",
+          "sourceLine": 175
+        }
+      }
+    },
+    "toolMappings": {
+      "count": 46,
+      "status": {
+        "OriginalSpanRetiredByProductRepair": 38,
+        "CurrentInstallerPolicyDetection": 6,
+        "CurrentNamedReleaseConsumerDetection": 2
+      },
+      "literalReleaseCliIds": [
+        "99",
+        "795"
+      ],
+      "globalRuntimeCredit": 0,
+      "rows": {
+        "mobile/babel.config.cjs#15": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "972aef795fb9b99e869e4435e0339f0dbe50968ead7230c5d553d781a68c969b",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!path.isReferencedIdentifier()) return;",
+            "line": 13,
+            "start": 571,
+            "surroundingSourceSha256": "f4b103175cf4d388a1cb10781908b9a8ada5ef1fa62ea648c84c6d9db645cff3"
+          }
+        },
+        "mobile/babel.config.cjs#16": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "972aef795fb9b99e869e4435e0339f0dbe50968ead7230c5d553d781a68c969b",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!path.isReferencedIdentifier()) return;",
+            "line": 13,
+            "start": 571,
+            "surroundingSourceSha256": "f4b103175cf4d388a1cb10781908b9a8ada5ef1fa62ea648c84c6d9db645cff3"
+          }
+        },
+        "mobile/babel.config.cjs#21": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "972aef795fb9b99e869e4435e0339f0dbe50968ead7230c5d553d781a68c969b",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!path.isReferencedIdentifier()) return;",
+            "line": 13,
+            "start": 571,
+            "surroundingSourceSha256": "f4b103175cf4d388a1cb10781908b9a8ada5ef1fa62ea648c84c6d9db645cff3"
+          }
+        },
+        "mobile/babel.config.cjs#22": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "972aef795fb9b99e869e4435e0339f0dbe50968ead7230c5d553d781a68c969b",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!path.isReferencedIdentifier()) return;",
+            "line": 13,
+            "start": 571,
+            "surroundingSourceSha256": "f4b103175cf4d388a1cb10781908b9a8ada5ef1fa62ea648c84c6d9db645cff3"
+          }
+        },
+        "mobile/tools/apply_dependency_patches.mjs#9": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "7bca510cdab89013e2e18040607849b5ea8d07c5a1e2bde877623a25e0fd3f41",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "patches exactly top-level and nested locked copies and rejects drift before publishing any writes",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/9/events.jsonl"
+          ]
+        },
+        "mobile/tools/apply_dependency_patches.mjs#19": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "1a971afeb01041a2e49c6c784a828f5333ee91c1102b2c73d84043576338d00c",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "patches exactly top-level and nested locked copies and rejects drift before publishing any writes",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/19/events.jsonl"
+          ]
+        },
+        "mobile/tools/apply_dependency_patches.mjs#23": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "f5cc9cf2f485c835b95d7faaa191bc86e5f0cbd3a4a0fa407ebfd0e68fc6b965",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "requires the exact installed version, intact reviewed replacement and complete declared file set",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/23/events.jsonl"
+          ]
+        },
+        "mobile/tools/apply_dependency_patches.mjs#30": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "e1dd0c5809ed1ef077935afa375f859cc750e32bb8868c58536b663f104b9248",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "requires the exact installed version, intact reviewed replacement and complete declared file set",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/30/events.jsonl"
+          ]
+        },
+        "mobile/tools/apply_dependency_patches.mjs#36": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "c4a33791b24ddba834d571a63613df0bdb53e414a1edb8fea92d34155eadb3ec",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "requires the exact installed version, intact reviewed replacement and complete declared file set",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/36/events.jsonl"
+          ]
+        },
+        "mobile/tools/apply_dependency_patches.mjs#44": {
+          "status": "CurrentInstallerPolicyDetection",
+          "currentSourceSha256": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+          "currentEditedSha256": "0593f2654ac6afbc72b9307887dea8fdf97ba86e1925a78feac58e191382f475",
+          "runtimeCredit": false,
+          "confirmedInstallerPolicyCase": "patches exactly top-level and nested locked copies and rejects drift before publishing any writes",
+          "rawEvents": [
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl",
+            ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/44/events.jsonl"
+          ]
+        },
+        "mobile/tools/audit_dependencies.mjs#144": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "cwd: dirname(dirname(scriptPath))",
+            "line": 122,
+            "start": 4824,
+            "surroundingSourceSha256": "9b30f87f1c74eabe9aea53520e1e56b0875081c29b4b373badaa9e95385d72ed"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#150": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "cwd: dirname(dirname(scriptPath))",
+            "line": 122,
+            "start": 4824,
+            "surroundingSourceSha256": "9b30f87f1c74eabe9aea53520e1e56b0875081c29b4b373badaa9e95385d72ed"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#151": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "cwd: dirname(dirname(scriptPath))",
+            "line": 122,
+            "start": 4824,
+            "surroundingSourceSha256": "9b30f87f1c74eabe9aea53520e1e56b0875081c29b4b373badaa9e95385d72ed"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#191": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "return realpathSync(process.argv[1]) === scriptPath;",
+            "line": 160,
+            "start": 6033,
+            "surroundingSourceSha256": "16fe2174517e0a6fa259cb63341f528872097f0311546892d780d2bfe587c2eb"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#192": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "return realpathSync(process.argv[1]) === scriptPath;",
+            "line": 160,
+            "start": 6033,
+            "surroundingSourceSha256": "16fe2174517e0a6fa259cb63341f528872097f0311546892d780d2bfe587c2eb"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#193": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "return realpathSync(process.argv[1]) === scriptPath;",
+            "line": 160,
+            "start": 6033,
+            "surroundingSourceSha256": "16fe2174517e0a6fa259cb63341f528872097f0311546892d780d2bfe587c2eb"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#194": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "return realpathSync(process.argv[1]) === scriptPath;",
+            "line": 160,
+            "start": 6033,
+            "surroundingSourceSha256": "16fe2174517e0a6fa259cb63341f528872097f0311546892d780d2bfe587c2eb"
+          }
+        },
+        "mobile/tools/audit_dependencies.mjs#195": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "return realpathSync(process.argv[1]) === scriptPath;",
+            "line": 160,
+            "start": 6033,
+            "surroundingSourceSha256": "16fe2174517e0a6fa259cb63341f528872097f0311546892d780d2bfe587c2eb"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#98": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "platforms = JSON.parse(config.stdout)",
+            "line": 117,
+            "start": 5397,
+            "surroundingSourceSha256": "87de86140cf2b20a1d613c6af325bdd244ff81d08af7301974761aa4343ba064"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#99": {
+          "status": "CurrentNamedReleaseConsumerDetection",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": "6cdadea7c1ee3e990f444843e67e4e7816453c62e76a146f77417a6486411d67",
+          "runtimeCredit": false,
+          "confirmedReleaseCliCase": "checks every release prerequisite and omits only the deployed origin for development builds"
+        },
+        "mobile/tools/verify_native_release.mjs#177": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (healthKeys.every(hasPurposeString))",
+            "line": 185,
+            "start": 8161,
+            "surroundingSourceSha256": "bbde3217839dd59d0c396a780d041fd75177006e51234536dcc3ec18e2bec987"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#181": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (healthKeys.every(hasPurposeString))",
+            "line": 185,
+            "start": 8161,
+            "surroundingSourceSha256": "bbde3217839dd59d0c396a780d041fd75177006e51234536dcc3ec18e2bec987"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#185": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (healthKeys.every(hasPurposeString))",
+            "line": 185,
+            "start": 8161,
+            "surroundingSourceSha256": "bbde3217839dd59d0c396a780d041fd75177006e51234536dcc3ec18e2bec987"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#187": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (healthKeys.every(hasPurposeString))",
+            "line": 185,
+            "start": 8161,
+            "surroundingSourceSha256": "bbde3217839dd59d0c396a780d041fd75177006e51234536dcc3ec18e2bec987"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#200": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (healthKeys.every(hasPurposeString))",
+            "line": 185,
+            "start": 8161,
+            "surroundingSourceSha256": "bbde3217839dd59d0c396a780d041fd75177006e51234536dcc3ec18e2bec987"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#730": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (hasPurposeString(\"NSFaceIDUsageDescription\"))",
+            "line": 511,
+            "start": 23087,
+            "surroundingSourceSha256": "dd5caf65a99da9cb50369c64f76c51ec7f42050b4848ab25b778d7dfe44c6f06"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#765": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#771": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#783": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#786": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#787": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#788": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#789": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#791": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#793": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "const declarations = collectedTypes.filter(entry =>",
+            "line": 531,
+            "start": 24410,
+            "surroundingSourceSha256": "1705b53d751303c29d447ceece71c9ab261d40ac3de828f146103618213eb64c"
+          }
+        },
+        "mobile/tools/verify_native_release.mjs#795": {
+          "status": "CurrentNamedReleaseConsumerDetection",
+          "currentSourceSha256": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+          "currentEditedSha256": "14c96000a99712eb35937610ee341032e90cd08e4fc9d2db800265f62b8a8924",
+          "runtimeCredit": false,
+          "confirmedReleaseCliCase": "checks every release prerequisite and omits only the deployed origin for development builds"
+        },
+        "portal/tools/add-sri.mjs#38": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!isLocalAsset(src))",
+            "line": 57,
+            "start": 2405,
+            "surroundingSourceSha256": "3d992f62b245f528e1a436cc4a09de158440210ba53d1ab26e9f137319e2b3e9"
+          }
+        },
+        "portal/tools/add-sri.mjs#40": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!isLocalAsset(src))",
+            "line": 57,
+            "start": 2405,
+            "surroundingSourceSha256": "3d992f62b245f528e1a436cc4a09de158440210ba53d1ab26e9f137319e2b3e9"
+          }
+        },
+        "portal/tools/add-sri.mjs#91": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 77,
+            "start": 3483,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        },
+        "portal/tools/add-sri.mjs#92": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 77,
+            "start": 3483,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        },
+        "portal/tools/add-sri.mjs#96": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 77,
+            "start": 3483,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        },
+        "web/tools/add-sri.mjs#38": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!isLocalAsset(src))",
+            "line": 57,
+            "start": 2405,
+            "surroundingSourceSha256": "3d992f62b245f528e1a436cc4a09de158440210ba53d1ab26e9f137319e2b3e9"
+          }
+        },
+        "web/tools/add-sri.mjs#40": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!isLocalAsset(src))",
+            "line": 57,
+            "start": 2405,
+            "surroundingSourceSha256": "3d992f62b245f528e1a436cc4a09de158440210ba53d1ab26e9f137319e2b3e9"
+          }
+        },
+        "web/tools/add-sri.mjs#91": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 74,
+            "start": 3284,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        },
+        "web/tools/add-sri.mjs#92": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 74,
+            "start": 3284,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        },
+        "web/tools/add-sri.mjs#96": {
+          "status": "OriginalSpanRetiredByProductRepair",
+          "currentSourceSha256": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+          "currentEditedSha256": null,
+          "runtimeCredit": false,
+          "currentReplacementContext": {
+            "anchor": "if (!href || !isLocalAsset(href))",
+            "line": 74,
+            "start": 3284,
+            "surroundingSourceSha256": "039ed1a9c73a00502748a338f0c86fd75d78f20f23603901fef96bc838bf2026"
+          }
+        }
+      }
+    },
+    "publicNativeListener": {
+      "count": 2,
+      "finitePublicSdkContract": 2,
+      "appPatientUiCredit": 0,
+      "fixture": "mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m",
+      "fixtureSha256": "db4f6dd89d5af87a1d9f86bd3cdb59bfed5d0f2594852b806507c066cdb91b1b",
+      "rows": {
+        "extra-fcbe197aad6063170f1c": {
+          "source": "mobile/tools/dependency-patches/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m",
+          "currentSourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+          "currentEditedSha256": "06f9ea43ac3922856a929165143c7997ef133f21c23193215ca77f8eb66f6882",
+          "sdkCase": "NativeHealthEventCompatibilityTests/testRealNotificationDeliveryTracksFirstAndLastListener",
+          "phases": [
+            {
+              "phase": "original",
+              "sourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/receipt.json",
+              "failureText": null
+            },
+            {
+              "phase": "extra-fcbe197aad6063170f1c",
+              "sourceSha256": "06f9ea43ac3922856a929165143c7997ef133f21c23193215ca77f8eb66f6882",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/receipt.json",
+              "failureText": "((module.hasListeners) is false) failed - HealthKit observers must see that the last subscription has ended."
+            },
+            {
+              "phase": "restored",
+              "sourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/receipt.json",
+              "failureText": null
+            }
+          ],
+          "patientUiRuntimeCredit": 0
+        },
+        "extra-b785d985ed7de24b0094": {
+          "source": "mobile/tools/dependency-patches/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m",
+          "currentSourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+          "currentEditedSha256": "8efb64fd9021911bd84235c26c06ba95b81bc02358e9e18d1dacd81fc4b71ded",
+          "sdkCase": "NativeHealthEventCompatibilityTests/testRealNotificationDeliveryTracksFirstAndLastListener",
+          "phases": [
+            {
+              "phase": "original",
+              "sourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/receipt.json",
+              "failureText": null
+            },
+            {
+              "phase": "extra-b785d985ed7de24b0094",
+              "sourceSha256": "8efb64fd9021911bd84235c26c06ba95b81bc02358e9e18d1dacd81fc4b71ded",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/receipt.json",
+              "failureText": "((module.hasListeners) is false) failed - HealthKit observers must see that the last subscription has ended."
+            },
+            {
+              "phase": "restored",
+              "sourceSha256": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+              "receipt": ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/receipt.json",
+              "failureText": null
+            }
+          ],
+          "patientUiRuntimeCredit": 0
+        }
+      }
+    }
+  },
+  "recheckedArtifactCount": 301,
+  "artifactSha256": {
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/catalog-after.json": "8b1825198864f29e347e9da12a620321072211fd6baf2a630bad47e02b34ec9f",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/join.json": "f7bcae0b73e56ee15b29e88d02e23b1814a108d985e662e67763e8262615dab6",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-additional-contexts.json": "22dc9eadc133e1d3e2b0c854867fad05739fcf12b29a3b5e8f93d8749be1c481",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/post-explore.json": "70332d66c75b110af92f78ca921be843bb6c901595865c730c92fad0a99b6855",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/complete.json": "e6a3a4c0c4d7c378a34c09d7de6de048a27ddf97dbd935a2c1de95aa196c234a",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-13f05eebe9dbb72ac499.json": "12788078cf39adb3d8c0f88cf5c4bb978ea867f88a561aeeab4d9a03bf5d4286",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3b1da92a9697ce719536.json": "5059ea1b825655051fa9ec8e1f2d299c3dce9a76266abe180566d5ae0b7a2063",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-3c0443723aa618f148d4.json": "152c093fe59ea5a616d4c74062167b0b1284d80b66fcca4f9395f07e82435f0a",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-817c32403ad6dbebbde9.json": "54323981a7796665f6c90143d00dfd92b7fcf358e84730d33b24c76eab702d30",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-9a0e0eda3fff93436609.json": "a80eb3c7036da445a7658225f1a9bb4ef9b6200a32f2dcf5642d20651a45ebae",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c39cf97f123b7a1e4ecb.json": "45041fb8bddd1c3443ed42d524cb84287ca37d6f3011917eda7a1fe257f21cd2",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c8cbfc74e1094eab4689.json": "0614b28d46a6adf98de150f932cc7f6670a1c8ea302a25db317a598b4b0239b3",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-c9001115b584ed116657.json": "9699ecb6db29f808b0cab8be41b957bd3a0f388c50d66780624404223ec29efe",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/qualified-post/extra-f890e3ae4e5ad4abcb64.json": "48bef851c25ff1354a5a903bf9edc1fd1d81ca1a583df6727f51f7e11dd50c60",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-after-action-rows/verification.json": "72e3061f27b90f2f9c544f5b52fc923ebf18c98bee238c91d0125f90f1082f33",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/join.json": "9fff8e5e726efab7a552ced8e45d5ea9cab7c13bd6dcbb7fbf37cc28d739427f",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-1c6357f403bfc3890694.json": "82a437cc17f6012e2a2d73c2b811e3e43226bdb6f1ce7438c40a5aab77be6426",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-31c4d2e20bb5262c7cad.json": "f59a0a1195157318af91d60139112ca02291b1c47ff0e045315f006a52006497",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-774d9eb60aa2822f7a91.json": "c5f89e17e4bb7882a6eb133950e06d4c03eec13445261738c099191f3364b759",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-b4d61d16deb46ae10e0d.json": "eb0717d89a9bf5048642839d03e4254d1375a1400cc76eb51bd317587ffcef26",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/qualified-pre/extra-e6030ff8170e934895ad.json": "a75452493cf1484e7de5bface867b6a43b657f59e346fa3823a6fea311643c4e",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/interaction-followup/verification.json": "ea6da9bad2456a772e1c47efbdc316f27c46dc82c3a025d2a7a46b963440966d",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/5c2a-shipping.json": "bbb7be15055a53afc5b4dbb7b2ba5c77c232909498294a7c70cb58d74cf1b6c8",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/5c2a.css": "5c2a717ff129b1218a2b82bd68f74018765b0871096d705b10a996ff69b24e90",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-256-edit.json": "fa9b727f0989a85c9b4a37278e22d4e2080e63ca3fcc1d82eec8e8c51b21c43b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-256-original.json": "7f5400d514070e13751c1d75f4d1855d34db26cd1c9068ec725ea73608984cf1",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-256-restored.json": "7f5400d514070e13751c1d75f4d1855d34db26cd1c9068ec725ea73608984cf1",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-300-edit.json": "e5e40b2b2fa4da14404cc407d78d5d8441d902f5675b1f302ddd205b2ba97815",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-300-original.json": "5f06c1df207d652bcfac53e570e9e09f74c1218db981f3554362ee4c9431d2b1",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-300-restored.json": "5f06c1df207d652bcfac53e570e9e09f74c1218db981f3554362ee4c9431d2b1",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-320-edit.json": "50fbb6fde93b8fa8139e31bec00935e8e6d09fbcea6105896d184ffe43de0e19",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-320-original.json": "4407ddb40ea8110c879a2d03d1fe47eff10833e075fd797c39d6830a1c578a8c",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-login-320-restored.json": "d13577fc3f8f872c39584da5dddf6327e4154110e98561f220990a9ec8753c18",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-pairing-288-edit.json": "f15fcf43a7bd7dd7e189e49277cce708f3817283bf44a0556b685adbceae4cda",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-pairing-288-original.json": "c46cc807366b2c19e3b46bfd246672bf7c7b9fc12c8070fb2b9fa22bcd4e844b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/exact-forms-pairing-288-restored.json": "c46cc807366b2c19e3b46bfd246672bf7c7b9fc12c8070fb2b9fa22bcd4e844b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/gallery.json": "cabac2b8e32c78b201026fb98bf29b4ee5e6b114d1239890c070d5ab41997d20",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-button/search-active-before.json": "385337664556c68edaf874224ab7f2a4a2d400689a62e4fd3cf1ad16ed2ba355",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-button/search-active-edit.json": "7aa6ff1ecadc87e9a9b384a9a2ca6605f9cf9376e4fe98f1191e517d50f7a83c",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-button/search-active-restored.json": "385337664556c68edaf874224ab7f2a4a2d400689a62e4fd3cf1ad16ed2ba355",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/ios.json": "a97432e416fdf92fc6849aa222a86d353bff756313df31f7577547ef21080f87",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-ios/retired.json": "48c0f2a7cd9a578d48cc538ed8a59077d492b5e3350f35e45b8765a1f72cca22",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-mac.json": "6883419db92a60e5db8ab6c576d506e55b8ad9b72d6d049dc5f4401224854431",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-password.json": "562a7d760b3ac3c1acef74d60b99d0ad1035a4c72b4264b6a51d9fe6553e5dad",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-search.json": "838acc2628c1a496f65201d687f088b71529b342e01e5784fee28671d33d4397",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/global-select.json": "8c7dbffe76873e74e9f0fe44820b197c1303ee55535899d9faa690358397ec51",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/join.json": "127d078ce1ace035d2cf0a5af723f4e3ed7e0ec3f312313e51151a2342ae16d2",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/maintained-stock.log": "cd6be55a7bbe94007e96e7b1de71d8abde2f9e98119e3985fe9e4af718ad67c6",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/native.json": "30342fb0c00f940e676661918ab055cfb765f67a02c070183142f366544ccdaf",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/public-button.json": "81338808463de2712d29e75e60ebc6ee795c968734e13bbe393bae9122b18e9b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/separate-action-rule-shipping.json": "d2fc4e60d5e33d2f5107191cc0071a29ebcfd765013c4a66e9360d36ad29ecdb",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/separate-native.json": "8225aa7fad6611a01b6af639ca378f426fc2d7fd3acbc188d9545131f757cee5",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-action-label-followup/verification.json": "2cfa253382f41f1602ee9f42634b71ad4f752b693fc2d717e67b43a52585a04c",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/portal-webkit-form-followup/verification.json": "296897a9b3bd459ebeb5b683610c0872fe0ad30e9aada054c0e6ad096358465f",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-map.json": "d0ce673384f4970e83e66149f1a518e3133e525b978b20f48f3861906ccba6f0",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-0.json": "eb5c16cc5a682908dda8491a1036245526c309379855c1c004e48eb89685101b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-1.json": "22d15917e77a605c3e27f66349529909920f296e90055675adf15d0326c4a5d9",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-2.json": "169c6e5729ca1606e71e3acbacc5193744c3daf09210abcb7ce23136ae94c119",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/current-trials/portal-3.json": "1e33fce63fe5dd05d5b67b19b2f0b917be4ae2d36e182f1d6b85df18b28d952b",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/join.json": "f68c43e0e3034b0dd7d8fc25f821832765b2e28702accaf9862dc4abe9965532",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/replay.mjs": "303571c90378b6307764716cc0062462aedb05342351d39f4199a9c89f907103",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-after-action-rows/verification.json": "72116375eb2d7d745d5b59378a51b74989ffde071c2839fba8f06ee4d25aff2d",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-followup/decisions.jsonl": "0819d1f115e5b2869f580ad8cc8d078aac59b7ca67c30bed2afa548b4ccfa9a6",
+    ".tools/frontend-survivor-remediation-2026-12-03/browser/responsive-followup/verification.json": "3dcbc9ed727ab6c3e6ad07bfcc785db0d77d4ac17a9d9c9f7592be40f79d5679",
+    ".tools/frontend-survivor-remediation-2026-12-03/input-decisions.jsonl": "9882d1f9f1c26c96ac55e091a5598dd90f0501f77593db02ac967eb0023b4dc1",
+    ".tools/frontend-survivor-remediation-2026-12-03/native-health-purpose-followup/complete.json": "2599a65727637b1d6fff6af00a5810b0ab04428303542de5f3460583672251d6",
+    ".tools/frontend-survivor-remediation-2026-12-03/native-health-purpose-followup/final-decisions.jsonl": "fb2c9e428231caeece5cf0679c7ba1448e24e6803e745e62016eb43628c179f5",
+    ".tools/frontend-survivor-remediation-2026-12-03/native-health-purpose-followup/positive-declaration-732/changed/receipt.json": "6279fb69fb6961c04e8594e1061c0e8a2f0191bc51665d9c48aa5b69862f31ba",
+    ".tools/frontend-survivor-remediation-2026-12-03/native-health-purpose-followup/positive-declaration-732/complete.json": "bc29e9b89f228d3176e062b01bdad14acdf970421aabd2305285ed1bc5b66f6a",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/19/events.jsonl": "744e1d67ce4d2e18622e5b3c9f9c9ced5540248a6d6244069549fbb7f240a6fe",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/19/receipt.json": "28d5a2ad13116ad9dea1326da9b3312148270448806090b2297cbc90f9e67104",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/23/events.jsonl": "015cacaa6d4acc25d66d1ae35bd1c8213421e51f67291370581f84d45e0db951",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/23/receipt.json": "9cd19685bfaeb3471936ca4cc330dcaed8e3a2f883eb6dc30ac147f367e3a2be",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/30/events.jsonl": "bc9d5b1410f17c22c1fe2ce87e43d2a238557f7655750f67d777746fd83ad124",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/30/receipt.json": "7d472bb0a1f88558172929973253f30e68bed5082266c7229341c62b9a3669aa",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/36/events.jsonl": "2a62fef8f91aa6c73ecacdfba7bc10f29455ba3ab4457578b23858d196066eb2",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/36/receipt.json": "16c7d55cab293301daca6d6ea3914fc3c8dac2dff8c9b7535f5b7a60ecb40348",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/44/events.jsonl": "3ac545aab9e184ef01e3ef8b975e5375e78f1f31c7e173f32cdb6f5def3723c9",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/44/receipt.json": "9acbd2e57b8c001c71e746740fc150fb1422f414f518a6fd14ecc8c8ea237c72",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/9/events.jsonl": "e2a0f4e1dbb4c343af92f85283f816c9df3a839a063efacff6c4a679e972fcf9",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/9/receipt.json": "2c2e7af8b4da654112d50a310284c8bbf4a010224ab35101aff8e38bf7d019d3",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/complete.json": "43ea97d38a65ba403aa3f42586001978ce80a61d5bb651ea833e54f5e3d88587",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/events.jsonl": "b8c170e93818f96265bb2be3d9e7129b84cee92ef00ba5d1e308e72866b58a4d",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/expo-patch/installer-final-factory-rebase/original/receipt.json": "d6a5346f3df9c60330a2858dae0292794c8b8c84e1170244b4043b51e1d8b206",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/complete.json": "9416871cc3d6011890811a164641082176e7fed0d9ecca41e5b9da63fb21c46f",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/decisions.jsonl": "9ce7ba2a5e17c16039d8cf0b34c08be6b16fea2444c950acaf85dda39d0a59de",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/command.json": "36cec466c07c03dad967bfe304537bd56dd423f74726554d1aba7986b8e12d45",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/receipt.json": "28cf47fa71fdbde123c43ccc488d633adce48e227cd339a5c84d12e667189820",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/summary.json": "9e43db3c890c54bdd7d90c62e81950b7764a2b2fa64505c3bdfb1f849458fc94",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/tests.json": "07067e1bd4774d4e2e169ead4ffe2f54806b4818aab49c4040b90208112f9f14",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-b785d985ed7de24b0094/xcode.log": "784ef6c8c5e6640d85e8a64db72f8f1397dae7c4a6a2ba1fd003cf90deb7ab74",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/command.json": "99f313b4b5fc930a6750cbaff92d570934109433da51b9adef198e413cee1ed2",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/receipt.json": "1473179c4a973a62556a78b9c34b16f8930fbf01a2a2e1ee6a2e9e5de33170ca",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/summary.json": "8101c42d1ec060335be4544a65f9776affab66187f9d5c24974d3ba8a5be46cc",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/tests.json": "79c9bc2e69cf75b9e21d13112b4f9e509275e98bc59c1beb3c20ecfde3d30421",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/extra-fcbe197aad6063170f1c/xcode.log": "58ff239a56152303c624190ca818edcdb2665d49b6aa6b4eb578e30eb910be55",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/command.json": "67e9d04d3f45771f053fbed9c76914dcfe826bad51fa350eff1b68c02ad9c46b",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/receipt.json": "2b51223ed796637e9067d2c94b59f04cae21b9f07a182378570dfc642621990d",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/summary.json": "1f06a22dfb4b4a2a86fd6e4d22f90d22cfd28f85f64614e3f5bbb3fefd854388",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/tests.json": "4833f67aa109fa785cec31eae16dbc1eeb1f59df5d60221a3bc58044d9d61d36",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/original/xcode.log": "0dab63e2ab698c7f8d28f7e6b516be71d37607ba08621f06965f85cc22626ef7",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/owned-device.json": "d865244ecadfd759edc635113d7c21c75816863d7b561a484512b6e19cf4ec56",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/command.json": "83af93f9c0d6fca7f2db2a6d67e6a229f3107c37835ec88d06c2233f84036641",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/receipt.json": "3bdec69c1586f098b97c81166426af5d887b9be60dc077ec3ebfa0d63b6256ca",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/summary.json": "e2086b093efccab793a1b7db312ec7aa6f71555d35bf55a9679cd246f580458a",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/tests.json": "fc488309c668571a01427af80fc1d7f535c1affbc3ba419de3f4ee90381f3d36",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/restored/xcode.log": "61baa12d3800a6ebe82ca7361649ed894d9984b600e75c0c8212c64204032a85",
+    ".tools/frontend-survivor-remediation-2026-12-03/native/listener-state-followup/retirement.json": "02623c945434426a446a34a783acbbf503fd242a37e249efbf49dd49283ad7e4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__babel.config.cjs/15/receipt.json": "92770b85e96ed6d854987c3d4933929d0b3ce6757f5c0927a99a87528f239ead",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__babel.config.cjs/16/receipt.json": "c5350b6f1374a1ae44214b4eb98a122ed17234c04e0f56570a38c1bddcbe27e6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__babel.config.cjs/21/receipt.json": "5b757e86f2a737b2db697d8abe927aef7e42752403d44d8404a8c78ca81ba32d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__babel.config.cjs/22/receipt.json": "e50a3b72a103cfae54b4d138565b6006eb19f9e35f4ea91149d8320bd788d2e6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/144/receipt.json": "2bd9a4cc2437a81436f27069a1718c8df02594907af15bb05adfb436a6938d54",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/150/receipt.json": "87e6877a7ecd1094616241ca091463ba22e7108789105f7e9a6a89e7765c110d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/151/receipt.json": "82a5ad387bc9df8e12f8f09523b3faf4f5d37610bd58dc753085bb32adc7e356",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/191/receipt.json": "65c8a1831bf9eb5acf90da0f6bca2f07667b08991581184bd1ef65bf85403729",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/192/receipt.json": "351453c5a24784a8d18f976d7a47b975ee0eb88bf4de2217156c56af19df7488",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/193/receipt.json": "d0d32ad005b67ccb843e831cb27236427be13930ecfd2baca450430258126d2f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/194/receipt.json": "ca7efbf177c89eb1ca65144c418b0999097d7a39c0cc82922995f02b8b94280f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__audit_dependencies.mjs/195/receipt.json": "e7cde51a581f4d94f7f54b77f5b559589cf43fab267c6ce8b530cb66b8368fb5",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/177/receipt.json": "0f42bdb03a52344510bdb44ded743af14e3d272616c8404b90a1bb393108ac87",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/181/receipt.json": "7445de91678aab1c23d7845802efdfbb58b1b0490f1cc15f9d330fb566d479b7",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/185/receipt.json": "aba86ae6534be6d99ed8416e49c7e35290cebfb4b3e2b3322301076fc48d8a30",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/187/receipt.json": "350074bd24d9e8d4a8ae44dd769e41f21508d1947a86698c047932dcc9a9a0ee",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/200/receipt.json": "074ae6149441deda69f934f57ee3267df71de86780dcba9617c3dfbefcd6d77d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/730/receipt.json": "56606b24e81b09a5ade1007d2057632043609076eb1d2bcf48bf186a809651f9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/765/receipt.json": "daaae5f019904f7d192784e0b78267c6ce322c918fab0d2ff2f932ae3ed1560f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/771/receipt.json": "12c3be7a17d9fcfb45eaa531aac81f647fd12e5002be4973e4a771fd1dbcb807",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/783/receipt.json": "9a2bf74f528a0d7a8ba688d82745af0b27729e2f0b3e6df1ef009a48bf6fd9af",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/786/receipt.json": "463f23898c5058f1bb184ca17850bb9ea47aedbfdf8a3875765548416ade16c9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/787/receipt.json": "4fb7c90c713bf9211cdc6d7b436444821991dba4c28c1ce055edd7422621a32f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/788/receipt.json": "8dd611ee63ade5855fa6231a8328e634e2f02f27a2bcd5ce45bbcba11e67322d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/789/receipt.json": "d327a68f571705ba4f094eb7d5531b2562a0642f5c679deee1f4e383b7de6fbb",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/791/receipt.json": "556c8c04f9b1b38867fa31277d5a48f363a41a8b4a5aaa6b5cf2aebe6b740d89",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/793/receipt.json": "2b162971c9b42247699cf2c8ae05c06d82859947566462c4583db8534c8c4d10",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/mobile__tools__verify_native_release.mjs/98/receipt.json": "fa087a4946afb51585e30679b3c34fb8eb9c1228639806c596d990acda04b62a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/portal__tools__add-sri.mjs/38/receipt.json": "f458453979c7079a247c299573738058afe02df30fdc5fb6c7232ddfedd6528e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/portal__tools__add-sri.mjs/40/receipt.json": "81f4dce4518d57fa2a42f391a15f54d44e238412ce999ec48c5dba3eedef84f7",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/portal__tools__add-sri.mjs/91/receipt.json": "845d1cae71dcad6851412bca83cd4ca0f5805d7dd69cbfff7c86412a52f31a51",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/portal__tools__add-sri.mjs/92/receipt.json": "1a37cb3d877bd418cc9ac3e8855c91c6f4e28433d7e8f88feab1b57053b80a13",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/portal__tools__add-sri.mjs/96/receipt.json": "9faa9d6347bc6c0f60bc61f87c5eab922382abc9a15513c3cad99ce6da1e1f44",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/web__tools__add-sri.mjs/38/receipt.json": "7cbb5393133bc1a03a37b4dd4010dacc27014f1d17d727ef73dd6e465562d571",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/web__tools__add-sri.mjs/40/receipt.json": "435d202e4c5d1b5e4860d2755dde84de1e9373c203f98e35d8b2d885a3563b03",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/web__tools__add-sri.mjs/91/receipt.json": "d8b43c897fae02ecb1103fa80436366d803b02d1ebae7a31cd04b7de6b6712a1",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/web__tools__add-sri.mjs/92/receipt.json": "764fe657f53a83a3a9e4743ca7af7aeec1f746e205b869ce7b2f930438543cf5",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/current-certified/web__tools__add-sri.mjs/96/receipt.json": "0183a8105490956af400caf0c7923e3e5382ec0eece57b6da14fbd61a47571da",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/complete.json": "be1a409d5d01cc3d80c002e4ad862758ecfb1b9ea39038e3ab3a477ff57da54b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/decisions.jsonl": "01fa704ddf2e75a9a86d3c02fd34b99b2167293a09d0bb2a1bcd843fc792441b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/changed/events.jsonl": "6cd7dc5fc475a3da410361431dbe6b773a910d39ead7b42d46007d66c31dbdb4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/changed/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/changed/receipt.json": "ebce5d86f7d80540c7b397940329e8dc17105ebc16f5eeb231853124a577e130",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/original/events.jsonl": "05881f8e08c0a88843f527f5129a95d461bfb4053233f1c8cdfed78921aab438",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/original/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/original/receipt.json": "caf77e12f25b761303f83e5b3ca22f7c35dfbf47fd6b7be64e37570e37a00cc4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/restored/events.jsonl": "cbc9aacf278f472ae8dcd81252723e6bfe43718b5a8459c970d439699aa97021",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/restored/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/795/restored/receipt.json": "e36f4835e44704ae2706940de443685dfb25bb7b1d641e9bc6c98af0068c2611",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/changed/events.jsonl": "ab224742a4c9fed7d2ebc490f3a68b47a101b7b1cf1278545fafa31e16f29f95",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/changed/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/changed/receipt.json": "813bbf51683bda2c3cd852dcc632c85eea1b30eefceb2d32a0e5c27990f52749",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/original/events.jsonl": "4b8c032dc7886573db2d23aa5701e29bc4816158f546d387cf24cd31c466641a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/original/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/original/receipt.json": "0e8a0bfedf7d57ee54702fe6f5c72fd52bed065eb8b6f2b1ee49d30e5be4f099",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/restored/events.jsonl": "aceb63dc15f8e2fb87edd983f61c2df864368150bbcc4e1ba376592b35cfd47b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/restored/process.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-cases/99/restored/receipt.json": "58d4961c224284840acff78fcae129dbff1ad8721133eeeedd485edca7306e78",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/literal-replays.json": "e31c7f2b44797da7bf0b127fc8a7622542f33a25d04aa8f3e21c5d912da8df61",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/oracles/recovered-795.cjs": "f2a83bd88f889dacde06dea8fe83a934dff92f56af2a023b50a554bd0010ec5a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/oracles/recovered-99.cjs": "197ee1b0d91d11702830a6ff45c8b225190f5113939e7d8dcb8bac3e5217bff6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/final-current-binding/original-selected-rows.jsonl": "c251019ac415c7b9d453cff72107ffb7028cdbb4de640da0198b3dbbb57f6601",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/member-read/babel/mobile__babel.config.cjs/16/events.jsonl": "7d78a175bc5b63ba00443a354da22c7358e04735177364a9f8f8411a0e2e5a78",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/member-read/babel/mobile__babel.config.cjs/16/receipt.json": "9a342f73aa826e5b56e52fae1b43f13a5deee540eda5941c4a624244c27ffcf2",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/member-read/babel/mobile__babel.config.cjs/baseline.json": "683559ad29d710a6b4c0e10adcf462c53d38557520b83c2ee8d133ca5f243c52",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/19/events.jsonl": "0e3374edd966e4048ef456707d736cc06460e910625d582bdd5273c73111612c",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/19/receipt.json": "12491210afede2b1a70732b6f2260398bada091561a7f2d176edec79108198e4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/44/events.jsonl": "bd2d0ceb10118cc6d80a7cf109cb4d2eef7c779597fb8a2698b83150ff82ab76",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/44/receipt.json": "f737a99a658c31b2e27a629637e88994bb6fc10ccc150b7fb5d0f97d0a08fc40",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/9/events.jsonl": "27e048dca802370055ba1e6d9926b96edab7561efe386ed44aa640922fd2d7cf",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/9/receipt.json": "f17923f81ff40236bd3ffc4dee75550f2c273a5dd77ba785275f0311ef731652",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/apply/mobile__tools__apply_dependency_patches.mjs/baseline.json": "1346766f4550e4df2220e8409dd17059eac578d8cc8209e1edce0f5e051a6a6b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/191/events.jsonl": "76925fafe58abf6f985b9545d2a6681ceb56be09a65295d9743da657934ec52e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/191/receipt.json": "ca0db0594d8983d5bd4079037e4e5d4c572cae84d42347f4e36278af8570ad8f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/193/events.jsonl": "d7a1ca7ccffb70cde77f7eb3054d079fd996a85fadec9321bf970409f955f536",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/193/receipt.json": "be3b573048bb99162aa4b82929b461a77ab3e63f2da04d26f031e13555f68b8f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/194/events.jsonl": "213845be34ba15632b2494fc21c03256910008529c784594d731fe431e6c1f7e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/194/receipt.json": "413cc334c381a142bf872c08211771e64506b06a1059c3faeb42cd071aba2d88",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/195/events.jsonl": "b15e5413a44c048920232e7707cb4d39837f0e4cb8d884202ed9496c0a105ffb",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/195/receipt.json": "c17d8c42cbf22df2676480fbd5965fec08150a5f6fa60b68c1a515600fd296f4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/audit/mobile__tools__audit_dependencies.mjs/baseline.json": "92b63078da2678db003aff54b18c9d1f24775cb1f1af1fbaf71a8d17c7fe0717",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/177/events.jsonl": "a71dd0d9acb992317507890f1f1d0e87e8caf3893ff3eb02d59245643e60e332",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/177/receipt.json": "6f7bde928cbad724df72e8a99e47d326c062832ec8e0ab78a237c76ed8f126f2",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/185/events.jsonl": "d3333c884b1fb146a9c9c7bf7c90ec3ecb6e790cb1db257b1414898be0935dab",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/185/receipt.json": "29c81ada738e3c16a5b3f256c0a1744c5faafb99b9c2a5857b82d374d9e71f5a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/187/events.jsonl": "237b293aeab9507b295ac4bbf2c4b50b269721f907f716c79be9566459bfeb7d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/187/receipt.json": "01d25927e2dcef770362c0ddf420f3df002ed4873443d8c17e292ef29575c0c5",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/200/events.jsonl": "455df9531fa6cf1b4771241f07d2ddaa7a8f122580cea1fad643fb31b77f100e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/200/receipt.json": "e0990a587b7ab5af8224dc75d9732878622f8a88f06dc6748e8181ede94beeab",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/730/events.jsonl": "e478548340503766d6e76ac3c17b81c470b2ff5d238e4c28f5ffcc8ef102b33c",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/730/receipt.json": "e88196267a99acb8235ff9b1bcbe02ccc24c80731b79df1cbc41ca8bb833d555",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/765/events.jsonl": "c01155c50c363cab21da6e9edf31892a4b9f912ab62161aa9e29f667f5c719ac",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/765/receipt.json": "1258331efe51927a712129f131245b2dad9abb39a7b0cf9864917d384cba91ce",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/771/events.jsonl": "bd67f60cb04289a284cc064e56159e2c1994cf8cadee9c677748d26f5a63bd79",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/771/receipt.json": "cd6be7c275d91574ebcfa58f32bc51cd9e8a332b9756643415c3e993f07167d9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/98/events.jsonl": "6e723342e084f046547c78935c81883348f8bdfe5ec08db7d5c1d6cab0fb1cce",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/98/receipt.json": "4a05862edf1b00a500618fa020285d46cce0f1bc835f7a08effb0a880ef8ceef",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/99/events.jsonl": "f9c2c01df317c59727a3c519f9279228eff61062270f5ca9375c88eb815c7ed9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/99/receipt.json": "e4ce1e9f75ed88aa825a418bf83ca5ed1de96f7fc36a3b9d92d17f2da94e1fbb",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/native/mobile__tools__verify_native_release.mjs/baseline.json": "6c430568e6be096bea07628f857e7343c1b5be170a5f6f8c1301ef2bb7c9b9ee",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/38/events.jsonl": "afc9f8c914fef4f7e5672465f39e6916a3211674e3281a2ad642a5b0a3e45d65",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/38/receipt.json": "c6937470b27d897c75e6e65ecc68114ff071bd441c603813c35a11c678654c45",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/40/events.jsonl": "6168bccb4e48de72b6dcf28e5a93da06555f75dc770e2834870a80b8e27f5e60",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/40/receipt.json": "3b4afbfd2606ebd23e2b6dcf1a310db52bb787421d4e5c77fab98166f0a115f4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/91/events.jsonl": "5c268ace6fefcb1206d7b7d4fe2ac14cddf063c87321227c26423baded192bea",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/91/receipt.json": "326711718b6fa0fc99eeb59661cf382625dc5a6ef185c1e3286a64b5815a8a6b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/92/events.jsonl": "24535bd05e0f832e5b081e09530bd1ca19d23c8b5a5117499d82a466d850b720",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/92/receipt.json": "f2d41483e0678d4841369a924902209d2ac79761ed6cee841e4bd24fa463b175",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/portal__tools__add-sri.mjs/baseline.json": "6d7cdc237b6612c5cc6c8f01502e9195b478cad8ffbf7d9dc1692ad48700b45b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/38/events.jsonl": "8b7174570129a3029192a9467834569e6f82eba39a54990c051f932110b2e800",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/38/receipt.json": "48a11f570345a8f41ab55747702d77972a3afa4a813798be9d2ecedb2e748fe0",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/40/events.jsonl": "8e2f4607a0ead67b8e2d7d8400815a808f18ff3e3f841bf93133e87f11ce6c49",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/40/receipt.json": "66a67c7ff02511605864b3aca12e120efdea59eeab52111eadb82184ba80ceb9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/91/events.jsonl": "f99378024f7b621b7a71b37e85f555fcc03307419cd7367ba0c952e654cb5553",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/91/receipt.json": "14ca6772e98f6cc459e2a0827ae6b3d55850200ee797808684a760760ba9ab18",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/92/events.jsonl": "7fb42ead6d316f4f826c6814c1d4e8e44f301bcb6ac83a72445e8e397bfcf5cc",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/92/receipt.json": "59c152d795092960544b429f52e716bde27b2c15ac9eb80805e727a2635afa35",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/one/sri/web__tools__add-sri.mjs/baseline.json": "29ed8bd16627933d3888d646d82ef46751593b49345dfd406f18cce4f7c2f996",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/783/events.jsonl": "0ea26644cd41efbb72d2c2ae6e672ea1b3096e26a3ef9682bb0c652a4d5e8b91",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/783/receipt.json": "aaffbe5de5b97ad40af1ccbbb359c74cf4a4ac5b31ea9021f9d86149737fd330",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/788/events.jsonl": "a841a5dfc3b6611a31dacb2794e9cebd7b49b62e8b7d85f11cfe5af16c6358c2",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/788/receipt.json": "030237b86e0274002f16fdfd1e577bf35b7a5ad1e9c30e4121e133e00e2f23db",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/789/events.jsonl": "9fb426686abf0cfcd027c4f8c1bea8394bbcc594c5f97226c3d6832d79c254b6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/789/receipt.json": "d674fdc040f36256a46774586eaedf4b3000ac580db87d79fad54de573858cca",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/791/events.jsonl": "8410d6ec1f81e311513352edd6cbf52dc252b20927ecd9fde5305024c32355ca",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/791/receipt.json": "646c6ae6a72ddf544627bdd6dffbf92f549e6cb6b82f00d5a9210eb8189f4af5",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/793/events.jsonl": "7d676cf9133036cf8e3b5b822db8b545f5beb1878ace15032e879cb485207d6e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/793/receipt.json": "8b109dfa44011b6069cd73ea24e3392a4108df8623490b60677f9a6b29b9ae7a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/privacy/native/mobile__tools__verify_native_release.mjs/baseline.json": "bffff2aa454321a5ab636a1f06cb6a9a786a15d07c5222df8ae32285a1e1b715",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/public-errors/audit/mobile__tools__audit_dependencies.mjs/150/events.jsonl": "fd081314dab2598faeea53a7ae5ae7cc8e7e791055d2409b58455b16f0333f7b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/public-errors/audit/mobile__tools__audit_dependencies.mjs/150/receipt.json": "068164f3a95e0f8eeb5bd4e102b1efb449c7cf75e4fa6806ef4646e9ebc5b956",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/public-errors/audit/mobile__tools__audit_dependencies.mjs/baseline.json": "b77af1a5c9e3024beab2ea6ebd234e8a5758844434ef6769f98cc07d99f1f34e",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-healthSetup/native/mobile__tools__verify_native_release.mjs/181/events.jsonl": "a8b2222812b6244f65d0bfd644e0a34a91a0e5c4cc501865d056ce86d9c010fd",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-healthSetup/native/mobile__tools__verify_native_release.mjs/181/receipt.json": "469a4c8bc38a6b03a156a0d961d1974c2c836d93b89b3b224b39fcc79ca04b19",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-healthSetup/native/mobile__tools__verify_native_release.mjs/baseline.json": "b0c729f1722924e4e7ab1ce76444a09949b6f0dc3fb29b58f99a9c1b46c4bb57",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/786/events.jsonl": "90868020c7dac3e0b953f781ab7e60624109341ac1178135ade35ae4fe943ee4",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/786/receipt.json": "c75873089d67e3211643751b0c8efbde9e8f95aacf803aaf290353b3b1ccfc5a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/787/events.jsonl": "49c5166a9ef16bd5f4212dc4fb86ba8fa55cacc7033e11da145e2958eeeff3d1",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/787/receipt.json": "42d89f5a77788dccbe1a9f79da87235c96773667cacd3fad49fed2a734ae8366",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/795/events.jsonl": "0db610463e8d6f0d33ee9250ea5f46af967079e385b18d771a38b18d38c85b97",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/795/receipt.json": "bb71b9ab877ddb13859c983ddb34173ac3214ff6e7994da8cd1f9a7dbace4313",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two-native-packageSurfaces/native/mobile__tools__verify_native_release.mjs/baseline.json": "8b532749bd4406640030126ee291e60247328d022e89e082340d7aad8cb28d68",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/23/events.jsonl": "b5813a0d50a0e87ffa81585c046e2b610ffd8839edf361996febafec816ca91b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/23/receipt.json": "032e528a9a21e3f5611ea5454986e57e2ec2399dd7d38f3859f29fd98def2774",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/30/events.jsonl": "544190dd5211f8167646566ac9e6918354bec0fe1209984edfb61044db91d1b6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/30/receipt.json": "3cc9698b84a63e9cdaa570d301546c509a7bf5cb1c1819017948e77cf439f89f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/36/events.jsonl": "6e86517f49531ae068a6de2f2e00b1a074c2d547bcefb126502c1a45bfd53493",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/36/receipt.json": "1585e2944ad2ebcea588244839598c1f0d760a4d4b1b9db6274f690f86221582",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/apply/mobile__tools__apply_dependency_patches.mjs/baseline.json": "9056b7c59c3c0b25ad10746285b55e60fb7869a1fd7edd2f64f79927f6d9b8e9",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/portal__tools__add-sri.mjs/96/events.jsonl": "72256ed9a38b46f9a9ce486f26de05ae4468afc6d85ddf3f55ad01a8b67d4996",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/portal__tools__add-sri.mjs/96/receipt.json": "c4f7e20546313391ccfa757c0b39f34b3c3032fc125a960661458a37b0cbc688",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/portal__tools__add-sri.mjs/baseline.json": "d928f6588275642b9a5856091b41e8991d858c2dcc0228b0d3f43415694c400a",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/web__tools__add-sri.mjs/96/events.jsonl": "9ba3f7f23276a98aca7fafe9c0ffcadadba7b8ae1da24c7b5778e147b968346d",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/web__tools__add-sri.mjs/96/receipt.json": "43242bdca516b0ba4b019e250f33f94a40330c00eac81ef73bec41bb33425f63",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/two/sri/web__tools__add-sri.mjs/baseline.json": "23294a64f3f288a4d8b4277d1be606a43ba63bc2baca60ea9d29edcbd1bdcd2c",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/144/events.jsonl": "a63cd1b83a7a3b5aa943be36a80a3eb61195d9cf1fd5443507e5a658a07d60e0",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/144/receipt.json": "1c8f988d570e1a0508a04baf8ee3bc432f0051f196b76b66a6ba70cdcaebdd23",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/151/events.jsonl": "1837bf530a1cf09906baf9b050d7759133887a3c994398d770e50a657256bdb6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/151/receipt.json": "19823322d0bf2dfba45eb5e012ef5a9d25bc766e4579226aa47baf4aabc2b4d6",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/192/events.jsonl": "98f4b9efe92a6fd0ff61e608910778a463e23f9043a80aef64d9bc2071fa8d66",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/192/receipt.json": "04fc715e9ebbba5237c37f234d901025365656c659ecd1d67312d35b402e0c9f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/audit/mobile__tools__audit_dependencies.mjs/baseline.json": "ba70cb2ab0577a20ffa08b9614917bd18a543f2ed4b47f28058ef2745537d8ec",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/15/events.jsonl": "e86f8b7273e24dadfb821aae486d948c45f814677856e80f74712f60ec57aef8",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/15/receipt.json": "35ea3985a8721d76ba43d07c69f3a3232041f4ffd39cc0b33b9ae9592e4b36f3",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/21/events.jsonl": "6125847e991826c7d64783d93d31e5e475efa30c609ae145c94f607f9fbfed2b",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/21/receipt.json": "dd469f908dceb66873416a849a18d7aaa0aafe487972eed7d5a7dc38feec1b1f",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/22/events.jsonl": "63812d173ba629d647b55711aceb8cbd577c0b637b23e4b9325c66f35e633379",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/22/receipt.json": "7144c91ed814bb6a3d6299cb35e823f2830baffe5e9040b549ca09dddecaf1b1",
+    ".tools/frontend-survivor-remediation-2026-12-03/tools/replays/valid-two/babel/mobile__babel.config.cjs/baseline.json": "186d70d89b177e2d6ed31e45303b9d5ee92176f07dea8282dbf108c81a9b05f2",
+    "mobile/babel.config.cjs": "972aef795fb9b99e869e4435e0339f0dbe50968ead7230c5d553d781a68c969b",
+    "mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m": "db4f6dd89d5af87a1d9f86bd3cdb59bfed5d0f2594852b806507c066cdb91b1b",
+    "mobile/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+    "mobile/tools/apply_dependency_patches.mjs": "b33472725ea3c743d46ab5d0ee7ae21a4e0bf8fc482ef0d1a0c01f949dec3caf",
+    "mobile/tools/audit_dependencies.mjs": "76369f19219a9593c2fd6a74964e30a74691c447486e4dd1ffa9225d5346d4e6",
+    "mobile/tools/dependency-patches/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m": "b0f2e4278707531c7ad94b35ab93bc9333dcb3fcb9481f2219c077b5941f979b",
+    "mobile/tools/verify_native_release.mjs": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+    "portal/public/portal.css": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
+    "portal/tests/browser-visual/interaction-actions.mjs": "bd8832b6bab59ab6eff04dff54d001ec02d02acbdf24c901bd8e17079ef4d37b",
+    "portal/tests/browser-visual/interaction-contexts.tsx": "1e8da2e57400053e981946021e9272cf9bc8442021ff7653cc7ee2b234d74282",
+    "portal/tests/browser-visual/note-actions.tsx": "08ee348f745ef5abb5aec8ffd88f7a85191b5fd278bb2bc656116226957e91b2",
+    "portal/tests/browser-visual/responsive-contexts.tsx": "51b41def01a9d9a214743a534b0a25b55aac978bdf28ad03740d4e11767973f9",
+    "portal/tools/add-sri.mjs": "3142c7a96ab9847a59f1ae8d0281a4cd5ae42bd72682651ff41869fac16d047d",
+    "portal/tools/browser-interaction-regressions.mjs": "2961b891ff6ed7853b683f09e573f1af9f79ec7c687c4b07ab2cb9c046e77039",
+    "portal/tools/test-action-rows.mjs": "c94e90460c3294c949a4cba1d9fdfad4a4b5b5f236fc292b6c9bacdc72028a2c",
+    "portal/tools/test-webkit-button.mjs": "45bdbe48ad3dd375b7cbf99f03f4ff5b5359aa0b747e47795ba10e4e62a73ef4",
+    "tools/browser-cdp.mjs": "623122d99df55888835bfd94b10ca017102ed63b02cb386fb399aa072d7d5af6",
+    "tools/browser-responsive-contexts.mjs": "26dbc3aa138b9371d1ad9b834af1aabff042b382c53de7298009c16b861af2d4",
+    "tools/component-browser-session.mjs": "3d21071385ea5e61996470faac58087be5cb175252052a558118c758795cfefa",
+    "web/public/app.css": "668bb3b7af429e44469ef36a09262069b97b3641005ce6e6a046ba0c128eefc7",
+    "web/tests/browser-visual/interaction-contexts.tsx": "7ee051120c860437f6517b50b8d75f5677b16afe3cc0ed7538ed4edeb4ea47cd",
+    "web/tests/browser-visual/responsive-contexts.tsx": "db9d25f5827ece5a4996725436876a274fed12d2ecc876270b755794c695664d",
+    "web/tools/add-sri.mjs": "9cea221143e22b00eaf20a0abd2d8636d5ac8fa4d6c26d70f476824543b6cc03",
+    "web/tools/browser-interaction-regressions.mjs": "00a40bc5fdbd21c8bce156d03715573639a838f470f183aefa6a894983b99279"
+  },
+  "validatorSha256": "5eec35ab90221d9f9e02b79b3c3e2ce1d9ac5cc56c44703eba69d9539b80ff9c"
+}

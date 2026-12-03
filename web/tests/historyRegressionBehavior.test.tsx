@@ -14,7 +14,7 @@ import { vault } from "../src/vault";
 import { __setLocaleForTests, t } from "../src/strings";
 import * as strings from "../src/strings";
 import { resetTestState, installSession } from "./helpers/api";
-import { isDisabled, press, pressAria, render, textOf, textOfNode, typeArea, typeInto } from "./helpers/rtr";
+import { buttonByLabel, isDisabled, press, pressAria, render, textOf, textOfNode, typeArea, typeInto, waitForResult } from "./helpers/rtr";
 import { publicSurface } from "./helpers/publicSurface";
 import * as crisis from "../src/crisisDialog";
 import { applyThemePref } from "../src/theme";
@@ -167,7 +167,7 @@ it("clears real encrypted version and mood metadata after a confirmed deletion a
   await press(root, t("common.delete")); await press(root, t("common.deletePermanently")); await flush(); expect(api.deleteEntry).toHaveBeenCalledWith(initial.client_entry_id); expect(await versions.knownEntryVersion(owner, reference, initial.client_entry_id)).toBeNull(); expect(await moods.recentMoods(reference, owner, 400)).toEqual([]); expect(temporary.length).toBeGreaterThan(0); temporary.forEach(key => expect(key).toEqual(new Uint8Array(key.length))); expect(caller).toEqual(reference); expect(textOf(root)).toContain(t("history.empty"));
 });
 it("retains the entry and enables recovery when deletion fails", async () => {
-  vi.spyOn(api, "deleteEntry").mockRejectedValue(new Error("journal deletion unavailable")); const root = await mount([await row()]); await press(root, t("common.delete")); await press(root, t("common.deletePermanently")); await flush(); expect(textOf(root)).toContain("journal deletion unavailable"); expect(textOf(root)).toContain("A truthful journal entry"); expect(isDisabled(root, t("common.deletePermanently"))).toBe(false); await press(root, t("common.cancel")); expect(root.root.findAllByType("button").some(node => node.children.includes(t("common.deletePermanently")))).toBe(false);
+  vi.spyOn(api, "deleteEntry").mockRejectedValue(new Error("journal deletion unavailable")); const root = await mount([await row()]); await press(root, t("common.delete")); await press(root, t("common.deletePermanently")); await flush(); expect(textOf(root)).toContain("journal deletion unavailable"); expect(textOf(root)).toContain("A truthful journal entry"); expect(isDisabled(root, t("common.deletePermanently"))).toBe(false); expect(buttonByLabel(root, t("common.cancel"))).toBe(true); await press(root, t("common.cancel")); expect(root.root.findAllByType("button").some(node => node.children.includes(t("common.deletePermanently")))).toBe(false);
 });
 it("cancels an edit without saving and restores the next editor's original text", async () => {
   vi.spyOn(api, "updateEntry").mockResolvedValue({ id: "unexpected" }); const root = await mount([await row()]); await beginEdit(root, "Abandoned writing"); await press(root, t("common.cancel")); expect(root.root.findAllByType("textarea")).toHaveLength(0); expect(api.updateEntry).not.toHaveBeenCalled(); await press(root, t("history.edit")); expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("A truthful journal entry");
@@ -283,7 +283,7 @@ it.each(["recording", "entry"] as const)("does not publish a retired public %s d
 it("keeps the actual edit field read-only while its accepted ciphertext commit would otherwise discard later typing", async () => {
   const held = deferred<void>(), began = deferred<void>(), update = vi.spyOn(api, "updateEntry").mockImplementation(async () => { began.resolve(); await held.promise; return { id: "committed-edit" }; });
   const root = await mount([await row()]); await beginEdit(root, "The writing actually submitted"); await press(root, t("history.saveEdit")); await began.promise;
-  try { expect(root.root.findAllByType("textarea")[0]!.props.disabled).toBe(true); expect(isDisabled(root, t("entry.saving"))).toBe(true); }
+  try { expect(root.root.findAllByType("textarea")[0]!.props.disabled).toBe(true); expect(buttonByLabel(root, t("entry.saving"))).toBe(true); expect(isDisabled(root, t("entry.saving"))).toBe(true); }
   finally { await act(async () => { held.resolve(); }); await flush(); }
   const wire = update.mock.calls[0]!; expect((await decryptEntry(reference, owner, wire[0], wire[1], wire[3])).text).toBe("The writing actually submitted"); expect(root.root.findAllByType("textarea")).toHaveLength(0);
 });
@@ -395,13 +395,55 @@ it("services queued browser navigation at the native idle opportunity following 
   expect(navigationServiced).toBe(true); expect(textOf(root)).not.toContain("Idle batch writing"); expect(await versions.entryV2Bindings(owner, reference)).toEqual(new Set()); expect(await (await import("../src/kvstore")).kv.getItem(`mindpattern.entryV2Bound.${owner}`)).toBeNull();
 });
 
+it("shows a single journal entry without waiting for the browser to become idle", async () => {
+  const deferredByHost = vi.fn((resume: () => void) => setTimeout(resume, 0));
+  vi.stubGlobal("requestIdleCallback", deferredByHost);
+  const root = await mount([await row("only-entry", "The first journal entry")]);
+  expect(textOf(root)).toContain("The first journal entry");
+  expect(deferredByHost).not.toHaveBeenCalled();
+});
+
+it.each([0, 25])("keeps the history responsive when 80 unreadable rows follow %i readable entries", async readableCount => {
+  const seed = await row("batch-seed", "Readable entry");
+  const readable = await Promise.all(Array.from({ length: readableCount }, (_, index) => row(`readable-${index}`, `Readable entry ${index}`)));
+  const malformed = Array.from({ length: 80 }, (_, index) => ({ ...seed, id: `broken-server-${index}`, client_entry_id: `broken-${index}`, blob: "!" }));
+  vi.mocked(client.listEntriesWalk).mockResolvedValue([...readable, ...malformed]);
+  let hostYields = 0;
+  vi.stubGlobal("requestIdleCallback", (resume: () => void) => { hostYields++; return setTimeout(resume, 0); });
+  const root = await render(<HistoryView />);
+  const warning = t("history.hiddenMany", { count: malformed.length });
+  await waitForResult(() => textOf(root).includes(warning), "the completed history and its unreadable-row warning");
+  expect(root.root.findAllByType("article")).toHaveLength(readableCount);
+  // Real rows, including rejected ciphertexts, must yield to navigation in
+  // batches. They should neither starve the browser nor idle once per row.
+  expect(hostYields).toBeGreaterThanOrEqual(1);
+  expect(hostYields).toBeLessThanOrEqual(Math.ceil((readableCount + malformed.length) / 10));
+});
+
 it.each(["valid rows", "malformed prefix"] as const)("finishes a real history walk with %s while the browser has no idle time by using its native deadline", async shape => {
-  const pending: Array<() => void> = []; vi.stubGlobal("requestIdleCallback", (callback: () => void, options?: { timeout?: number }) => { pending.push(callback); if (options?.timeout !== undefined) return setTimeout(callback, options.timeout); return 1; });
+  const blocked: Array<() => void> = [];
+  const deadlines: number[] = [];
+  vi.stubGlobal("requestIdleCallback", (callback: () => void, options?: { timeout?: number }) => {
+    if (options?.timeout !== undefined) {
+      deadlines.push(options.timeout);
+      return setTimeout(callback, options.timeout);
+    }
+    blocked.push(callback);
+    return 1;
+  });
   const rows = await Promise.all(Array.from({ length: 26 }, (_, index) => row(`busy-browser-${index}`, `Readable busy-browser entry${index}`)));
   const malformed = shape === "malformed prefix" ? Array.from({ length: 40 }, (_, index) => ({ ...rows[0]!, id: `busy-prefix-server-${index}`, client_entry_id: `busy-prefix-${index}`, blob: "!" })) : [];
   vi.mocked(client.listEntriesWalk).mockResolvedValue([...malformed, ...rows]); const root = await render(<HistoryView />);
-  try { await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); }); expect(root.root.findAllByType("article")).toHaveLength(26); expect(textOf(root)).not.toContain(t("common.loading")); }
-  finally { await act(async () => { for (const callback of pending) callback(); }); await flush(); }
+  try {
+    await waitForResult(() => blocked.length > 0 || root.root.findAllByType("article").length === 26, "the browser's bounded history yields");
+    expect(blocked).toHaveLength(0);
+    expect(deadlines.length).toBeGreaterThan(0);
+    expect(root.root.findAllByType("article")).toHaveLength(26);
+    expect(textOf(root)).not.toContain(t("common.loading"));
+  } finally {
+    await act(async () => { for (const callback of blocked) callback(); });
+    await flush();
+  }
 });
 
 it("does not block a replacement account's actual mood reader behind an obsolete native history read after the version receipt retires its scope", async () => {
@@ -452,4 +494,63 @@ it("keeps both public conflict choices disabled while an actual accepted apply-m
   const root = await mount([initial]); await beginEdit(root, "My authentic preserved writing"); await press(root, t("history.saveEdit")); await flush(); await press(root, t("history.applyMine"));
   try { let timer!: ReturnType<typeof setTimeout>; const started = await Promise.race([began.promise.then(() => true), new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 300); })]); clearTimeout(timer); expect(started).toBe(true); expect(isDisabled(root, t("history.applyMine"))).toBe(true); expect(isDisabled(root, t("history.keepTheirs"))).toBe(true); }
   finally { await act(async () => { pending.resolve({ id: "accepted-my-writing" }); }); await flush(); }
+});
+
+it("navigates to the preceding calendar month and filters real writing by its accessible date button", async () => {
+  const root = await mount([
+    await row("october", "October writing"),
+    { ...await row("september-one", "First September writing"), entry_date: "2026-09-10" },
+    { ...await row("september-two", "Second September writing"), entry_date: "2026-09-18" },
+  ]);
+  const dayButton = (date: string) => {
+    const match = root.root.findAllByType("button").find(button => button.props["aria-label"]?.startsWith(date));
+    expect(match, `button for ${date}`).toBeDefined();
+    return match!;
+  };
+  expect(textOf(root)).toContain(t("history.monthEntriesOne", { count: 1 }));
+  await act(async () => { await root.root.findByProps({ "aria-label": t("history.prevMonth") }).props.onClick(); });
+  expect(textOf(root)).toContain("September 2026");
+  expect(textOf(root)).toContain(t("history.monthEntriesMany", { count: 2 }));
+  expect(dayButton("2026-09-11").props.disabled).toBe(true);
+  const selected = dayButton("2026-09-10");
+  expect(selected.props.disabled).toBe(false);
+  expect(selected.props["aria-label"]).toContain(t("history.dayHasEntry"));
+  expect(selected.props["aria-pressed"]).toBe(false);
+  await act(async () => { selected.props.onClick(); });
+  expect(dayButton("2026-09-10").props["aria-pressed"]).toBe(true);
+  expect(dayButton("2026-09-18").props["aria-pressed"]).toBe(false);
+  expect(textOf(root)).toContain(t("history.showingDay", { date: "2026-09-10" }));
+  expect(textOf(root)).toContain("First September writing");
+  expect(textOf(root)).not.toContain("Second September writing");
+  expect(textOf(root)).not.toContain("October writing");
+  await act(async () => { dayButton("2026-09-10").props.onClick(); });
+  expect(textOf(root)).toContain("Second September writing");
+  expect(textOf(root)).toContain("October writing");
+  await act(async () => { root.root.findByProps({ "aria-label": t("history.nextMonth") }).props.onClick(); });
+  expect(textOf(root)).toContain("October 2026");
+});
+
+it("shows a single authentication warning for corrupt writing even without any version rollback", async () => {
+  const bad = { ...await row("malformed", "Hidden writing"), blob: "AA==" };
+  const root = await mount([bad, await row("valid", "My readable writing")]);
+  expect(textOf(root)).toContain(t("history.hiddenOne", { count: 1 }));
+  expect(textOf(root)).not.toContain("Hidden writing");
+  expect(textOf(root)).toContain("My readable writing");
+});
+
+it("mounts audio only on the selected attachment when two entries have recordings", async () => {
+  vi.spyOn(api, "fetchAudioAttachment").mockImplementation(async id => {
+    const entryId = id === "audio-recorded" ? "recorded" : "other";
+    const encrypted = await encryptAudio(reference, owner, entryId, new Uint8Array([2, 4, 6]));
+    return { ...attachment(encrypted.blobB64), id, client_entry_id: entryId };
+  });
+  const root = await mount([
+    await row("recorded", "Recording one", 1, undefined, "2026-11-01"),
+    await row("other", "Recording two", 1, undefined, "2026-11-01"),
+  ]);
+  const buttons = root.root.findAllByType("button").filter(button => textOfNode(button).includes(t("history.playRecording")));
+  expect(buttons).toHaveLength(2);
+  await act(async () => { buttons[0]!.props.onClick(); });
+  await flush();
+  expect(root.root.findAllByType("audio")).toHaveLength(1);
 });

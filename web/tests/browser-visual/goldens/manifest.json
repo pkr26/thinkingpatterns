@@ -1,0 +1,86 @@
+{
+  "platform": "darwin",
+  "architecture": "arm64",
+  "browser": "Chrome/158.0.8127.89",
+  "cases": [
+    {
+      "name": "web/desktop-light/rendered-presentation",
+      "result": "passed",
+      "sha256": "e9bdee131a26890b1c8afff2cce01622c67d622dbaa2442f5766b936aa30662a",
+      "width": 1440,
+      "height": 4878
+    },
+    {
+      "name": "web/mobile-light/rendered-presentation",
+      "result": "passed",
+      "sha256": "f274bc1813fc0fde847521f55a3065a5241e4860ee25718cb68be704ae851ec8",
+      "width": 390,
+      "height": 5416
+    },
+    {
+      "name": "web/desktop-dark/rendered-presentation",
+      "result": "passed",
+      "sha256": "0be18bb149474dfa5ab9a39c22ed84e09f8cc42d20d86ee1df2e49f4b1f35224",
+      "width": 1440,
+      "height": 4878
+    },
+    {
+      "name": "web/mobile-dark/rendered-presentation",
+      "result": "passed",
+      "sha256": "cbc39d9269d753bf2b7bf5648fe1524292138e6acd3637736ab655857f4bf4eb",
+      "width": 390,
+      "height": 5416
+    },
+    {
+      "name": "web/keyboard-and-pointer/rendered-presentation",
+      "result": "passed",
+      "sha256": "7aa20d46353b2525507eacf52b4f66de5de305ce31bc86e41ecfb47684795cf4",
+      "width": 900,
+      "height": 4895
+    },
+    {
+      "name": "web/mobile-keyboard-and-pointer/rendered-presentation",
+      "result": "passed",
+      "sha256": "11e9937883bd69fb54c8e0a45a63e0a31c0b740129f23369bfba49097af4b992",
+      "width": 390,
+      "height": 5416
+    },
+    {
+      "name": "web/dialog-desktop/rendered-presentation",
+      "result": "passed",
+      "sha256": "763945bb0cecfdcce81cb913efc8be098c579991845df0767db327b8bed3d08a",
+      "width": 900,
+      "height": 4895
+    },
+    {
+      "name": "web/dialog-mobile/rendered-presentation",
+      "result": "passed",
+      "sha256": "4f78284e1f16919f0c842b8f588a20c73bca2fdf8ecb52f92eabe495efe27c17",
+      "width": 390,
+      "height": 5416
+    },
+    {
+      "name": "web/motion-start/animation-lifecycle",
+      "result": "passed",
+      "sha256": "3c1845adf74e6653ebeb68c68b61cda4265b4af3a0a481d584b0c19e5730be3c",
+      "width": 900,
+      "height": 900,
+      "semanticEvidence": {
+        "animations": 1,
+        "fromOpacity": 0,
+        "toOpacity": 1,
+        "fromOffset": 6,
+        "toOffset": 0
+      }
+    },
+    {
+      "name": "web/reduced-motion/rendered-presentation",
+      "result": "passed",
+      "sha256": "67506b27cb5cbcec43c9e584c926f2a0e084630ec4fffcf74c04a56183d7d583",
+      "width": 390,
+      "height": 5416
+    }
+  ],
+  "scope": "Actual React component presentation, print privacy, control affordances and reduced-motion preference. PNGs require this reviewed browser/OS combination.",
+  "reviewedLayoutChange": "Hide the redundant desktop More menu on mobile; bottom navigation remains available. Mobile page height decreases by 56 CSS pixels. Desktop, dialog desktop and animation references are unchanged. Calendar focus clipping was corrected before reference review."
+}

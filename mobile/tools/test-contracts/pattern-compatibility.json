@@ -1,0 +1,864 @@
+[
+  {
+    "pattern": "src/{client,portal}/{index,main}.{ts,tsx}",
+    "compiled": "src/(client|portal)/(index|main).(ts|tsx)",
+    "expanded": [
+      "src/client/index.ts",
+      "src/client/index.tsx",
+      "src/client/main.ts",
+      "src/client/main.tsx",
+      "src/portal/index.ts",
+      "src/portal/index.tsx",
+      "src/portal/main.ts",
+      "src/portal/main.tsx"
+    ],
+    "text": "src/{client,portal}/{index,main}.{ts,tsx}"
+  },
+  {
+    "pattern": "docs/{a,b}{1,2}{y,z}.md",
+    "compiled": "docs/(a|b)(1|2)(y|z).md",
+    "expanded": [
+      "docs/a1y.md",
+      "docs/a1z.md",
+      "docs/a2y.md",
+      "docs/a2z.md",
+      "docs/b1y.md",
+      "docs/b1z.md",
+      "docs/b2y.md",
+      "docs/b2z.md"
+    ],
+    "text": "docs/{a,b}{1,2}{y,z}.md"
+  },
+  {
+    "pattern": "app/({history,detail})",
+    "compiled": "app/((history|detail))",
+    "expanded": [
+      "app/(history)",
+      "app/(detail)"
+    ],
+    "text": "app/({history,detail})"
+  },
+  {
+    "pattern": "demo/{one,{two,{three,four}}}",
+    "compiled": "demo/(one|(two|(three|four)))",
+    "expanded": [
+      "demo/one",
+      "demo/two",
+      "demo/three",
+      "demo/four"
+    ],
+    "text": "demo/{one,{two,{three,four}}}"
+  },
+  {
+    "pattern": "x{,a,,b,}",
+    "compiled": "x(|a|b|)",
+    "expanded": [
+      "x",
+      "xa",
+      "x",
+      "xb",
+      "x"
+    ],
+    "text": "x{,a,,b,}"
+  },
+  {
+    "pattern": "x{{a,b},{c,d}}",
+    "compiled": "x((a|b)|(c|d))",
+    "expanded": [
+      "xa",
+      "xb",
+      "xc",
+      "xd"
+    ],
+    "text": "x{{a,b},{c,d}}",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "x"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": false,
+          "commas": 1,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "brace",
+              "open": true,
+              "close": true,
+              "depth": 2,
+              "dollar": false,
+              "commas": 1,
+              "ranges": 0,
+              "nodes": [
+                {
+                  "type": "open",
+                  "value": "{"
+                },
+                {
+                  "type": "text",
+                  "value": "a"
+                },
+                {
+                  "type": "comma",
+                  "value": ","
+                },
+                {
+                  "type": "text",
+                  "value": "b"
+                },
+                {
+                  "type": "close",
+                  "value": "}"
+                }
+              ]
+            },
+            {
+              "type": "comma",
+              "value": ","
+            },
+            {
+              "type": "brace",
+              "open": true,
+              "close": true,
+              "depth": 2,
+              "dollar": false,
+              "commas": 1,
+              "ranges": 0,
+              "nodes": [
+                {
+                  "type": "open",
+                  "value": "{"
+                },
+                {
+                  "type": "text",
+                  "value": "c"
+                },
+                {
+                  "type": "comma",
+                  "value": ","
+                },
+                {
+                  "type": "text",
+                  "value": "d"
+                },
+                {
+                  "type": "close",
+                  "value": "}"
+                }
+              ]
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "dist/{v{1,2}}/build",
+    "compiled": "dist/{v(1|2)}/build",
+    "expanded": [
+      "dist/{v1}/build",
+      "dist/{v2}/build"
+    ],
+    "text": "dist/{v{1,2}}/build"
+  },
+  {
+    "pattern": "a{01..07..2}b",
+    "compiled": "a(01|03|05|07)b",
+    "expanded": [
+      "a01b",
+      "a03b",
+      "a05b",
+      "a07b"
+    ],
+    "text": "a{01..07..2}b"
+  },
+  {
+    "pattern": "{z..v..2}",
+    "compiled": "(z|x|v)",
+    "expanded": [
+      "z",
+      "x",
+      "v"
+    ],
+    "text": "{z..v..2}"
+  },
+  {
+    "pattern": "{4..-2..2}",
+    "compiled": "(0|2|4|-(?:2))",
+    "expanded": [
+      "4",
+      "2",
+      "0",
+      "-2"
+    ],
+    "text": "{4..-2..2}",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": false,
+          "commas": 0,
+          "ranges": 2,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "text",
+              "value": "4"
+            },
+            {
+              "type": "range",
+              "value": ".."
+            },
+            {
+              "type": "text",
+              "value": "-2"
+            },
+            {
+              "type": "range",
+              "value": ".."
+            },
+            {
+              "type": "text",
+              "value": "2"
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "{1..5}",
+    "options": {
+      "step": 2
+    },
+    "compiled": "(1|3|5)",
+    "expanded": [
+      "1",
+      "3",
+      "5"
+    ],
+    "text": "{1..5}"
+  },
+  {
+    "pattern": "{007..011}",
+    "compiled": "(00[7-9]|01[01])",
+    "expanded": [
+      "007",
+      "008",
+      "009",
+      "010",
+      "011"
+    ],
+    "text": "{007..011}"
+  },
+  {
+    "pattern": "{007..011}",
+    "options": {
+      "stringify": true
+    },
+    "compiled": "(00[7-9]|01[01])",
+    "expanded": [
+      "007",
+      "008",
+      "009",
+      "010",
+      "011"
+    ],
+    "text": "{007..011}"
+  },
+  {
+    "pattern": "p{a..e}q",
+    "compiled": "p([a-e])q",
+    "expanded": [
+      "paq",
+      "pbq",
+      "pcq",
+      "pdq",
+      "peq"
+    ],
+    "text": "p{a..e}q"
+  },
+  {
+    "pattern": "p{-2..2}q",
+    "compiled": "p(-[12]|[0-2])q",
+    "expanded": [
+      "p-2q",
+      "p-1q",
+      "p0q",
+      "p1q",
+      "p2q"
+    ],
+    "text": "p{-2..2}q"
+  },
+  {
+    "pattern": "x{1,2..4,y}",
+    "compiled": "x(1|2..4|y)",
+    "expanded": [
+      "x1",
+      "x2..4",
+      "xy"
+    ],
+    "text": "x{1,2..4,y}"
+  },
+  {
+    "pattern": "{ab..cd}",
+    "compiled": "{ab..cd}",
+    "expanded": [
+      "{ab..cd}"
+    ],
+    "text": "{ab..cd}"
+  },
+  {
+    "pattern": "{1..2,4}",
+    "compiled": "(1..2|4)",
+    "expanded": [
+      "1..2",
+      "4"
+    ],
+    "text": "{1..2,4}"
+  },
+  {
+    "pattern": "a{..}z",
+    "compiled": "a{..}z",
+    "expanded": [
+      "a{..}z"
+    ],
+    "text": "a{..}z"
+  },
+  {
+    "pattern": "x{one..}",
+    "compiled": "x{one..}",
+    "expanded": [
+      "x{one..}"
+    ],
+    "text": "x{one..}"
+  },
+  {
+    "pattern": "x{...a}",
+    "compiled": "x{...a}",
+    "expanded": [
+      "x{...a}"
+    ],
+    "text": "x{...a}"
+  },
+  {
+    "pattern": "x{a.b}",
+    "compiled": "x{a.b}",
+    "expanded": [
+      "x{a.b}"
+    ],
+    "text": "x{a.b}"
+  },
+  {
+    "pattern": "x{abcd}",
+    "compiled": "x{abcd}",
+    "expanded": [
+      "x{abcd}"
+    ],
+    "text": "x{abcd}"
+  },
+  {
+    "pattern": "x{}y",
+    "compiled": "x{}y",
+    "expanded": [
+      "x{}y"
+    ],
+    "text": "x{}y",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "x"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": false,
+          "commas": 0,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "value": "y"
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": ".assets/{ver{a,b},old}/{03..01}",
+    "compiled": ".assets/(ver(a|b)|old)/(0[1-3])",
+    "expanded": [
+      ".assets/vera/03",
+      ".assets/vera/02",
+      ".assets/vera/01",
+      ".assets/verb/03",
+      ".assets/verb/02",
+      ".assets/verb/01",
+      ".assets/old/03",
+      ".assets/old/02",
+      ".assets/old/01"
+    ],
+    "text": ".assets/{ver{a,b},old}/{03..01}"
+  },
+  {
+    "pattern": "a,(b,c)",
+    "compiled": "a,(b,c)",
+    "expanded": [
+      "a,(b,c)"
+    ],
+    "text": "a,(b,c)"
+  },
+  {
+    "pattern": "(a(b{c,d}e))",
+    "compiled": "(a(b(c|d)e))",
+    "expanded": [
+      "(a(bce))",
+      "(a(bde))"
+    ],
+    "text": "(a(b{c,d}e))"
+  },
+  {
+    "pattern": "a,b.c{z..y}",
+    "compiled": "a,b.c([y-z])",
+    "expanded": [
+      "a,b.cz",
+      "a,b.cy"
+    ],
+    "text": "a,b.c{z..y}"
+  },
+  {
+    "pattern": "webpack/[a[b]c]/{entry,init}",
+    "compiled": "webpack/[a[b]c]/(entry|init)",
+    "expanded": [
+      "webpack/[a[b]c]/entry",
+      "webpack/[a[b]c]/init"
+    ],
+    "text": "webpack/[a[b]c]/{entry,init}",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "webpack/[a[b]c]/"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": false,
+          "commas": 1,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "text",
+              "value": "entry"
+            },
+            {
+              "type": "comma",
+              "value": ","
+            },
+            {
+              "type": "text",
+              "value": "init"
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "webpack/[abc\\]z]/{entry,init}",
+    "compiled": "webpack/[abc\\]z]/(entry|init)",
+    "expanded": [
+      "webpack/[abc\\]z]/entry",
+      "webpack/[abc\\]z]/init"
+    ],
+    "text": "webpack/[abc\\]z]/{entry,init}"
+  },
+  {
+    "pattern": "the]name",
+    "compiled": "the\\]name",
+    "expanded": [
+      "the\\]name"
+    ],
+    "text": "the\\]name"
+  },
+  {
+    "pattern": "x}y)",
+    "compiled": "x}y)",
+    "expanded": [
+      "x}y)"
+    ],
+    "text": "x}y)"
+  },
+  {
+    "pattern": "x\\{list\\}/{a,b}",
+    "options": {
+      "keepEscaping": true
+    },
+    "compiled": "x\\{list\\}/(a|b)",
+    "expanded": [
+      "x\\{list\\}/a",
+      "x\\{list\\}/b"
+    ],
+    "text": "x\\{list\\}/{a,b}"
+  },
+  {
+    "pattern": "x\\{list\\}/{a,b}",
+    "compiled": "x{list}/(a|b)",
+    "expanded": [
+      "x{list}/a",
+      "x{list}/b"
+    ],
+    "text": "x{list}/{a,b}"
+  },
+  {
+    "pattern": "\"quoted,{a,b}\"/{one,two}",
+    "compiled": "quoted,{a,b}/(one|two)",
+    "expanded": [
+      "quoted,{a,b}/one",
+      "quoted,{a,b}/two"
+    ],
+    "text": "quoted,{a,b}/{one,two}"
+  },
+  {
+    "pattern": "'x\\'y{a,b}'/{c,d}",
+    "options": {
+      "keepQuotes": true
+    },
+    "compiled": "'x\\'y{a,b}'/(c|d)",
+    "expanded": [
+      "'x\\'y{a,b}'/c",
+      "'x\\'y{a,b}'/d"
+    ],
+    "text": "'x\\'y{a,b}'/{c,d}",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "'x\\'y{a,b}'/"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": false,
+          "commas": 1,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "text",
+              "value": "c"
+            },
+            {
+              "type": "comma",
+              "value": ","
+            },
+            {
+              "type": "text",
+              "value": "d"
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "`x{a,b}`/{c,d}",
+    "options": {
+      "keepQuotes": true
+    },
+    "compiled": "`x{a,b}`/(c|d)",
+    "expanded": [
+      "`x{a,b}`/c",
+      "`x{a,b}`/d"
+    ],
+    "text": "`x{a,b}`/{c,d}"
+  },
+  {
+    "pattern": "${var,other}/${nested,{a,b}}",
+    "compiled": "${var,other}/${nested,{a,b}}",
+    "expanded": [
+      "${var,other}/${nested,{a,b}}"
+    ],
+    "text": "${var,other}/${nested,{a,b}}",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "$"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": true,
+          "commas": 1,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "text",
+              "value": "var"
+            },
+            {
+              "type": "comma",
+              "value": ","
+            },
+            {
+              "type": "text",
+              "value": "other"
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "value": "/$"
+        },
+        {
+          "type": "brace",
+          "open": true,
+          "close": true,
+          "depth": 1,
+          "dollar": true,
+          "commas": 1,
+          "ranges": 0,
+          "nodes": [
+            {
+              "type": "open",
+              "value": "{"
+            },
+            {
+              "type": "text",
+              "value": "nested"
+            },
+            {
+              "type": "comma",
+              "value": ","
+            },
+            {
+              "type": "brace",
+              "open": true,
+              "close": true,
+              "depth": 2,
+              "dollar": true,
+              "commas": 1,
+              "ranges": 0,
+              "nodes": [
+                {
+                  "type": "open",
+                  "value": "{"
+                },
+                {
+                  "type": "text",
+                  "value": "a"
+                },
+                {
+                  "type": "comma",
+                  "value": ","
+                },
+                {
+                  "type": "text",
+                  "value": "b"
+                },
+                {
+                  "type": "close",
+                  "value": "}"
+                }
+              ]
+            },
+            {
+              "type": "close",
+              "value": "}"
+            }
+          ]
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "x{part",
+    "options": {
+      "escapeInvalid": true
+    },
+    "compiled": "x\\{part",
+    "expanded": [
+      "x{part"
+    ],
+    "text": "x{part",
+    "tree": {
+      "type": "root",
+      "nodes": [
+        {
+          "type": "bos"
+        },
+        {
+          "type": "text",
+          "value": "x"
+        },
+        {
+          "type": "text",
+          "value": "{",
+          "invalid": true,
+          "isOpen": true
+        },
+        {
+          "type": "text",
+          "value": "part",
+          "invalid": true
+        },
+        {
+          "type": "eos"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "in{a,{b,c}",
+    "options": {
+      "escapeInvalid": true
+    },
+    "compiled": "in\\{a,(b|c)",
+    "expanded": [
+      "in{a,b",
+      "in{a,c"
+    ],
+    "text": "in{a,{b,c}"
+  },
+  {
+    "pattern": "a{b}c",
+    "options": {
+      "escapeInvalid": true
+    },
+    "compiled": "a\\{b\\}c",
+    "expanded": [
+      "a{b}c"
+    ],
+    "text": "a{b}c"
+  },
+  {
+    "pattern": "p{,a,a,b}",
+    "options": {
+      "nodupes": true,
+      "noempty": true
+    },
+    "compiled": "p(|a|a|b)",
+    "expanded": [
+      "p",
+      "pa",
+      "pb"
+    ],
+    "text": "p{,a,a,b}"
+  },
+  {
+    "pattern": "a b﻿c{d,e}",
+    "compiled": "abc(d|e)",
+    "expanded": [
+      "abcd",
+      "abce"
+    ],
+    "text": "abc{d,e}"
+  }
+]

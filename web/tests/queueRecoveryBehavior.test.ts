@@ -157,8 +157,14 @@ it.each([null, {}, { rejected: -1, quarantine: -1 }, { rejected: "2", quarantine
   ("reports only safe nonnegative evidence loss counters: %j", async row => {
     const { evictions } = await slots(); records.set(evictions, JSON.stringify(row));
     expect(await queueEvictionSummary()).toEqual(row?.rejected === 2 ? { rejected: 2, quarantine: 3 } : { rejected: 0, quarantine: 0 });
-    records.set(evictions, "{"); expect(await queueEvictionSummary()).toEqual({ rejected: 0, quarantine: 0 });
+    records.set(evictions, "{"); await expect(queueEvictionSummary()).resolves.toEqual({ rejected: 0, quarantine: 0 });
   });
+it("preserves zero retries and an immediately eligible timestamp on a recovered journal entry", async () => {
+  const { rejected } = await slots();
+  const recovered = entry("fresh-recovery", { attempts: 0, notBefore: 0 });
+  records.set(rejected, JSON.stringify({ v: 1, items: [recovered] }));
+  await expect(rejectedEntries()).resolves.toEqual([recovered]);
+});
 it.each(["{", JSON.stringify({ v: 2, records: ["old"] }), JSON.stringify({ v: 1, records: ["old", 42, null] })])
   ("retains previous recoverable evidence when appending a new corrupt value: %#", async prior => {
     const { queue, quarantine } = await slots(); records.set(quarantine, prior); records.set(queue, "new corrupt ciphertext");
@@ -178,7 +184,7 @@ it("preserves exact count and serialized byte boundaries while moving rejected w
   expect(await rejectedEntries()).toEqual(rows); expect(await queueEvictionSummary()).toEqual({ rejected: 0, quarantine: 0 });
   expect(await requeueRejected()).toBe(200); expect(await queueLength()).toBe(200); expect(await rejectedEntries()).toEqual([]);
   await clearQueue(); const maximum = entry("exact-byte-cap"); const overhead = new TextEncoder().encode(JSON.stringify({ v: 1, items: [maximum] })).length;
-  maximum.blobB64 += "A".repeat(1_000_000 - overhead); await enqueue(maximum); expect(await queueLength()).toBe(1);
+  maximum.blobB64 += "A".repeat(1_000_000 - overhead); await expect(enqueue(maximum)).resolves.toBeUndefined(); expect(await queueLength()).toBe(1);
   records.set(rejected, JSON.stringify({ v: 1, items: [maximum] })); expect(await rejectedEntries()).toEqual([maximum]);
   await expect(enqueue(entry("over-cap"))).rejects.toThrow("offline queue is full"); expect(await queueLength()).toBe(1);
 });
@@ -207,7 +213,8 @@ it("preserves an expired session's entire queue for fifteen minutes rather than 
 it("uses URL-safe scope keys which the durable owner policy can fence for Unicode account identities", async () => {
   setKvBackendForTests(null); resetKvConnectionForTests(); vi.stubGlobal("indexedDB", new IDBFactory()); const secret = new Uint8Array(32).fill(39);
   for (const user of ["user+plus/slash", "\u00ff\u00fe\u00fd", "\uffff\ufffe", "😄"]) {
-    const permit = await kv.captureWritePermit(user, secret); await enqueue({ ...entry(user), userId: user }, permit);
+    const permit = await kv.captureWritePermit(user, secret);
+    await expect(enqueue({ ...entry(user), userId: user }, permit)).resolves.toBeUndefined();
     await kv.setItem(writeGenerationKey(user), await newWriteGeneration(user, secret));
     await expect(enqueue({ ...entry(`old-${user}`), userId: user }, permit)).rejects.toBeInstanceOf(StorageCommitError);
     expect(await queueLength(user)).toBe(1);
@@ -303,4 +310,23 @@ it("repairs a corrupt loss counter while returning a bounded rejected drawer", a
   await expect(rejectedEntries()).resolves.toEqual(rows.slice(1));
   expect(JSON.parse(records.get(rejected)!).items).toEqual(rows.slice(1));
   expect(await queueEvictionSummary()).toEqual({ rejected: 1, quarantine: 0 });
+});
+
+it.each([
+  { attempts: 1, random: 0.25, delay: 37_500 },
+  { attempts: 8, random: 0.75, delay: 1_575_000 },
+])("respects the next retry time after $attempts failed sends, including the capped interval", async ({ attempts, random, delay }) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = 1_000_000;
+  vi.setSystemTime(start);
+  vi.spyOn(Math, "random").mockReturnValue(random);
+  await enqueue(entry("earlier-failure", { attempts }));
+  const post = vi.spyOn(api, "createEntry").mockRejectedValue(new ApiError(503, "temporary outage"));
+  await flushQueue(owner);
+  vi.setSystemTime(start + delay - 1);
+  await flushQueue(owner);
+  expect(post).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(start + delay);
+  await flushQueue(owner);
+  expect(post).toHaveBeenCalledTimes(2);
 });

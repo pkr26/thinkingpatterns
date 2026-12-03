@@ -1,0 +1,25 @@
+{
+  "scope": "Eight residual edits change real pre-iOS18 availability branches. No observed kill on installed iOS27.2 is claimed.",
+  "attempts": [
+    {
+      "path": "native/legacy-runtime-download.log",
+      "sha256": "addb16809e7ae5222ff7b3de10444a122752999a5d811214909ed121996391df",
+      "runtime": "17.5",
+      "architectureVariant": "arm64",
+      "exit": 70
+    },
+    {
+      "path": "native/legacy-runtime-universal-download.log",
+      "sha256": "b23faaf157eb01d1775eef843f6d0a60d50f6dd3d022e4f773d141aa87d8c3d0",
+      "runtime": "17.5",
+      "architectureVariant": "universal",
+      "exit": 70
+    }
+  ],
+  "installedRuntimeVersions": [
+    "27.2"
+  ],
+  "addedRegression": "testOlderSystemsReportStateOfMindUnavailableWithoutHealthKitAccess",
+  "regressionExecution": "Pending compilation qualification; expected skip on the installed modern runtime.",
+  "remainingRequirement": "Run this committed test on an actual supported pre-iOS18 simulator/device. Do not replace OS availability with a test override."
+}

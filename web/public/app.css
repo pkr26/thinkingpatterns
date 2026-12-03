@@ -501,7 +501,7 @@ h1, h2, h3, p { margin: 0; }
 .bottom-nav .more > button[aria-current="page"] { color: var(--primary-strong); background: var(--primary-soft); }
 @media (max-width: 767px) {
   .bottom-nav { display: flex; }
-  .nav-tabs, .nav-row { display: none; }
+  .nav-tabs, .row.nav-row { display: none; }
   .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 }
 
@@ -591,7 +591,15 @@ h1, h2, h3, p { margin: 0; }
   transition: border-color var(--speed-fast) ease, background-color var(--speed-fast) ease, color var(--speed-fast) ease;
 }
 .cal-arrow:hover { border-color: var(--primary); color: var(--primary-strong); background: var(--primary-soft); }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal-grid {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px;
+  /* Scroll oversized text within the calendar. The inset leaves room for
+     the scaled day, its selection ring, and the keyboard focus outline. */
+  overflow-x: auto; padding: 12px; margin: -12px;
+}
+@media (max-width: 360px) {
+  .cal-grid { column-gap: 1px; }
+}
 .cal-weekday { text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding-bottom: 2px; }
 .cal-day {
   aspect-ratio: 1; border-radius: 10px; padding: 0;

@@ -1,0 +1,230 @@
+{
+  "complete": true,
+  "configuration": "Release",
+  "sourceCommit": "22af3f84b342a806500b32728f7a5b4f5d3f6859",
+  "scope": "Unfiltered maintained Release XCTest on a newly created iOS 27.2 simulator. The testability flag applied to this unsigned hosted test build. Compiled current public Health SDK listener testing does not imply patient UI activation.",
+  "sourceInputs": {
+    "mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m": "db4f6dd89d5af87a1d9f86bd3cdb59bfed5d0f2594852b806507c066cdb91b1b",
+    "mobile/ios/NativeTests/NativePrivacyTests.swift": "38ba2de68828c942295669974071d04612c5094fd550f50e10062e2a84c85ea4",
+    "mobile/ios/NativeTests/NativeSceneCompatibilityTests.swift": "298f81f759a411496bef456763450664a2a49da212ecc9aa67af10cb0ec04d1a",
+    "mobile/tools/verify_native_release.mjs": "b2324c8382204b19593adc22a0e16b4bad273a7222f8e9cc81b738a54772861f",
+    "mobile/tools/run-ios-native-tests.mjs": "fe089755502424b4fe61509f22b28c9a9afb8f5d4b3a1831f2c08a3733d14674",
+    "mobile/tools/verify_ios_product.py": "48c4752ac6b4b3c1fb628a10221151ed67ff58158992939e8b122410a88b9401",
+    "mobile/ios/MindPattern.xcodeproj/project.pbxproj": "d2bb227191778ad21a3e18c3b542e62f5f271ca158b7494ca5a4414e4b43382c",
+    "mobile/package.json": "480e836ea598bad32566f77092e4e1d24530bda4ee3d73ea38173898bf74b18f",
+    "mobile/package-lock.json": "3dd2a245c3e45012680ef3490e9871036c0f8c2853403943d06527140b71ce37",
+    "mobile/tools/dependency-patches/expo/ios/AppDelegates/ExpoReactNativeFactory.swift": "0b9944e2972cb8a03fb0e59a9c7b3587b49f0cc3bbe967aa0917b05fed54e933",
+    "mobile/tools/dependency-patches/expo-modules-autolinking/scripts/ios/project_integrator.rb": "5935a2b65a486823503a3ea1ee4daf4fe8c2c7ec0f0c24eb93aef407dfce199f"
+  },
+  "filesVerifiedAgainstCheckout": 240,
+  "installedPatchedTargets": 13,
+  "installedPlist": {
+    "version": "3.1.1",
+    "metadataSha256": "6a07914d8275bc531d255902c5f8d63d07979c3b3cfbbc92bec90444365871c3",
+    "lockSha256": "3dd2a245c3e45012680ef3490e9871036c0f8c2853403943d06527140b71ce37"
+  },
+  "preflight": {
+    "passed": 25,
+    "exit": 0,
+    "checks": [
+      "Native release preflight: PASS native projects exist \u2014 ios/ and android/ are present",
+      "Native release preflight: PASS react-native-keychain is a direct dependency \u2014 the JS keychain seams stay backed by the package",
+      "Native release preflight: PASS react-native-keychain autolinking \u2014 `react-native config` resolves both the iOS podspec and Android source directory",
+      "Native release preflight: PASS iOS Health usage strings \u2014 both Health keys present in ios/MindPattern/Info.plist",
+      "Native release preflight: PASS Android allowBackup \u2014 android:allowBackup=\"false\" is set on <application>",
+      "Native release preflight: PASS Android FLAG_SECURE \u2014 MainActivity sets FLAG_SECURE (no app-switcher snapshots)",
+      "Native release preflight: PASS Android adjustResize \u2014 activity sets android:windowSoftInputMode=\"adjustResize\"",
+      "Native release preflight: PASS iOS HealthKit entitlement \u2014 declared and signed by both target configurations",
+      "Native release preflight: PASS iOS State-of-Mind bridge \u2014 all three contract methods present, iOS-18-gated, write-only, included in target sources",
+      "Native release preflight: PASS Android release signing \u2014 release signs from android/keystore.properties; the taskGraph guard refuses release demands without it",
+      "Native release preflight: PASS Android R8 minification \u2014 release shrinks via R8; obfuscation deliberately off",
+      "Native release preflight: PASS Android network security config \u2014 system CAs only, cleartext banned outside loopback, referenced by the manifest",
+      "Native release preflight: PASS iOS snapshot shield \u2014 native willResignActive cover closes the app-switcher snapshot race the JS overlay can lose",
+      "Native release preflight: PASS git keystore hygiene \u2014 no *.jks|*.keystore|*.p12|*.pfx|*.mobileprovision or keystore.properties outside the debug/example allowlist is tracked",
+      "Native release preflight: PASS native/JS launcher registration \u2014 MindPattern",
+      "Native release preflight: PASS Metro static native crypto resolution",
+      "Native release preflight: PASS Face ID usage declaration",
+      "Native release preflight: PASS iOS bundled privacy manifest",
+      "Native release preflight: PASS iOS collected-data privacy declarations \u2014 six linked, non-tracking app-functionality categories",
+      "Native release preflight: PASS iOS populated app icons",
+      "Native release preflight: PASS iOS product bundle identity",
+      "Native release preflight: PASS Gradle wrapper checksum pin",
+      "Native release preflight: PASS Android dependency locks and strict checksum verification",
+      "Native release preflight: PASS iOS Ruby and CocoaPods lockfiles",
+      "Native release preflight: PASS HealthKit category header/factory/finite valence contract"
+    ]
+  },
+  "releaseProductVerification": {
+    "preexistingReleaseHostedProduct": {
+      "command": {
+        "argv": [
+          "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+          "tools/verify_ios_product.py",
+          "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Products/Release-iphonesimulator/MindPattern.app",
+          "--configuration",
+          "Release",
+          "--build-log",
+          "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/durable-post-curtain-release/full.log"
+        ],
+        "cwd": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-workspace/mobile",
+        "exit": 0,
+        "timeout": false,
+        "start": "2026-12-03T12:10:04.727175-07:00",
+        "seconds": 0.091,
+        "log": "verify-before-hosted.log",
+        "logSha256": "59c91f10a783b3a5094ec6d70505ea2b7b067dccaee0e9802a0493f197ec9df7"
+      },
+      "verifierSha256": "48c4752ac6b4b3c1fb628a10221151ed67ff58158992939e8b122410a88b9401",
+      "result": {
+        "build": "1",
+        "buildTargets": 117,
+        "configuration": "Release",
+        "imagesChecked": 5,
+        "localDependencies": [
+          "ExpoModulesJSI.framework/ExpoModulesJSI",
+          "React.framework/React",
+          "ReactNativeDependencies.framework/ReactNativeDependencies",
+          "hermesvm.framework/hermesvm"
+        ],
+        "version": "1.0"
+      },
+      "infoSha256": "151110f71009670e0a5fe84630b07a879b590798c499570cb4786298e41ee1eb",
+      "bundleSha256": "777fe73111ebf5fc3f3d363bbdd29e95bb4c6ea3b269feea0b5b083240e3e033",
+      "executableSha256": "ab5e961b07ce4f2e97213816c0564f589eb159a899db4ae9287264c431d1183c",
+      "logSha256": "2345e415f51ec60cfae02dbb283a3a1b94c3bc80ab68e2baca3bda04129b8c8d"
+    },
+    "postRunReleaseHostedProduct": {
+      "command": {
+        "argv": [
+          "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+          "tools/verify_ios_product.py",
+          "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Products/Release-iphonesimulator/MindPattern.app",
+          "--configuration",
+          "Release",
+          "--build-log",
+          "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/durable-final-listener-release-qualified/full.log"
+        ],
+        "cwd": "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-workspace/mobile",
+        "exit": 0,
+        "timeout": false,
+        "start": "2026-12-03T12:11:02.956468-07:00",
+        "seconds": 0.134,
+        "log": "verify-after-hosted.log",
+        "logSha256": "59c91f10a783b3a5094ec6d70505ea2b7b067dccaee0e9802a0493f197ec9df7"
+      },
+      "verifierSha256": "48c4752ac6b4b3c1fb628a10221151ed67ff58158992939e8b122410a88b9401",
+      "result": {
+        "build": "1",
+        "buildTargets": 117,
+        "configuration": "Release",
+        "imagesChecked": 5,
+        "localDependencies": [
+          "ExpoModulesJSI.framework/ExpoModulesJSI",
+          "React.framework/React",
+          "ReactNativeDependencies.framework/ReactNativeDependencies",
+          "hermesvm.framework/hermesvm"
+        ],
+        "version": "1.0"
+      },
+      "infoSha256": "151110f71009670e0a5fe84630b07a879b590798c499570cb4786298e41ee1eb",
+      "bundleSha256": "777fe73111ebf5fc3f3d363bbdd29e95bb4c6ea3b269feea0b5b083240e3e033",
+      "executableSha256": "ab5e961b07ce4f2e97213816c0564f589eb159a899db4ae9287264c431d1183c",
+      "logSha256": "ee659ee950fa166a8bbd311d0c881f64cf42880cb21405447753b29f8f852a41"
+    }
+  },
+  "testCensus": {
+    "NativeExpoFactoryContractTests/testExplicitBundleAndRootCustomizationUseTheNativeDelegate()": "Passed",
+    "NativeExpoFactoryContractTests/testInstalledDevLauncherKeepsItsOwnMetroLocation()": "Passed",
+    "NativeExpoFactoryContractTests/testMetroSettingsFollowTheInstalledHostOnBothFactoryEntryPoints()": "Passed",
+    "NativeExpoFactoryContractTests/testRecreationForwardsExplicitInputsAndDefaultModuleToTheRootFactory()": "Passed",
+    "NativeHealthBridgeTests/testAuthorizationResultUsesShareStatusAndPreservesNativeError": "Passed",
+    "NativeHealthBridgeTests/testAuthorizationStatusReturnsTheStateOfMindStatusShape": "Passed",
+    "NativeHealthBridgeTests/testDeniedOrUnavailableWritesNeverReachTheSaveBoundary": "Passed",
+    "NativeHealthBridgeTests/testInvalidSamplesRejectOnceBeforeAnyHealthKitAccess": "Passed",
+    "NativeHealthBridgeTests/testNativeAuthorizationPassesOnlyShareTypeAndNoReadTypes": "Passed",
+    "NativeHealthBridgeTests/testNativeSaveFailurePreservesTheErrorPayload": "Passed",
+    "NativeHealthBridgeTests/testNativeValenceRejectsBothFiniteOutOfRangeValuesBeforeHealthAccess": "Passed",
+    "NativeHealthBridgeTests/testOlderSystemsReportStateOfMindUnavailableWithoutHealthKitAccess": "Skipped",
+    "NativeHealthBridgeTests/testStateOfMindValidatesLocalDaysAcrossMidnightTransitions": "Passed",
+    "NativeHealthBridgeTests/testValidDailyMoodsPreserveValenceDateAndWriteOnlyPayload": "Passed",
+    "NativeHealthEventCompatibilityTests/testPublishedNativeEventNamesAreUniqueAndWellFormed": "Passed",
+    "NativeHealthEventCompatibilityTests/testRealNotificationDeliveryTracksFirstAndLastListener": "Passed",
+    "NativeHealthEventCompatibilityTests/testUsesInjectedBridgelessCallableModuleAndPreservesListenerGate": "Passed",
+    "NativePrivacyTests/testActivationRechecksAnOngoingRecordingWithoutANewSensorNotification()": "Passed",
+    "NativePrivacyTests/testActualUncapturedScreenDoesNotCreateCaptureCover()": "Passed",
+    "NativePrivacyTests/testCompiledLaunchScreenKeepsItsBrandCenteredAtSupportedSizes()": "Passed",
+    "NativePrivacyTests/testInstalledBundleDeclaresItsIdentityAndPermissionPurpose()": "Passed",
+    "NativePrivacyTests/testLaunchBrandCentersItsVisibleInkInAnAsymmetricSafeArea()": "Passed",
+    "NativePrivacyTests/testLaunchBrandFollowsWindowHeightInTheUpperThird()": "Passed",
+    "NativePrivacyTests/testLaunchBrandRendersLegiblyInLightAndDarkAppearances()": "Passed",
+    "NativePrivacyTests/testRecordingCoverSurvivesAppActivationAndResizesUntilCaptureEnds()": "Passed",
+    "NativePrivacyTests/testSnapshotCoverIsPresentAtWillResignBeforeAnyBackgroundEvent()": "Passed",
+    "NativeSceneCompatibilityTests/testActualApplicationWindowIsConnectedVisibleAndOwnsReactRoot()": "Passed"
+  },
+  "compilationHeaders": [
+    "CompileC /Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Intermediates.noindex/MindPattern.build/Release-iphonesimulator/MindPatternNativeTests.build/Objects-normal/x86_64/NativeHealthEventCompatibilityTests.o /Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-workspace/mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m normal x86_64 objective-c com.apple.compilers.llvm.clang.1_0.compiler (in target 'MindPatternNativeTests' from project 'MindPattern')",
+    "CompileC /Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-derived/Build/Intermediates.noindex/MindPattern.build/Release-iphonesimulator/MindPatternNativeTests.build/Objects-normal/arm64/NativeHealthEventCompatibilityTests.o /Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/native/config-workspace/mobile/ios/NativeTests/NativeHealthEventCompatibilityTests.m normal arm64 objective-c com.apple.compilers.llvm.clang.1_0.compiler (in target 'MindPatternNativeTests' from project 'MindPattern')"
+  ],
+  "priorPassingReleaseReceipt": "e638e33eabd13ca6438eafe8595c84b6c1165fcc6a28bcf2a985514bb66ef95b",
+  "passed": 26,
+  "skipped": 1,
+  "expectedSkip": "NativeHealthBridgeTests/testOlderSystemsReportStateOfMindUnavailableWithoutHealthKitAccess",
+  "failed": 0,
+  "simulator": {
+    "architecture": "arm64",
+    "deviceId": "50C91B43-7EAE-4A27-A981-60AAAF133668",
+    "deviceName": "Fathom native tests 60906",
+    "modelName": "iPhone 18 Pro",
+    "osBuildNumber": "24B8117",
+    "osVersion": "27.2",
+    "platform": "iOS Simulator"
+  },
+  "ownedSimulatorDeleted": true,
+  "restoredPrivateInputs": 77,
+  "mutationExecutions": 0,
+  "evidence": {
+    "inputs.json": "f7f747ebac84b674371e32a67c4366e28c9d693ca89a0dd7cbabfcf0f5dfb109",
+    "before.json": "90d31420d14770b121a4f15955a1a6975cd714cb86034875d9d3c2cbdf907e03",
+    "receipt.json": "5a607604c8e80fc024130041ca13377f907bb03022c45370f313bf6c6f79f381",
+    "restoration.json": "0d3253a9160b842a9f673e844d062a094d2610a9736267ea080c48e72ee174cb",
+    "full.log": "ee659ee950fa166a8bbd311d0c881f64cf42880cb21405447753b29f8f852a41",
+    "summary.log": "33acc7b81a22c5286b16f65be2390a8d92d204860d08d197dea02c4d67a5f58a",
+    "tests.log": "e4df90ffd03f4b90d885d9cf0bbfe4e43b76c1b7c62271a245e5736f28024edf",
+    "ci-preflight.log": "3ef111ea3712d8acf9cf123988d348bf3b68f3bd5bddbfa52df210222d838cb0",
+    "installer.log": "5ace92b9ec22c3d621899b01800d24bcb059c367854c5d4484cb046ad5f13f79",
+    "verify-before-hosted.log": "59c91f10a783b3a5094ec6d70505ea2b7b067dccaee0e9802a0493f197ec9df7",
+    "verify-after-hosted.log": "59c91f10a783b3a5094ec6d70505ea2b7b067dccaee0e9802a0493f197ec9df7",
+    "run.py": "400e8a67290b10b4e48b1c784b2b8568cb00bf5f97fbbe039b56ed35a309c02a",
+    "seal.py": "ef354a5b23d8bad65075b01adb7a8f2c28046043dd070a3563399b6460c8bde5"
+  },
+  "precedingUnqualifiedAttempt": {
+    "path": ".tools/frontend-survivor-remediation-2026-12-03/native/durable-final-listener-release",
+    "receiptSha256": "3454ccf58fe35731374f7f9f5c6e5b84d4bfda192a4ac65a523c6918c68d5822",
+    "logSha256": "50118e8c3f33188e536d9960f0af0eed3af314ac74e7edc14d3259b4d5153982",
+    "summarySha256": "9b7b01c14ae8103c26d2c69cf76f931732880d5e738b37cafffb97a962ada79f",
+    "restorationSha256": "2a10b492f8ed93f54d7b9c12f7c25decb00e135d19b467a79d6b14aca22d29c0",
+    "testsExecuted": 0,
+    "effectiveCredit": 0,
+    "ownedDeviceDeleted": true,
+    "reason": "The repository lock was copied over the previously qualified private path-specific CocoaPods lock and failed the manifest consistency check before XCTest."
+  },
+  "qualifiedLocalCocoaPodsContext": {
+    "repositoryLockSha256": "283b1f5dfa7a00b2454e239fbd43f1504ce591fbb2f8d13d49c4fe819a40090b",
+    "workspaceLockSha256": "cf2664fd32a2a4df180d6b5f10a5c9082a0e20eb2e99ea4ce184bd05a4a40884",
+    "installedManifestSha256": "cf2664fd32a2a4df180d6b5f10a5c9082a0e20eb2e99ea4ce184bd05a4a40884",
+    "publishedPodspecSha256": "04dea2472864de9a5016a979842b84591b190ac926378ce20e8d3aca2018a4d1",
+    "privateEvaluatedPodspecSha256": "4ef30ebf7d1ccc0281c17d65d377b732a8c2a2de3fa71044557870feb5c3417e",
+    "privateQualificationSha256": "2aa0f8857c332c8a4a28d8e2859b88accc4c82ab24ea962476339472126381fd",
+    "privateQualification": {
+      "cause": "QuickCrypto evaluated podspec includes the absolute private dependency path. Only its spec checksum is updated for the isolated path. Every pod version and other checksum stays fixed.",
+      "checkoutSha256": "283b1f5dfa7a00b2454e239fbd43f1504ce591fbb2f8d13d49c4fe819a40090b",
+      "priorWorkspaceSha256": "70265f029bd3926cb2532e1b1f36ccfe6c7b77cded95af956111e1fb843b5add",
+      "effectiveSha256": "cf2664fd32a2a4df180d6b5f10a5c9082a0e20eb2e99ea4ce184bd05a4a40884",
+      "materializedQuickCryptoPodspec": "mobile/ios/Pods/Local Podspecs/QuickCrypto.podspec.json",
+      "materializedSpecSha256": "4ef30ebf7d1ccc0281c17d65d377b732a8c2a2de3fa71044557870feb5c3417e",
+      "quickCryptoSpecSha1": "9d77b3e7229c4f1b3938b8108b1b22e9e5b8c4b2",
+      "verifiedBothPodfileAndManifestLocks": true
+    },
+    "onlyTextualLockDifference": "QuickCrypto evaluated path-specific spec checksum; all pod versions and other lock metadata identical."
+  }
+}

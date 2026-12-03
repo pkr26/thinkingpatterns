@@ -2,11 +2,38 @@ import { createDecipheriv, createPublicKey, diffieHellman, generateKeyPairSync, 
 import { afterEach, expect, it, vi } from "vitest";
 import { decrypt, deriveMasterKey, encryptWithFixedNonce, fromBase64, hkdfSha256, TamperError, toBase64, zeroize } from "../src/crypto/core";
 import { deriveWrapKek, keyFingerprint, unwrapDataKey, wrapDataKeyForTherapist, wrapWithEphemeralPrivate } from "../src/crypto/sharing";
+import { KDF_PARAMS_DEFAULT, wrapDataKey, unwrapDataKey as unwrapAccountKey } from "../src/crypto/envelope";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const bytes = (value: BufferSource) => value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 const clear = (value: Uint8Array) => expect(value).toEqual(new Uint8Array(value.length));
 const key = new Uint8Array(32).fill(31);
+
+it.each([true, false])("clears native account-binding buffers after wrapping and opening a data key, supplied nonce=%s", async supplied => {
+  const dataKey = new Uint8Array(32).fill(71);
+  const nonce = supplied ? new Uint8Array(12).fill(9) : undefined;
+  let wrapAad: Uint8Array | undefined, openAad: Uint8Array | undefined, wrapNonce: Uint8Array | undefined;
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle), decryptNative = crypto.subtle.decrypt.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
+    const params = args[0] as AesGcmParams;
+    wrapAad = bytes(params.additionalData!);
+    wrapNonce = bytes(params.iv);
+    expect(new TextDecoder().decode(wrapAad)).toContain("test-envelope-owner");
+    return encrypt(...args);
+  });
+  vi.spyOn(crypto.subtle, "decrypt").mockImplementation(async (...args) => {
+    openAad = bytes((args[0] as AesGcmParams).additionalData!);
+    expect(new TextDecoder().decode(openAad)).toContain("test-envelope-owner");
+    return decryptNative(...args);
+  });
+  const wrapped = await wrapDataKey(dataKey, key, "test-envelope-owner", KDF_PARAMS_DEFAULT, nonce);
+  clear(wrapAad!);
+  if (nonce) expect(nonce).toEqual(new Uint8Array(12).fill(9));
+  else clear(wrapNonce!);
+  await expect(unwrapAccountKey(wrapped, key, "test-envelope-owner", KDF_PARAMS_DEFAULT)).resolves.toEqual(dataKey);
+  clear(openAad!);
+  expect(dataKey).toEqual(new Uint8Array(32).fill(71));
+});
 
 it("decodes Base64 without reading outside the decoded byte string", () => {
   const binary = "\x00\x7f\x80\xff";

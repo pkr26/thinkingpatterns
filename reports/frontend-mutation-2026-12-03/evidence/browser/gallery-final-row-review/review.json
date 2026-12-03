@@ -1,0 +1,81 @@
+{
+  "oldAndFinal": [
+    "e78988b2dce70a20a4e82b7a0e27925d2bac2968e0fd470d61a0608425cf3806",
+    "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49"
+  ],
+  "captureSha256": "f68a6d84457fe2f74813ab8fb494f7149114fbb66d3a72816399be2db4c9ca11",
+  "results": [
+    {
+      "mode": "desktop",
+      "oldSha256": "f9f9a24273db6e9e775f910556277a9f1983dfaa0f2b9cd777f28a2200c24bf6",
+      "currentSha256": "f9f9a24273db6e9e775f910556277a9f1983dfaa0f2b9cd777f28a2200c24bf6",
+      "originalWidth": 1440,
+      "originalHeight": 4196,
+      "currentWidth": 1440,
+      "currentHeight": 4196,
+      "heightDelta": 0,
+      "baselineReturnedToGolden": true,
+      "currentCaptureReplicated": true
+    },
+    {
+      "mode": "mobile",
+      "oldSha256": "e436f8a7dca4a654125af090f8559c9e3566b3fb504badac0a5fa59920a9bf35",
+      "currentSha256": "b4801825c4ad7cc6a7bb8cb7ff3917fc508652dc0dd37a9a5a09625d82bcf13e",
+      "originalWidth": 390,
+      "originalHeight": 4485,
+      "currentWidth": 390,
+      "currentHeight": 4505,
+      "heightDelta": 20,
+      "baselineReturnedToGolden": true,
+      "currentCaptureReplicated": true,
+      "firstChangedScanline": 259,
+      "bestSingleHeightShiftViewportBoundary": 304,
+      "remainingDifferingPixelsAfterHeightAlignment": 52641,
+      "heightAlignedTailDifferencesAfterActionCard": 36265,
+      "actionRowCrop": "before-after-mobile-actions.png",
+      "cropSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701"
+    },
+    {
+      "mode": "keyboard-and-pointer",
+      "oldSha256": "f54629dbddcc2f5164095c0fe412fb23d3f74107cc7fb52a70aeebaec741b0ec",
+      "currentSha256": "f54629dbddcc2f5164095c0fe412fb23d3f74107cc7fb52a70aeebaec741b0ec",
+      "originalWidth": 900,
+      "originalHeight": 4238,
+      "currentWidth": 900,
+      "currentHeight": 4238,
+      "heightDelta": 0,
+      "baselineReturnedToGolden": true,
+      "currentCaptureReplicated": true
+    },
+    {
+      "mode": "paper-summary",
+      "oldSha256": "5f42dc31957b0b8f9207ef1906d89028937902a113fb132799911ec524e42953",
+      "currentSha256": "5f42dc31957b0b8f9207ef1906d89028937902a113fb132799911ec524e42953",
+      "originalWidth": 850,
+      "originalHeight": 900,
+      "currentWidth": 850,
+      "currentHeight": 900,
+      "heightDelta": 0,
+      "baselineReturnedToGolden": true,
+      "currentCaptureReplicated": true
+    },
+    {
+      "mode": "reduced-motion",
+      "oldSha256": "e436f8a7dca4a654125af090f8559c9e3566b3fb504badac0a5fa59920a9bf35",
+      "currentSha256": "b4801825c4ad7cc6a7bb8cb7ff3917fc508652dc0dd37a9a5a09625d82bcf13e",
+      "originalWidth": 390,
+      "originalHeight": 4485,
+      "currentWidth": 390,
+      "currentHeight": 4505,
+      "heightDelta": 20,
+      "baselineReturnedToGolden": true,
+      "currentCaptureReplicated": true,
+      "firstChangedScanline": 259,
+      "bestSingleHeightShiftViewportBoundary": 304,
+      "remainingDifferingPixelsAfterHeightAlignment": 52641,
+      "heightAlignedTailDifferencesAfterActionCard": 36265,
+      "actionRowCrop": "before-after-reduced-motion-actions.png",
+      "cropSha256": "ac091a7ebc8ccd241d59b2de86495188cc6184d66475b9b97c4fecc431d35701"
+    }
+  ]
+}

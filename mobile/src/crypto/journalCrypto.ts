@@ -168,6 +168,9 @@ export function decryptEntry(
       plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
     }
   } else {
+    if (opts.forbidLegacyAad) {
+      throw new Error("Missing or invalid content version for a version-bound entry");
+    }
     plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
   }
   const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };

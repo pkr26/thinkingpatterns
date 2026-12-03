@@ -43,7 +43,7 @@ class Meter {
     return { fftSize: 0, get frequencyBinCount() { return this.fftSize / 2; }, getByteTimeDomainData: buffer => { buffer.fill(128); if (buffer.length && connected) buffer[0] = sample; } };
   }
 }
-function Probe({ denied = "Permission denied" }: { denied?: string }): null { current = useRecorder({ unsupported: "Recording unavailable", permissionDenied: denied, failed: "Recording failed" }); return null; }
+function Probe({ denied = "Permission denied", failed = "Recording failed" }: { denied?: string; failed?: string }): null { current = useRecorder({ unsupported: "Recording unavailable", permissionDenied: denied, failed }); return null; }
 beforeEach(() => {
   roots = []; tracks = []; calls = 0; failConstruct = false; failStart = false; reportedMime = null; connected = false; pending = null; frameId = 0; frames = new Map(); sample = 128; deferStops = false; stoppedEvents = []; deferTrackEnd = false; trackEndEvents = []; close.mockClear();
   vi.stubGlobal("MediaRecorder", FakeRecorder);
@@ -53,6 +53,28 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => { for (const root of roots) root.unmount(); }); for (const name of ["setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "AudioContext"]) delete win[name]; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function frame(): Promise<void> { const [id, callback] = [...frames][0]!; frames.delete(id); await act(async () => callback()); }
+
+it("discards an earlier take and its timer when a new recording cannot stop, using the current language", async () => {
+  vi.useFakeTimers();
+  const root = await render(<Probe />);
+  await act(async () => { await current.start(); });
+  await act(async () => {
+    recorder.ondataavailable?.({ data: new Blob(["first take"]) });
+    current.stop();
+  });
+  expect(await current.recording?.blob.text()).toBe("first take");
+  await act(async () => { await current.start(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(current.elapsedSeconds).toBe(2);
+  await act(async () => { root.update(<Probe failed="No se pudo grabar" />); });
+  vi.spyOn(recorder, "stop").mockImplementationOnce(() => { throw new DOMException("Recording stopped by the host", "InvalidStateError"); });
+  await act(async () => { current.stop(); });
+  expect(current.state).toBe("idle");
+  expect(current.error).toBe("No se pudo grabar");
+  expect(current.recording).toBeNull();
+  expect(current.elapsedSeconds).toBe(0);
+  expect(tracks.at(-1)?.stop).toHaveBeenCalledOnce();
+});
 
 it("uses the first actually supported recorder format even if an earlier capability probe throws", () => {
   const supported = vi.spyOn(FakeRecorder, "isTypeSupported").mockImplementationOnce(() => { throw new Error("probe failed"); });

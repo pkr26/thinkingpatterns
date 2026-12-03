@@ -49,7 +49,7 @@ it("treats an unreadable native slot as absent in recovery reads and refuses it 
   for (const raw of ["", JSON.stringify({ v: 2, c: "sealed" }), JSON.stringify({ v: 1, c: 5 })]) {
     await storage.setItem(slot, raw);
     await expect(secureStore.getItem(slot)).resolves.toBeNull();
-    await expect(secureStore.getItemStrict(slot)).rejects.toThrow();
+    await expect(secureStore.getItemStrict(slot)).rejects.toThrow(raw === "" ? "empty secure storage value" : "invalid secure storage envelope");
     expect(await storage.getItem(slot)).toBe(raw);
   }
 });

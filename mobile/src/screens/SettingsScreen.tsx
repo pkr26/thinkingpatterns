@@ -1078,7 +1078,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
             </View>
             <Text style={themed.footnote}>
               {tr("settings.voiceNote", {
-                provider: voiceDisclosure.provider || tr("entry.voiceUnavailable"),
+                provider: voiceDisclosure.provider || tr("settings.undisclosedProvider"),
                 retention: voiceDisclosure.retention || tr("settings.notDisclosed"),
                 fingerprint: voiceDisclosure.fingerprint || tr("settings.notDisclosed"),
               })}

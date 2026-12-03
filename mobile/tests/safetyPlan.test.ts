@@ -87,6 +87,14 @@ describe("safetyPlan: encrypted round-trip", () => {
     expect(await loadSafetyPlan(dataKey, USER)).toBeNull();
   });
 
+  it("keeps a truncated saved slot in its unreadable state", async () => {
+    const slot = `@mindpattern/safety_plan_${USER}`;
+    await storage.setItem(slot, "");
+
+    await expect(loadSafetyPlan(dataKey, USER)).rejects.toThrow(SafetyPlanReadError);
+    expect(await storage.getItem(slot)).toBe("");
+  });
+
   it("the persisted slot is ciphertext — no field name or value ever hits storage", async () => {
     await saveSafetyPlan(dataKey, USER, aPlan());
     const raw = await storage.getItem(`@mindpattern/safety_plan_${USER}`);

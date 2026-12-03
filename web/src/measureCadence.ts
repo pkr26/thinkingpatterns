@@ -24,6 +24,13 @@ export const DEFAULT_CADENCE: MeasureCadencePref = { enabled: false, intervalWee
 
 const key = (userId: string): string => `mindpattern.measureCadence.${userId}`;
 
+function parseSnoozeDate(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  // Date.parse can roll a nonexistent day into the following month.
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value ? value : null;
+}
+
 /** Full validation of anything read back from storage: a hostile or
  *  half-written record is the OFF default, never a fabricated cadence. */
 export function parseCadence(raw: string | null): MeasureCadencePref {
@@ -33,11 +40,10 @@ export function parseCadence(raw: string | null): MeasureCadencePref {
     if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_CADENCE };
     const pref = parsed as Record<string, unknown>;
     const intervalWeeks = pref.intervalWeeks;
-    const snoozedUntil = pref.snoozedUntil;
     return {
       enabled: pref.enabled === true,
       intervalWeeks: CADENCE_INTERVALS.includes(intervalWeeks as 2 | 4 | 8) ? (intervalWeeks as 2 | 4 | 8) : 4,
-      snoozedUntil: typeof snoozedUntil === "string" && /^\d{4}-\d{2}-\d{2}$/.test(snoozedUntil) ? snoozedUntil : null,
+      snoozedUntil: parseSnoozeDate(pref.snoozedUntil),
     };
   } catch {
     return { ...DEFAULT_CADENCE };

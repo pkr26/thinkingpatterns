@@ -130,6 +130,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const [summaries, setSummaries] = useState<Record<string, CaseloadSummary | null>>({});
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pairingInFlight = useRef(false);
   const [error, setError] = useState("");
   /** Audit fix 17 (2026-09-21): the patients-load failure (not pairing-code
    *  or scan errors) offers an in-page retry of the fetch. */
@@ -790,7 +791,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   }).length;
 
   const newCode = async () => {
-    if (busy) return;
+    // A second activation can arrive before React disables the button.
+    if (pairingInFlight.current) return;
+    pairingInFlight.current = true;
     setBusy(true);
     setError("");
     setPairingCode(null);
@@ -803,6 +806,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     } catch (err) {
       setError(displayError(err, "could not create a pairing code"));
     } finally {
+      pairingInFlight.current = false;
       setBusy(false);
     }
   };

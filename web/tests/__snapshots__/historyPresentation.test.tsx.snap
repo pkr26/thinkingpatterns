@@ -13,7 +13,7 @@ exports[`Journal history renders a safe public surface after its vault is locked
     <button aria-label="Next month" className="cal-arrow" type="button">
       <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
         <path d="M9.5 5.5 16 12l-6.5 6.5">
-  <div aria-label="Mood calendar" className="cal-grid" role="group">
+  <div aria-label="Mood calendar" className="cal-grid" role="group" tabIndex=0>
     <span aria-hidden="true" className="cal-weekday">
       "Mon"
     <span aria-hidden="true" className="cal-weekday">
@@ -61,7 +61,7 @@ exports[`Journal history renders its settled public empty-account surface in en 
     <button aria-label="Next month" className="cal-arrow" type="button">
       <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
         <path d="M9.5 5.5 16 12l-6.5 6.5">
-  <div aria-label="Mood calendar" className="cal-grid" role="group">
+  <div aria-label="Mood calendar" className="cal-grid" role="group" tabIndex=0>
     <span aria-hidden="true" className="cal-weekday">
       "Mon"
     <span aria-hidden="true" className="cal-weekday">
@@ -174,7 +174,7 @@ exports[`Journal history renders its settled public empty-account surface in es 
     <button aria-label="Mes siguiente" className="cal-arrow" type="button">
       <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
         <path d="M9.5 5.5 16 12l-6.5 6.5">
-  <div aria-label="Calendario de ánimo" className="cal-grid" role="group">
+  <div aria-label="Calendario de ánimo" className="cal-grid" role="group" tabIndex=0>
     <span aria-hidden="true" className="cal-weekday">
       "lun"
     <span aria-hidden="true" className="cal-weekday">

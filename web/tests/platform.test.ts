@@ -8,6 +8,7 @@ import {
   localStore,
   onWindowEvent,
   randomBytes,
+  storageKeys,
   withLock,
 } from "../src/platform";
 
@@ -124,6 +125,26 @@ describe("downloadTextFile seam", () => {
     expect(downloadTextFile("a", "x", "text/plain")).toBe(false);
   });
 
+  it.each(["no window", "no document"])("does not create a downloadable export URL when the DOM is unavailable: %s", context => {
+    const create = vi.fn(() => "blob:export");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    if (context === "no window") delete (globalThis as { window?: unknown }).window;
+    else stubWindow(undefined);
+    expect(downloadTextFile("export.json", "{}", "application/json")).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("releases the export URL immediately when the browser refuses the download click", () => {
+    const retained = new Set<string>();
+    vi.stubGlobal("URL", {
+      createObjectURL: () => { retained.add("blob:blocked-export"); return "blob:blocked-export"; },
+      revokeObjectURL: (url: string) => { retained.delete(url); },
+    });
+    stubWindow({ createElement: () => ({ click: () => { throw new DOMException("blocked", "NotAllowedError"); } }) });
+    expect(downloadTextFile("export.json", "{}", "application/json")).toBe(false);
+    expect(retained.size).toBe(0);
+  });
+
   it("degrades to false when the URL factory throws", () => {
     stubWindow({ createElement: () => ({ click: () => undefined }) });
     vi.stubGlobal("URL", {
@@ -225,4 +246,41 @@ describe("withLock without any shared exclusion primitive",()=>{
    try { const ran=vi.fn(async()=>1);await expect(withLock("queue-flush",ran)).rejects.toThrow("Safe shared storage locking is unavailable");expect(ran).not.toHaveBeenCalled(); }
    finally { vi.unstubAllGlobals();(globalThis as {window?:unknown}).window=saved; }
  });
+});
+
+it("removes exactly the requested persisted preference from working browser storage", () => {
+  const target = "app.preference.dismissed";
+  const sibling = "app.preference.theme";
+  try {
+    window.localStorage.setItem(target, "yes");
+    window.localStorage.setItem(sibling, "night");
+    localStore.remove(target);
+    expect(window.localStorage.getItem(target)).toBeNull();
+    expect(window.localStorage.getItem(sibling)).toBe("night");
+  } finally {
+    window.localStorage.removeItem(target);
+    window.localStorage.removeItem(sibling);
+  }
+});
+
+it("returns only real storage keys, including a stored empty-string key", () => {
+  const storage = window.localStorage;
+  storage.clear();
+  try {
+    expect(storageKeys(storage)).toEqual([]);
+    storage.setItem("", "blank-key value");
+    storage.setItem("ordinary", "value");
+    expect(storageKeys(storage).sort()).toEqual(["", "ordinary"]);
+  } finally { storage.clear(); }
+});
+
+it("reports that the export fallback is needed if the browser cannot create a download URL", () => {
+  vi.stubGlobal("window", { document: { createElement: () => ({ click() {} }) } });
+  vi.stubGlobal("URL", {
+    createObjectURL: () => { throw new Error("Object URLs unavailable"); },
+    revokeObjectURL: vi.fn(),
+  });
+  try {
+    expect(downloadTextFile("export.json", "{}", "application/json")).toBe(false);
+  } finally { vi.unstubAllGlobals(); }
 });

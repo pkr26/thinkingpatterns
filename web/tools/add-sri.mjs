@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dist = join(import.meta.dirname, "..", "dist");
+const assetBase = new URL("https://build.invalid");
 const indexPath = join(dist, "index.html");
 
 if (!existsSync(indexPath)) {
@@ -20,12 +21,24 @@ if (!existsSync(indexPath)) {
 
 let html = readFileSync(indexPath, "utf8");
 
+function isLocalAsset(url) {
+  return url.startsWith("/") && !url.startsWith("//") && new URL(url, assetBase).origin === assetBase.origin;
+}
+
 /** sha384-<base64> SRI expression for a file inside dist/. */
 function sriFor(publicPath) {
-  if (!publicPath.startsWith("/")) {
+  if (!isLocalAsset(publicPath)) {
     throw new Error(`add-sri: only root-relative asset URLs can be stamped, got ${publicPath}`);
   }
-  const file = join(dist, publicPath);
+  const pathname = new URL(publicPath, assetBase).pathname;
+  const segments = pathname.split("/").map(segment => {
+    const name = decodeURIComponent(segment);
+    if (name.includes("/") || name.includes("\\") || name.includes("\0") || name === "." || name === "..") {
+      throw new Error(`add-sri: ambiguous asset URL path segment in ${publicPath}`);
+    }
+    return name;
+  });
+  const file = join(dist, ...segments);
   if (!existsSync(file)) {
     throw new Error(`add-sri: ${publicPath} referenced by index.html is missing from dist/`);
   }
@@ -41,7 +54,7 @@ let stamped = 0;
 // WARNING so a CDN-relative or protocol-relative slip is visible, not
 // silently unprotected.
 html = html.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g, (tag, src) => {
-  if (!src.startsWith("/")) {
+  if (!isLocalAsset(src)) {
     console.warn(`add-sri: SKIPPED non-root-relative script src="${src}" — it carries no integrity; verify it is intentionally external`);
     return tag;
   }
@@ -58,7 +71,7 @@ html = html.replace(/<link\b[^>]*>/g, (tag) => {
   const stampable = rel.includes("stylesheet") || rel.includes("modulepreload")
     || (rel.includes("preload") && (as === "script" || as === "style"));
   if (!stampable) return tag;
-  if (!href || !href.startsWith("/")) {
+  if (!href || !isLocalAsset(href)) {
     console.warn(`add-sri: SKIPPED non-root-relative link href="${href ?? "(none)"}" (rel="${rel.join(" ")}") — it carries no integrity; verify it is intentionally external`);
     return tag;
   }

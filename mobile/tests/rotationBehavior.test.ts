@@ -409,3 +409,31 @@ it.each(["salt","verifier"] as const)("refuses an independently prepared native 
  expect(processingKeys).toEqual([]);expect(rekeyBody).toBeNull();
  expect(await pendingLocalRekey(USER)).toBe(true);expect((await localRekeyRequest(USER,keys.dataKey)).body).toEqual(body);
 });
+
+it("reports the committed credential handoff for confirmation if another unlock owns the vault as its login is acknowledged", async () => {
+  const saveSession = api.setSession;
+  let stored!: () => void, acknowledge!: () => void;
+  const persisted = new Promise<void>(resolve => { stored = resolve; });
+  const receipt = new Promise<void>(resolve => { acknowledge = resolve; });
+  vi.spyOn(api, "setSession").mockImplementation((...args) => {
+    const physical = saveSession(...args);
+    return physical.then(async result => { stored(); await receipt; return result; });
+  });
+  const changing = rotatePassword(input);
+  try {
+    await Promise.race([persisted, changing]);
+    expect(rekeyBody?.new_salt).toBeTruthy();
+    // A new unlock uses the actual committed password and salt while the
+    // original rotation still awaits delivery of its own durable session.
+    vault.unlock(derive(NEW, Buffer.from(rekeyBody.new_salt, "base64")), USER);
+    acknowledge();
+    // Deliver the independent device lock after the stored receipt starts
+    // propagating, before the remaining cache/cleanup continuations run.
+    await Promise.resolve().then(() => {}).then(() => {}).then(() => vault.lock());
+    expect(await changing).toMatchObject({ ok: false, stage: "relogin", reason: "server" });
+    expect(await api.getUserId()).toBe(USER);
+  } finally {
+    acknowledge();
+    await changing;
+  }
+});

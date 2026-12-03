@@ -161,3 +161,62 @@ describe("native and file disposal custody", () => {
     await act(async () => { root.unmount(); });
   });
 });
+
+it("keeps a reset recorder ready when a failed old take finishes scrubbing its file", async () => {
+  const { default: renderer } = await import("react-test-renderer");
+  let root!: import("react-test-renderer").ReactTestRenderer;
+  await act(async () => { root = renderer.create(<Harness />); });
+  const entered = deferred<void>();
+  const released = deferred<void>();
+  const uri = "file:///cache/old-interrupted-take.m4a";
+  const remove = fs.deleteAsync.getMockImplementation()!;
+  fakeRecorderStatus.url = uri;
+  let stopping: Promise<void> | undefined;
+  try {
+    await act(async () => { await latest.start(); });
+    expect(latest.state).toBe("recording");
+    recorderControls.stop.mockRejectedValueOnce(new Error("the native recording could not be finalized"));
+    fs.deleteAsync.mockImplementationOnce(async (file, options) => {
+      entered.resolve();
+      await released.promise;
+      return remove(file, options);
+    });
+    await act(async () => {
+      stopping = latest.stop();
+      await Promise.race([entered.promise, stopping]);
+    });
+    expect(fs.deleteAsync).toHaveBeenCalledWith(uri, { idempotent: true });
+    await act(async () => { latest.reset(); });
+    expect(latest.state).toBe("idle");
+    await act(async () => { released.resolve(); await stopping; });
+    expect(latest.error).toBeNull();
+    expect(latest.take).toBeNull();
+    expect(latest.state).toBe("idle");
+  } finally {
+    released.resolve();
+    await stopping;
+    await act(async () => root.unmount());
+    await flush();
+  }
+});
+
+it("a retired reset cannot dismiss a recorder failure until its visible owner acknowledges it", async () => {
+  const { default: TestRenderer } = await import("react-test-renderer");
+  const screen = (mode: "visible" | "hidden") => <React.Activity mode={mode}><Harness /></React.Activity>;
+  let root!: ReturnType<typeof TestRenderer.create>;
+  await act(async () => { root = TestRenderer.create(screen("visible")); });
+  try {
+    AudioModule.requestRecordingPermissionsAsync.mockResolvedValueOnce({ granted: false });
+    await act(async () => latest.start());
+    expect(latest.error).toBe("denied");
+    const resetFromClosedView = latest.reset;
+    await act(async () => root.update(screen("hidden")));
+    await act(async () => resetFromClosedView());
+    await act(async () => root.update(screen("visible")));
+    expect(latest.error).toBe("denied");
+    await act(async () => latest.reset());
+    expect(latest.error).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

@@ -167,6 +167,22 @@ it("refuses a known legacy replay and never interprets invalid generations as a 
   }
 });
 
+it("requires a positive content version before reading a known version-bound journal entry", () => {
+  const payload = { v: 1, text: "sample", sentiment: null, created_at: "date" };
+  const current = wireSeal(payload, wireAad("entry", USER, ID, "2"));
+  const onV2Bound = vi.fn();
+  for (const missingVersion of [undefined, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(() => journal.decryptEntry({ dataKey: KEY }, USER, ID, current, missingVersion, {
+      forbidLegacyAad: true, onV2Bound,
+    })).toThrow("Missing or invalid content version for a version-bound entry");
+  }
+  expect(onV2Bound).not.toHaveBeenCalled();
+  expect(journal.decryptEntry({ dataKey: KEY }, USER, ID, current, 2, {
+    forbidLegacyAad: true, onV2Bound,
+  })).toEqual(payload);
+  expect(onV2Bound).toHaveBeenCalledOnce();
+});
+
 it("provides actionable envelope validation errors before cryptographic work", () => {
   const params = { algorithm: "pbkdf2-sha256" as const, version: 1, iterations: 100000 };
   expect(keyEnvelope.validateKdfParams(Object.assign([], params))).toBeNull();
@@ -241,4 +257,20 @@ it("preserves authenticated empty-name additive field during entryedit", () => {
   const actual = JSON.parse(wireOpen(Buffer.from(blobB64, "base64"), KEY, wireAad("entry", USER, ID)).toString("utf8"));
   expect(actual[""]).toEqual({ retained: true });
   expect(actual).toEqual({ v: 1, text: "edited", sentiment: null, created_at: "new-date", "": { retained: true } });
+});
+
+it("encodes mixed Unicode AAD without reading before the supplied text", async () => {
+  const { jsonEnsureAscii } = await import("../src/crypto/aad");
+  const text = '["aé🦝"]';
+  const charCodeAt = String.prototype.charCodeAt;
+  const observed = vi.spyOn(String.prototype, "charCodeAt").mockImplementation(function (this: string, index: number) {
+    if (String(this) === text && index < 0) throw new RangeError("AAD encoding read before the start of the supplied JSON");
+    return charCodeAt.call(this, index);
+  });
+  try {
+    expect(() => jsonEnsureAscii(text)).not.toThrow();
+    expect(jsonEnsureAscii(text)).toBe('["a\\u00e9\\ud83e\\udd9d"]');
+  } finally {
+    observed.mockRestore();
+  }
 });

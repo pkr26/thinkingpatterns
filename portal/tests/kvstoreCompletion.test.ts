@@ -6,7 +6,7 @@ afterEach(()=>{vi.unstubAllGlobals();runTestControl(resetKvConnectionForTests);}
 it.each(["read","keys","write","delete"] as const)("acknowledges a completed host %s event before displaying a durable result",async operation=>{
   const request={result:operation==="keys"?["saved"]:"ciphertext",onsuccess:null,onerror:null} as unknown as IDBRequest;
   const transaction={oncomplete:null,onerror:null,onabort:null,objectStore:()=>({get:()=>request,getAllKeys:()=>request,put:()=>request,delete:()=>request})} as unknown as IDBTransaction;
-  const db={onclose:null,transaction:()=>transaction};
+  const db={onclose:null,close:vi.fn(),transaction:()=>transaction};
   const open={result:db,onsuccess:null} as unknown as IDBOpenDBRequest;
   vi.stubGlobal("indexedDB",{open:()=>open});
   const outcome:{settled:boolean,value?:unknown,error?:unknown}={settled:false};
@@ -14,6 +14,7 @@ it.each(["read","keys","write","delete"] as const)("acknowledges a completed hos
   void promise.then(value=>{outcome.settled=true;outcome.value=value;},error=>{outcome.settled=true;outcome.error=error;});
   open.onsuccess?.call(open,new Event("success"));
   for(let step=0;step<20;step++)await Promise.resolve();
+  expect(db.close).not.toHaveBeenCalled();
   request.onsuccess?.call(request,new Event("success"));transaction.oncomplete?.call(transaction,new Event("complete"));
   for(let step=0;step<20;step++)await Promise.resolve();
   expect(outcome.settled).toBe(true);expect(outcome.error).toBeUndefined();

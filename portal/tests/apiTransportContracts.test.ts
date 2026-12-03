@@ -44,11 +44,48 @@ it("retires the earlier provider-held request signal when installing a replaceme
   try{setSession("replacement",base);expect(signal.aborted).toBe(true);}finally{release(json({}));await request.catch(()=>{});}
 });
 
+it("publishes a completed header response while the transport deadline is still in the future", async () => {
+  vi.useFakeTimers();
+  const profile = { username: "current-clinician" };
+  const consume = vi.fn(async () => profile);
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    status: 200, ok: true, headers: new Headers(), url: "", json: consume,
+  }) as unknown as Response));
+  const result = observe(api.me());
+  await settle();
+  expect(consume).toHaveBeenCalledOnce();
+  expect(result).toMatchObject({ settled: true, value: profile });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("releases the native header abort listener while a retired fetch is still pending", async () => {
+  let received!: AbortSignal;
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn((_url, init) => {
+    received = init!.signal!;
+    return new Promise<Response>(resolve => { finish = resolve; });
+  }));
+  const request = api.me().catch(error => error);
+  await vi.waitFor(() => expect(received).toBeDefined());
+  try {
+    clearSession();
+    await expect(request).resolves.toBeInstanceOf(Error);
+    expect(received.aborted).toBe(true);
+    expect(getEventListeners(received, "abort")).toHaveLength(0);
+  } finally {
+    finish(json({}));
+    await settle();
+  }
+});
+
 it("drops fetch-failure deadlines and links even when the host rejects before response headers",async()=>{
   vi.useFakeTimers();let signal!:AbortSignal;
   vi.stubGlobal("fetch",vi.fn(async(_url,init)=>{signal=init!.signal!;throw new Error("offline");}));
   await expect(api.me()).rejects.toMatchObject({status:0,message:"server unreachable — check your connection"});
-  expect(vi.getTimerCount()).toBe(0);clearSession();expect(signal.aborted).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  clearSession();
+  expect(signal.aborted).toBe(false);
 });
 
 it("rejects a header-pending request at its deadline and releases any late response",async()=>{
@@ -73,7 +110,9 @@ it("rejects a header-pending request at its deadline and releases any late respo
       try {
         const sessionSignal = signals[0]!;
         expect(getEventListeners(sessionSignal, "abort")).toHaveLength(1);
-        vi.advanceTimersByTime(15_000); await settle();
+        vi.advanceTimersByTime(15_000);
+        expect(getEventListeners(sessionSignal, "abort"), "expiration immediately detaches the session link").toHaveLength(0);
+        await settle();
         expect(result).toMatchObject({ settled: true, error: { status: 0, message: "request timed out after 15s" } });
         expect(getEventListeners(sessionSignal, "abort"), "expired header-pending request releases its original session cancellation link").toHaveLength(0);
         releaseFetch(nativeBody
@@ -98,6 +137,7 @@ it("cleans a retired request's deadline immediately even while its host fetch is
   await settle();
   try {
     clearSession();
+    expect(vi.getTimerCount(), "sign-out immediately disarms the old request deadline").toBe(0);
     await settle();
     expect(result).toMatchObject({ settled: true, error: { status: 0, message: "session ended" } });
     expect(vi.getTimerCount()).toBe(0);
@@ -220,6 +260,21 @@ it.each(["empty acknowledged", "JSON acknowledged", "malformed JSON"])("fully re
   await expect(auth.logoutBearer(base,"rejected-bearer")).resolves.toBeNull();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it.each(["current session", "new bearer"] as const)(
+  "accepts a bodyless logout acknowledgement without consuming JSON for the %s",
+  async credential => {
+    const acknowledgement = new Response(null, { status: 204 });
+    const consumeJson = vi.spyOn(acknowledgement, "json");
+    vi.stubGlobal("fetch", vi.fn(async () => acknowledgement));
+
+    const logout = credential === "current session"
+      ? api.logout()
+      : auth.logoutBearer(base, "newly-issued-bearer");
+    await expect(logout).resolves.toBeNull();
+    expect(consumeJson).not.toHaveBeenCalled();
+  },
+);
 
 it("propagates a bearer-revocation source fault after releasing its deadline", async () => {
   vi.useFakeTimers(); const failure = new Error("revocation source failed");

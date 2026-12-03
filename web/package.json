@@ -11,7 +11,13 @@
     "build:release": "npm run build:base && node tools/generate-security-txt.mjs && node tools/add-sri.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --coverage"
+    "test": "vitest run --coverage",
+    "test:visual": "node tools/browser-visual-regressions.mjs",
+    "test:startup": "npm run build && node ../tools/browser-startup.mjs web",
+    "test:presentation": "node ../tools/browser-presentation-contracts.mjs .",
+    "test:responsive": "node ../tools/browser-responsive-contexts.mjs .",
+    "test:webkit": "node tools/test-webkit-presentation.mjs",
+    "test:interaction": "node tools/browser-interaction-regressions.mjs && node tools/first-run-browser-contracts.mjs && node tools/first-run-font-loading.mjs"
   },
   "dependencies": {
     "react": "19.1.0",

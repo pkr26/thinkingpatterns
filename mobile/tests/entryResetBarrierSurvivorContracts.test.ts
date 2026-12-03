@@ -136,3 +136,135 @@ it.each(["rebind", "forget version", "forget binding"] as const)(
     }
   },
 );
+
+it("preserves both deleted entries when a native version read resolves after two deletions", async () => {
+  const { knownEntryVersion } = await import("../src/entryVersions");
+  const first = "deleted-before-its-neighbor", second = "neighbor-deleted-afterwards";
+  await observeEntryVersions(USER, KEY, [{ clientEntryId: first, contentVersion: 7 }, { clientEntryId: second, contentVersion: 5 }]);
+  const nativeRead = storage.getItem.bind(storage);
+  const slot = accountStorageKey.entryVersions(USER);
+  let release!: () => void, admitted!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { admitted = resolve; });
+  let hold = true;
+  const read = vi.spyOn(storage, "getItem").mockImplementation(async name => {
+    const oldBytes = await nativeRead(name);
+    if (name === slot && hold) { hold = false; admitted(); await gate; }
+    return oldBytes;
+  });
+  const stale = knownEntryVersion(USER, KEY, first);
+  try {
+    await started;
+    await forgetEntryVersion(USER, KEY, first);
+    await forgetEntryVersion(USER, KEY, second);
+    release();
+    expect(await stale).toBeNull();
+    expect(await observeEntryVersions(USER, KEY, [{ clientEntryId: first, contentVersion: 1 }]))
+      .toEqual({ rolledBack: [], advanced: true });
+  } finally {
+    release();
+    await stale.catch(() => undefined);
+    read.mockRestore();
+  }
+});
+
+it("loads an authenticated replacement receipt after a full reset of an account with deleted entries", async () => {
+  const { knownEntryVersion } = await import("../src/entryVersions");
+  const { encrypt } = await import("../src/crypto/envelope");
+  const { buildAad } = await import("../src/crypto/aad");
+  const id = "recreated-entry";
+  await observeEntryVersions(USER, KEY, [{ clientEntryId: id, contentVersion: 7 }]);
+  await forgetEntryVersion(USER, KEY, id);
+  await forgetAllEntryVersions(USER);
+  expect(await knownEntryVersion(USER, KEY, id)).toBeNull();
+
+  // A restored native account store supplies a new authenticated receipt.
+  const replacement = Buffer.from(JSON.stringify({ [id]: 2 }));
+  const blob = encrypt(KEY, replacement, buildAad("entry-versions", USER));
+  await storage.setItem(accountStorageKey.entryVersions(USER), blob.toString("base64"));
+  expect(await knownEntryVersion(USER, KEY, id)).toBe(2);
+  expect(await observeEntryVersions(USER, KEY, [{ clientEntryId: id, contentVersion: 1 }]))
+    .toEqual({ rolledBack: [id], advanced: false });
+});
+
+it("a superseded deletion cannot restore an old AAD requirement after the native reset completes", async () => {
+  const { isV2Bound } = await import("../src/entryVersions");
+  const entry = "restored-key-generation";
+  await noteV2Bound(USER, KEY, entry);
+  const versions = accountStorageKey.entryVersions(USER);
+  const bindings = accountStorageKey.entryV2Bound(USER);
+  const read = storage.getItem.bind(storage);
+  const remove = storage.removeItem.bind(storage);
+  let resume!: () => void;
+  let entered!: () => void;
+  let captured = false;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const bytes = await read(slot);
+    if (!captured && slot === versions) {
+      captured = true;
+      entered();
+      await held;
+    }
+    return bytes;
+  });
+  const stale = forgetEntryVersion(USER, KEY, entry);
+  try {
+    await Promise.race([waiting, stale]);
+    expect(captured).toBe(true);
+    // The native erase acknowledges before this one slot is physically
+    // available for cleanup, a tolerated partial removal on installed stores.
+    vi.spyOn(storage, "removeItem").mockImplementation(async slot => {
+      if (slot === bindings) throw new Error("native deletion temporarily unavailable");
+      return remove(slot);
+    });
+    await forgetAllEntryVersions(USER);
+    expect(await read(bindings)).not.toBeNull();
+    resume();
+    await stale;
+    await remove(bindings);
+    expect(await isV2Bound(USER, KEY, entry)).toBe(false);
+  } finally {
+    resume();
+    await stale.catch(() => {});
+  }
+});
+
+it("stops opening encrypted binding records once the deleting account has retired", async () => {
+  const { isV2Bound } = await import("../src/entryVersions");
+  const entry = "old-private-entry";
+  await noteV2Bound(USER, KEY, entry);
+  const versions = accountStorageKey.entryVersions(USER);
+  const bindings = accountStorageKey.entryV2Bound(USER);
+  const read = storage.getItem.bind(storage);
+  let entered!: () => void, release!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let first = true, retired = false, bindingReads = 0;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const bytes = await read(slot);
+    if (first && slot === versions) {
+      first = false;
+      entered();
+      await held;
+    } else if (retired && slot === bindings) bindingReads++;
+    return bytes;
+  });
+  const deletion = forgetEntryVersion(USER, KEY, entry).then(() => true, () => false);
+  try {
+    await Promise.race([waiting, deletion]);
+    expect(first).toBe(false);
+    changeLocalSessionOwner("c".repeat(32));
+    retired = true;
+    release();
+    expect(await deletion).toBe(false);
+    expect(bindingReads).toBe(0);
+    changeLocalSessionOwner(USER);
+    expect(await isV2Bound(USER, KEY, entry)).toBe(true);
+    expect(bindingReads).toBe(1);
+  } finally {
+    release();
+    await deletion;
+  }
+});

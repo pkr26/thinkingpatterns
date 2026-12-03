@@ -5,7 +5,7 @@
  * come from ./core (portal's WebCrypto implementation).
  */
 import { buildAad } from "./aad";
-import { decrypt, encrypt, fromBase64, toBase64, zeroize, type Bytes } from "./core";
+import { decrypt, encrypt, fromBase64, TamperError, toBase64, zeroize, type Bytes } from "./core";
 
 export interface EntryPayload {
   v: 1 | 2 | 3;
@@ -132,8 +132,8 @@ export async function decryptEntry(
   /** The server-declared content generation of this row. When present the
    *  version-bound v2 AAD is tried first and the legacy three-part AAD is
    *  the fallback (pre-2026-09-20 rows carry a v1 binding while the row
-   *  metadata still declares version 1); omitted → legacy binding only. A
-   *  blob that fails BOTH bindings is genuinely tampered and throws. */
+   *  metadata still declares version 1). Reading an unversioned row
+   *  requires the caller to allow the legacy binding. */
   contentVersion?: number,
   opts: {
     /** 2026-10-01 audit M1: refuse the legacy version-free fallback — the
@@ -158,6 +158,7 @@ export async function decryptEntry(
         plaintext = await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId));
       }
     } else {
+      if (opts.forbidLegacyAad) throw new TamperError();
       plaintext = await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId));
     }
     const payload = validateEntry(JSON.parse(new TextDecoder().decode(plaintext)));

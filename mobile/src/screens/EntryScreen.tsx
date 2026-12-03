@@ -206,6 +206,7 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   // finally to honor the draft guarantee when an in-flight save dies
   // after the screen already unmounted (audit L-56).
   const unmountedRef = useRef(false);
+  const editorLifetime = useRef(0);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyDraft = (next: JournalDraft) => {
@@ -225,7 +226,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
     const owner = draftOwner.current;
     if (!owner || !draftReady.current || draftBlocked.current || voiceRef.current) return false;
     const key = Buffer.from(owner.key);
-    if (!unmountedRef.current) setDeviceDraftStatus("saving");
+    const lifetime = editorLifetime.current;
+    const canPublish = () => !unmountedRef.current && editorLifetime.current === lifetime;
+    if (canPublish()) setDeviceDraftStatus("saving");
     try {
       let replacement = replaceCiphertext;
       const prior = rolloverFrom.current;
@@ -240,10 +243,10 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       }
       const result = await saveJournalDraft(key, owner.scope, snapshot, replacement);
       if (result === "saved" && prior && snapshot.editorId !== prior.editorId && rolloverFrom.current === prior) rolloverFrom.current = null;
-      if (!unmountedRef.current && draftRef.current.editorId === snapshot.editorId && draftRef.current.revision === snapshot.revision) setDeviceDraftStatus(result === "saved" ? "saved" : "none");
+      if (canPublish() && draftRef.current.editorId === snapshot.editorId && draftRef.current.revision === snapshot.revision) setDeviceDraftStatus(result === "saved" ? "saved" : "none");
       return true;
     } catch {
-      if (!unmountedRef.current) setDeviceDraftStatus("error");
+      if (canPublish()) setDeviceDraftStatus("error");
       return false;
     } finally { key.fill(0); }
   };
@@ -274,7 +277,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       if (draftRef.current.editorId !== editorId) { void hydrateDraft(); return; }
       draftReady.current = true; draftBlocked.current = false;
       loadedDraftRef.current = loaded;
-      if (loaded && (authoredDraft.current || (ramDraftRestored.current && !sameDraft(draftRef.current, loaded.draft)) || (textRef.current !== "" && textRef.current !== loaded.draft.text))) {
+      if (loaded && !sameDraft(draftRef.current, loaded.draft) &&
+          (authoredDraft.current || ramDraftRestored.current || (textRef.current !== "" && textRef.current !== loaded.draft.text))) {
         // A slow read must not replace fresh typing or a newer RAM fallback.
         draftBlocked.current = true; setDraftChoice(loaded); setDeviceDraftStatus("none");
       } else if (loaded) {
@@ -303,6 +307,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   };
 
   useEffect(() => {
+    editorLifetime.current++;
+    unmountedRef.current = false;
     let cancelled = false;
     void (async () => {
       const user = await api.getUserId();
@@ -322,6 +328,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
     return () => {
       cancelled = true; sub.remove();
       unmountedRef.current = true;
+      editorLifetime.current++;
+      draftReadSequence.current++;
       if (draftTimer.current) clearTimeout(draftTimer.current);
       if (draftRef.current.revision > 0 && !justSavedRef.current) void persistDraft();
       draftOwner.current?.key.fill(0); draftOwner.current = null;
@@ -510,7 +518,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
     let writePermit: LocalWritePermit | null = null;
     const saveOwnerKey = vault.isUnlocked() ? vault.get().dataKey : null;
     const submitEpoch = localWriteScopeEpoch();
-    const canPublishSaveFailure = () => !unmountedRef.current && submitEpoch === localWriteScopeEpoch()
+    const lifetime = editorLifetime.current;
+    const ownsEditor = () => !unmountedRef.current && lifetime === editorLifetime.current;
+    const canPublishSaveFailure = () => ownsEditor() && submitEpoch === localWriteScopeEpoch()
       && (saveOwnerKey === null || !vault.isUnlocked() || vault.get().dataKey === saveOwnerKey);
     try {
       const userId = await api.getUserId();
@@ -615,7 +625,7 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
         } finally { plainAudio.fill(0); }
       }
       const ownsSaveContext = () => {
-        if (unmountedRef.current || !writePermit || !vault.isUnlocked() || vault.ownerUserId() !== userId) return false;
+        if (!ownsEditor() || !writePermit || !vault.isUnlocked() || vault.ownerUserId() !== userId) return false;
         try { assertLocalWritePermit(writePermit); return true; } catch { return false; }
       };
       let queuedOffline = false;

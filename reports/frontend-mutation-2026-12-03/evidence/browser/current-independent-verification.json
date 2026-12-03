@@ -1,0 +1,64 @@
+{
+  "verifiedUTC": "2026-12-03T19:40:10.152781+00:00",
+  "packages": {
+    "web": {
+      "rows": 933,
+      "resultsSha256": "eaf67ea885a54076c1a51f175dc50649e3cbbe2bc1b46b7814750f720018a8c0",
+      "outcomes": {
+        "DetectedByRenderedContract": 757,
+        "SurvivedAddedVisualCases": 176
+      }
+    },
+    "portal": {
+      "rows": 430,
+      "resultsSha256": "c11e57a4a17c3fff4b36bae5e990aff39f667b6b7deb6ac186222fe371552163",
+      "outcomes": {
+        "SurvivedAddedVisualCases": 70,
+        "DetectedByRenderedContract": 358,
+        "OriginalSpanReplacedByResponsiveRepair": 2
+      }
+    }
+  },
+  "currentCanonicalCSSIdentities": 1363,
+  "exactCurrentLiteralEdits": 1361,
+  "retiredOriginalSpans": 2,
+  "bindingFiles": {
+    "browser/web-current-responsive/binding.json": "a331df528d87d955eaf7c7b0bc3e089effa1e43149b4c43e9cd70fa4a599b242",
+    "browser/portal-final-reviewed-action-rows/binding.json": "5069a3e60886d1d94ebbc9deb8fe875dc0d14174338d66078f88160666e58bdf"
+  },
+  "controlFiles": {
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-1-start.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-2-after-50.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-3-after-100.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-4-after-150.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-5-after-200.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-6-after-250.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-7-after-300.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-8-after-350.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-9-after-400.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-10-after-450.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-11-after-500.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-12-after-550.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-13-after-600.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-14-after-650.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-15-after-700.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-16-after-750.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-17-after-800.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-18-after-850.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-19-after-900.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/web-current-responsive/control-20-after-933.json": "09125a153b315ddc8fc85928d9b4052ed49ee36928e8d8bf571b187368bf53e7",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-1-start.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-2-after-50.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-3-after-100.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-4-after-150.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-5-after-200.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-6-after-250.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-7-after-300.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-8-after-350.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-9-after-400.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04",
+    "/Users/tim/Desktop/mentalHealth/thinkingpatterns/.tools/frontend-survivor-remediation-2026-12-03/browser/portal-final-reviewed-action-rows/control-10-after-430.json": "9958008f9c23dc5b37e1a99d6f48b54ca14a30645e7c430d4a6b4088a263ce04"
+  },
+  "changedScreenshots": 1099,
+  "changedScreenshotIndexSha256": "475d6be44ce0d76ff5843f4589e79671718953feeee2a337f077be5753675fdf",
+  "scope": "Exact current literal edits, archived browser/fixture/harness, immutable reviewed PNGs and explicit exact whole-image pristine raster variant. Each published batch has matching positive controls. Passing presentation checks do not establish global equivalence."
+}

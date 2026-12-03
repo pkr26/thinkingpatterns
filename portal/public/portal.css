@@ -120,7 +120,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: none; cursor: pointer; font: inherit; font-weight: 600;
-  border-radius: var(--radius-pill); padding: 10px 18px; font-size: var(--text-md);
+  /* Keep enlarged, wrapped labels on the contrasting button face. */
+  overflow-wrap: anywhere; border-radius: min(var(--radius-pill), 24px);
+  padding: 10px 18px; font-size: var(--text-md);
   background: var(--primary); color: var(--primary-contrast); box-shadow: var(--shadow-sm);
   transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease, box-shadow 200ms ease;
 }
@@ -152,8 +154,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .field__label { font-size: var(--text-xs); font-weight: 700; color: var(--muted); }
 /* 2026-09-28 audit F10: password fields can carry a reveal toggle — the
  * input keeps its flex share and the small ghost button sits beside it. */
-.field__row { display: flex; gap: 8px; align-items: stretch; }
-.field__row .input { flex: 1; min-width: 0; }
+.field__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.field__row .input { flex: 1 1 min(100%, 6ch); min-width: 0; }
 .input, .textarea, .select {
   background: var(--surface-deep); color: var(--text);
   border: 1.5px solid var(--border); border-radius: var(--radius);
@@ -244,8 +246,8 @@ h1, h2, h3, h4, p { margin: 0; }
 /* 2026-09-28 audit F10: the inline toolbar labels get real label styling
  * (13px semibold) — the old 12px lowercase fragments were the
  * least-polished text on screen. */
-.toolbar__search { flex: 1 1 180px; min-width: 0; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
-.toolbar__search .input { padding: 7px 11px; font-size: var(--text-sm); }
+.toolbar__search { flex: 1 1 180px; min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.toolbar__search .input { flex: 1 1 min(100%, 6ch); min-width: 0; padding: 7px 11px; font-size: var(--text-sm); }
 .toolbar__sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .toolbar__sort .select { padding: 7px 30px 7px 11px; font-size: var(--text-sm); }
 .pairing-code { font-size: 26px; letter-spacing: 7px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -284,6 +286,8 @@ input[type="checkbox"] { accent-color: var(--primary-focus); width: 16px; height
 .tpl-chip:hover { border-color: var(--primary); color: var(--info-accent); }
 .row { display: flex; gap: 8px; align-items: center; }
 .row--wrap { flex-wrap: wrap; }
+/* Move adjacent actions onto another line before ordinary button labels break mid-word. */
+.row:has(> .btn ~ .btn) { flex-wrap: wrap; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .divider { border: none; border-top: 1px solid var(--border); width: 100%; margin: 4px 0; }
 
@@ -345,7 +349,7 @@ input[type="checkbox"] { accent-color: var(--primary-focus); width: 16px; height
 .hint { color: var(--muted); font-size: 12px; }
 /* Patient row: name left, action right. */
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.patient-name { color: var(--text); font-size: var(--text-md); }
+.patient-name { color: var(--text); font-size: var(--text-md); overflow-wrap: anywhere; }
 .patient-name--sm { font-size: var(--text-sm); }
 /* Checkbox + sentence confirmations (rotation acknowledgement, scan
  * don't-ask-again) — the label IS the affordance's text. */

@@ -1,0 +1,360 @@
+{
+  "workflowSha256": "ba939a4741339e7d50408f18bd32184427748fd428d13969c069ad7b40442f11",
+  "checkedShellSteps": 88,
+  "checks": [
+    [
+      "backend",
+      "Install dependencies"
+    ],
+    [
+      "backend",
+      "Backend tests with coverage"
+    ],
+    [
+      "backend-postgres",
+      "Install dependencies"
+    ],
+    [
+      "backend-postgres",
+      "Full suite against Postgres"
+    ],
+    [
+      "backend-postgres",
+      "Preserve legacy ciphertext through the production migration path"
+    ],
+    [
+      "mobile",
+      "Install dependencies"
+    ],
+    [
+      "mobile",
+      "Verify exact dependency security backports and attack regressions"
+    ],
+    [
+      "mobile",
+      "Typecheck"
+    ],
+    [
+      "mobile",
+      "Mobile tests (global coverage thresholds enforced)"
+    ],
+    [
+      "mobile",
+      "Verify authenticated export limits and terminal password cleanup"
+    ],
+    [
+      "mobile",
+      "Mobile history paging admission tests"
+    ],
+    [
+      "mobile",
+      "Mobile history playback admission tests"
+    ],
+    [
+      "mobile",
+      "Mobile dependency audit"
+    ],
+    [
+      "android-build",
+      "Install exact dependencies and verified native compatibility patches"
+    ],
+    [
+      "android-build",
+      "Install the committed Android SDK toolchain"
+    ],
+    [
+      "android-build",
+      "Compile Android application and native modules"
+    ],
+    [
+      "android-build",
+      "Verify packaged native libraries support 16 KB pages"
+    ],
+    [
+      "android-build",
+      "Verify Android release admission and signing policy"
+    ],
+    [
+      "android-build",
+      "Run Android security contracts on current and minimum supported systems"
+    ],
+    [
+      "android-build",
+      "Prove Gradle resolution reproduces the committed lock state"
+    ],
+    [
+      "ios-build",
+      "Install exact JavaScript and CocoaPods closures"
+    ],
+    [
+      "ios-build",
+      "Verify generated Expo native project contracts"
+    ],
+    [
+      "ios-build",
+      "Compile the iOS app without signing"
+    ],
+    [
+      "ios-build",
+      "Verify packaged iOS resources and dependencies"
+    ],
+    [
+      "ios-build",
+      "Exercise packaged Expo Release selection"
+    ],
+    [
+      "ios-build",
+      "Verify the cold-launch recording privacy cover"
+    ],
+    [
+      "ios-build",
+      "Run hosted iOS bridge, privacy and event tests"
+    ],
+    [
+      "ios-build",
+      "Install browser fixture dependencies for WebKit"
+    ],
+    [
+      "ios-build",
+      "Check text sizing through iOS WebKit rotation"
+    ],
+    [
+      "ios-build",
+      "Install portal browser fixture dependencies"
+    ],
+    [
+      "ios-build",
+      "Check enlarged portal controls in native WebKit"
+    ],
+    [
+      "native-release-preflight",
+      "Install dependencies (autolinking inspection needs the CLI)"
+    ],
+    [
+      "native-release-preflight",
+      "Native release preflight"
+    ],
+    [
+      "portal",
+      "Install dependencies"
+    ],
+    [
+      "portal",
+      "Typecheck"
+    ],
+    [
+      "portal",
+      "Portal tests (cross-platform vectors + coverage thresholds)"
+    ],
+    [
+      "portal",
+      "Production build"
+    ],
+    [
+      "portal",
+      "Exercise built portal in Chrome"
+    ],
+    [
+      "portal",
+      "Check portal presentation and interaction contracts"
+    ],
+    [
+      "portal",
+      "Check portal responsive views and native pointer actions"
+    ],
+    [
+      "portal",
+      "Check portal text scaling and native editing interactions"
+    ],
+    [
+      "portal",
+      "Portal dependency audit"
+    ],
+    [
+      "web",
+      "Install dependencies"
+    ],
+    [
+      "web",
+      "Typecheck"
+    ],
+    [
+      "web",
+      "Web tests (security-config pins + coverage thresholds)"
+    ],
+    [
+      "web",
+      "Production build"
+    ],
+    [
+      "web",
+      "Exercise built web in Chrome"
+    ],
+    [
+      "web",
+      "Check web presentation and interaction contracts"
+    ],
+    [
+      "web",
+      "Check web responsive views and native pointer actions"
+    ],
+    [
+      "web",
+      "Check web menu hit targets and progress painting"
+    ],
+    [
+      "web",
+      "Web dependency audit"
+    ],
+    [
+      "web-contract-vectors",
+      "Install dependencies"
+    ],
+    [
+      "web-contract-vectors",
+      "Cross-platform vectors (crypto + brain + interop fixtures)"
+    ],
+    [
+      "contract-gates",
+      "Backend deps for the probe"
+    ],
+    [
+      "contract-gates",
+      "Mobile deps for the real-module vector check"
+    ],
+    [
+      "contract-gates",
+      "Ground-truth brain probe (9/9 required)"
+    ],
+    [
+      "contract-gates",
+      "Cross-platform crypto vectors"
+    ],
+    [
+      "docker",
+      "Write a throwaway .env and secret files"
+    ],
+    [
+      "docker",
+      "Assert secret values never reach a container environment"
+    ],
+    [
+      "docker",
+      "Validate compose and build both local source images"
+    ],
+    [
+      "docker",
+      "Trivy vulnerability scan of both built images (2026-09-21 audit G-6)"
+    ],
+    [
+      "docker",
+      "Start the stack"
+    ],
+    [
+      "docker",
+      "Assert health endpoints"
+    ],
+    [
+      "docker",
+      "Assert migrations are at head"
+    ],
+    [
+      "docker",
+      "Seed a row that a backup restore must reproduce"
+    ],
+    [
+      "docker",
+      "Create, authenticate, and actually restore a backup"
+    ],
+    [
+      "docker",
+      "Tear down"
+    ],
+    [
+      "release-env-contract",
+      "Prove the committed script is executable"
+    ],
+    [
+      "release-env-contract",
+      "Accepts a valid digest-pinned environment"
+    ],
+    [
+      "release-env-contract",
+      "Rejects every invalid shape"
+    ],
+    [
+      "remediation-contracts",
+      "Install hash-locked backend tooling dependencies"
+    ],
+    [
+      "remediation-contracts",
+      "Check backend behavior, backup, and tooling contracts"
+    ],
+    [
+      "remediation-contracts",
+      "Verify backend utility and probe contracts"
+    ],
+    [
+      "monitoring-verify",
+      "Install a PyYAML-carrying python"
+    ],
+    [
+      "monitoring-verify",
+      "Put promtool on PATH"
+    ],
+    [
+      "monitoring-verify",
+      "Monitoring stack verify (YAML + structure + grounding + promtool)"
+    ],
+    [
+      "monitoring-verify",
+      "Monitoring digest-pin assertion (--production)"
+    ],
+    [
+      "monitoring-verify",
+      "Compose image digest-drift gate"
+    ],
+    [
+      "monitoring-verify",
+      "Shellcheck every shell script (error severity)"
+    ],
+    [
+      "lint",
+      "Install lint tooling"
+    ],
+    [
+      "lint",
+      "Ruff"
+    ],
+    [
+      "lint",
+      "mypy"
+    ],
+    [
+      "lint",
+      "Documentation links and API error-code coverage"
+    ],
+    [
+      "supply-chain",
+      "pip-audit the pinned backend supply chain"
+    ],
+    [
+      "secrets",
+      "Install gitleaks (version + sha256 pinned)"
+    ],
+    [
+      "secrets",
+      "Prove exact public exceptions preserve all three scan modes"
+    ],
+    [
+      "secrets",
+      "Scan full git history"
+    ],
+    [
+      "secrets",
+      "Scan working tree (untracked files included)"
+    ]
+  ],
+  "githubCIRunPerformed": false,
+  "scope": "YAML and shell syntax; runtime commands have separate local receipts."
+}

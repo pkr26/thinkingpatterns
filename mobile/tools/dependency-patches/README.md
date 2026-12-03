@@ -2,7 +2,8 @@
 
 `npm ci` runs `tools/apply_dependency_patches.mjs`. The checked-in manifest
 requires the exact installed versions and SHA-256 of every original and
-replacement source file. Unknown source, damaged artifacts, or a version
+replacement source file. A patch can also list the exact SHA-256 of a previously
+installed revision for upgrades. Unknown source, damaged artifacts, or a version
 change fail installation until reviewed. Re-running is idempotent.
 
 These are proposed upstream fixes, **not published or merged releases**:
@@ -60,7 +61,10 @@ backports [Expo commit 1ae6855](https://github.com/expo/expo/commit/1ae6855e3999
 by reading an existing xcconfig from disk instead of reconstructing it from
 stale CocoaPods settings. Package versions, module checking and warning
 policies stay unchanged. The existing exact-hash installer and verifier cover
-the additional source artifact.
+the additional source artifact. Removing stale provider groups also supports
+Xcode references whose visible name is derived from their path. Reconfiguring
+a saved Xcode target keeps one Expo Debug or Release compilation condition
+and preserves the target’s other Swift compiler arguments.
 
 With the iOS Gemfile dependencies installed, run
 `npm run verify:dependency-patches:ios`. Its real Xcodeproj regression checks
@@ -69,6 +73,6 @@ idempotent, an existing macro preserves every byte, and a missing file uses
 the existing settings. The regression requires Ruby/CocoaPods, but no Xcode
 SDK, simulator, native compilation or test application.
 
-Expo 57.0.26 also receives the exact React Native 0.87 factory backport from https://github.com/expo/expo/commit/2ca97ce502a01b188c76dd1a4258d8dbd19fbb0e. It removes obsolete bridge configuration calls and keeps bundle configuration, runtime delegation, and root-view customization. The existing exact-source loader verifies this file on install and refuses unknown source bytes. React Native and Expo versions, podspecs, module warning flags, and package locks stay unchanged. A real app-host SDK build remains required; loader checks do not establish native compilation or runtime behavior.
+Expo 57.0.26 also receives the exact React Native 0.87 factory backport from https://github.com/expo/expo/commit/2ca97ce502a01b188c76dd1a4258d8dbd19fbb0e. It removes obsolete bridge configuration calls and keeps bundle configuration, runtime delegation, and root-view customization. For a custom root factory in Release, this patch also supplies an empty dev-menu configuration when React Native has no enabled dev menu. The installer recognizes the previous reviewed backport when applying this update. React Native and Expo versions, podspecs, module warning flags, and package locks stay unchanged. A real app-host SDK build remains required; loader checks do not establish native compilation or runtime behavior.
 
 For the locked react-native-health 1.19.0 / React Native 0.87.1 pair, preserve React Native's injected `callableJSModules` when dispatching HealthKit events. Remove the obsolete manual bridge assignment and its unreferenced private singleton helper; retain listener gating and public event name/body dispatch. This is an adaptation to the primary RN 0.87 interfaces, not a claimed upstream HealthKit fix. The generic loader refuses unknown source and leaves all package versions unchanged. The old source failed the real SDK compile on `setBridge:`. Positive app-host event-wiring and native mutation qualification remain separate required runtime checks.
