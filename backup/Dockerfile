@@ -1,5 +1,5 @@
 # Keep the server and backup clients on the same immutable upstream base.
-FROM postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d AS database
+FROM postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f AS database
 
 USER root
 # Install patched Alpine packages and use Alpine's privilege-drop helper in
