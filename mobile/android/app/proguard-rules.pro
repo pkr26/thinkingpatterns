@@ -23,3 +23,12 @@
 # (react-native-health is iOS-only — no Android classes to keep.)
 -keep class io.invertase.notifee.** { *; }
 -keep class com.oblador.keychain.** { *; }
+
+# WorkManager and Notifee initialize these Room-generated databases via
+# reflection. Room's consumer rule retains the class names.
+-keepclassmembers class androidx.work.impl.WorkDatabase_Impl {
+    public <init>();
+}
+-keepclassmembers class app.notifee.core.database.NotifeeCoreDatabase_Impl {
+    public <init>();
+}

@@ -26,6 +26,14 @@ PUBLIC_FILES = {
     "source/pins.py": PUBLIC,
     "docs/OPERATOR_PACK.md": "| policy | therapist linkage, speech/translation processing |",
     "mobile/ios/Podfile.lock": "  React-cxxstableapi: 1e0ad8a5ecb7f2f5440c012798cf20bec6341c1f",
+    (
+        "mobile/ios/Pods/ReactNativeDependencies/framework/packages/react-native/"
+        "ReactNativeDependencies.xcframework/_CodeSignature/CodeResources"
+    ): (
+        "\t\t<key>Headers/folly/MaybeManagedPtr.h</key>\n"
+        "\t\t<key>ios-arm64_x86_64-maccatalyst/ReactNativeDependencies.framework/"
+        "ReactNativeDependencies_boost.bundle/Contents/Resources/PrivacyInfo.xcprivacy</key>"
+    ),
 }
 CATALOG_KEYS = (
     "insights.hideMutedA11y",
@@ -95,8 +103,29 @@ def public_fixture_files() -> dict[str, str]:
     catalog = json.loads((ROOT / catalog_path).read_text())
     if set(CATALOG_KEYS) - {row["key"] for row in catalog["rows"]}:
         raise RuntimeError("reviewed public catalog identifiers changed")
+    receipt_dir = "reports/frontend-mutation-2026-12-03/evidence"
+    receipt_checksums = {}
+    for receipt, key in (
+        ("validation-summary.json", "mobile/src/keyScheme.ts"),
+        (
+            "final-validation/mobile-after-purpose-receipt.json",
+            "mobile/src/keyScheme.ts",
+        ),
+        (
+            "final-followup-independent-verification.json",
+            ".tools/frontend-survivor-remediation-2026-12-03/browser/"
+            "portal-action-label-followup/global-password.json",
+        ),
+    ):
+        path = f"{receipt_dir}/{receipt}"
+        text = (ROOT / path).read_text()
+        assignment = re.search(rf'"{re.escape(key)}": "[a-f0-9]{{64}}"', text)
+        if assignment is None:
+            raise RuntimeError(f"reviewed checksum assignment missing in {path}")
+        receipt_checksums[path] = "{" + assignment.group() + "}"
     return {
         **PUBLIC_FILES,
+        **receipt_checksums,
         vector_path: json.dumps(
             {
                 "portalDerivedKeys": {

@@ -143,13 +143,12 @@ STATISTICAL_KINDS = frozenset(
 # on daily-cadence pure noise: consecutive recomputes share ~179/180 window
 # days, so day N+1 is not an independent replication of day N).
 #   * EVIDENCE_DATE_KINDS anchor on concrete days (theme days, outcome
-#     days): the second qualification must add at least one NEW evidence
-#     day the record did not already hold — the claim re-derived on data
-#     that did not produce the first one.
+#     days): qualification needs at least two distinct evidence days after
+#     the first qualification.
 #   * WINDOW_STAT_KINDS are computed on the sliding window itself (an
 #     ~11-day EWMA memory re-qualifies one fluke for days running): the
-#     two qualification days must be >= REPLICATION_MIN_SPREAD_DAYS apart,
-#     so the window has genuinely moved between observations.
+#     two qualification days must be at least
+#     WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS apart.
 # Flavor assignments for the 2026-09-20 additions (audit H-9): the inertia
 # family and energy_mood_coupling ride EWMA/window machinery → WINDOW_STAT;
 # sense_making/activity_diversity/avoidance anchor on concrete high-density
@@ -186,10 +185,8 @@ REPLICATION_MIN_SPREAD_DAYS = 2
 # persistence-of-excursion, not independence. mood_shift's rule reads the
 # last 5 points; qualification on day N and day N+2 share 3 of those 5
 # points, and the EWMA's own memory is 1/lambda ~= 5.5 days — the "second
-# observation" is the SAME excursion, one day older. The spread for
-# window-stat kinds must exceed that memory before two qualifications can
-# claim to be independent observations of the person rather than one long
-# excursion scored twice.
+# observation" is the SAME excursion, one day older. A longer spread for
+# window-stat kinds requires the observation to persist beyond that memory.
 WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS = 7
 
 # The complete kind taxonomy the engine itself can emit (item 12, 2026-09-26
@@ -372,9 +369,8 @@ _MOOD_SHIFT_P_FLOOR = 1e-12
 # false alarms; K=2.0 holds every cell at 3-7% (independent replication:
 # 3.7-8.0%) at a deployed power of ~0.68. Validity was bought with power
 # — deliberately: a false "your mood has shifted" card is the harm vector
-# here, and the downstream replication gate (window kinds need
-# qualification days >=2 calendar days apart) further suppresses the
-# residual. The (1+phi)/(1-phi) limit inflation below is itself an UPPER
+# here, and the downstream seven-day repeat-qualification gate further
+# suppresses the residual. The (1+phi)/(1-phi) limit inflation is an UPPER
 # bound on the exact EWMA variance (1.26x at phi=0.5, 1.87x at phi=0.8
 # for lambda=0.18) — conservative for false alarms, a further documented
 # power cost. Recovering 0.8+ deployed power needs a different lever (a
@@ -4036,23 +4032,33 @@ def _detect_cadence(entry_days: set[date], today: date) -> list[_Signal]:
 
 
 def _mood_reanchor_day(store: dict, today: date) -> date | None:
-    """Latest ESTABLISHED mood-shift evidence start; None = no re-anchor.
+    """Return the latest mature evidence start for a previously established shift.
 
     The EWMA chart's baseline is the first quarter of the window — without
     this hook, a genuine shift that happened months ago keeps re-qualifying
     on every run as the window slides past it, and the card keeps saying
     your mood is lower/higher "lately" when it has been the new normal for
-    a season. Once a stored shift's ``first_seen`` (the day the chart first
-    flagged it — at or shortly after the true onset) is
-    MOOD_SHIFT_REANCHOR_DAYS in the past, the chart restarts its baseline
-    AFTER that day: it re-learns the user's new normal from post-shift data
-    (silently, until enough of it exists). Idempotent and state-driven —
-    the same store + corpus always anchors the same way.
+    a season. Once an established shift's first evidence is at least
+    MOOD_SHIFT_REANCHOR_DAYS old, the chart starts a new baseline after
+    that evidence. An unconfirmed shift keeps the original baseline
+    available for its next qualification.
     """
     anchor: date | None = None
     for record in store["patterns"].values():
-        if record.kind != "mood_shift":
+        if record.kind != "mood_shift" or record.state == "candidate":
             continue
+        if record.state == "archived":
+            days = record.qualification_days
+            if len(days) < 2:
+                continue
+            # Promotion restarts first_qualified. The qualification spread
+            # also preserves evidence of promotion once older days age out.
+            spread = (date.fromisoformat(days[-1]) - date.fromisoformat(days[0])).days
+            if (
+                days[0] >= record.first_qualified
+                and spread < WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS
+            ):
+                continue
         parsed = _parse_iso(record.first_seen)
         if parsed is None:
             continue
@@ -4521,15 +4527,15 @@ def _iso(day: date) -> str:
 
 
 def _replication_satisfied(record: StoredPattern, signal: _Signal) -> bool:
-    """True when a statistical claim has an INDEPENDENT second observation.
+    """True when a statistical claim qualifies again with enough new evidence or time.
 
     Two distinct qualification days are necessary but not sufficient:
     consecutive recomputes share ~179 of 180 window days, so "qualified
     again tomorrow" used to mean "the same fluke, scored twice" — measured:
     ~17% of daily-cadence pure-noise runs surfaced at least one false
     statistical card (mostly mood_shift's ~11-day EWMA memory re-qualifying
-    a single excursion). What counts as independent depends on the claim
-    (see EVIDENCE_DATE_KINDS / WINDOW_STAT_KINDS above):
+    a single excursion). The repeat-qualification gate depends on the claim
+    (see EVIDENCE_DATE_KINDS / WINDOW_STAT_KINDS above).
 
       * evidence-date kinds: the evidence accumulated since the FIRST
         qualification must contain >= 2 distinct new evidence days
@@ -4546,13 +4552,13 @@ def _replication_satisfied(record: StoredPattern, signal: _Signal) -> bool:
         predates first_qualified — and a same-day rerun contributes
         nothing either.
       * window-stat kinds: the first and latest qualification days must
-        be >= REPLICATION_MIN_SPREAD_DAYS calendar days apart, so the
-        window itself has moved between the two observations.
+        be >= WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS calendar days apart.
+        The shifted windows still overlap, so this gate measures persistence
+        across repeated recomputes.
 
-    Sensitivity cost, honestly stated: a real daily-writing claim now
-    surfaces on the SECOND day after first qualification (two fresh
-    evidence days) instead of the first — one extra day of patience for
-    an inference about someone's mental health.
+    An evidence-date claim from daily writing can surface two days after
+    its first qualification when both days contribute fresh evidence and
+    the detector qualifies again.
     """
     if len(record.qualification_days) < 2:
         return False
@@ -4697,10 +4703,8 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
         # Lifecycle promotion. DIRECT-measurement kinds: strong evidence
         # surfaces immediately; weaker signals must re-qualify on another
         # day (or age a week) first. STATISTICAL kinds get no instant or
-        # age-based path: an inference from noisy data must replicate
-        # before it earns a card — >= 2 distinct recompute days AND an
-        # independent second observation (_replication_satisfied). A single
-        # lucky p-value stays a candidate forever.
+        # age-based path. A statistical candidate needs a repeat qualification
+        # with enough new evidence or time before it earns a card.
         if record.state == "candidate":
             spread = (
                 date.fromisoformat(record.qualification_days[-1])
@@ -4735,10 +4739,8 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
             # the confirmation clock restarts here, or the next run's age
             # check would read the stale first_qualified and promote the
             # pattern straight to "confirmed" without re-proving itself.
-            # Statistical kinds must additionally replicate (the same
-            # independent-second-observation bar as first promotion) — one
-            # lucky re-qualification after months of silence is the same
-            # single-run fluke the promotion gate exists to stop.
+            # Statistical kinds must also satisfy the evidence or time
+            # requirement used for their initial promotion.
             if not _is_statistical(record.kind, record.detail) or _replication_satisfied(
                 record, signal
             ):
@@ -5306,11 +5308,9 @@ def update(
         if signal.label == SLEEP_CHANNEL_THEME:
             signal.detail["channel"] = "sleep_quality"
 
-    # Multiple-testing correction over the FULL family: every test that ran
-    # this run, whether or not its effect gates passed. Correcting only the
-    # gate survivors would be selection-then-test — the gates select for
-    # extremeness, so the family must count every test and the gates filter
-    # the corrected survivors instead.
+    # Correct the full per-run family of candidates with a p-value.
+    # Effect-size filters apply after correction. The mood-shift detector
+    # supplies a candidate p-value when its chart satisfies the alarm rule.
     tested = [s for s in signals if s.pvalue is not None]
     pvalues: list[float] = []
     for signal in tested:

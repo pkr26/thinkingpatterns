@@ -69,6 +69,15 @@ if [ "$PRODUCTION" -eq 1 ]; then
       fi
     done < <(grep -E '^[[:space:]]*image:' "$compose_file" || true)
   done
+  if [ -f grafana-image/Dockerfile ]; then
+    while read -r _ image_ref _; do
+      if [[ ! "$image_ref" =~ @sha256:[a-f0-9]{64}$ ]]; then
+        fail "--production: grafana-image/Dockerfile uses an unpinned base: $image_ref"
+      fi
+    done < <(grep -Ei '^[[:space:]]*FROM[[:space:]]' grafana-image/Dockerfile)
+  else
+    fail "--production: grafana-image/Dockerfile is missing"
+  fi
   if [ "$status" -eq 0 ]; then
     note "--production digest assertion: OK"
   fi
@@ -414,8 +423,15 @@ for rel in [
     if rel.endswith("docker-compose.yml") and isinstance(doc, dict):
         if not isinstance(doc.get("services"), dict) or not doc["services"]:
             errors.append(f"{rel}: no services")
+            continue
         for svc_name, svc in doc["services"].items():
-            if not (svc or {}).get("image"):
+            if not isinstance(svc, dict):
+                errors.append(f"{rel}: service {svc_name} must be a mapping")
+                continue
+            if rel == "docker-compose.yml" and svc_name == "grafana":
+                if svc.get("build") != {"context": "./grafana-image"} or svc.get("image"):
+                    errors.append(f"{rel}: build Grafana from the pinned grafana-image Dockerfile")
+            elif not svc.get("image"):
                 errors.append(f"{rel}: service {svc_name} has no image")
         # 2026-09-26 infra audit: alertmanager ships in the default stack,
         # digest-pinned like every other image, with its receiver config on

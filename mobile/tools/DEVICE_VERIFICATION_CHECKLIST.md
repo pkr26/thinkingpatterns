@@ -1,22 +1,29 @@
-# On-device verification checklist — MindPattern mobile
+# On-device verification checklist
 
-An EXECUTABLE checklist for an operator with real iOS and Android
-hardware. Nothing here has been executed as part of the audit remediation
-that produced it — every row below is to be run, in order, on a release
-(or release-configured debug) build before that build ships.
-The regression suite in `tests/` covers the JavaScript contracts. Run these
-checks on device to verify Keychain and Keystore custody, reinstall behavior,
-notification delivery, screenshot blocking, and reconnect flushing.
+Run each applicable row on the signed release candidate installed through the
+intended distribution channel. Use dedicated iOS and Android devices with
+synthetic accounts, entries, and Health records. Use a staging HTTPS backend
+and a second test origin for the offline queue check. Biometric re-enrollment
+and reinstall require devices the operator can reset.
 
-Run the whole file per platform per release candidate. A row that fails
-stops the release: write the observed behavior under "Actual result",
-file it, and do not sign. Fill in every blank; a blank signature is a
-row that did not happen.
+Record the identity of the installed build and resulting evidence for each
+platform. Attach the output of `npm run verify:native-release` from `mobile/`
+for the same source revision. Keep signing credentials in the release team's
+approved store. If a check fails, record the observation and hold the candidate
+until the corrected build passes it. Record the reason for any inapplicable row.
 
-- Build under test (commit + version): ______________________________
-- iOS device + OS version: __________________________________________
-- Android device + OS version: ______________________________________
-- Operator: ____________________  Date started: ____________________
+| Record | iOS | Android |
+| --- | --- | --- |
+| Commit, app version, and build number | | |
+| Signed artifact SHA-256 or distribution build ID | | |
+| Bundle or application ID and signing team or certificate fingerprint | | |
+| Install channel, device model, and OS build | | |
+| Staging API origin and synthetic account ID | | |
+| Operator and date | | |
+
+Exercise an Android 24 device and a device on the current Android API for the
+supported security controls. Check Health authorization on iOS 18 or newer;
+on a supported pre-18 device, check the unavailable-state behavior in row 7.
 
 ---
 
@@ -89,8 +96,8 @@ Pins the duplicate-reminder fix (2026-09-26 audit item 1): the reminder is
 scheduled under a stable notification id with cancel-before-create, so
 repeated session starts must converge to one schedule, not stack.
 
-1. Enable the daily reminder (Settings → Remind me), pick a time a few
-   minutes in the future.
+1. Begin a few minutes before an available preset. Enable the daily reminder
+   in **Settings → Remind me** and choose that preset.
 2. Force-quit and relaunch the app FIVE times (each start reconciles the
    schedule — `reminderSync.syncReminderSchedule`).
 3. iOS: Settings → Notifications → MindPattern shows the pending style
@@ -107,29 +114,19 @@ Actual result: ______________________________________________________
 
 Verified by: ____________________  Date: ____________________
 
-## 4. FLAG_SECURE — no screenshots, no recents preview (Android)
+## 4. Android screenshot and recents protection
 
-`MainActivity` sets `FLAG_SECURE` at the Activity level
-(mobile/README.md §3.2): screenshots and the app-switcher snapshot are
-blocked APP-WIDE on Android. iOS has no equivalent; the native
-app-switcher cover (README §2.6) is the iOS defense and is covered by
-its own row in the iOS checklist — this row is Android-only.
+`MainActivity` sets `FLAG_SECURE` across the app.
 
 1. Open History, open any entry (decrypted journal content on screen).
 2. Take a screenshot (power + volume-down).
 3. Background the app and inspect the recents/app-switcher carousel.
 4. Repeat 1–3 on the login screen (no decrypted content).
 
-Expected: the screenshot is blocked by the OS (Android shows a
-"screenshot prevented" toast or saves nothing); the recents thumbnail is
-blank/the system placeholder on EVERY screen, not just journal screens
-(the accepted app-wide tradeoff — documented and intended for a
-mental-health journal). On iOS, screenshots remain possible (OS
-limitation, documented) and the switcher shows the opaque cover.
+The OS blocks the screenshot. The recents thumbnail stays blank or shows the
+system placeholder on both screens.
 
 Actual result (Android): ____________________________________________
-
-iOS switcher cover (informational, per README §2.6): ______________
 
 Verified by: ____________________  Date: ____________________
 
@@ -152,10 +149,68 @@ Actual result: ______________________________________________________
 
 Verified by: ____________________  Date: ____________________
 
+## 6. iOS app switcher, recording, and mirroring
+
+1. Open an entry with synthetic text and enter the app switcher. Check the
+   preview, then return and confirm the entry is visible and interactive again.
+2. Start a system screen recording, return to the entry, and then switch away
+   and back while recording. End recording and confirm the entry returns.
+3. Inspect the saved recording for exposed text. Repeat the foreground
+   transition while Screen Mirroring is active if a dedicated receiver is
+   available.
+
+The app switcher shows an opaque cover. While recording or mirroring, the cover
+remains opaque through background and foreground transitions. Stopping capture
+restores the foreground entry and leaves the app-switcher protection active.
+
+Actual result: ______________________________________________________
+
+Verified by: ____________________  Date: ____________________
+
+## 7. iOS State of Mind write permission
+
+1. Check Health before enabling **Mirror mood check-ins to the Health app**.
+   Save an explicit check-in with mirroring off and confirm the Health sample
+   count stays unchanged.
+2. Enable mirroring and deny access at the OS prompt. Confirm the app explains
+   the denial and keeps the preference. Save another explicit check-in and
+   confirm the sample count stays unchanged.
+3. Grant State of Mind write access in Health. Save one explicit check-in and
+   confirm a single app-sourced sample at the expected time. Save a journal
+   entry with a text-derived mood estimate and confirm the sample count stays
+   unchanged. Confirm the app requested only State of Mind write access.
+4. Revoke write access in Health. Save another explicit check-in and confirm it
+   remains available in the app and the Health sample count stays unchanged.
+   Regrant permission, switch mirroring off, and repeat. The prior sample
+   remains in Health.
+5. On iOS 16 or 17, verify the setting explains that State of Mind requires
+   iOS 18 or later and local check-ins still work without a Health prompt.
+
+Actual result: ______________________________________________________
+
+Verified by: ____________________  Date: ____________________
+
+## 8. Notification permission and check-in delivery
+
+1. On iOS and Android 33 or later, sign in on a fresh install and confirm
+   startup leaves notification access untouched. Enable a reminder, deny OS
+   access, and confirm the app reports the denial and keeps the preference
+   visible. On older Android, check blocked delivery using OS notification
+   settings.
+2. Grant notification access in OS settings and enable the check-in reminder
+   on an account with no prior wellbeing questionnaire. Confirm the chosen
+   cadence persists after reopening the app. At the next scheduled delivery,
+   confirm exactly one check-in notification with generic text. Tap it and
+   complete the check-in flow after unlocking.
+3. Turn off the check-in reminder and confirm its future delivery stops. Repeat
+   after sign-out or switching to a second test account and confirm the retired
+   account's notifications are cleared.
+
+Actual result: ______________________________________________________
+
+Verified by: ____________________  Date: ____________________
+
 ---
 
-Completion: a release candidate passes when all five rows above are
-signed on BOTH platforms. Attach this file (or a copy with the blanks
-filled) to the release notes — `npm run verify:native-release` output
-belongs next to it (the static half of native verification; this file
-is the dynamic half).
+Record a pass for every applicable row before approving distribution. Attach the
+completed checklist and supporting results to the release record.

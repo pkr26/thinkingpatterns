@@ -105,9 +105,9 @@ reproduces the audit's main finding).*
   (emerging/confirmed/fading), which we already compute but render weakly.
 - **The moat question.** The AI-journaling category is crowded (Rosebud, Mindsera,
   Reflectly, Stoic); on-device AI (Apple Foundation Models, iOS 26) is making "private
-  AI" a commodity. Our differentiators that survive 2026: client-side encryption,
-  deterministic explainable statistics, and *clinically-cited* pattern kinds nobody else
-  ships (within-person lagged links, mood inertia, emotion granularity from journal text).
+  AI" a commodity. Fathom uses client-side encryption and deterministic, explainable
+  statistics for within-person patterns such as lagged associations, mood inertia,
+  and emotion granularity. Published studies inform these methods.
 
 ### 1.3 App-evaluation standards (what judges/raters score)
 
@@ -116,26 +116,29 @@ reproduces the audit's main finding).*
 - **One Mind PsyberGuide**: Credibility / UX / **Transparency** scores (peer-reviewed
   methodology, Neary et al. 2021).
 - **ORCHA** (UK): Data & Security (GDPR, ISO 27001), Professional Assurance, UX.
-- **NICE ESF (UK, 2022)**: functional tiers A–E by risk; a pattern-observation app maps
-  to **Tier B** ("understanding behavior") — staying out of Tier C ("treat/diagnose")
-  requires avoiding treatment/diagnosis claims.
+- The NICE evidence framework defines three tiers, A through C, based on the
+  technology's intended purpose. Assess the final feature set and intended use
+  before assigning Fathom a tier. [NICE classification framework](https://www.nice.org.uk/corporate/ecd7/chapter/section-b-classification-of-digital-health-technologies)
 - **DTAC (UK NHS)**: clinical safety, data protection, technical security,
   interoperability, usability — pass/fail gates.
 - **DiGa (Germany)**: CE-marked device + positive-effect evidence; most listed DiGAs are
   mental-health.
-- **FDA general-wellness guidance**: stress-management/relaxation framing stays
-  unregulated; disease claims (diagnose/treat/predict relapse) cross into device
-  territory. Apple requires a regulated-medical-device declaration in App Store Connect;
-  Google Play requires the health-app declaration + privacy policy covering third-party
-  health-data sharing.
+- The FDA's January 2026 guidance describes its policy for low-risk general
+  wellness products. The operator must obtain a determination based on the
+  product's actual functionality and intended use, then complete the relevant
+  app-store declarations. [FDA general wellness guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/general-wellness-policy-low-risk-devices)
 
 ---
 
-## 2. Clinical evidence base — what psychology validates for personalized detection
+## 2. Research informing the within-person pattern detectors
 
 Evidence grades: **[S]trong** (meta-analytic or large-scale replication), **[M]oderate**
 (prospective studies, consistent), **[E]merging** (plausible, partial replications),
 **[C]aution** (group-level only, or replication concerns).
+
+These grades describe the cited research. Fathom's detection accuracy,
+clinical usefulness, and performance across languages and groups require
+prospective validation of the shipped product.
 
 ### 2.1 Methodology (how to compute — governs everything else)
 

@@ -168,7 +168,7 @@ export async function createVisualSession(packageRoot) {
           const final=getComputedStyle(e), endTransform=new DOMMatrix(final.transform);
           return {animations:animations.length,fromOpacity:opacity,toOpacity:Number(final.opacity),fromOffset:Math.hypot(transform.m41,transform.m42),toOffset:Math.hypot(endTransform.m41,endTransform.m42)};
         })()`);
-        assert(motion.animations > 0 && motion.fromOpacity <= .01 && motion.toOpacity >= .99 && motion.fromOffset > 0 && motion.toOffset === 0, `Normal view transitions must fade and settle without leaving content offset: ${JSON.stringify(motion)}`);
+        assert(motion.animations > 0 && motion.fromOpacity === 1 && motion.toOpacity === 1 && motion.fromOffset > 0 && motion.toOffset === 0, `Normal view transitions must keep content legible and settle without leaving it offset: ${JSON.stringify(motion)}`);
         return { name: mode.name, semanticOnly: true, semanticEvidence: motion, width: mode.width, height: 900, sha256: hash(JSON.stringify(motion)) };
       }
       const nonInteractiveActions = await evaluate("Array.from(document.querySelectorAll('.btn:not(:disabled),.chip:not(:disabled),.tpl-chip')).filter(e=>getComputedStyle(e).cursor!=='pointer').map(e=>e.textContent)");

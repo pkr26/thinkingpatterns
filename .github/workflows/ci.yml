@@ -52,7 +52,7 @@ jobs:
         # Same tag family as docker-compose.yml's db service (digest-pinned
         # there). This is a throwaway service container, so the password is
         # a non-secret CI string, not an operator credential.
-        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_DB: mindpattern_test
@@ -340,6 +340,23 @@ jobs:
         working-directory: mobile
         run: npm run verify:native-release
 
+  native-release-preflight-windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+      - name: Native release preflight
+        working-directory: mobile
+        run: npm run verify:native-release
+
   portal:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -456,7 +473,7 @@ jobs:
     # The repo's two standalone proof tools, wired as gates (they were built
     # for this and previously ran only by hand):
     # - backend/probe_brain.py: planted-pattern corpus the brain must get
-    #   right (9/9, zero false associations); exits non-zero on any FAIL.
+    #   right; exits non-zero on any failed check.
     # - mobile/tools/verify_vectors.mjs: cross-platform crypto vectors run
     #   over the REAL compiled TS modules — npm ci is required so
     #   node_modules/.bin/tsc exists; without it the tool falls back to a
@@ -482,7 +499,7 @@ jobs:
       - name: Mobile deps for the real-module vector check
         working-directory: mobile
         run: npm ci
-      - name: Ground-truth brain probe (9/9 required)
+      - name: Ground-truth brain probe
         working-directory: backend
         run: python probe_brain.py
       - name: Cross-platform crypto vectors
@@ -490,7 +507,7 @@ jobs:
         run: node tools/verify_vectors.mjs
 
   docker:
-    # Verifies deployable artifacts end to end: both images build, the
+    # Verifies deployable artifacts end to end: the images build, the
     # compose stack boots, migrations land, health probes answer, and an
     # encrypted/authenticated backup can really be restored.
     runs-on: ubuntu-latest
@@ -509,6 +526,7 @@ jobs:
         # secret — so there is no .env copy to keep in sync.
         run: |
           set -euo pipefail
+          umask 077
           pg_password=$(openssl rand -hex 16)
           test -n "$pg_password" || { echo "::error::openssl produced an empty password" >&2; exit 1; }
           {
@@ -517,6 +535,7 @@ jobs:
             # explicit local source-build overlay.
             echo "MINDPATTERN_API_IMAGE=mindpattern-api:ci"
             echo "MINDPATTERN_BACKUP_IMAGE=mindpattern-backup:ci"
+            echo "MINDPATTERN_DB_IMAGE=mindpattern-db:ci"
           } > .env
           mkdir -p deploy/secrets
           printf '%s\n' "$pg_password" > deploy/secrets/postgres_password
@@ -530,12 +549,7 @@ jobs:
           # file-mount chain (api MINDPATTERN_METRICS_TOKEN_FILE); ONE
           # generated value, no env-var plaintext hop.
           openssl rand -hex 16 > deploy/secrets/metrics_token
-          chmod 600 .env deploy/secrets/postgres_password \
-            deploy/secrets/token_secret deploy/secrets/auth_token_secret \
-            deploy/secrets/totp_wrap_secret deploy/secrets/pairing_secret \
-            deploy/secrets/decoy_secret deploy/secrets/audit_mac_secret \
-            deploy/secrets/audit_mac_previous_secrets \
-            deploy/secrets/backup_key deploy/secrets/metrics_token
+          sudo bash deploy/prepare-secret-permissions.sh application deploy/secrets
           # 2026-09-28 audit L-4: the monitoring stack reads its COPY of the
           # same token from deploy/monitoring/token (prometheus
           # bearer_token_file). ONE value into BOTH sinks, then the
@@ -543,7 +557,7 @@ jobs:
           # would 401 every scrape with nothing to catch it.
           mkdir -p deploy/monitoring
           cp deploy/secrets/metrics_token deploy/monitoring/token
-          chmod 600 deploy/monitoring/token
+          sudo bash deploy/prepare-secret-permissions.sh prometheus deploy/monitoring/token
           cmp -s deploy/secrets/metrics_token deploy/monitoring/token \
             || { echo '::error::metrics token sinks diverged' >&2; exit 1; }
       - name: Assert secret values never reach a container environment
@@ -592,15 +606,15 @@ jobs:
             fi
           done
           echo "compose render: all credentials are non-empty file mounts and no plaintext secret is present"
-      - name: Validate compose and build both local source images
+      - name: Validate compose and build the local source images
         # --progress=plain (2026-09-26): a bare "build" failure reports
         # only the failing stage; the plain renderer shows the compile/apt
         # output needed to diagnose digest/base drift from the run log.
         run: |
-          docker pull cgr.dev/chainguard/minio:latest@sha256:4cf4831a2bbcf13ddca09c1cbcc9faff716dd3c4247e0babc32864b8ee8e0034
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml build --progress=plain
-      - name: Trivy vulnerability scan of both built images (2026-09-21 audit G-6)
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups build --progress=plain
+          docker compose -f deploy/monitoring/docker-compose.yml --profile monitoring build grafana
+      - name: Trivy vulnerability scan of the built images (2026-09-21 audit G-6)
         # OS-package coverage pip-audit/npm cannot see (the backend image
         # compiles asyncpg against live apt). Fixable HIGH/CRITICAL
         # findings fail the job. The scanner itself is digest-pinned
@@ -608,9 +622,14 @@ jobs:
         # policy; re-pin deliberately, like the deploy images.
         run: |
           set -euo pipefail
-          for image in mindpattern-api:ci mindpattern-backup:ci; do
+          cache="$RUNNER_TEMP/mindpattern-trivy-cache"
+          mkdir -p "$cache"
+          storage_image=$(docker compose -f docker-compose.yml -f docker-compose.dev.yml config --images audio-minio)
+          grafana_image=$(docker compose -f deploy/monitoring/docker-compose.yml --profile monitoring config --images grafana)
+          for image in mindpattern-api:ci mindpattern-backup:ci mindpattern-db:ci "$storage_image" "$grafana_image"; do
             echo "trivy: scanning $image"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$cache:/root/.cache/trivy" \
               aquasec/trivy:0.61.0@sha256:6967db29ce5294d054121e94b3cb1262de858af63b4547bb1bade66a4306f2e4 image \
               --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
               --no-progress "$image"
@@ -639,6 +658,63 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -T api sh -c \
             'export MINDPATTERN_DB_URL="$(tr "\0" "\n" < /proc/1/environ | sed -n "s/^MINDPATTERN_DB_URL=//p")"; test -n "$MINDPATTERN_DB_URL" || { echo "::error::PID 1 carries no MINDPATTERN_DB_URL" >&2; exit 1; }; alembic current' \
             | grep -q "(head)"
+      - name: Verify the Grafana dashboard and its bundled Prometheus plugin
+        run: |
+          set -euo pipefail
+          umask 077
+          monitoring=(docker compose -f deploy/monitoring/docker-compose.yml --profile monitoring)
+          MINDPATTERN_COMPOSE_NETWORK=$(docker compose -f docker-compose.yml -f docker-compose.dev.yml config --format json | jq -er '.networks.default.name')
+          export MINDPATTERN_COMPOSE_NETWORK
+          openssl rand -hex 24 > deploy/monitoring/grafana/admin_password
+          sudo bash deploy/prepare-secret-permissions.sh grafana deploy/monitoring/grafana/admin_password
+          cp deploy/monitoring/alertmanager/alertmanager.example.yml deploy/monitoring/alertmanager/alertmanager.yml
+          trap '"${monitoring[@]}" down -v' EXIT
+          "${monitoring[@]}" up -d --no-build --wait --wait-timeout 90 grafana prometheus
+          admin="admin:$(cat deploy/monitoring/grafana/admin_password)"
+          curl -fsS --user "$admin" http://127.0.0.1:3000/api/search \
+            | jq -e 'any(.[]; .title == "MindPattern overview")'
+          curl -fsS --user "$admin" 'http://127.0.0.1:3000/api/datasources/proxy/uid/mindpattern-prometheus/api/v1/query?query=vector%281%29' \
+            | jq -e '.data.result[0].value[1] == "1"'
+      - name: Verify API readiness after a Compose-managed database replacement
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f docker-compose.yml -f docker-compose.dev.yml)
+          api_started_at() {
+            docker inspect --format '{{.State.StartedAt}}' "$("${compose[@]}" ps -q api)"
+          }
+          before=$(api_started_at)
+          docker image tag mindpattern-db:ci mindpattern-db:ci-replacement
+          sed -i 's/^MINDPATTERN_DB_IMAGE=.*/MINDPATTERN_DB_IMAGE=mindpattern-db:ci-replacement/' .env
+          "${compose[@]}" up -d --wait db api
+          test "$(api_started_at)" != "$before"
+          curl --retry 10 --retry-delay 3 --retry-all-errors --fail --silent --show-error \
+            http://127.0.0.1:8000/readyz
+      - name: Verify encrypted audio storage against the local S3 service
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -T \
+            -e MINDPATTERN_ENV=development api python - <<'PY'
+          import asyncio
+          import uuid
+
+          from app.config import settings
+          from app.services.audio_store import S3AudioStore, get_audio_store
+
+          async def verify():
+              store = get_audio_store(settings)
+              assert isinstance(store, S3AudioStore)
+              client = store._s3()
+              client.create_bucket(Bucket=store.bucket)
+              key = f"audio/ci/{uuid.uuid4().hex}"
+              payload = b"synthetic encrypted audio fixture"
+              try:
+                  await store.put(key, payload)
+                  assert await store.get(key, max_bytes=len(payload)) == payload
+                  assert client.head_object(Bucket=store.bucket, Key=key)["ServerSideEncryption"] == "AES256"
+              finally:
+                  await store.delete(key)
+
+          asyncio.run(verify())
+          PY
       - name: Seed a row that a backup restore must reproduce
         # Archive parsing alone cannot prove pg_restore can apply schema/data.
         # Seed through the public API so the backup assertion includes a real
@@ -668,18 +744,16 @@ jobs:
           done
           test "$found" = 1
           restore_name="mindpattern-restore-${GITHUB_RUN_ID:-local}-${RANDOM}"
-          # Digest matches docker-compose.yml's db service (re-pinned
-          # 2026-09-26; the previous cf78e766… pin was superseded — see the
-          # deploy/README.md digest-pin inventory).
+          db_image=$(docker compose -f docker-compose.yml -f docker-compose.dev.yml config --images db)
           docker run --rm -d --name "$restore_name" -e POSTGRES_PASSWORD=restore \
-            postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea >/dev/null
+            "$db_image" >/dev/null
           cleanup_restore() { docker rm -f "$restore_name" >/dev/null 2>&1 || true; }
           trap cleanup_restore EXIT
           for attempt in $(seq 1 20); do
-            docker exec "$restore_name" pg_isready -U postgres >/dev/null 2>&1 && break
+            docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
             sleep 1
           done
-          docker exec "$restore_name" pg_isready -U postgres >/dev/null
+          docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null
           # HMAC verification MUST precede decryption. pipefail ensures a
           # failed verifier/decryptor cannot be masked by pg_restore.
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups exec -T backup sh -ceu '
@@ -710,8 +784,10 @@ jobs:
           test -x deploy/verify-release-env.sh
       - name: Accepts a valid digest-pinned environment
         run: |
-          printf 'MINDPATTERN_API_IMAGE=ghcr.io/example/mindpattern-api@sha256:%s\nMINDPATTERN_BACKUP_IMAGE=ghcr.io/example/mindpattern-backup@sha256:%s\n' \
-            "$(printf 'a%.0s' {1..64})" "$(printf 'b%.0s' {1..64})" > /tmp/valid.env
+          printf '%s\n' \
+            "MINDPATTERN_API_IMAGE=ghcr.io/example/mindpattern-api@sha256:$(printf 'a%.0s' {1..64})" \
+            "MINDPATTERN_BACKUP_IMAGE=ghcr.io/example/mindpattern-backup@sha256:$(printf 'b%.0s' {1..64})" \
+            "MINDPATTERN_DB_IMAGE=ghcr.io/example/mindpattern-db@sha256:$(printf 'c%.0s' {1..64})" > /tmp/valid.env
           deploy/verify-release-env.sh /tmp/valid.env
       - name: Rejects every invalid shape
         run: |
@@ -722,14 +798,16 @@ jobs:
               exit 1
             fi
           }
-          reject floating-tag 'MINDPATTERN_API_IMAGE=ghcr.io/example/api:latest'
-          reject missing-digest 'MINDPATTERN_BACKUP_IMAGE=ghcr.io/example/backup'
-          reject short-digest "MINDPATTERN_API_IMAGE=ghcr.io/example/api@sha256:abc123"
-          reject dotdot-path "MINDPATTERN_API_IMAGE=ghcr.io/example/../api@sha256:$(printf 'a%.0s' {1..64})"
-          reject unknown-key 'SOME_OTHER_KEY=value'
-          reject malformed-line 'this is not an assignment'
-          reject duplicate-key "$(printf 'MINDPATTERN_API_IMAGE=ghcr.io/e/a@sha256:%s\nMINDPATTERN_API_IMAGE=ghcr.io/e/b@sha256:%s\n' \
-            "$(printf 'a%.0s' {1..64})" "$(printf 'b%.0s' {1..64})")"
+          valid=$(cat /tmp/valid.env)
+          reject missing-db "$(sed '/^MINDPATTERN_DB_IMAGE=/d' /tmp/valid.env)"
+          reject floating-tag "$(sed 's|^MINDPATTERN_DB_IMAGE=.*|MINDPATTERN_DB_IMAGE=ghcr.io/example/db:latest|' /tmp/valid.env)"
+          reject missing-digest "$(sed 's|^MINDPATTERN_BACKUP_IMAGE=.*|MINDPATTERN_BACKUP_IMAGE=ghcr.io/example/backup|' /tmp/valid.env)"
+          reject short-digest "$(sed 's|^MINDPATTERN_API_IMAGE=.*|MINDPATTERN_API_IMAGE=ghcr.io/example/api@sha256:abc123|' /tmp/valid.env)"
+          reject dotdot-path "$(sed 's|ghcr.io/example/|ghcr.io/example/../|' /tmp/valid.env)"
+          reject unknown-key "$(printf '%s\nSOME_OTHER_KEY=value' "$valid")"
+          reject malformed-line "$(printf '%s\nthis is not an assignment' "$valid")"
+          reject duplicate-key "$(printf '%s\n%s' "$valid" "$(sed -n '/^MINDPATTERN_DB_IMAGE=/p' /tmp/valid.env)")"
+          reject empty-duplicate-key "$(printf 'MINDPATTERN_DB_IMAGE=\n%s' "$valid")"
 
   remediation-contracts:
     # Exercise backend behavior, backup recovery, and repository tooling.
@@ -790,7 +868,7 @@ jobs:
         # extracting the binary from the pinned image avoids a second,
         # unpinned download path.
         run: |
-          docker create --name promtool-copy prom/prometheus:v3.4.1@sha256:9abc6cf6aea7710d163dbb28d8eeb7dc5baef01e38fa4cd146a406dd9f07f70d
+          docker create --name promtool-copy prom/prometheus:main@sha256:fe2a0cb67e7bb7c60c15fee3e0bf17e019a8ce582338cc8224a5cf394286aa09
           docker cp promtool-copy:/bin/promtool /usr/local/bin/promtool
           docker rm promtool-copy >/dev/null
           promtool --version

@@ -3,7 +3,9 @@
  * callbacks are exercised by behavior tests rather than serialized here. */
 export function publicSurface(tree: unknown): string {
   const ids = new Map<string, string>();
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map(part => String(part).padStart(2, "0")).join("-");
   const lines: string[] = [];
   const normalize = (value: unknown): unknown => {
     if (typeof value === "function" || value === undefined) return undefined;

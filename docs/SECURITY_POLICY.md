@@ -43,8 +43,10 @@ organization's names, and sign. Verified against the tree 2026-09-28.
 
 1. **Secrets custody.** The root compatibility, bearer-signing, TOTP-wrap,
    pairing, decoy, audit-MAC, metrics, database, and backup credentials live
-   as separate mode-0600 files under `/etc/mindpattern/secrets/` (or an
-   equivalent secret manager), never in a Compose environment file.
+   as separate files under the mode-0700 `/etc/mindpattern/secrets/`
+   directory (or an equivalent secret manager), never in a Compose
+   environment file. Linux Compose mounts use mode `0640` with the dedicated
+   reader groups described in the [deployment guide](../deploy/README.md).
    Production requires every purpose-split key. The current audit key is
    exactly 32 bytes as 64 hex characters; audit rows record
    `MINDPATTERN_AUDIT_MAC_KEY_VERSION`, and old `version:64hex` keys remain in

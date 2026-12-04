@@ -26,15 +26,18 @@ import json
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, select, update
 
 from app.api.therapist import THERAPIST_ENTRY_PAGE_SIZE, THERAPIST_ENTRY_RESPONSE_BLOB_BYTES
+from app.main import create_app
 from app.models import (
     ROLE_THERAPIST,
     AccessLog,
     Consent,
     Entry,
     PairingCode,
+    RekeyJournal,
     TherapistNote,
     User,
     new_id,
@@ -1165,12 +1168,47 @@ class TestNotes:
 
 
 class TestAuditAndCascades:
-    async def test_chart_access_check_tracks_consent_without_reading_patient_data(self, client):
+    async def test_chart_access_preflight_allows_only_the_configured_portal(self, settings):
+        origin = "https://portal.example"
+        settings.cors_origins = [origin]
+        path = f"/api/v1/therapist/patients/{new_id()}/insights"
+        preflight = {
+            "Origin": origin,
+            "Access-Control-Request-Method": "HEAD",
+            "Access-Control-Request-Headers": "authorization",
+        }
+        app = create_app(settings)
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client,
+        ):
+            allowed = await client.options(path, headers=preflight)
+            denied = await client.options(
+                path, headers={**preflight, "Origin": "https://other.example"}
+            )
+
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.headers["access-control-allow-origin"] == origin
+        assert "HEAD" in allowed.headers["access-control-allow-methods"].split(", ")
+        assert "authorization" in allowed.headers["access-control-allow-headers"].lower()
+        assert denied.status_code == 400
+        assert "access-control-allow-origin" not in denied.headers
+
+    async def test_chart_access_check_tracks_consent_without_reading_patient_data(
+        self, client, app
+    ):
         patient = ClientEmulator("chart-access-patient", "pw")
         therapist = TherapistEmulator("chart-access-clinician", "pw")
+        other_therapist = TherapistEmulator("chart-access-other-clinician", "pw")
+        unenrolled = TherapistEmulator("chart-access-unenrolled", "pw", auto_enroll_mfa=False)
         await patient.register(client)
         await therapist.register(client)
+        await other_therapist.register(client)
+        await unenrolled.register(client)
         path = f"/api/v1/therapist/patients/{patient.user_id}/insights"
+        assert (await client.head(path)).status_code == 401
+        assert (await client.head(path, headers=patient.headers)).status_code == 403
+        assert (await client.head(path, headers=unenrolled.headers)).status_code == 403
         assert (await client.head(path, headers=therapist.headers)).status_code == 404
 
         grant = await _grant(client, patient, therapist)
@@ -1180,6 +1218,17 @@ class TestAuditAndCascades:
         active = await client.head(path, headers=therapist.headers)
         assert active.status_code == 204
         assert active.content == b""
+        assert (await client.head(path, headers=other_therapist.headers)).status_code == 404
+
+        async with app.state.sessionmaker() as session:
+            session.add(RekeyJournal(user_id=patient.user_id))
+            await session.commit()
+            assert (await client.head(path, headers=therapist.headers)).status_code == 409
+            await session.execute(
+                delete(RekeyJournal).where(RekeyJournal.user_id == patient.user_id)
+            )
+            await session.commit()
+
         assert [row.id for row in await _audit(client)] == audit_ids
 
         assert await patient.revoke_consent(client, consent_id) == 204

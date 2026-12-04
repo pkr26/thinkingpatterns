@@ -19,7 +19,6 @@ vi.mock("../src/navigation", () => ({
 }));
 vi.mock("../src/store", () => ({ SessionProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@react-navigation/native", () => ({ NavigationContainer: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children }));
 import { darkTheme } from "../src/theme";
 
 const roots: Awaited<ReturnType<typeof render>>[] = [];

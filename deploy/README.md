@@ -1,9 +1,9 @@
 # Production deployment
 
 The checked-in `docker-compose.yml` is a **production deployment contract**:
-it has no application `build:` stanza. It requires both
-`MINDPATTERN_API_IMAGE` and `MINDPATTERN_BACKUP_IMAGE` as immutable `@sha256`
-references. A tagged GitHub release publishes the exact
+it has no `build:` stanza. It requires immutable `@sha256` references in
+`MINDPATTERN_API_IMAGE`, `MINDPATTERN_BACKUP_IMAGE`, and
+`MINDPATTERN_DB_IMAGE`. A tagged GitHub release publishes the exact
 `mindpattern-release-vX.Y.Z.env` fragment containing those references, plus
 the verified patient-web and therapist-portal archives, SHA-256 manifests,
 an in-toto/SLSA provenance statement, and Sigstore bundles. Checksums detect
@@ -24,17 +24,17 @@ updates for service images):
 
 | Image | Pinned where | Pinned on | Re-pin procedure |
 |---|---|---|---|
-| API + backup worker | release env asset (`mindpattern-release-vX.Y.Z.env`), consumed as `@sha256` by `docker-compose.yml` | each release (workflow publishes provenance + SBOM, and since 2026-09-26 cosign-signs both digests keyless — verify with `cosign verify <ref>` against the repo's OIDC identity) | deploy the next tagged release; never rebuild on the host |
-| `postgres:16-alpine@sha256:721873c34ceb…` | `docker-compose.yml` (db service) + `backup/Dockerfile` | 2026-09-26 (re-resolved via the Docker Hub registry API; previous pin 2026-09-07 had fallen ~6 weeks behind the moving tag) | `docker buildx imagetools inspect postgres:16-alpine` → replace tag AND digest together, deliberately — in BOTH files |
-| `postgres:16-alpine@sha256:721873c34ceb…` (workflow-side) | `.github/workflows/ci.yml` (restore container) + `.github/workflows/release.yml` (postgres service container, production-integration restore container) + `backend/scripts/rehearse_restore.sh` (DR rehearsal container — re-pinned 2026-09-27 after the independent audit caught the superseded digest there; the drift gate now scans `.sh` files too) | 2026-09-26 (moved off the superseded 2026-09-07 `cf78e766…` pin when the drift gate learned to scan workflows) | same inspect-and-replace discipline |
-| `python:3.14-slim@sha256:51dafde81dbdb…` | `backend/Dockerfile` (both stages) | 2026-09-26 (re-resolved via the registry API; previous pin 2026-09-07) | same inspect-and-replace discipline |
-| `prom/prometheus:v3.4.1@sha256:9abc6cf6aea7…` | `deploy/monitoring/docker-compose.yml` + `.github/workflows/ci.yml` (promtool copy step) | 2026-09-22 audit G-7/NEW-4 | same inspect-and-replace discipline; `deploy/monitoring/verify.sh --production` (CI's monitoring-verify job) fails any mutable reference |
-| `grafana/grafana:12.0.0@sha256:263cbefd5d9b…` | `deploy/monitoring/docker-compose.yml` | 2026-09-22 audit G-7/NEW-4 | same inspect-and-replace discipline |
-| `prom/blackbox-exporter:v0.25.0@sha256:b04a9fef4fa0…` | `deploy/monitoring/docker-compose.yml` | 2026-09-22 audit G-7/NEW-4 | same inspect-and-replace discipline |
-| `prom/node-exporter:v1.9.1@sha256:d00a542e409e…` | `deploy/monitoring/docker-compose.yml` | 2026-09-26 (resolved from the Docker Hub registry API) | same inspect-and-replace discipline |
-| `prom/alertmanager:v0.28.0@sha256:d5155cfac40a…` | `deploy/monitoring/docker-compose.yml` | 2026-09-26 | same inspect-and-replace discipline |
-| `cgr.dev/chainguard/minio:latest@sha256:4cf4831a2bbc…` | `docker-compose.dev.yml` (development/CI audio store only) | 2026-10-04 (pull, readiness endpoint, and persistent `/data` smoke-tested) | resolve the current Chainguard index, smoke-test readiness + named-volume persistence, then replace tag and digest together; never use this development service as production object storage |
-| `rclone/rclone:1.69.1@sha256:600f51856285…` | `deploy/backup-offsite/docker-compose.yml` | 2026-09-22 audit G-7/NEW-4 (including the tag repair: `v1.69.1` does not exist on Docker Hub — rclone tags are unprefixed) | same inspect-and-replace discipline |
+| API, backup worker, and database | release env asset (`mindpattern-release-vX.Y.Z.env`), consumed by `docker-compose.yml` | each release, with provenance, SBOMs, and keyless Cosign signatures | deploy the next tagged release |
+| `postgres:16-alpine@sha256:f2f98726820d…` | `backup/Dockerfile` (base for the database and backup worker) and the direct PostgreSQL test fixtures in `.github/workflows/{ci,release,backend-native-postgres}.yml` | 2026-12-04 (PostgreSQL 16.16, multi-architecture index verified against Docker Hub) | inspect `postgres:16-alpine` using `docker buildx imagetools inspect` and update the pins together |
+| `python:3.14-slim@sha256:f57c4c23b985d…` | `backend/Dockerfile` (both stages) | 2026-12-04 (Python 3.14.10, multi-architecture index verified against Docker Hub) | same inspect-and-replace discipline |
+| `prom/prometheus:main@sha256:fe2a0cb67e7b…` | `deploy/monitoring/docker-compose.yml` + `.github/workflows/ci.yml` (promtool copy step) | 2026-12-04 (upstream build with patched Go dependencies) | same inspect-and-replace discipline; `deploy/monitoring/verify.sh --production` (CI's monitoring-verify job) fails any mutable reference |
+| `grafana/grafana:nightly-ubuntu@sha256:b2065c3121c9…` and `grafana/grafana:nightly-ubuntu-slim@sha256:0ac4751d8260…` | `deploy/monitoring/grafana-image/Dockerfile` | 2026-12-04 (matching Grafana OSS 13.4.0-47235982807 builds with patched OpenFGA) | update both pins to matching builds, scan the assembled image, and verify dashboard queries |
+| `prom/blackbox-exporter:master@sha256:8b002c7b5c5b…` | `deploy/monitoring/docker-compose.yml` | 2026-12-04 (upstream build with patched Go dependencies) | same inspect-and-replace discipline |
+| `prom/node-exporter:v1.13.1@sha256:7296504d4ada…` | `deploy/monitoring/docker-compose.yml` | 2026-12-04 (security refresh) | same inspect-and-replace discipline |
+| `prom/alertmanager:main@sha256:9fecca9cb3fc…` | `deploy/monitoring/docker-compose.yml` | 2026-12-04 (upstream build with patched Go dependencies) | same inspect-and-replace discipline |
+| `cgr.dev/chainguard/minio:latest@sha256:33c0bd052ced…` | `deploy/minio/Dockerfile` (development/CI server binary) | 2026-12-04 (security refresh) | resolve the Chainguard index and verify readiness, persistence, and encrypted object storage |
+| `cgr.dev/chainguard/bash:latest@sha256:7bdd2786df87…` | `deploy/minio/Dockerfile` (development/CI server runtime) | 2026-12-04 (security refresh) | resolve the Chainguard index and run the same development storage checks |
+| `rclone/rclone:beta@sha256:72b04b2794ce…` | `deploy/backup-offsite/docker-compose.yml` | 2026-12-04 (rclone v1.77.0-beta.10869.2884f218a on patched Alpine and Go) | inspect and scan the replacement digest, then verify S3 copy, freshness, and fetch |
 | `aquasec/trivy:0.61.0@sha256:6967db29ce52…` | `.github/workflows/ci.yml` + `.github/workflows/release.yml` (image scanner) | 2026-09-22 (final verification) | version- and sha256-pinned scanner; re-pin deliberately |
 | gitleaks 8.30.1, cosign-installer (`@c56c2d3e…` v3.8.0) | CI workflows | 2026-09-22/26 | version- and sha256-pinned external tools; bump on review |
 
@@ -193,17 +193,21 @@ RELEASE_ENV="$ASSET_DIR/mindpattern-release-${TAG}.env"
 "$APP_DIR/deploy/verify-release-env.sh" "$RELEASE_ENV"
 ```
 
-The release-env verifier does not source the downloaded file. It accepts exactly the two
-expected keys and rejects tags, blank values, duplicate keys, non-GHCR paths,
-and anything other than a lowercase 64-hex SHA-256 manifest digest. Inspect
-both remote manifest lists before the first pull. The output must name the
-same `@sha256:…` reference from the release env file and list its platforms.
+The release-env verifier reads the three expected keys as data. Each value
+must be a lowercase GHCR path with a 64-digit hexadecimal SHA-256 manifest
+digest. Inspect each remote manifest list before the first pull and confirm
+the digest and platforms.
 
 ```bash
 API_IMAGE=$(sed -n 's/^MINDPATTERN_API_IMAGE=//p' "$RELEASE_ENV")
 BACKUP_IMAGE=$(sed -n 's/^MINDPATTERN_BACKUP_IMAGE=//p' "$RELEASE_ENV")
-docker buildx imagetools inspect "$API_IMAGE"
-docker buildx imagetools inspect "$BACKUP_IMAGE"
+DB_IMAGE=$(sed -n 's/^MINDPATTERN_DB_IMAGE=//p' "$RELEASE_ENV")
+for image in "$API_IMAGE" "$BACKUP_IMAGE" "$DB_IMAGE"; do
+  cosign verify \
+    --certificate-identity "https://github.com/$REPOSITORY/.github/workflows/release.yml@refs/tags/$TAG" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image"
+  docker buildx imagetools inspect "$image"
+done
 ```
 
 Create a file-only secret directory and generate every required purpose key
@@ -223,13 +227,39 @@ openssl rand -hex 32    > "$SECRET_DIR/audit_mac_secret"  # exactly 32 bytes as 
 openssl rand -hex 16    > "$SECRET_DIR/metrics_token"
 openssl rand -hex 16    > "$SECRET_DIR/postgres_password" # hex-only: embedded in DB URL
 openssl rand -base64 32 > "$SECRET_DIR/backup_key"
-chmod 600 "$SECRET_DIR"/*
+sudo bash "$APP_DIR/deploy/prepare-secret-permissions.sh" application "$SECRET_DIR"
 for name in token_secret auth_token_secret totp_wrap_secret pairing_secret \
             decoy_secret audit_mac_secret metrics_token postgres_password backup_key; do
   test -s "$SECRET_DIR/$name" || { echo "empty secret: $name" >&2; exit 1; }
 done
 test -f "$SECRET_DIR/audit_mac_previous_secrets"
 ```
+
+Local Compose preserves ownership and modes from Linux file-backed mounts.
+The helper keeps the existing owner and private `0700` directory, and sets
+each mounted file to `0640` with its dedicated numeric reader group. Use
+`46001` for API-only files, `46002` for the backup key, and `46003` for the
+database password shared by the API and backup worker. The database image
+reads its password during its existing entrypoint privilege drop. Keep these
+groups reserved for the containers and keep the host files free of custom
+ACLs. The helper changes permissions without reading or printing secret bytes.
+
+On standard rootful Docker, use the command above as written. With a rootless
+or user-namespace-remapped daemon, put the files on its Linux filesystem and
+ensure the daemon can traverse the source directory. Inspect
+`/proc/self/gid_map` in a disposable container started on that daemon. For the
+row that covers container groups 46001–46006, subtract its inside start GID
+from its outside start GID. Pass the difference as
+`sudo env MINDPATTERN_HOST_SECRET_GID_OFFSET=<difference> bash ...` when
+running the helper. If the groups span different rows, set the file groups
+to their individual mapped host GIDs. Leave the Compose `group_add` values
+as container IDs. On Docker Desktop, use the Linux daemon's filesystem if the
+host file share cannot preserve those groups.
+
+After replacing a secret file, rerun the helper and recreate each container
+that mounts it. An existing bind mount can still refer to the previous inode
+after an atomic rename. Use the same procedure when adding the optional
+previous TOTP key.
 
 Keep the dedicated audit-MAC key stable. Production requires it so rotating
 the bearer/root token does not invalidate historical audit verification. Audit
@@ -255,6 +285,7 @@ Prometheus file sink and assert equality (Prometheus does not expand env vars):
 
 ```bash
 install -m 0600 "$SECRET_DIR/metrics_token" "$APP_DIR/deploy/monitoring/token"
+sudo bash "$APP_DIR/deploy/prepare-secret-permissions.sh" prometheus "$APP_DIR/deploy/monitoring/token"
 cmp -s "$SECRET_DIR/metrics_token" "$APP_DIR/deploy/monitoring/token"
 ```
 
@@ -274,7 +305,7 @@ operator env file and therefore remains authoritative for image digests.
 OPERATOR_ENV=/etc/mindpattern/operator.env
 compose() {
   (
-    unset MINDPATTERN_API_IMAGE MINDPATTERN_BACKUP_IMAGE
+    unset MINDPATTERN_API_IMAGE MINDPATTERN_BACKUP_IMAGE MINDPATTERN_DB_IMAGE
     docker compose \
       --env-file "$OPERATOR_ENV" \
       --env-file "$RELEASE_ENV" \
@@ -282,10 +313,10 @@ compose() {
   )
 }
 
-# Prove the rendered deployment consumes both release digests before startup.
-rendered_images=$(compose config --images)
-printf '%s\n' "$rendered_images" | grep -Fx "$API_IMAGE"
-printf '%s\n' "$rendered_images" | grep -Fx "$BACKUP_IMAGE"
+# Check each service's resolved image before startup.
+test "$(compose config --images api)" = "$API_IMAGE"
+test "$(compose --profile backups config --images backup)" = "$BACKUP_IMAGE"
+test "$(compose config --images db)" = "$DB_IMAGE"
 
 compose pull
 compose up -d --wait
@@ -313,11 +344,9 @@ bash "$APP_DIR/backend/scripts/rehearse_restore.sh" \
   --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV"
 ```
 
-Do not replace `compose pull`/`compose up` with `--build`. A successful pull
-of a digest reference and the two `grep -Fx` checks prove that Compose consumes
-the release artifacts rather than a mutable tag or local Dockerfile. The
-workflow publishes provenance and an SBOM for each image; retain the GitHub
-release URL, digest fragment, and deployment record together for audit.
+The per-service checks and digest-based pulls verify which release artifacts
+Compose consumes. Retain the GitHub release URL, digest fragment, and
+deployment record together for audit.
 
 The portal archive contains the verified `dist/` tree. Extract it to the path
 served by the nginx template; extraction invokes no Node build tool:
@@ -353,10 +382,11 @@ openssl rand -hex 32 > deploy/secrets/audit_mac_secret
 openssl rand -hex 16 > deploy/secrets/metrics_token
 openssl rand -hex 16 > deploy/secrets/postgres_password
 openssl rand -base64 32 > deploy/secrets/backup_key
-chmod 600 deploy/secrets/{token_secret,auth_token_secret,totp_wrap_secret,pairing_secret,decoy_secret,audit_mac_secret,audit_mac_previous_secrets,metrics_token,postgres_password,backup_key}
+sudo bash deploy/prepare-secret-permissions.sh application deploy/secrets
 cat > .env <<EOF
 MINDPATTERN_API_IMAGE=mindpattern-api:local
 MINDPATTERN_BACKUP_IMAGE=mindpattern-backup:local
+MINDPATTERN_DB_IMAGE=mindpattern-db:local
 MINDPATTERN_AUDIT_MAC_KEY_VERSION=1
 EOF
 
@@ -518,11 +548,14 @@ safe procedure:
    Use the [quarantined recovery procedure](../backup/README.md#quarantined-recovery)
    for a replacement database. An off-site dump uses the same procedure with
    `--remote`.
-2. **Pin the previous release images** in `.env`
-   (`MINDPATTERN_API_IMAGE` / `MINDPATTERN_BACKUP_IMAGE` back to the
-   prior @sha256 references from the release env asset) and
-   `docker compose up -d`. The entrypoint's `alembic upgrade head` is a
-   no-op against the restored (older) schema.
+2. **Pin the previous release images** using its verified release asset and
+   run `compose up -d`. For older assets that contain only API and backup
+   references, combine those two authenticated lines with the current
+   release's verified `MINDPATTERN_DB_IMAGE` line in a local override asset.
+   Validate the resulting three references with `deploy/verify-release-env.sh`
+   before using that file as `RELEASE_ENV`. Keep the database on the supported
+   PostgreSQL major version. The API entrypoint checks the restored Alembic
+   schema when it starts.
 3. **Never `alembic downgrade`** against live data — the migrations are
    expand-only where possible, but a downgrade path is NOT tested for
    data preservation. Database restore is the rollback story.

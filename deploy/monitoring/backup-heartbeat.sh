@@ -25,7 +25,7 @@
 # Env:
 #   BACKUP_TEXTFILE_DIR  default /var/lib/node_exporter/textfile_collector
 #
-# Exit codes: 0 written, 1 no dump found / mtime unreadable.
+# Exit codes: 0 written, 1 no complete dump found / mtime unreadable.
 set -eu
 
 textfile_dir=${BACKUP_TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}
@@ -42,7 +42,14 @@ resolve_dump() {
     dir=$(docker volume inspect --format '{{.Mountpoint}}' "${project}_pgbackups" 2>/dev/null) || dir=""
   fi
   [ -n "$dir" ] && [ -d "$dir" ] || return 1
-  ls -1t "$dir"/mindpattern-*.dump.enc 2>/dev/null | head -n 1 || true
+  newest=
+  for candidate in "$dir"/mindpattern-*.dump.enc; do
+    [ -f "$candidate" ] || continue
+    if [ -z "$newest" ] || find "$candidate" -newer "$newest" -print | grep -q .; then
+      newest=$candidate
+    fi
+  done
+  printf '%s\n' "$newest"
 }
 
 # mtime as epoch seconds; GNU (`-c %Y`) and BSD/macOS (`-f %m`) flavors.
@@ -56,6 +63,10 @@ dump_epoch() {
 dump=$(resolve_dump)
 if [ -z "${dump:-}" ]; then
   echo "backup-heartbeat: no mindpattern-*.dump.enc found to report" >&2
+  exit 1
+fi
+if [ ! -s "$dump" ] || [ ! -f "$dump.hmac" ] || [ ! -s "$dump.hmac" ]; then
+  echo "backup-heartbeat: cannot report a missing or empty dump or .hmac integrity sidecar for $dump" >&2
   exit 1
 fi
 epoch=$(dump_epoch "$dump") || {

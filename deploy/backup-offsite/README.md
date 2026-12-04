@@ -30,7 +30,7 @@ explicitly.
 
 ## Enable
 
-Install the credential-bearing rclone INI as a mode-0600 secret file. There is
+Create the credential-bearing rclone INI as a private file. There is
 no environment fallback because that would expose provider credentials through
 `docker inspect`:
 
@@ -40,7 +40,14 @@ install -d -m 0700 "$SECRET_DIR"
 install -m 0600 deploy/secrets/rclone_config.example "$SECRET_DIR/rclone_config"
 # Edit $SECRET_DIR/rclone_config: replace every placeholder and configure the
 # exact remote named below before starting the service.
+sudo bash deploy/prepare-secret-permissions.sh offsite "$SECRET_DIR/rclone_config"
 ```
+
+The helper sets mode `0640` and the off-site reader GID 46005. The replica
+runs as the same unprivileged filesystem owner as the backup worker so it
+can read encrypted dumps in the read-only backup volume. It receives only
+the rclone config. Reapply its file permissions and recreate the replica
+after replacing the INI.
 
 Add only the non-secret destination and behavior choices to the owner-only
 operator env (`/etc/mindpattern/operator.env`, mode 0600):
@@ -88,13 +95,13 @@ prefer that shape for recovery.
 
 ## Digest pinning
 
-The image is pinned at `rclone/rclone:1.69.1@sha256:600f…6138` (2026-09-22,
-audit G-7/NEW-4) — including a tag repair: the previously documented
-`rclone/rclone:v1.69.1` DOES NOT EXIST on Docker Hub (rclone tags are
-unprefixed; `1.69.1` and `v1.69-stable` exist, `v1.69.1` does not), a
-latent pull-time failure that would have surfaced only the first time the
-overlay was needed. Upgrades are deliberate re-pins of tag AND digest
-together:
+The image is pinned at `rclone/rclone:beta@sha256:72b04b2794ce…d406`. This
+digest packages rclone `v1.77.0-beta.10869.2884f218a` on Alpine 3.25.0 with
+Go 1.27.4. Both Linux variants passed the high and critical vulnerability
+scan. Copy, freshness, and one-shot fetch passed against a disposable
+S3-compatible store on native arm64 and emulated amd64. The drift check
+tracks changes to the upstream tag. Review and retest each replacement
+before updating the tag and digest together.
 
 ```bash
 docker buildx imagetools inspect rclone/rclone:<new-tag>

@@ -16,7 +16,10 @@ export const BODY_NAMES = Object.freeze({
   'settled-slot': ["a retiring account cannot erase the replacement registration's unseen memo under FIFO native storage", 'releases fulfilled public slot-write Promise allocations after the real UI rotation and erasure flow'],
   'local-rekey-tail': ['completed public rotations release settled journal factory Promise allocations across successor generations'],
   'private-key': ['collects the imported nonextractable private key after actual portal unmount'],
-  'evidence': ['releases decrypted evidence owners after public Back and current chart interactions'],
+  'evidence': [
+    'releases decrypted evidence owners after public Back and current chart interactions',
+    'releases decrypted evidence owners after public Retry and current chart interactions',
+  ],
   'totp-backup-codes': ['releases the accepted one-time recovery code array after public two-factor disable'],
   'draft-tail': ['releases fulfilled native draft-write Promises after legitimate clinician chart navigation'],
 });
@@ -125,8 +128,17 @@ export function validateWitnesses(caseId, witnesses, nodeVersion) {
     require(scopes.reduce((sum,s)=>sum+s.count,0) === resource.capturedPromiseAllocations && resource.retainedPromiseCount === 0
       && Array.isArray(resource.retainedFactories) && resource.retainedFactories.length === 0, 'local rekey finite collection census differs');
   } else if (caseId === 'evidence') {
-    truths(resource.publicProducer, ['complete', 'authenticatedChart', 'evidenceVisible', 'backCompleted', 'currentWritingCompleted'], 'public evidence owner producer incomplete');
-    require(resource.observedEvidenceOwners === 1 && resource.retainedEvidenceOwnerCount === 0, 'completed public Back retained its authenticated plaintext owner');
+    for (const [action, completion] of [['back', 'backCompleted'], ['retry', 'retryCompleted']]) {
+      const observation = resource.observations?.[action];
+      require(object(observation) && observation.action === action && observation.nodeVersion === nodeVersion
+        && observation.gcCapability === true && observation.stage === 'passed' && empty(observation.setupFailure),
+        `public evidence ${action} observation incomplete`);
+      controlPair(observation, ['before-public-producer', 'after-public-producer'], caseId);
+      truths(observation.publicProducer, ['complete', 'authenticatedChart', 'evidenceVisible', completion, 'currentWritingCompleted'],
+        `public evidence ${action} owner producer incomplete`);
+      require(observation.observedEvidenceOwners === 1 && observation.retainedEvidenceOwnerCount === 0,
+        `completed public ${action} retained its authenticated plaintext owner`);
+    }
   } else if (caseId === 'totp-backup-codes') {
     truths(resource.publicProducer, ['complete', 'authenticatedSession', 'genuine600kPasswordProofs', 'acceptedEnable', 'acceptedDisable', 'codeArrayWasPubliclyVisible', 'disabledCodesAbsent', 'currentWritingCompleted'], 'public authenticator enable/disable producer incomplete');
     truths(resource, ['observerRestoredBeforeCollection', 'originalProductionPromiseForwarded'], 'public recovery code observer/Promise retirement incomplete');
@@ -164,7 +176,7 @@ function filesUnder(directory) {
 export function runtimeInventory(modules) {
   modules=realpathSync(modules);
   const version=JSON.parse(readFileSync(join(modules,'vitest/package.json'))).version;
-  require(['4.1.10','4.1.11','5.0.1'].includes(version),'unsupported unqualified provider version: '+version);
+  require(['4.1.10','4.1.11','5.0.1','5.1.2'].includes(version),'unsupported unqualified provider version: '+version);
   const splitRunner=version.startsWith('4.');
   for(const name of ['vitest','@vitest/spy','@vitest/mocker','vite','typescript','react','react-test-renderer','scheduler',...(splitRunner?['@vitest/runner','@vitest/expect','@vitest/utils','@vitest/snapshot']:[])])
     require(existsSync(join(modules,name,'package.json')), 'whole provider/compiler/consumer package absent: '+name);

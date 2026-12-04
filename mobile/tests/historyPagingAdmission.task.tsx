@@ -101,17 +101,28 @@ it.each(["continuation","terminal"]as const)("a live paging input task cannot re
  expect(paging()).toHaveLength(0);expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
 });
 
-it("a live paging input task after a finite refresh outage preserves downloaded generation two",async()=>{
+it("a finite refresh outage retires stale paging and a new refresh preserves downloaded generation two",async()=>{
  const first=row("task-offline-first","Native first pre-outage writing"),older=row("task-offline-new","Native downloaded generation two",2),replay=row("task-offline-new","Native rejected generation one",1);let fail=false,outageDelivered=false,cold=false;
+ const continuationRevisions: Array<string | null> = [];
  vi.stubGlobal("fetch",async(url:string)=>{
   if(!new URL(url).pathname.endsWith("/entries"))return answer(url,{});
   if(fail){fail=false;outageDelivered=true;throw new TypeError("Native radio offline");}
-  const continuation=new URL(url).searchParams.get("offset")==="1";
-  return answer(url,cold?[replay]:continuation?[older]:[first],{"X-Entries-Revision":"1",...(!cold&&!continuation?{"X-Next-Offset":"1"}:{})});
+  const parameters = new URL(url).searchParams;
+  const continuation = parameters.get("offset") === "1";
+  if (continuation) continuationRevisions.push(parameters.get("expected_revision"));
+  return answer(url,cold?[replay]:continuation?[older]:[first],{"X-Entries-Revision":outageDelivered?"2":"1",...(!cold&&!continuation?{"X-Next-Offset":"1"}:{})});
  });
  await mount();fail=true;
  await currentInputTaskAfter(()=>{root!.root.findByType(FlatList).props.refreshControl.props.onRefresh();},()=>({outageDelivered}));
- expect(outageDelivered).toBe(true);expect(text()).toContain("Native downloaded generation two");
+ expect(outageDelivered).toBe(true);
+ expect(continuationRevisions).toEqual([]);
+ expect(paging()).toHaveLength(0);
+ expect(text()).toContain("Your journal history loads when you're online");
+ await act(async()=>root!.root.findByType(FlatList).props.refreshControl.props.onRefresh());
+ await flush();
+ await pressPaging();
+ expect(continuationRevisions).toEqual(["2"]);
+ expect(text()).toContain("Native downloaded generation two");
  await act(async()=>{root!.unmount();root=undefined;});runTestControl(resetEntryVersionMirrors);cold=true;await mount();
  expect(text()).not.toContain("Native rejected generation one");expect(text()).toContain("Sign out");
 });

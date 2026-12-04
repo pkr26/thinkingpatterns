@@ -22,7 +22,7 @@
 #
 # `--remote` rehearses the runbook's "Recovery when the HOST is gone" steps
 # instead of the local volume: the off-site ciphertext is FETCHED through the
-# backup-offsite overlay's one-shot mode into a throwaway host scratch dir
+# backup-offsite overlay's one-shot mode into a throwaway Docker volume
 # (mounted at /restore, the container-side path of the documented commands),
 # then authenticated, decrypted, and restored from there.  The
 # BACKUP_OFFSITE_REMOTE / BACKUP_OFFSITE_RCLONE_CONFIG values must reach
@@ -40,7 +40,8 @@ CALLER_DIR=$(pwd -P)
 COMPOSE=(docker compose -f "$REPO_ROOT/docker-compose.yml")
 REMOTE_MODE=0
 QUARANTINE=0
-FETCH_DIR=""
+DEV_MODE=0
+FETCH_VOLUME=""
 
 usage() {
   cat >&2 <<'EOF'
@@ -77,6 +78,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --dev)
       COMPOSE+=(-f "$REPO_ROOT/docker-compose.dev.yml")
+      DEV_MODE=1
       shift
       ;;
     --remote)
@@ -97,31 +99,34 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# One trap for everything throwaway this script creates: the scratch Postgres
-# container (SUFFIX, created below) and, in --remote mode, the host scratch
-# dir holding the fetched ciphertext (FETCH_DIR, created below). The guards
-# keep each half a no-op before its variable exists.
+# Clean up only the container and volume IDs returned by Docker for this run.
 cleanup() {
-  if [ -n "${SUFFIX:-}" ]; then
-    docker rm -f "db-$SUFFIX" >/dev/null 2>&1 || true
+  if [ -n "${RESTORE_CONTAINER:-}" ]; then
+    docker rm -f "$RESTORE_CONTAINER" >/dev/null 2>&1 || true
   fi
-  if [ -n "${FETCH_DIR:-}" ]; then
-    rm -rf "$FETCH_DIR"
+  if [ -n "${FETCH_VOLUME:-}" ]; then
+    docker volume rm "$FETCH_VOLUME" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
 
 cd "$REPO_ROOT"
 
-# Keep the restore target on the exact immutable Postgres image used by the
-# compose service and CI.  A mutable `postgres:16-alpine` tag could otherwise
-# make a rehearsal pass or fail for reasons unrelated to the stored archive.
-POSTGRES_IMAGE="postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
+# Resolve the same database image Compose uses before fetching or decrypting
+# a backup. Quarantine restores use the already-running Compose database.
+if [ "$QUARANTINE" = 0 ]; then
+  POSTGRES_IMAGE=$("${COMPOSE[@]}" config --images db)
+  if [ -z "$POSTGRES_IMAGE" ] || [[ "$POSTGRES_IMAGE" =~ [[:space:]] ]] ||
+    { [ "$DEV_MODE" = 0 ] && [[ ! "$POSTGRES_IMAGE" =~ @sha256:[a-f0-9]{64}$ ]]; }; then
+    echo 'Compose must resolve exactly one database image, pinned by digest for production' >&2
+    exit 1
+  fi
+fi
 
 # Where the newest backup lives INSIDE the backup-service container, plus the
 # extra `compose run` flags that make that true. Local mode: the compose
 # pgbackups volume, already mounted at /backups (no extra flags). Remote
-# mode: the fetched scratch dir mounted at /restore — the runbook's
+# mode: the fetched scratch volume mounted at /restore — the runbook's
 # container-side path, deliberately not the host path (that confusion is the
 # exact class of bug the remote rehearsal exists to catch).
 SRC_DIR=/backups
@@ -129,51 +134,36 @@ BACKUP_RUN_ARGS=(--no-deps)
 
 if [ "$REMOTE_MODE" = 1 ]; then
   echo "==> REMOTE rehearsal: fetching the newest ciphertext from the off-site store"
-  FETCH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/mindpattern-rehearse-remote.XXXXXX")
-  echo "    fetched ciphertext scratch dir (host): $FETCH_DIR"
-  # The runbook's host-gone step 3, verbatim in shape: the backup-offsite
-  # overlay's one-shot fetch mode pulling the remote into a directory
-  # mounted at /restore. BACKUP_OFFSITE_* interpolation comes from the
-  # passed --env-file files, never from this script.
+  FETCH_VOLUME=$(docker volume create)
+  [ -n "$FETCH_VOLUME" ] || { echo 'Docker did not report a scratch volume name' >&2; exit 1; }
+  # Initialize with the backup image's /backups ownership. The off-site
+  # reader and backup worker use the same unprivileged account, so both can
+  # use the scratch volume without relaxing any host directory permissions.
+  "${COMPOSE[@]}" --profile backups run --rm --no-deps -T \
+    -v "$FETCH_VOLUME":/backups --entrypoint sh backup -ceu 'test -w /backups'
   "${COMPOSE[@]}" -f "$REPO_ROOT/deploy/backup-offsite/docker-compose.yml" \
     --profile backups-offsite run --rm --no-deps -T \
-    -v "$FETCH_DIR":/restore \
+    -v "$FETCH_VOLUME":/restore \
     -e BACKUP_OFFSITE_MODE=fetch -e BACKUP_FETCH_DIR=/restore backup-offsite \
     || {
       echo "off-site fetch failed — are BACKUP_OFFSITE_REMOTE / BACKUP_OFFSITE_RCLONE_CONFIG present in a passed --env-file?" >&2
       exit 1
     }
-  # The runbook's step 4, host side: keep the FILE NAME and rebuild the
-  # container-side path from it. A candidate without its sidecar is never a
-  # restorable backup.
-  NEWEST=""
-  LC_ALL=C
-  export LC_ALL
-  for f in "$FETCH_DIR"/mindpattern-*.dump.enc; do
-    if [ -s "$f" ] && [ -s "$f.hmac" ]; then NEWEST=$f; fi
-  done
-  [ -n "$NEWEST" ] || {
-    echo "no authenticated mindpattern-*.dump.enc + .hmac fetched from the off-site remote" >&2
-    exit 1
-  }
   SRC_DIR=/restore
-  BACKUP_RUN_ARGS=(--no-deps -v "$FETCH_DIR":/restore)
-else
-  echo "==> locating the newest authenticated backup in the compose volume"
-  # Run through the checked-in backup image/service rather than guessing the
-  # Compose-generated volume name or pulling a mutable Alpine utility image.
-  # A candidate without its sidecar is never a restorable backup.
-  NEWEST=$("${COMPOSE[@]}" --profile backups run --rm --no-deps -T \
-    --entrypoint sh backup -ceu '
-    LC_ALL=C; export LC_ALL
-    newest=""
-    for f in /backups/mindpattern-*.dump.enc; do
-      if test -s "$f" && test -s "$f.hmac"; then newest=$f; fi
-    done
-    printf "%s" "$newest"
-  ')
-  [ -n "$NEWEST" ] || { echo "no authenticated mindpattern-*.dump.enc + .hmac found in compose backup volume" >&2; exit 1; }
+  BACKUP_RUN_ARGS+=(-v "$FETCH_VOLUME":/restore)
 fi
+
+echo "==> locating the newest authenticated backup in the compose volume"
+NEWEST=$("${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
+  --entrypoint sh backup -ceu '
+  LC_ALL=C; export LC_ALL
+  newest=""
+  for f in "$1"/mindpattern-*.dump.enc; do
+    if test -s "$f" && test -s "$f.hmac"; then newest=$f; fi
+  done
+  printf "%s" "$newest"
+' sh "$SRC_DIR")
+[ -n "$NEWEST" ] || { echo "no authenticated mindpattern-*.dump.enc + .hmac found in compose backup volume" >&2; exit 1; }
 FILE=$(basename "$NEWEST")
 echo "==> newest backup: $FILE"
 
@@ -233,16 +223,16 @@ echo "==> proving the authentication tag rejects ciphertext tampering"
     fi
   '
 
-# Throwaway restore target: same major version as the live server, no
+# Throwaway restore target: same image as the Compose server, no
 # published port, removed by the EXIT trap above.
-SUFFIX="rehearse-$(date +%s)"
-docker run --rm -d --name "db-$SUFFIX" \
+RESTORE_CONTAINER=$(docker run --rm -d \
   -e POSTGRES_PASSWORD=rehearse \
-  "$POSTGRES_IMAGE" >/dev/null
+  "$POSTGRES_IMAGE")
+[ -n "$RESTORE_CONTAINER" ] || { echo 'Docker did not report a scratch container ID' >&2; exit 1; }
 ready=0
 attempt=1
 while [ "$attempt" -le 60 ]; do
-  if docker exec "db-$SUFFIX" pg_isready -U postgres >/dev/null 2>&1; then
+  if docker exec "$RESTORE_CONTAINER" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -251,7 +241,7 @@ while [ "$attempt" -le 60 ]; do
 done
 if [ "$ready" -ne 1 ]; then
   echo "throwaway Postgres did not become ready within 30 seconds; recent logs follow" >&2
-  docker logs "db-$SUFFIX" >&2 || true
+  docker logs "$RESTORE_CONTAINER" >&2 || true
   exit 1
 fi
 
@@ -263,7 +253,7 @@ fi
 "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
   -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" --entrypoint sh backup -ceu '
     mindpattern-backup-mac decrypt "$SRC_DIR/$FILE"
-  ' | docker exec -i "db-$SUFFIX" pg_restore -U postgres -d postgres --no-owner >/dev/null
+  ' | docker exec -i "$RESTORE_CONTAINER" pg_restore -U postgres -d postgres --no-owner --exit-on-error >/dev/null
 
 echo "==> asserting the restored schema and reporting snapshot row counts"
 # A count of arbitrary public tables is not a useful schema proof: extensions
@@ -271,14 +261,14 @@ echo "==> asserting the restored schema and reporting snapshot row counts"
 # table is absent. Check the actual application contract and require a
 # stamped migration version before treating pg_restore as successful.
 for t in users entries insights access_log alembic_version; do
-  PRESENT=$(docker exec "db-$SUFFIX" psql -U postgres -tAc \
+  PRESENT=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc \
     "select to_regclass('public.$t')")
   [ "$PRESENT" = "$t" ] || {
     echo "restored DB is missing required table $t — restore incomplete" >&2
     exit 1
   }
 done
-RESTORED_VERSION=$(docker exec "db-$SUFFIX" psql -U postgres -tAc \
+RESTORED_VERSION=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc \
   "select version_num from alembic_version limit 1")
 [ -n "$RESTORED_VERSION" ] || {
   echo "restored DB has no Alembic version — restore incomplete" >&2
@@ -293,7 +283,7 @@ echo "    alembic_version: $RESTORED_VERSION"
 # informational: a daily dump can be perfectly restorable while current
 # production already contains later writes.
 for t in users entries insights access_log; do
-  RESTORED=$(docker exec "db-$SUFFIX" psql -U postgres -tAc "select count(*) from $t")
+  RESTORED=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc "select count(*) from $t")
   if [ "$REMOTE_MODE" = 1 ]; then
     echo "    $t: restored=$RESTORED"
   else
@@ -303,7 +293,7 @@ for t in users entries insights access_log; do
   fi
 done
 if [ "$REMOTE_MODE" = 1 ]; then
-  echo "==> REMOTE RESTORE REHEARSAL PASSED (off-site ciphertext fetched, authenticated, and restored into a stamped, usable schema; fetch scratch dir and throwaway DB torn down)"
+  echo "==> REMOTE RESTORE REHEARSAL PASSED (off-site ciphertext fetched into a private volume, authenticated, and restored into a stamped, usable schema)"
 else
   echo "==> RESTORE REHEARSAL PASSED (authenticated archive restored into a stamped, usable schema; throwaway DB torn down)"
 fi

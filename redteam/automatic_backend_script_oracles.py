@@ -704,7 +704,7 @@ def test_probe_failure_records_reject_false_ground_truth(monkeypatch, capsys):
     ).endswith("]")
     report = capsys.readouterr().out
     assert report.count("  FAIL  ") == 9
-    assert report.count("  PASS  ") == 2
+    assert report.count("  PASS  ") == 3
 
 
 @pytest.mark.parametrize(

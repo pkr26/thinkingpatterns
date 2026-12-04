@@ -40,10 +40,6 @@ vi.mock("@react-navigation/native-stack", async () => {
   }
   return { createNativeStackNavigator: createNavigatorFactory(NativeDescriptorStack) };
 });
-vi.mock("react-native-safe-area-context", () => ({
-  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const OWNER = "a".repeat(32), BEARER = "owned-safety-plan-status-bearer";

@@ -120,6 +120,19 @@ commits = [
 paths = ['''^mobile/reports/mutation/mutation\.json$''']
 
 [[allowlists]]
+# The generated React Native code-signature plist lists public resource
+# paths in <key> tags. Keep all other content in the file in scope.
+description = "two public React Native framework code-signature resource paths"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|[/\\])mobile/ios/Pods/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies\.xcframework/_CodeSignature/CodeResources$''']
+regexTarget = "match"
+regexes = [
+  '''^key>Headers/folly/Mayb$''',
+  '''^key>ios-arm64_x86_64-macca$''',
+]
+
+[[allowlists]]
 description = "ciphertext property names adjacent to variable references"
 regexes = [
   '''wrapKeyBlobB64''',
@@ -426,4 +439,47 @@ regexes = [
   '''^key": "privacy\.webS5"$''',
   '''^key": "question\.notMeA11y"$''',
   '''^key": "question\.resonatedA11y"$''',
+]
+
+# Exact December frontend evidence checksums
+# The source digests were checked against the frozen Git blobs. The browser
+# digest identifies a synthetic campaign receipt in the retained hash map.
+# Limit exceptions to these exact assignments and the generic heuristic.
+[[allowlists]]
+description = "exact December frontend source checksums"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|[/\\])reports[/\\]frontend-mutation-2026-12-03[/\\]evidence[/\\](validation-summary\.json|final-validation[/\\]mobile-after-purpose-receipt\.json)$''']
+regexTarget = "match"
+regexes = [
+  '''^TherapistShareScreen\.tsx": "77594adc81b264f29a1ad21ba755a55bd0916a216295ef8863ac8cdf85706ad8"$''',
+  '''^api\.ts": "58bdd2b91788fd42bfaf50f982d30e8fc7d2ac5f2894282b049eb4deff648598"$''',
+  '''^authOwnership\.test\.tsx": "50f21a862bfb297b3d16a3071ba2dc9e47ba4e142ab74b1c84b511377f03e7c8"$''',
+  '''^clientCredentialBehavior\.test\.ts": "324c41b15bc7feeaeb42e3f97da7b9d1bd1b5c3662c9d582d34e8d06b7e3da89"$''',
+  '''^clientCredentialRaces\.test\.ts": "f66ed1cd61bff629db928635c5931ffc3832b67b53a8b0af6b4a4a71af0b5063"$''',
+  '''^entryVersionBorrowedVaultKey\.native\.test\.ts": "ba16b3eb2c0f578538cd5b364ce95ec363ef670ab630de4a950240219efe1991"$''',
+  '''^frontendLocalRekeyTailRetention\.gc\.tsx": "d365ac08deb7e5c9d59eff40d1e7ccf1656a06127b5c2a78fc83b335f6ce83ea"$''',
+  '''^keyEnvelope\.ts": "6d98b18c9cfdbbb64d39b731502deff7e62e9ee0fda679610ff71f1c30d2ca7f"$''',
+  '''^keyScheme\.ts": "6e31c0fad1e14fcc2a4c16db8a82c9a3df27effb50d63f3803455835f26e3651"$''',
+  '''^key\-generation\.cjs": "75f9791f1a014e06b71f364022e02efc100c7e7b49eebe566031965f1f1034c3"$''',
+  '''^key\-providers\.cjs": "236754744b57080bb3f92abe619de3f335f1c1ba58ae056d85449b1421b4d95d"$''',
+  '''^keys\.ts": "104560d8a5d803c8740330ea1b09d0c64f9902f618116a39c09475086ae10d7c"$''',
+  '''^localRekeyBehavior\.test\.ts": "3c1b11f00b9ed12db1be5e0ea4b7323f02f5cac61f676d72df871f57622232c0"$''',
+  '''^localRekey\.test\.ts": "d096629c724c80a19731d3bef6726a1bb1978b08623f15890dc0c94b9496e9b7"$''',
+  '''^reauth\.test\.ts": "176efa9ce09169b38253899527813266857beddc497f133ff000e14c3dbd0e8c"$''',
+  '''^reauth\.ts": "774d2a9238f268c06dedec451a7eb51b8ee82a3f32b36a158321619e7b5d8406"$''',
+  '''^reauth\.ts": "e32f47771699aea834de207143315f54508272253a0f9b22f5daa5c3d2b6de67"$''',
+  '''^rsa\-key\-components\.cjs": "2c6d5f3d1465ef3e3fa2363a2547c97246a349aecf6e17e95826b200f6279d74"$''',
+  '''^secureStoreCallerKeys\.gc\.ts": "b1358cee8ba90ae2afafe2103fd76ecd8aff3cf60b154ccd4442a6477aa16c6f"$''',
+  '''^vitest\.local\-rekey\-tail\-gc\.config\.ts": "a761fd5a936bf1b826e000d1af4a48d0bef7397d232af61893c121ceb208aa4f"$''',
+]
+
+[[allowlists]]
+description = "exact December browser receipt checksum"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|[/\\])reports[/\\]frontend-mutation-2026-12-03[/\\]evidence[/\\]final-followup-independent-verification\.json$''']
+regexTarget = "match"
+regexes = [
+  '''^global\-password\.json": "562a7d760b3ac3c1acef74d60b99d0ad1035a4c72b4264b6a51d9fe6553e5dad"$''',
 ]

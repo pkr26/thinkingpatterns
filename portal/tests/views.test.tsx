@@ -1299,7 +1299,7 @@ describe("PatientView 2026-09-17 wave", () => {
 describe("PatientsView caseload summaries (2026-09-19)", () => {
   it("decrypts server summaries and shows the sensitive banner without opening charts", async () => {
     mockedApi.patients.mockResolvedValueOnce([
-      { ...patient, summary_blob: "SB==", summary_eph_pub: "SE==", summary_updated_at: "2026-09-19T00:00:00Z" },
+      { ...patient, summary_blob: "SB==", summary_eph_pub: "SE==", summary_updated_at: new Date(2026, 8, 18, 17).toISOString() },
       { ...patient, user_id: "user-2", username: "patientb", summary_blob: "SB2==", summary_eph_pub: "SE2==" },
     ]);
     const { decryptCaseloadSummary } = mockedCrypto;

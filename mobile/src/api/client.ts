@@ -7,6 +7,8 @@
  * LAN/WAN cleartext connection, even after a modal "consent" click.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { eraseOriginBiometricUnlocks } from "../biometricUnlock";
+import { cancelOriginNotifications } from "../nativeFeatures";
 import { secureStore } from "../secureStore";
 import type { KdfParams } from "../crypto/keyEnvelope";
 import {
@@ -473,13 +475,9 @@ export async function setBaseUrl(
       const owners = new Set(accountOwnersFromStorageKeys(stale));
       if (oldOwner) owners.add(oldOwner);
       assertCredentialEpoch(epoch);
-      const [{ eraseOriginBiometricUnlocks }, notifications] = await Promise.all([
-        import("../biometricUnlock"),
-        import("../nativeFeatures"),
-      ]);
       await eraseOriginBiometricUnlocks([...owners]);
       assertCredentialEpoch(epoch);
-      if (!await notifications.cancelOriginNotifications()) {
+      if (!await cancelOriginNotifications()) {
         throw new Error("Old-origin notification cancellation could not be verified");
       }
       assertCredentialEpoch(epoch);

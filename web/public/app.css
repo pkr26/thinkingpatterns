@@ -221,6 +221,7 @@ body {
 }
 h1, h2, h3, p { margin: 0; }
 ::selection { background: var(--primary-soft); }
+[data-theme-changing] * { transition: none !important; }
 .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; letter-spacing: 0.02em; }
 
 /* Keyboard users get a visible focus ring; touch users don't. (No
@@ -247,9 +248,9 @@ h1, h2, h3, p { margin: 0; }
 @media (min-width: 768px)  { .app-main { max-width: 860px;  padding: 28px 24px 72px; } }
 @media (min-width: 1280px) { .app-main { max-width: 1040px; } }
 
-/* Views fade in gently on swap (decorative only). */
+/* Keep content legible throughout decorative entrance motion. */
 .view-enter { animation: viewIn var(--speed) var(--ease); }
-@keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes viewIn { from { transform: translateY(6px); } to { transform: none; } }
 
 /* Skip link: first tabbable element, invisible until focused. */
 .skip-link {
@@ -270,7 +271,7 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: var(--shadow-sm);
   transition: background-color var(--speed-fast) ease, border-color var(--speed-fast) ease,
               color var(--speed-fast) ease, transform var(--speed-fast) ease,
-              box-shadow var(--speed) ease, opacity var(--speed-fast) ease;
+              box-shadow var(--speed) ease;
 }
 .btn:hover:not(:disabled) { background: var(--primary-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
@@ -353,6 +354,10 @@ h1, h2, h3, p { margin: 0; }
   padding: 11px 14px; font: inherit; font-size: var(--text-md); font-weight: 400;
   transition: border-color var(--speed-fast) ease, box-shadow var(--speed-fast) ease;
   width: 100%;
+}
+/* iOS Safari zooms on focus when touch input text is smaller than 16px. */
+@media (pointer: coarse) {
+  .input, .textarea { font-size: max(16px, var(--text-md)); }
 }
 .textarea { resize: vertical; line-height: 1.65; }
 .input::placeholder, .textarea::placeholder { color: var(--muted); opacity: 0.9; }
@@ -648,7 +653,7 @@ h1, h2, h3, p { margin: 0; }
   background: var(--overlay);
   display: flex; align-items: center; justify-content: center;
   padding: var(--space-4);
-  animation: fadeIn 160ms ease;
+  animation: scrimIn 160ms ease;
 }
 .dialog {
   background: var(--surface); border-radius: var(--radius-xl);
@@ -660,8 +665,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .dialog__title { font-size: var(--text-xl); font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
 .dialog__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dialogIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes scrimIn { from { background-color: transparent; } to { background-color: var(--overlay); } }
+@keyframes dialogIn { from { transform: translateY(10px) scale(0.98); } to { transform: none; } }
 
 /* ------------------------------------------------------------------ toast */
 .toast-host {
@@ -679,7 +684,7 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: var(--shadow-md);
   animation: toastIn 220ms var(--ease);
 }
-@keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { transform: translateY(10px); } to { transform: none; } }
 
 /* --------------------------------------------------------------- skeleton */
 .skeleton {

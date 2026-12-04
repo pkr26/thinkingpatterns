@@ -58,11 +58,10 @@ exports.audit = {
       fs.chmodSync(shim, 0o700);
       const working = path.join(dir, 'other');
       fs.mkdirSync(working);
-      const a = { name: 'braces', url: 'https://github.com/advisories/GHSA-vfj7-8cjw-p6xm' },
-        b = { name: 'node-forge', url: 'https://github.com/advisories/GHSA-86w9-cpqp-85rv' };
+      const braces = { name: 'braces', url: 'https://github.com/advisories/GHSA-vfj7-8cjw-p6xm' };
       const report = {
         auditReportVersion: 2,
-        vulnerabilities: { first: { via: [a] }, second: { via: [b] } },
+        vulnerabilities: { braces: { via: [braces] }, parent: { via: ['braces'] } },
       };
       const result = command(working, subject, [], {
         PATH: path.dirname(shim),
@@ -73,10 +72,7 @@ exports.audit = {
       assert.ok(fs.existsSync(place), 'the registry client ran in the package directory');
       assert.equal(fs.readFileSync(place, 'utf8'), path.dirname(place));
       assert.match(result.stdout, /0 moderate, 0 high, 0 critical/);
-      assert.deepEqual(
-        result.stdout.trim().split('\n').slice(-2),
-        [b, a].map((x) => '- ' + x.name + ': ' + x.url),
-      );
+      assert.equal(result.stdout.trim().split('\n').at(-1), '- ' + braces.name + ': ' + braces.url);
       const missing = command(working, subject, [], { PATH: working });
       assert.equal(missing.status, 1);
       assert.match(missing.stderr, /spawnSync npm ENOENT/);

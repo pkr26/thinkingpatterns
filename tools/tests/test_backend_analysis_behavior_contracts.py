@@ -797,7 +797,7 @@ def brain_lifecycle_cases():
     for age in (20, 21, 22):
         store = brain.fresh_state()
         store["patterns"] = {
-            "shift": stored_record(brain, "shift", "mood_shift", age=age)
+            "shift": stored_record(brain, "shift", "mood_shift", "confirmed", age=age)
         }
         output[f"anchor:{age}"] = brain._mood_reanchor_day(store, TODAY)
     record = stored_record(

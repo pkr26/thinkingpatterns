@@ -372,6 +372,17 @@ async function inspect(packageName, mode) {
       Math.abs(textMidline(tagline) - centerX(loginLogo)) <= 1 &&
         Math.abs(textMidline(login.querySelector(".login-hero__title")) - centerX(loginLogo)) <= 1,
     );
+    const signIn = login.querySelector("form .btn--block:not(.btn--ghost)");
+    signIn.disabled = true;
+    await Promise.all(signIn.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+    const disabledOpacity = Number(style(signIn).opacity);
+    signIn.disabled = false;
+    const enabledOpacity = Number(style(signIn).opacity);
+    test(
+      "an action regains full text contrast as soon as it is enabled",
+      { disabledOpacity, enabledOpacity },
+      disabledOpacity < 1 && enabledOpacity === 1,
+    );
     const register = login.querySelector("form .btn--ghost");
     register.click();
     await frames();
@@ -470,9 +481,9 @@ async function inspect(packageName, mode) {
         ending = Number(style(added).opacity);
       }
       test(
-        "a newly published status notice fades into view",
+        "a newly published status notice stays legible throughout its entrance",
         { initial, ending },
-        initial !== null && initial <= 0.05 && ending >= 0.95,
+        initial === 1 && ending === 1,
       );
       test(
         "a newly published status notice rises into place",
@@ -504,30 +515,29 @@ async function inspect(packageName, mode) {
         ["auto", "scroll"].includes(style(dialog).overflowY),
     );
     if (!mode.reduced) {
-      for (const [name, el] of [
-        ["dialog", dialog],
-        ["backdrop", backdrop],
-      ]) {
-        const animation = el.getAnimations().find((a) => a instanceof CSSAnimation);
-        if (!animation) {
-          test(name + " fades into view", null, false);
-          if (name === "dialog") test("the newly opened dialog settles into position", null, false);
-          continue;
-        }
-        animation.pause();
-        animation.currentTime = 0;
-        const start = Number(style(el).opacity);
-        const m = new DOMMatrixReadOnly(style(el).transform);
-        animation.currentTime = Number(animation.effect.getTiming().duration);
-        const end = Number(style(el).opacity);
-        test(name + " fades into view", { start, end }, start <= 0.05 && end >= 0.95);
-        if (name === "dialog")
-          test(
-            "the newly opened dialog settles into position",
-            { rise: m.m42, scale: m.a },
-            m.m42 > 0 && m.a < 1,
-          );
-      }
+      const dialogAnimation = dialog.getAnimations().find((animation) => animation instanceof CSSAnimation);
+      const scrimAnimation = backdrop.getAnimations().find((animation) => animation instanceof CSSAnimation);
+      if (!dialogAnimation || !scrimAnimation) throw new Error("The dialog and scrim must animate with normal motion");
+      dialogAnimation.pause();
+      scrimAnimation.pause();
+      dialogAnimation.currentTime = 0;
+      scrimAnimation.currentTime = 0;
+      const start = { dialog: Number(style(dialog).opacity), backdrop: Number(style(backdrop).opacity), scrim: style(backdrop).backgroundColor };
+      const transform = new DOMMatrixReadOnly(style(dialog).transform);
+      dialogAnimation.currentTime = Number(dialogAnimation.effect.getTiming().duration);
+      scrimAnimation.currentTime = Number(scrimAnimation.effect.getTiming().duration);
+      const end = { dialog: Number(style(dialog).opacity), backdrop: Number(style(backdrop).opacity), scrim: style(backdrop).backgroundColor };
+      test(
+        "the dialog stays legible while the scrim darkens",
+        { start, end },
+        start.dialog === 1 && end.dialog === 1 && start.backdrop === 1 && end.backdrop === 1 &&
+          start.scrim === "rgba(0, 0, 0, 0)" && end.scrim !== start.scrim,
+      );
+      test(
+        "the newly opened dialog settles into position",
+        { rise: transform.m42, scale: transform.a },
+        transform.m42 > 0 && transform.a < 1,
+      );
     }
   } else {
     const shell = q("#new-caseload"),

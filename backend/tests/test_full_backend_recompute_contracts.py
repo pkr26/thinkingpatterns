@@ -175,6 +175,12 @@ async def test_recompute_separates_real_entry_state_and_feedback_plaintexts(
 ):
     db = recompute_db
     expected = await prior(db) if has_state else brain.fresh_state()
+    db.cards[1].detail["muted"] = True
+    db.cards[2].detail["muted"] = False
+    expected_cards = [
+        {**card.to_dict(), "detail": {**card.detail, "muted": muted}}
+        for card, muted in zip(db.cards, (False, True, False), strict=True)
+    ]
     events = {
         "feedback": [{"pid": "work-pid", "resonated": False}],
         "muted": ["muted-pid"],
@@ -225,7 +231,7 @@ async def test_recompute_separates_real_entry_state_and_feedback_plaintexts(
         "v": 2,
         "phase": "insight",
         "state_seq": response.state_seq,
-        "stats": {**db.stats, "patterns": [p.to_dict() for p in db.cards]},
+        "stats": {**db.stats, "patterns": expected_cards},
     }
     expected["history"] = [[today.isoformat(), ["processed"]]]
     assert decrypt(by_kind["brain"]) == json.loads(brain.dump_state(expected))

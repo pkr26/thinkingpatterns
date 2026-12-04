@@ -152,7 +152,7 @@ function filesUnder(directory) {
 export function runtimeInventory(modules) {
   modules=realpathSync(modules);
   const version=JSON.parse(readFileSync(join(modules,'vitest/package.json'))).version;
-  require(['4.1.10','4.1.11','5.0.1'].includes(version),'unsupported unqualified provider version: '+version);
+  require(['4.1.10','4.1.11','4.1.12','5.0.1'].includes(version),'unsupported unqualified provider version: '+version);
   const splitRunner=version.startsWith('4.');
   for(const name of ['vitest','@vitest/spy','@vitest/mocker','vite','typescript','react','react-test-renderer','scheduler',...(splitRunner?['@vitest/runner','@vitest/expect','@vitest/utils','@vitest/snapshot']:[])])
     require(existsSync(join(modules,name,'package.json')), 'whole provider/compiler/consumer package absent: '+name);

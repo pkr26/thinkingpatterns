@@ -9,7 +9,8 @@
 #   1. Copy this file to alertmanager.yml (same directory).
 #   2. Fill in the receiver(s) — where S1/S2 pages land is an operator
 #      decision (PagerDuty? Slack? email? your existing pager).
-#   3. `docker compose ... --profile monitoring up -d` — done.
+#   3. From the checkout root, use deploy/prepare-secret-permissions.sh
+#      to prepare this file, then start the monitoring profile.
 #
 
 # Severity routing mirrors docs/INCIDENT_RUNBOOK.md: S1/S2 page (the

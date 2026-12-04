@@ -530,8 +530,16 @@ it.each(["all provenance", "first date only", "last date only", "empty label"])(
  provider.decryptInsights.mockResolvedValueOnce({state_seq:7,stats:{patterns:[p],...fields}});const root=await chart();await press(root,"See the evidence");await flush();output(root,"complete clinical evidence provenance");
 });
 
-it.each(["2026-09-29", "2026-09-30", "2026-10-01", undefined])("compares first-seen %s to the clinician's explicit reviewed date",async first=>{
- window.sessionStorage.setItem("mindpattern.lastVisit.therapist-1.user-1","2026-09-30");provider.decryptInsights.mockResolvedValueOnce({state_seq:7,stats:{patterns:[pattern("temporal",{first_seen:first})]}});const root=await chart();output(root,"review-date clinical delta and print provenance");await press(root,"Mark reviewed (update the delta anchor)");output(root,"clinician explicitly advances reviewed anchor");
+it.each(["2026-09-29", "2026-09-30", "2026-10-01", undefined])("compares first-seen %s to the clinician's explicit reviewed date", async first => {
+  vi.setSystemTime(new Date(2026, 9, 4, 12));
+  const anchor = "mindpattern.lastVisit.therapist-1.user-1";
+  window.sessionStorage.setItem(anchor, "2026-09-30");
+  provider.decryptInsights.mockResolvedValueOnce({ state_seq: 7, stats: { patterns: [pattern("temporal", { first_seen: first })] } });
+  const root = await chart();
+  output(root, "review-date clinical delta and print provenance");
+  await press(root, "Mark reviewed (update the delta anchor)");
+  expect(window.sessionStorage.getItem(anchor)).toBe("2026-10-04");
+  output(root, "clinician explicitly advances reviewed anchor");
 });
 
 it.each(["old baseline", "old decrypted snapshot", "old failure"])("preserves a replacement chart load after %s settles late",async mode=>{
@@ -586,8 +594,47 @@ it.each(["late key","late failure"])("keeps a newer recording and its lease afte
  if(mode==="late key")provider.unwrapPatientDataKey.mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve(new Uint8Array(32).fill(13));}));else vi.mocked(api.patientAudio).mockImplementationOnce(()=>new Promise((_yes,no)=>{release=()=>no(new ApiError(410,"old audio expired","audio_expired"));}));await choose(root,"play recording");await flush(4);await choose(root,"play recording",1);await flush(12);expect(root.root.findAllByType("audio")).toHaveLength(1);const uri=root.root.findByType("audio").props.src;try{release();await flush(12);expect(root.root.findAllByType("audio")).toHaveLength(1);expect(root.root.findByType("audio").props.src).toBe(uri);expect(leases).toEqual(new Set([uri]));if(mode==="late key")expect(api.patientAudio).toHaveBeenCalledTimes(1);expect(textOf(root)).not.toContain("this recording expired and was deleted");}finally{release();await act(async()=>root.unmount());await flush();}
 });
 
-it("uses the refreshed consent key when browser history refreshes the same patient's grant",async()=>{
- const actual=await vi.importActual<typeof import("../src/crypto")>("../src/crypto");const {buildAad}=await import("../src/aad");const currentKey=new Uint8Array(32).fill(23),iv=new Uint8Array(12).fill(7),key=await crypto.subtle.importKey("raw",currentKey,"AES-GCM",false,["encrypt"]);const sealed=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:buildAad("audio",patient.user_id,"voice", "1")},key,new Uint8Array([82,73,70,70])));const bytes=new Uint8Array(iv.length+sealed.length);bytes.set(iv);bytes.set(sealed,iv.length);vi.mocked(api.patientAudio).mockResolvedValue({id:"audio-voice",client_entry_id:"voice",duration_seconds:1,size_bytes:bytes.length,created_at:"2026-09-01",expires_at:"2026-10-07",blob:actual.toBase64(bytes),mime_type:"audio/webm"});vi.spyOn(provider,"decryptAudio").mockImplementation(actual.decryptAudio);provider.unwrapPatientDataKey.mockImplementation(async(_private,_ephemeral,wrapped)=>new Uint8Array(32).fill(wrapped==="refreshed-grant"?23:11));provider.decryptInsights.mockResolvedValue({state_seq:7,stats:{patterns:[pattern("temporal",{evidence_dates:["2026-09-01"]})]}});vi.mocked(api.patientEntries).mockResolvedValue({entries:[evidenceRow("voice","2026-09-01",true)],nextOffset:null});const root=await chart();await act(async()=>root.update(<PatientView patient={{...patient,wrapped_key:"refreshed-grant"}} session={session} onBack={()=>{}}/>));await flush(12);await press(root,"See the evidence");await flush(12);vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:authenticated-refreshed-voice");vi.spyOn(URL,"revokeObjectURL").mockImplementation(()=>{});await press(root,"play recording");await flush(12);expect(root.root.findAllByType("audio")).toHaveLength(1);
+it("uses the refreshed consent key when browser history refreshes the same patient's grant", async () => {
+  const actual = await vi.importActual<typeof import("../src/crypto")>("../src/crypto");
+  const { buildAad } = await import("../src/aad");
+  const currentKey = new Uint8Array(32).fill(23);
+  const iv = new Uint8Array(12).fill(7);
+  const key = await crypto.subtle.importKey("raw", currentKey, "AES-GCM", false, ["encrypt"]);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: buildAad("audio", patient.user_id, "voice", "1") },
+    key,
+    new Uint8Array([82, 73, 70, 70]),
+  ));
+  const bytes = new Uint8Array(iv.length + sealed.length);
+  bytes.set(iv);
+  bytes.set(sealed, iv.length);
+  vi.mocked(api.patientAudio).mockResolvedValue({
+    id: "audio-voice", client_entry_id: "voice", duration_seconds: 1, size_bytes: bytes.length,
+    created_at: "2026-09-01", expires_at: "2026-10-07", blob: actual.toBase64(bytes), mime_type: "audio/webm",
+  });
+  vi.spyOn(provider, "decryptAudio").mockImplementation(actual.decryptAudio);
+  provider.unwrapPatientDataKey.mockImplementation(async (_private, _ephemeral, wrapped) =>
+    new Uint8Array(32).fill(wrapped === "refreshed-grant" ? 23 : 11));
+  provider.decryptInsights.mockResolvedValue({
+    state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] },
+  });
+  vi.mocked(api.patientEntries).mockResolvedValue({
+    entries: [evidenceRow("voice", "2026-09-01", true)], nextOffset: null,
+  });
+  const root = await chart();
+  await act(async () => root.update(
+    <PatientView patient={{ ...patient, wrapped_key: "refreshed-grant" }} session={session} onBack={() => {}} />,
+  ));
+  await flush(12);
+  await press(root, "See the evidence");
+  await flush(12);
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:authenticated-refreshed-voice");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  await press(root, "play recording");
+  await vi.waitFor(async () => {
+    await flush();
+    expect(root.root.findAllByType("audio")).toHaveLength(1);
+  });
 });
 
 it("restores enabled chart actions after a clinical deletion settles",async()=>{

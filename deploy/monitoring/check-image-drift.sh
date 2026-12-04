@@ -104,18 +104,34 @@ registry_digest() {
   local image="$1"  # repo:tag form
   local repo="${image%%:*}"
   local tag="${image##*:}"
+  local registry auth_url service
   # Official images live under library/ on the registry: a bare "postgres"
   # scope queries a nonexistent repo and 401s.
   case "$repo" in
-    */*) ;;
-    *) repo="library/$repo" ;;
+    cgr.dev/*)
+      repo="${repo#cgr.dev/}"
+      registry=cgr.dev
+      auth_url=https://cgr.dev/token
+      service=cgr.dev
+      ;;
+    *)
+      repo="${repo#docker.io/}"
+      case "$repo" in
+        *.*/*) printf '%s\n' "LOOKUP-FAIL"; return ;;
+        */*) ;;
+        *) repo="library/$repo" ;;
+      esac
+      registry='registry-1.docker.io'
+      auth_url=https://auth.docker.io/token
+      service=registry.docker.io
+      ;;
   esac
   local attempt hdr token code digest
   hdr=$(mktemp)
   trap 'rm -f "$hdr"' RETURN
   for attempt in 1 2; do
-    token=$( (curl -fsS --max-time 20 \
-      "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull" 2>/dev/null \
+    token=$( (curl -fsS --max-time 20 --get --data-urlencode "service=$service" \
+      --data-urlencode "scope=repository:${repo}:pull" "$auth_url" 2>/dev/null \
       || true) | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
     if [ -z "$token" ]; then
       if [ "$attempt" -lt 2 ]; then sleep 2; continue; fi
@@ -130,7 +146,7 @@ registry_digest() {
       -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
       -H "Accept: application/vnd.oci.image.manifest.v1+json" \
       -D "$hdr" -o /dev/null -w '%{http_code}' \
-      "https://registry-1.docker.io/v2/${repo}/manifests/${tag}" 2>/dev/null || true)
+      "https://${registry}/v2/${repo}/manifests/${tag}" 2>/dev/null || true)
     digest=$(tr -d '\r' < "$hdr" | awk 'tolower($1)=="docker-content-digest:" {print $2}' | head -n 1)
     case "$code" in
       200|201)

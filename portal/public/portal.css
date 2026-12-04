@@ -163,6 +163,10 @@ h1, h2, h3, h4, p { margin: 0; }
   width: 100%;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
+/* iOS Safari zooms on focus when touch input text is smaller than 16px. */
+@media (pointer: coarse) {
+  .input, .textarea, .select { font-size: max(16px, var(--text-md)); }
+}
 .textarea { resize: vertical; line-height: 1.6; }
 .select { cursor: pointer; appearance: none; background-image: none; padding-right: 32px; }
 .input:focus, .textarea:focus, .select:focus { outline: none; border-color: var(--primary-focus); box-shadow: 0 0 0 3px var(--primary-ring); }

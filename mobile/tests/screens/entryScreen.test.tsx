@@ -1973,6 +1973,7 @@ for (const { name, afterReveal } of [
     const screen = (mode: "visible" | "hidden") => <React.Activity mode={mode}><EntryScreen navigation={nav} /></React.Activity>;
     let root!: ReturnType<typeof TestRenderer.create>;
     let releaseRead!: () => void, rejectCleanup!: () => void;
+    let restoreStorageRead: (() => void) | undefined;
     const ownerReady = new Promise<void>(resolve => { releaseRead = resolve; });
     const cleanupReady = new Promise<void>(resolve => { rejectCleanup = resolve; });
     await act(async () => { root = TestRenderer.create(screen("visible")); });
@@ -1986,7 +1987,7 @@ for (const { name, afterReveal } of [
       const slot = (await journalDraftScope("user-1")).slot;
       const get = storage.getItem.bind(storage);
       let nextCleanup = true;
-      vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      const storageRead = vi.spyOn(storage, "getItem").mockImplementation(async key => {
         if (nextCleanup && key === slot) {
           nextCleanup = false;
           await cleanupReady;
@@ -1994,6 +1995,7 @@ for (const { name, afterReveal } of [
         }
         return get(key);
       });
+      restoreStorageRead = () => storageRead.mockRestore();
       vi.mocked(api.getUserId).mockImplementation(async () => { await ownerReady; return "user-1"; });
       await act(async () => root.update(screen("hidden")));
       await vi.waitFor(() => expect(nextCleanup).toBe(false));
@@ -2007,6 +2009,7 @@ for (const { name, afterReveal } of [
       rejectCleanup();
       await act(async () => root.unmount());
       await waitJournalDraftWrites();
+      restoreStorageRead?.();
     }
   });
 }

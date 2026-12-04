@@ -7,13 +7,15 @@
  * design system.
  */
 import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
 const navigate = vi.fn();
 
 const { BottomNav, bottomNavItems, MainShell } = await import("../src/components/BottomNav");
-const { Text } = await import("react-native");
+const { Text, View } = await import("react-native");
 const { render, textOf, touchableByLabel, pressLabel } = await import("./helpers/rtr");
+const { SafeAreaInsetsContext } = await import("./helpers/safeAreaMock");
 
 describe("BottomNav", () => {
   it("always renders all six destinations, Get help last", async () => {
@@ -49,6 +51,25 @@ describe("BottomNav", () => {
     const root = await render(<BottomNav current="none" navigation={{ navigate }} />);
     expect(textOf(root)).toContain("Today"); // renders without selection
     expect(touchableByLabel(root, "Today").props.accessibilityState).toBeUndefined();
+  });
+
+  it("moves tabs inside the bottom and lateral system safe areas", async () => {
+    let root!: ReturnType<typeof TestRenderer.create>;
+    await act(async () => {
+      root = TestRenderer.create(
+        <SafeAreaInsetsContext.Provider value={{ top: 16, left: 7, right: 9, bottom: 32 }}>
+          <BottomNav current="History" navigation={{ navigate }} />
+        </SafeAreaInsetsContext.Provider>,
+      );
+    });
+    try {
+      const bar = root.root.findAllByType(View).find(view => view.props.accessibilityRole === "tablist");
+      expect(Object.assign({}, ...bar!.props.style)).toMatchObject({
+        paddingBottom: 40, paddingLeft: 15, paddingRight: 17,
+      });
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 });
 

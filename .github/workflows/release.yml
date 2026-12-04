@@ -2,7 +2,7 @@ name: Release
 
 # The delivery pipeline (2026-09-17). CI gates every push; THIS workflow
 # ships: on a v* tag it re-runs every code-controlled release gate, builds
-# the API and backup-worker images, pushes both to GHCR (multi-arch +
+# the API, backup-worker, and database images, pushes them to GHCR (multi-arch +
 # provenance/SBOM), and opens a GitHub release seeded from the matching
 # CHANGELOG entry.
 #
@@ -88,7 +88,7 @@ jobs:
           ruff format --check .
           python -m mypy
           pip-audit -r requirements.lock.txt
-      - name: Ground-truth probe (9/9)
+      - name: Ground-truth brain probe
         working-directory: backend
         run: python probe_brain.py
       - name: Mobile test, type, crypto, and dependency gates
@@ -206,7 +206,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_DB: mindpattern_test
@@ -249,8 +249,15 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to GHCR to pull candidate images
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Write a throwaway compose environment and secret files
         # The production compose is FAIL-CLOSED on compose `secrets:` mounts
         # (2026-09-26 infra audit): .env alone is not enough — `compose up`
@@ -263,6 +270,7 @@ jobs:
         # previously died at `compose up` with no secret files on disk at all.
         run: |
           set -euo pipefail
+          umask 077
           pg_password=$(openssl rand -hex 16)
           test -n "$pg_password" || { echo "::error::openssl produced an empty secret" >&2; exit 1; }
           # Pentest 2026-09-29 (MED-1): POSTGRES_PASSWORD lives ONLY in
@@ -272,6 +280,7 @@ jobs:
           {
             echo "MINDPATTERN_API_IMAGE=${{ needs.image.outputs.api_image }}"
             echo "MINDPATTERN_BACKUP_IMAGE=${{ needs.image.outputs.backup_image }}"
+            echo "MINDPATTERN_DB_IMAGE=${{ needs.image.outputs.db_image }}"
           } > .env
           mkdir -p deploy/secrets
           for name in token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret; do
@@ -286,18 +295,13 @@ jobs:
           # Independent audit 2026-09-27: metrics token file (api
           # MINDPATTERN_METRICS_TOKEN_FILE), same no-plaintext-env chain.
           openssl rand -hex 16 > deploy/secrets/metrics_token
-          chmod 600 .env deploy/secrets/token_secret \
-            deploy/secrets/auth_token_secret deploy/secrets/totp_wrap_secret \
-            deploy/secrets/pairing_secret deploy/secrets/decoy_secret \
-            deploy/secrets/audit_mac_secret deploy/secrets/audit_mac_previous_secrets \
-            deploy/secrets/postgres_password \
-            deploy/secrets/backup_key deploy/secrets/metrics_token
+          sudo bash deploy/prepare-secret-permissions.sh application deploy/secrets
           # 2026-09-28 audit L-4: ONE value into BOTH metrics-token sinks
           # (api secret file + the monitoring stack's bearer_token_file),
           # asserted equal — same contract ci.yml's docker job enforces.
           mkdir -p deploy/monitoring
           cp deploy/secrets/metrics_token deploy/monitoring/token
-          chmod 600 deploy/monitoring/token
+          sudo bash deploy/prepare-secret-permissions.sh prometheus deploy/monitoring/token
           cmp -s deploy/secrets/metrics_token deploy/monitoring/token \
             || { echo '::error::metrics token sinks diverged' >&2; exit 1; }
       - name: Assert secret values never reach a container environment
@@ -345,8 +349,9 @@ jobs:
           echo "compose render: all credentials are non-empty file mounts and no plaintext secret is present"
       - name: Validate the digest-pinned production Compose contract
         run: |
+          ./deploy/verify-release-env.sh .env
           docker compose config --quiet
-          docker compose pull
+          docker compose --profile backups pull
       - name: Start migrated stack and assert health
         run: |
           docker compose up -d --wait
@@ -381,18 +386,16 @@ jobs:
           done
           test "$found" = 1
           restore_name="mindpattern-restore-${GITHUB_RUN_ID:-local}-${RANDOM}"
-          # Digest matches docker-compose.yml's db service (re-pinned
-          # 2026-09-26; the previous cf78e766… pin was superseded — see the
-          # deploy/README.md digest-pin inventory).
+          db_image=$(docker compose config --images db)
           docker run --rm -d --name "$restore_name" -e POSTGRES_PASSWORD=restore \
-            postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea >/dev/null
+            "$db_image" >/dev/null
           cleanup_restore() { docker rm -f "$restore_name" >/dev/null 2>&1 || true; }
           trap cleanup_restore EXIT
           for attempt in $(seq 1 20); do
-            docker exec "$restore_name" pg_isready -U postgres >/dev/null 2>&1 && break
+            docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
             sleep 1
           done
-          docker exec "$restore_name" pg_isready -U postgres >/dev/null
+          docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null
           # Authenticate and decrypt the same immutable ciphertext snapshot.
           docker compose --profile backups exec -T backup sh -ceu '
             set -- /backups/mindpattern-*.dump.enc
@@ -421,10 +424,13 @@ jobs:
       # can consume the immutable manifest-list digests rather than tags.
       api_digest: ${{ steps.api-image.outputs.digest }}
       backup_digest: ${{ steps.backup-image.outputs.digest }}
+      db_digest: ${{ steps.db-image.outputs.digest }}
       api_image: ${{ steps.image-references.outputs.api_image }}
       backup_image: ${{ steps.image-references.outputs.backup_image }}
+      db_image: ${{ steps.image-references.outputs.db_image }}
       api_repository: ${{ steps.candidate-tags.outputs.api_repository }}
       backup_repository: ${{ steps.candidate-tags.outputs.backup_repository }}
+      db_repository: ${{ steps.candidate-tags.outputs.db_repository }}
     permissions:
       contents: read
       packages: write
@@ -448,12 +454,15 @@ jobs:
           repository="${GITHUB_REPOSITORY,,}"
           api_repository="ghcr.io/$repository"
           backup_repository="ghcr.io/$repository-backup"
+          db_repository="ghcr.io/$repository-db"
           candidate="candidate-${GITHUB_RUN_ID:?missing run id}-${GITHUB_RUN_ATTEMPT:?missing run attempt}"
           {
             echo "api_tag=${api_repository}:${candidate}"
             echo "backup_tag=${backup_repository}:${candidate}"
+            echo "db_tag=${db_repository}:${candidate}"
             echo "api_repository=$api_repository"
             echo "backup_repository=$backup_repository"
+            echo "db_repository=$db_repository"
           } >> "$GITHUB_OUTPUT"
       - name: Build and push the immutable candidate API image
         id: api-image
@@ -472,9 +481,23 @@ jobs:
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backup
+          target: backup
           platforms: linux/amd64,linux/arm64
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.candidate-tags.outputs.backup_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+      - name: Build and push the immutable candidate database image
+        id: db-image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: backup
+          target: database
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ steps.candidate-tags.outputs.db_tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
@@ -502,10 +525,21 @@ jobs:
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backup
+          target: backup
           platforms: linux/amd64
           push: false
           load: true
           tags: mindpattern-backup:release-scan
+          cache-from: type=gha
+      - name: Build single-arch local database copy for scanning
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: backup
+          target: database
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: mindpattern-db:release-scan
           cache-from: type=gha
       - name: Trivy vulnerability scan of the candidate images (audit G-6)
         # 2026-09-21 audit G-6: OS-package coverage the dependency audits
@@ -514,26 +548,32 @@ jobs:
         # (final verification 2026-09-22), matching the ci.yml docker job.
         # Scans the locally-loaded single-arch copies (same layer bytes via
         # build-cache reuse) and, on tag pushes, the PUSHED immutable
-        # digests of both images via registry auth — the exact artifacts
-        # deployers pull.
+        # digests for both supported architectures via registry auth.
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          cache="$RUNNER_TEMP/mindpattern-trivy-cache"
+          mkdir -p "$cache"
           scan() {
-            echo "trivy: scanning $1"
+            echo "trivy: scanning $*"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$cache:/root/.cache/trivy" \
               -e TRIVY_USERNAME -e TRIVY_PASSWORD \
               aquasec/trivy:0.61.0@sha256:6967db29ce5294d054121e94b3cb1262de858af63b4547bb1bade66a4306f2e4 image \
               --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
-              --no-progress "$1"
+              --no-progress "$@"
           }
           scan mindpattern-api:release-scan
           scan mindpattern-backup:release-scan
+          scan mindpattern-db:release-scan
           if [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "true" ]; then
-            scan "${{ steps.candidate-tags.outputs.api_repository }}@${{ steps.api-image.outputs.digest }}"
-            scan "${{ steps.candidate-tags.outputs.backup_repository }}@${{ steps.backup-image.outputs.digest }}"
+            for platform in linux/amd64 linux/arm64; do
+              scan --image-src remote --platform "$platform" "${{ steps.candidate-tags.outputs.api_repository }}@${{ steps.api-image.outputs.digest }}"
+              scan --image-src remote --platform "$platform" "${{ steps.candidate-tags.outputs.backup_repository }}@${{ steps.backup-image.outputs.digest }}"
+              scan --image-src remote --platform "$platform" "${{ steps.candidate-tags.outputs.db_repository }}@${{ steps.db-image.outputs.digest }}"
+            done
           fi
       - name: Install cosign (keyless signing)
         # 2026-09-26 infra audit: provenance/SBOM attestation was configured
@@ -542,27 +582,31 @@ jobs:
         # identity; deploy/README.md documents verification.
         if: startsWith(github.ref, 'refs/tags/v')
         uses: sigstore/cosign-installer@c56c2d3e59e4281cc41dea2217323ba5694b171e # v3.8.0
-      - name: Sign both pushed digests (cosign keyless)
+      - name: Sign the pushed digests (cosign keyless)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           API_IMAGE: ${{ steps.candidate-tags.outputs.api_repository }}@${{ steps.api-image.outputs.digest }}
           BACKUP_IMAGE: ${{ steps.candidate-tags.outputs.backup_repository }}@${{ steps.backup-image.outputs.digest }}
+          DB_IMAGE: ${{ steps.candidate-tags.outputs.db_repository }}@${{ steps.db-image.outputs.digest }}
         run: |
           set -euo pipefail
           cosign sign --yes "$API_IMAGE"
           cosign sign --yes "$BACKUP_IMAGE"
+          cosign sign --yes "$DB_IMAGE"
       - name: Expose immutable candidate deployment image references
         id: image-references
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           API_IMAGE_REPOSITORY: ${{ steps.candidate-tags.outputs.api_repository }}
           BACKUP_IMAGE_REPOSITORY: ${{ steps.candidate-tags.outputs.backup_repository }}
+          DB_IMAGE_REPOSITORY: ${{ steps.candidate-tags.outputs.db_repository }}
           API_DIGEST: ${{ steps.api-image.outputs.digest }}
           BACKUP_DIGEST: ${{ steps.backup-image.outputs.digest }}
+          DB_DIGEST: ${{ steps.db-image.outputs.digest }}
         shell: bash
         run: |
           set -euo pipefail
-          for digest_name in API_DIGEST BACKUP_DIGEST; do
+          for digest_name in API_DIGEST BACKUP_DIGEST DB_DIGEST; do
             digest=${!digest_name}
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || {
               echo "$digest_name is not a manifest digest: $digest" >&2
@@ -571,9 +615,11 @@ jobs:
           done
           api_image="${API_IMAGE_REPOSITORY}@${API_DIGEST}"
           backup_image="${BACKUP_IMAGE_REPOSITORY}@${BACKUP_DIGEST}"
+          db_image="${DB_IMAGE_REPOSITORY}@${DB_DIGEST}"
           {
             echo "api_image=$api_image"
             echo "backup_image=$backup_image"
+            echo "db_image=$db_image"
           } >> "$GITHUB_OUTPUT"
 
   release-notes:
@@ -600,6 +646,7 @@ jobs:
         env:
           MINDPATTERN_API_IMAGE: ${{ needs.image.outputs.api_image }}
           MINDPATTERN_BACKUP_IMAGE: ${{ needs.image.outputs.backup_image }}
+          MINDPATTERN_DB_IMAGE: ${{ needs.image.outputs.db_image }}
         shell: bash
         run: |
           set -euo pipefail
@@ -611,6 +658,7 @@ jobs:
             echo "# separate owner-only env file."
             printf 'MINDPATTERN_API_IMAGE=%s\n' "$MINDPATTERN_API_IMAGE"
             printf 'MINDPATTERN_BACKUP_IMAGE=%s\n' "$MINDPATTERN_BACKUP_IMAGE"
+            printf 'MINDPATTERN_DB_IMAGE=%s\n' "$MINDPATTERN_DB_IMAGE"
           } > "$release_env"
           ./deploy/verify-release-env.sh "$release_env"
           # Keep the checksum subject path-independent. Release assets are

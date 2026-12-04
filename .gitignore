@@ -48,6 +48,7 @@ backend/data/
 
 # Monitoring scrape credential (0600, operator-created — never commit)
 deploy/monitoring/token
+deploy/monitoring/grafana/admin_password
 
 # Tool caches (local-only)
 .ruff_cache/

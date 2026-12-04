@@ -76,19 +76,21 @@ function projectFixture(root, run) {
       'tools/verify_native_release.mjs',
       fs.readFileSync(path.join(root, 'tools/verify_native_release.mjs')),
     );
-    // These two executables represent release inputs obtainable without native toolchains or registry access.
+    // These fixtures represent release inputs obtainable without native toolchains or registry access.
     write(dir, 'bin/package.json', JSON.stringify({ type: 'commonjs' }));
     const shim = (name, body) => {
       const file = write(dir, 'bin/' + name, '#!' + process.execPath + '\n' + body);
       fs.chmodSync(file, 0o700);
     };
-    shim(
-      'npx',
-      "require('node:assert/strict').deepEqual(process.argv.slice(2),['react-native','config']);console.log(process.env.LINKED || '{}')",
+    write(dir, 'node_modules/react-native/package.json', JSON.stringify({ name: 'react-native', type: 'commonjs' }));
+    write(
+      dir,
+      'node_modules/react-native/cli.js',
+      "require('node:assert/strict').deepEqual(process.argv.slice(2),['config']);console.log(process.env.LINKED || '{}')",
     );
     shim(
       'git',
-      "require('node:assert/strict').deepEqual(process.argv.slice(2),['ls-files']);console.log(process.env.TRACKED || '')",
+      "require('node:assert/strict').deepEqual(process.argv.slice(2),['ls-files','-z']);process.stdout.write((process.env.TRACKED || '').split('\\n').join('\\0') + '\\0')",
     );
     const env = {
       PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH,

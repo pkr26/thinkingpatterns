@@ -95,11 +95,12 @@ Use independent generators and frozen held-out seeds for stationary nulls
 (independent and serially correlated channels, weekday confounding,
 irregular cadence, sparse/duplicate entries, mixed tags and language).
 Run the full production update and lifecycle sequence, including candidate
-selection, correction and surfacing. Report both per-recompute and per-user
-ever-surfaced false claims over the specified monitoring horizon, with
-confidence intervals. Use at least 1,000 independent users per predeclared
-cell for the confirmatory run, after a runtime pilot; more may be needed to
-bound rare errors. Do not tune on the confirmation cells.
+selection, correction and surfacing. Report the per-recompute false-claim
+rate and the per-user probability of ever surfacing a false claim over the
+specified monitoring horizon, with confidence intervals. Use at least 1,000
+independent users per predeclared cell for the confirmatory run, after a runtime
+pilot. More may be needed to bound rare errors. Do not tune on the confirmation
+cells.
 
 Separately plant known sustained level, association and timing changes;
 measure precision, recall, delay and uncertainty calibration against the
@@ -107,6 +108,65 @@ generator's truth. Evaluate phrase-cluster precision/recall with an
 independently labeled corpus, rather than same-engine replay. Include
 negation, irony, idioms, spelling variants, code switching, unknown
 languages and truncation. Unsupported language must surface uncertainty.
+
+For a mood-chart estimator change, freeze the observation window, lag
+estimator, probability table, candidate family, and persistence rule as one
+analysis version. Run `backend/scripts/assess_mood_shift.py` on development
+and held-out cohorts to compare chart alarms with cards actually surfaced.
+The diagnostic preserves the current per-recompute thresholds and correction.
+It compares the shipped lag estimate, the estimate from the starting baseline,
+an estimate based on first differences, and the larger of the latter two.
+Each comparison uses the same simulated histories within a cohort.
+The separate replication cohort can also evaluate a lag estimate that excludes
+the newest 21 observations and a version that takes the larger of that estimate
+and the first-difference estimate.
+
+The bounded calibration experiment fits one upward probability multiplier for
+that guarded estimate on development nulls. Among the fixed grid from 1 to 256
+in half powers of two, use the smallest factor meeting both conditions at
+nominal cutoffs of .001, .003, .01, and .05. Each null cell needs a 95% upper
+bound of at most one newly alerted user per 100. The equal-weighted mean of the
+paired net differences across null cells must be at most zero. Test the fixed
+factor on a separate seed cohort with `--stage guard-check --cohort guard_holdout`.
+Use the subsequent full-pipeline result to assess candidate eligibility for
+the next study. This screen samples a small set of operating points for the
+declared nulls. Validation of the candidate's probability table and correction
+over the complete family remains a separate analysis.
+
+Use the paired per-user probability of any mood-shift card under each
+predeclared null as the primary safety endpoint. Report newly alerted and
+prevented alerts separately from the net difference. A conservative screen for
+a proposed change is a 95% upper bound of one additional alerted user per 100
+in every null regime, using the rate of newly alerted users. Evaluate changes
+in correct-direction recall and delay only alongside that safety endpoint.
+Specify how pre-existing alerts, missing observations, and missed detections
+enter the analysis. Report repeated runs on unchanged histories separately from
+runs with fresh observations. Validate the probability table for the exact estimator
+before selecting a replacement. The code screening results establish synthetic
+behavior for the declared generator and horizon. A prospective study on the
+frozen candidate must separately estimate user interpretation, false-alert
+burden, missed changes, and harms using a prespecified reference and subgroup
+plan before supporting clinical-performance claims.
+
+The December 4 paired simulations found a sensitivity and false-alert
+tradeoff. In the strong-autocorrelation holdout, taking the larger estimate
+from the baseline and first differences detected 55 of 96 planted drops
+by the card stage, up from 27 of 96. The same change raised false cards from
+0 to 4 of 96 users in the matching null. The longer-baseline alternative with
+the first-difference guard still newly alerted 25 of 1,000 users on the
+strong-autocorrelation replication null at the chart stage.
+
+Development selected a 64-fold probability multiplier for the guarded longer
+baseline. At the .001 nominal cutoff, four of 1,000 irregular daily histories
+were newly alerted in the independent null check. The 95% upper bound was
+1.024%, above the 1% criterion. At the .05 chart cutoff, detection of moderate
+drops in the irregular weekday regime fell from 723 to 433 of 1,000. The
+card-stage pilot in the same observation regime used 96 users per scenario.
+The number of users with false cards fell from 1 to 0. Correct card detections
+rose from 38 to 48 users for strong sudden drops and from 45 to 52 for strong
+gradual drops. Median delay rose by three days for both planted changes. Even
+with zero newly alerted users, the pilot's upper bound was 3.85%. These
+measurements were insufficient to select a new production estimator.
 
 Have qualified English/Spanish reviewers assess crisis-resource copy,
 question wording, score interpretation boundaries and comprehension of

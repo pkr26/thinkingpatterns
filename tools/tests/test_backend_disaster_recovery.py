@@ -31,6 +31,46 @@ def _epoch_name(age):
     return f"mindpattern-{stamp}.dump.enc"
 
 
+def test_local_backup_heartbeat_requires_the_newest_dump_sidecar(tmp_path, monkeypatch):
+    monitoring = ROOT / "deploy/monitoring"
+    dumps = tmp_path / "backup directory"
+    dumps.mkdir()
+    older = dumps / _epoch_name(120)
+    newest = dumps / _epoch_name(60)
+    for dump, age in [(older, 120), (newest, 60)]:
+        dump.write_bytes(b"synthetic ciphertext")
+        timestamp = int(datetime.now(UTC).timestamp()) - age
+        os.utime(dump, (timestamp, timestamp))
+    older.with_suffix(".enc.hmac").write_text("synthetic tag")
+    (dumps / _epoch_name(0)).mkdir()
+    monkeypatch.setenv("BACKUP_TEXTFILE_DIR", str(tmp_path))
+    monkeypatch.setenv("BACKUP_MAX_AGE_HOURS", "1")
+    heartbeat = tmp_path / "mindpattern_backup.prom"
+    for script, target in [
+        ("backup-heartbeat.sh", newest),
+        ("backup-heartbeat.sh", dumps),
+        ("check-backup-freshness.sh", dumps),
+    ]:
+        result = subprocess.run(
+            ["sh", str(monitoring / script), str(target)],
+            capture_output=True,
+            timeout=10,
+        )
+        assert result.returncode == 1
+        assert not heartbeat.exists()
+
+    newest.with_suffix(".enc.hmac").write_text("synthetic tag")
+    subprocess.run(
+        ["sh", str(monitoring / "check-backup-freshness.sh"), str(dumps)],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert heartbeat.read_text().splitlines()[-1] == (
+        f"mindpattern_backup_last_success_timestamp_seconds {int(newest.stat().st_mtime)}"
+    )
+
+
 def _freshness(tmp_path, monkeypatch, *, listing, copy_ok="1", max_age="100", list_ok=True):
     command = tmp_path / "rclone"
     command.write_text('#!/bin/sh\nprintf "%s" "$FAKE_REMOTE_LIST"\nexit "$FAKE_REMOTE_STATUS"\n')
@@ -133,23 +173,62 @@ def test_decrypt_binds_plaintext_to_quarantined_archive_identity(tmp_path):
     assert approved.stdout == content
 
 
-def test_remote_restore_rehearsal_needs_no_source_database(tmp_path, monkeypatch):
+@pytest.mark.parametrize("fetch_fails", [False, True])
+def test_remote_restore_uses_a_private_volume_without_source_database(
+    tmp_path, monkeypatch, fetch_fails
+):
     docker = tmp_path / "docker"
+    volume = tmp_path / "owned-remote-volume"
+    archive = "mindpattern-20200101T000000Z.dump.enc"
+    database_image = f"ghcr.io/fixture/fathom-db@sha256:{'a' * 64}"
     docker.write_text(
         f"#!{sys.executable}\n"
-        r"""import pathlib, re, sys
+        r"""import os, pathlib, re, shutil, subprocess, sys
 args = sys.argv[1:]
-if args[0] == 'compose':
+volume = pathlib.Path(__file__).with_name('owned-remote-volume')
+database_image = os.environ['FAKE_RESTORE_DATABASE_IMAGE']
+container_id = 'd' * 64
+if args[0] == 'volume':
+    if args == ['volume', 'create']:
+        volume.mkdir()
+        print(volume.name)
+    else:
+        assert args == ['volume', 'rm', volume.name]
+        shutil.rmtree(volume)
+elif args[0] == 'compose':
+    if args[-3:] == ['config', '--images', 'db']:
+        print(database_image)
+        raise SystemExit(0)
     if 'exec' in args or 'up' in args or '--no-deps' not in args and 'backup-offsite' not in args:
         raise SystemExit('a source service was contacted')
-    if 'backup-offsite' in args:
-        dest = pathlib.Path(args[args.index('-v') + 1].split(':')[0])
-        archive = dest / 'mindpattern-20200101T000000Z.dump.enc'
-        archive.write_bytes(b'ciphertext')
-        archive.with_suffix('.enc.hmac').write_bytes(b'tag')
-    elif 'pg_restore' not in args[-1]:
-        sys.stdout.write('fake archive stream')
+    mount = args[args.index('-v') + 1]
+    if args[-1] == 'test -w /backups':
+        assert mount == f'{volume.name}:/backups'
+        (volume / 'initialized').touch()
+    else:
+        assert mount == f'{volume.name}:/restore' and (volume / 'initialized').is_file()
+        if 'backup-offsite' in args:
+            assert 'BACKUP_OFFSITE_MODE=fetch' in args
+            if os.environ['FAKE_REMOTE_FETCH_FAILS'] == '1':
+                raise SystemExit('synthetic offsite unavailable')
+            archive = volume / 'mindpattern-20200101T000000Z.dump.enc'
+            archive.write_bytes(b'ciphertext')
+            archive.with_suffix('.enc.hmac').write_bytes(b'tag')
+            (volume / 'mindpattern-20200102T000000Z.dump.enc').write_bytes(b'incomplete')
+        elif args[-2:] == ['sh', '/restore']:
+            selected = subprocess.check_output(['sh', '-c', args[-3], 'sh', str(volume)], text=True)
+            print('/restore/' + pathlib.Path(selected).name if selected else '')
+        else:
+            assert 'FILE=mindpattern-20200101T000000Z.dump.enc' in args
+            sys.stdout.write('fake archive stream')
+elif args[0] == 'run':
+    assert os.environ['FAKE_REMOTE_FETCH_FAILS'] == '0'
+    assert args == ['run', '--rm', '-d', '-e', 'POSTGRES_PASSWORD=rehearse', database_image]
+    print(container_id)
+elif args[0] == 'rm':
+    assert args == ['rm', '-f', container_id]
 elif args[0] == 'exec':
+    assert args[1 if args[1] != '-i' else 2] == container_id
     if 'pg_restore' in args:
         sys.stdin.read()
     if 'psql' in args:
@@ -160,17 +239,29 @@ elif args[0] == 'exec':
             print('revision')
         else:
             print('1')
+else:
+    raise SystemExit(f'unexpected Docker action: {args}')
 """
     )
     docker.chmod(0o700)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_REMOTE_FETCH_FAILS", "1" if fetch_fails else "0")
+    monkeypatch.setenv("FAKE_RESTORE_DATABASE_IMAGE", database_image)
     result = subprocess.run(
         ["bash", str(BACKEND / "scripts/rehearse_restore.sh"), "--remote"],
+        check=False,
         capture_output=True,
         text=True,
         timeout=15,
     )
+    assert not volume.exists()
+    if fetch_fails:
+        assert result.returncode == 1
+        assert "off-site fetch failed" in result.stderr
+        assert "RESTORE REHEARSAL PASSED" not in result.stdout
+        return
     assert result.returncode == 0, result.stderr
+    assert f"newest backup: {archive}" in result.stdout
     assert "users: restored=1" in result.stdout
     assert "REMOTE RESTORE REHEARSAL PASSED" in result.stdout
 

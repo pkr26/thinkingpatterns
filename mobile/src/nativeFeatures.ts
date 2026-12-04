@@ -18,6 +18,7 @@ import {
   nextMeasureReminderFireTime,
 } from "./measureReminders";
 import { t } from "./strings";
+import { queueNotificationRoute } from "./notificationRoute";
 import { assertNotificationOwner, beginNotificationUpdate, runOwnedNotification, runNotificationCancellation, type NotificationOwner, type ReminderKind } from "./notificationOwnership";
 
 export interface NativeCapability {
@@ -354,7 +355,6 @@ const FALLBACK_EVENT_TYPE_PRESS = 1;
  * which is a degraded nudge, never a broken one.
  */
 export async function startNotificationPressRouting(): Promise<(() => void) | null> {
-  const { queueNotificationRoute } = await import("./notificationRoute");
   const mod = await probeAsync("@notifee/react-native");
   if (mod === null || typeof mod !== "object") return null;
   const candidate = (mod as { default?: unknown }).default ?? mod;

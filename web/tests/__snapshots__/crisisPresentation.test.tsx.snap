@@ -14,7 +14,7 @@ exports[`keeps resource actions before the unlocked plan link and submits both d
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Call 911"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "If you are in immediate danger or have already hurt yourself"
       <a className="btn" href="tel:988" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -22,7 +22,7 @@ exports[`keeps resource actions before the unlocked plan link and submits both d
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Call or text 988"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "988 Suicide & Crisis Lifeline — call 988 or text it, any time"
       <a className="btn" href="sms:741741?body=HOME" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -30,7 +30,7 @@ exports[`keeps resource actions before the unlocked plan link and submits both d
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Text HOME to 741741"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Crisis Text Line — text conversation with a trained counselor"
       <a className="btn" href="https://988lifeline.org/chat" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -39,7 +39,7 @@ exports[`keeps resource actions before the unlocked plan link and submits both d
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Chat online at 988lifeline.org"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "The same lifeline, in your browser — no phone call needed"
       <a className="btn" href="https://findahelpline.com" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -48,7 +48,7 @@ exports[`keeps resource actions before the unlocked plan link and submits both d
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Open findahelpline.com"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Outside the US: findahelpline.com lists local, free services in your country."
     <div className="stack" style={"gap":"var(--space-2)"}>
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -80,7 +80,7 @@ exports[`renders accessible public resource actions and support copy in en witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Call 911"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "If you are in immediate danger or have already hurt yourself"
       <a className="btn" href="tel:988" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -88,7 +88,7 @@ exports[`renders accessible public resource actions and support copy in en witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Call or text 988"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "988 Suicide & Crisis Lifeline — call 988 or text it, any time"
       <a className="btn" href="sms:741741?body=HOME" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -96,7 +96,7 @@ exports[`renders accessible public resource actions and support copy in en witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Text HOME to 741741"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Crisis Text Line — text conversation with a trained counselor"
       <a className="btn" href="https://988lifeline.org/chat" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -105,7 +105,7 @@ exports[`renders accessible public resource actions and support copy in en witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Chat online at 988lifeline.org"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "The same lifeline, in your browser — no phone call needed"
       <a className="btn" href="https://findahelpline.com" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -114,7 +114,7 @@ exports[`renders accessible public resource actions and support copy in en witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Open findahelpline.com"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Outside the US: findahelpline.com lists local, free services in your country."
     <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
       "Talking to a real person helps. These services are confidential, subject to each service's privacy, safety, emergency, and legal policies."
@@ -139,7 +139,7 @@ exports[`renders accessible public resource actions and support copy in es witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Llamar al 911"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Si está en peligro inmediato o ya se ha hecho daño"
       <a className="btn" href="tel:988" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -147,7 +147,7 @@ exports[`renders accessible public resource actions and support copy in es witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Llame o envíe un mensaje de texto al 988"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "988 Suicide & Crisis Lifeline — llame al 988 o envíe un mensaje de texto, a cualquier hora"
       <a className="btn" href="sms:741741?body=HOME" style={"justifyContent":"flex-start","textDecoration":"none"}>
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -155,7 +155,7 @@ exports[`renders accessible public resource actions and support copy in es witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Envíe HOME por mensaje de texto al 741741"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Crisis Text Line — conversación por mensaje de texto con una persona consejera capacitada"
       <a className="btn" href="https://988lifeline.org/chat" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -164,7 +164,7 @@ exports[`renders accessible public resource actions and support copy in es witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Chatear en 988lifeline.org"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "La misma línea de ayuda, en su navegador — sin necesidad de llamar"
       <a className="btn" href="https://findahelpline.com" rel="noreferrer" style={"justifyContent":"flex-start","textDecoration":"none"} target="_blank">
         <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
@@ -173,7 +173,7 @@ exports[`renders accessible public resource actions and support copy in es witho
         <span className="stack" style={"gap":0,"textAlign":"left"}>
           <span>
             "Abrir findahelpline.com"
-          <span style={"fontSize":12,"fontWeight":600,"opacity":0.85}>
+          <span style={"fontSize":12,"fontWeight":600}>
             "Fuera de EE. UU.: findahelpline.com enumera servicios locales y gratuitos en su país."
     <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
       "Hablar con una persona real ayuda. Estos servicios son confidenciales, sujetos a las políticas de privacidad, seguridad, emergencias y obligaciones legales de cada servicio."

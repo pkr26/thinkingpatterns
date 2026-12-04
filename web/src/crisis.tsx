@@ -22,7 +22,7 @@ function CrisisAction(props: { href: string; label: string; detail: string; exte
       <Icon name={props.external ? "search" : "phone"} size={17} />
       <span className="stack" style={{ gap: 0, textAlign: "left" }}>
         <span>{props.label}</span>
-        <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.85 }}>{props.detail}</span>
+        <span style={{ fontSize: 12, fontWeight: 600 }}>{props.detail}</span>
       </span>
     </a>
   );

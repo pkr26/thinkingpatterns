@@ -28,13 +28,10 @@
 #   docker compose -f docker-compose.yml -f deploy/backup-offsite/docker-compose.yml \
 #     --profile backups --profile backups-offsite up -d backup backup-offsite
 #
-# The rclone image below is pinned in the same repo:tag@sha256:... form as
-# the release contract (2026-09-22, audit G-7/NEW-4) — including a TAG
-# REPAIR: the previously referenced rclone/rclone:v1.69.1 DOES NOT EXIST
-# on Docker Hub (rclone tags are unprefixed; 1.69.1 and v1.69-stable exist,
-# v1.69.1 does not), a latent PULL-TIME failure no render-only check could
-# see — `up` would have failed only at the moment the overlay was first
-# needed. Upgrades are DELIBERATE re-pins of tag AND digest together:
+# The digest pins upstream rclone v1.77.0-beta.10869.2884f218a on Alpine
+# 3.25.0 with the Go 1.27.4 security fixes. The production copy, freshness,
+# and fetch scripts passed against a disposable S3 store with this digest.
+# Upgrades require a deliberate re-pin of the tag and digest together:
 #   docker buildx imagetools inspect rclone/rclone:<new-tag>
 #   image: rclone/rclone:<new-tag>@sha256:<64-hex>
 # `bash ../monitoring/verify.sh --production` asserts the @sha256 half, and
@@ -42,7 +39,11 @@
 services:
   backup-offsite:
     profiles: ["backups-offsite"]
-    image: rclone/rclone:1.69.1@sha256:600f51856285df1ae5d91c8bb2682cbbe31bf109ebeeef9ecead6ca8c0ff6138
+    image: rclone/rclone:beta@sha256:72b04b2794ceb267d5beec937a3a804cdfa526cc9ce155933075a0950dc3d406
+    # Match the backup worker's postgres UID/GID on the pinned Alpine image
+    # to read its owner-only ciphertext. Only this service mounts the INI.
+    user: "70:70"
+    group_add: ["46005"]
     environment:
       # rclone remote:destination spec, e.g. s3-offsite:mindpattern/backups
       # (the remote must exist in the mounted rclone_config secret).
@@ -58,6 +59,7 @@ services:
       # Points both the entrypoint and the healthcheck at the config file
       # the entrypoint writes.
       RCLONE_CONFIG: /config/rclone.conf
+      XDG_CACHE_HOME: /tmp
     secrets:
       - rclone_config
     volumes:
@@ -164,7 +166,7 @@ services:
 
 # The S3-credential rclone INI as a mounted secret file (2026-09-26 infra
 # audit): copy deploy/secrets/rclone_config.example to rclone_config, fill
-# the remote, chmod 600. Compose resolves `secrets: file:` eagerly, so a
+# the remote, then use deploy/prepare-secret-permissions.sh offsite. A
 # missing file fails `up` for THIS overlay only when it is actually used.
 secrets:
   rclone_config:

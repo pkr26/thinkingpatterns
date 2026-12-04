@@ -5,18 +5,17 @@
 #
 # The base compose file intentionally contains no source builds so a
 # production deployment can only consume release-image references.  These
-# two `build` stanzas are therefore kept in a separate, explicit overlay.
-# `.env` still needs the two image variables because Compose expands the base
-# file before it applies this overlay; use the local tags shown in README.md.
+# build stanzas are therefore kept in a separate, explicit overlay.
+# `.env` still needs the image variables because Compose expands the base
+# file before it applies this overlay. Use the local tags in deploy/README.md.
 services:
   api:
     build:
       context: ./backend
     image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to mindpattern-api:local for the development overlay}
     # VOICE_PLAN (2026-09-29): dev parity for the S3 audio store — point the
-    # API at the MinIO service below. The bucket is created lazily by hand
-    # (mc mb) or by your provisioning; the local-dir fallback still works
-    # without any of this.
+    # API at the MinIO service below. Create the bucket with an S3 client
+    # or your provisioning. The local-dir fallback is also available.
     environment:
       MINDPATTERN_AUDIO_ENABLED: "true"
       MINDPATTERN_AUDIO_BUCKET: mindpattern-audio-dev
@@ -33,9 +32,16 @@ services:
     depends_on:
       - audio-minio
 
+  db:
+    build:
+      context: ./backup
+      target: database
+    image: ${MINDPATTERN_DB_IMAGE:?set MINDPATTERN_DB_IMAGE to mindpattern-db:local for the development overlay}
+
   backup:
     build:
       context: ./backup
+      target: backup
     image: ${MINDPATTERN_BACKUP_IMAGE:?set MINDPATTERN_BACKUP_IMAGE to mindpattern-backup:local for the development overlay}
 
   # S3-compatible scratch object store for kept voice recordings in dev
@@ -43,11 +49,8 @@ services:
   # points MINDPATTERN_AUDIO_BUCKET at a real, dedicated bucket with
   # least-privilege IAM credentials supplied via compose secrets.
   audio-minio:
-    # The former Docker Hub release was removed upstream and clean CI runners
-    # could not pull it. This current Chainguard MinIO index was pulled and
-    # smoke-tested on both the S3 readiness endpoint and a named /data volume;
-    # the digest makes the otherwise-moving free `latest` channel immutable.
-    image: cgr.dev/chainguard/minio:latest@sha256:4cf4831a2bbcf13ddca09c1cbcc9faff716dd3c4247e0babc32864b8ee8e0034
+    build:
+      context: ./deploy/minio
     command: server /data --console-address ":9001"
     ports:
       - "127.0.0.1:9000:9000"
@@ -55,6 +58,9 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
+      # Public fixture key for this loopback-only store. The API requests
+      # SSE-S3 for retained audio, which requires a MinIO KMS key.
+      MINIO_KMS_SECRET_KEY: "fathom-dev-audio:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     volumes:
       - audio-minio-data:/data
     healthcheck:

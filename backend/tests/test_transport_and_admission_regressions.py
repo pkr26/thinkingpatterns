@@ -87,6 +87,7 @@ def test_cors_method_surface_and_limiter_budgets():
     cors = [mw for mw in app.user_middleware if mw.cls is CORSMiddleware][0]
     assert cors.kwargs["allow_methods"] == [
         "GET",
+        "HEAD",
         "POST",
         "PUT",
         "PATCH",

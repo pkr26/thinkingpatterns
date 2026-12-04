@@ -25,7 +25,7 @@
 #                          mtime is also written as the node_exporter
 #                          textfile heartbeat via backup-heartbeat.sh
 #
-# Exit codes: 0 fresh, 1 stale/missing/unauthenticated, 2 misconfiguration.
+# Exit codes: 0 fresh pair, 1 stale or incomplete pair, 2 misconfiguration.
 # Full HMAC verification (not just sidecar presence) happens in the restore
 # rehearsal: bash backend/scripts/rehearse_restore.sh.
 set -eu
@@ -57,8 +57,14 @@ if [ -z "$dir" ] || [ ! -d "$dir" ]; then
   exit 2
 fi
 
-# Newest encrypted dump by mtime (names are service-controlled, no spaces).
-newest=$(ls -1t "$dir"/mindpattern-*.dump.enc 2>/dev/null | head -n 1 || true)
+# Select only dump files and preserve the path as a single value.
+newest=
+for dump in "$dir"/mindpattern-*.dump.enc; do
+  [ -f "$dump" ] || continue
+  if [ -z "$newest" ] || find "$dump" -newer "$newest" -print | grep -q .; then
+    newest=$dump
+  fi
+done
 if [ -z "$newest" ]; then
   echo "check-backup-freshness: STALE — no mindpattern-*.dump.enc in $dir (has the backups profile ever run?)" >&2
   exit 1
@@ -66,15 +72,15 @@ fi
 
 # A newest dump without its HMAC sidecar is not a restorable backup
 # (backup/README.md: a missing or mismatched .hmac is a hard stop).
-if [ ! -f "$newest.hmac" ]; then
-  echo "check-backup-freshness: STALE — newest dump $(basename "$newest") has no .hmac integrity sidecar" >&2
+if [ ! -s "$newest" ] || [ ! -f "$newest.hmac" ] || [ ! -s "$newest.hmac" ]; then
+  echo "check-backup-freshness: STALE — newest dump $(basename "$newest") or its .hmac integrity sidecar is missing or empty" >&2
   exit 1
 fi
 
 # -mmin -N = modified less than N minutes ago. Supported by GNU, BusyBox and
 # BSD find; avoids the GNU/BSD `stat` format split for the decision itself.
 if find "$newest" -mmin "-$max_age_min" 2>/dev/null | grep -q .; then
-  echo "check-backup-freshness: OK — newest authenticated dump $(basename "$newest") is younger than ${max_age_h}h ($dir)"
+  echo "check-backup-freshness: OK — newest dump $(basename "$newest") has its sidecar and is younger than ${max_age_h}h ($dir)"
   if [ -n "${BACKUP_TEXTFILE_DIR:-}" ]; then
     if ! "$SCRIPT_DIR/backup-heartbeat.sh" "$newest"; then
       # The freshness verdict stands; a failed textfile write must be loud
@@ -86,5 +92,5 @@ if find "$newest" -mmin "-$max_age_min" 2>/dev/null | grep -q .; then
   exit 0
 fi
 
-echo "check-backup-freshness: STALE — newest authenticated dump $(basename "$newest") is older than ${max_age_h}h ($dir)" >&2
+echo "check-backup-freshness: STALE — newest dump $(basename "$newest") is older than ${max_age_h}h ($dir)" >&2
 exit 1

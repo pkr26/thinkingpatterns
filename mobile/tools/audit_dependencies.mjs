@@ -1,6 +1,6 @@
 /**
- * Fail closed on every npm advisory except the two exact advisory roots whose
- * installed source is repaired by the reviewed, hash-pinned backports.
+ * Fail closed on every npm advisory except the exact advisory root repaired
+ * by the reviewed, hash-pinned braces backport.
  *
  * npm's v2 report represents propagated findings with string `via` edges
  * (package A -> package B -> advisory object). Every reported node is walked
@@ -17,7 +17,6 @@ const scriptPath = realpathSync(fileURLToPath(import.meta.url));
 
 export const ALLOWED_ADVISORIES = new Map([
   ["https://github.com/advisories/GHSA-vfj7-8cjw-p6xm", "braces"],
-  ["https://github.com/advisories/GHSA-86w9-cpqp-85rv", "node-forge"],
 ]);
 
 function isObject(value) {

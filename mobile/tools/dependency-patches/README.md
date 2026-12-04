@@ -6,32 +6,22 @@ replacement source file. A patch can also list the exact SHA-256 of a previously
 installed revision for upgrades. Unknown source, damaged artifacts, or a version
 change fail installation until reviewed. Re-running is idempotent.
 
-These are proposed upstream fixes, **not published or merged releases**:
+The `braces@3.0.3` backport caps nesting at 100 in the parser and recursive
+AST walkers, including parentheses and direct AST inputs. The original MIT
+license accompanies the patched source. [Upstream pull request 72](https://github.com/micromatch/braces/pull/72)
 
-- `braces@3.0.3`: [upstream PR 72](https://github.com/micromatch/braces/pull/72),
-  commits from `d0d575e55e74a4e0218e5248fafb79efc3e54ebb` through `28d440b5dd449dbf1fe6f3506cf94ecca4d02660`, applies the parser and all recursive AST walkers' nesting
-  cap of 100. Includes parentheses and direct AST inputs. Original MIT
-  license is retained next to the source.
-- `node-forge@1.4.0`: [upstream PR 1152, commit ceba344](https://github.com/digitalbazaar/forge/pull/1152/commits/ceba34402e329f0365134f23fe19898756527d65),
-  requires the nested DigestAlgorithm sequence to contain exactly an OID
-  plus an optional NULL. It uses the existing ASN.1 validator and changes
-  no signature algorithms. Original BSD/GPL licensing is retained.
+The dependency lock uses `node-forge@1.4.4` for Expo CLI certificate tooling.
+The dependency verification still exercises strict DigestAlgorithm parsing.
 
 Run `npm run verify:dependency-patches` after installation. It exercises
 deeply nested patterns, direct ASTs, normal globs, normal RSA signatures,
 optional-NULL DigestAlgorithm inputs, and deliberately signed malformed
 DigestAlgorithm structures that the unpatched verifier accepts.
 
-The npm registry currently reports no patched releases for
-[braces GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
-and [forge GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv).
-**Package versions stay unchanged; raw `npm audit` remains red.** This is a
-tested local mitigation, not suppression or a claim that registry advisories
-are gone. CI/release runs `npm run audit:dependencies`: it first verifies the
-exact patched bytes and attack regressions, then parses the registry report
-and permits only these two advisory URLs. Any unrelated advisory or audit
-service failure remains a hard failure. Remove the allowlist and backports
-only after reviewing fixed upstream releases and re-running all checks.
+`npm run audit:dependencies` checks the patched bytes, exercises the regression
+suite and parses the registry report. It permits only the exact advisory for the
+reviewed [braces backport](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).
+Unrelated advisories and registry failures fail the check.
 
 Reachability: braces handles trusted project/tooling glob inputs through
 Metro/React Native CLI; forge is Expo CLI certificate/code-signing tooling.
@@ -65,6 +55,11 @@ the additional source artifact. Removing stale provider groups also supports
 Xcode references whose visible name is derived from their path. Reconfiguring
 a saved Xcode target keeps one Expo Debug or Release compilation condition
 and preserves the target’s other Swift compiler arguments.
+
+The `react-native-quick-crypto@1.1.7` iOS patch uses CocoaPods' target source
+root in compiler and header settings. The app keeps the renamed OpenSSL symbol
+prefix and pinned binary, and CocoaPods can reproduce the same spec checksum
+across checkout directories.
 
 With the iOS Gemfile dependencies installed, run
 `npm run verify:dependency-patches:ios`. Its real Xcodeproj regression checks

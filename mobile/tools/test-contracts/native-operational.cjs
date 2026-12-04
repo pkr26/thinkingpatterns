@@ -22,15 +22,17 @@ exports.flows = {
         assert.deepEqual(trial.failed, ['react-native-keychain is a direct dependency']);
       }
       fs.writeFileSync(pkg, original);
-      const command = path.join(dir, 'bin/npx'),
+      const command = path.join(dir, 'node_modules/react-native/cli.js'),
         active = fs.readFileSync(command);
       fs.writeFileSync(
         command,
-        '#!' + process.execPath + '\nconsole.log(process.env.LINKED);process.exitCode=1;',
+        'console.log(process.env.LINKED);process.exitCode=1;',
       );
       const failed = invoke();
       assert.deepEqual(failed.failed, ['react-native-keychain autolinking']);
       assert.equal(failed.result.status, 1);
+      fs.unlinkSync(command);
+      assert.deepEqual(invoke().failed, ['react-native-keychain autolinking']);
       fs.writeFileSync(command, active);
       for (const name of ['ios', 'android']) {
         const actual = path.join(dir, name),
@@ -58,6 +60,7 @@ exports.git = {
         'release-signing.jks',
         'prod.P12',
         'other.pfx',
+        'distribution/Autorización móvil.p12',
         'private.mobileprovision',
         'local.keystore',
         'android/keystore.properties',

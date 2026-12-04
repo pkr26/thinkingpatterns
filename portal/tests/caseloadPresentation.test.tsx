@@ -107,7 +107,16 @@ const provider=vi.mocked(await import("../src/crypto"));
 const {render,flush,textOf,press}=await import("./helpers/rtr");
 const {act, StrictMode}=await import("react");
 const session={username:"drportal",userId:"therapist-1",noteKey:new Uint8Array(32),noteKeyV2:new Uint8Array(32),privateKey:{} as CryptoKey,publicKeyB64:"public"};
-const row=(id:string,name:string,date:string,extra:Partial<import("../src/api").Patient>={}):import("../src/api").Patient=>({user_id:id,username:name,status:"active",granted_at:date,revoked_at:null,ephemeral_pub:"public",wrapped_key:"sealed",summary_blob:"summary",summary_eph_pub:"public",summary_updated_at:"2026-09-30T00:00:00Z",...extra});
+function row(
+  id: string, name: string, date: string, extra: Partial<import("../src/api").Patient> = {},
+): import("../src/api").Patient {
+  return {
+    user_id: id, username: name, status: "active", granted_at: date, revoked_at: null,
+    ephemeral_pub: "public", wrapped_key: "sealed", summary_blob: "summary", summary_eph_pub: "public",
+    summary_updated_at: new Date(2026, 8, 29, 17).toISOString(),
+    ...extra,
+  };
+}
 const patients=[row("a","Zulu","2026-09-02",{share_voice:true}),row("b","Alpha","2026-09-04",{share_voice:false}),row("c","Middle","2026-09-03"),row("d","Dormant","2026-09-01",{status:"revoked",revoked_at:null,share_voice:true})];
 const output=(root:Awaited<ReturnType<typeof render>>,name:string)=>expect(publicSurface(root.toJSON())).toMatchSnapshot(name);
 beforeEach(()=>{vi.clearAllMocks();resetScanConfirmation();window.sessionStorage.clear();window.localStorage.clear();vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-10-05T00:00:00Z"));

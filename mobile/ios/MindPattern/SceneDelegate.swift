@@ -15,6 +15,10 @@ final class SceneDelegate: ExpoAppSceneDelegate {
       preconditionFailure("The application must initialize its React Native window before connecting a scene.")
     }
 
+    attach(applicationWindow, to: windowScene)
+  }
+
+  func attach(_ applicationWindow: UIWindow, to windowScene: UIWindowScene) {
     window = applicationWindow
     applicationWindow.windowScene = windowScene
     applicationWindow.frame = windowScene.coordinateSpace.bounds

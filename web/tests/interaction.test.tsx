@@ -165,30 +165,30 @@ describe("Dialog focus management", () => {
     act(() => root!.unmount());
   });
 
-  it("inerts the background but never the dialog itself (live-E2E regression)", () => {
-    // Real shape: the dialog renders INSIDE #app-content alongside the
-    // view. The naive inert-on-#app-content approach muted the dialog's
-    // own focusables — initial focus silently stopped moving in.
-    const main = document.createElement("main");
-    main.id = "app-content";
-    const view = document.createElement("div");
-    view.innerHTML = "<button type='button'>background action</button>";
-    main.appendChild(view);
-    document.body.appendChild(main);
+  it("temporarily inerts the entire background, including the header and skip link", () => {
     render(
-      <Dialog title="Help" onClose={() => undefined}>
-        <a href="tel:988">Call or text 988</a>
-        <button type="button">close</button>
-      </Dialog>,
+      <>
+        <a href="#app-content" className="skip-link">Skip to content</a>
+        <header><button type="button">Get help</button></header>
+        <main id="app-content">
+          <div className="view"><button type="button">Background action</button></div>
+          <section inert>Already inactive</section>
+          <Dialog title="Help" onClose={() => undefined}>
+            <a href="tel:988">Call or text 988</a>
+            <button type="button">Close</button>
+          </Dialog>
+        </main>
+      </>,
     );
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(view.hasAttribute("inert")).toBe(true);
-    expect(dialog.hasAttribute("inert")).toBe(false);
-    // Focus DID move into the dialog despite the inerted sibling.
+    const dialog = container!.querySelector('[role="dialog"]')!;
+    const background = [...container!.querySelectorAll(".skip-link, header, .view")];
+    const previouslyInert = container!.querySelector("section")!;
+    expect(background.every((element) => element.hasAttribute("inert"))).toBe(true);
+    expect(dialog.closest("[inert]")).toBeNull();
     expect(dialog.contains(document.activeElement)).toBe(true);
     act(() => root!.unmount());
-    expect(view.hasAttribute("inert")).toBe(false);
-    main.remove();
+    expect(background.some((element) => element.hasAttribute("inert"))).toBe(false);
+    expect(previouslyInert.hasAttribute("inert")).toBe(true);
   });
 
   it("survives a parent re-render with a NEW onClose identity (regression)", () => {
@@ -469,6 +469,16 @@ describe("crisisSmsLink platform dialect", () => {
     const sms = [...container!.querySelectorAll("a")].find((a) => a.getAttribute("href")?.startsWith("sms:"));
     expect(sms).toBeDefined();
     expect(sms!.getAttribute("href")).toBe("sms:741741?body=HOME");
+  });
+
+  it("uses full-strength button ink for crisis resource instructions", () => {
+    render(<CrisisCard onClose={() => undefined} />);
+    const details = [...container!.querySelectorAll<HTMLElement>("a.btn > .stack > span:nth-child(2)")];
+    expect(details).toHaveLength(5);
+    for (const detail of details) {
+      expect(detail.textContent?.trim()).toBeTruthy();
+      expect(Number(getComputedStyle(detail).opacity || 1)).toBe(1);
+    }
   });
 });
 

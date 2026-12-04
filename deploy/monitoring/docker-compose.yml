@@ -2,10 +2,9 @@
 # (deploy/README.md): the production docker-compose.yml consumes only the
 # immutable @sha256 release references from the release env asset, and these
 # services are opted into separately. Since 2026-09-22 (audit G-7/NEW-4)
-# every image below is pinned in the same repo:tag@sha256:... form as that
-# contract, resolved from the registry and held HERE rather than in a
-# release asset — operator tooling must not weaken the bar, and a re-pull
-# now reproduces the exact bytes forever. Upgrades are therefore DELIBERATE
+# upstream images are pinned in the same repo:tag@sha256:... form as that
+# contract. Grafana is assembled from two pinned upstream images for the
+# optional monitoring stack. Upgrades are deliberate
 # re-pins: resolve the new tag's digest (README.md here, "Digest pinning" —
 # docker buildx imagetools inspect / docker manifest inspect, or the Docker
 # Hub tags API), replace tag AND digest together, and run
@@ -35,7 +34,7 @@ services:
   # S1/S2 pages land is an operator decision; the example routes by the
   # INCIDENT_RUNBOOK severities).
   alertmanager:
-    image: prom/alertmanager:v0.28.0@sha256:d5155cfac40a6d9250ffc97c19db2c5e190c7bc57c6b67125c94903358f8c7d8
+    image: prom/alertmanager:main@sha256:9fecca9cb3fc02dc0a49bbfb6d42c63037e4fafbb48243254fc2c019828e2c13
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
@@ -48,10 +47,10 @@ services:
         max-size: "10m"
         max-file: "3"
     profiles: ["monitoring"]
+    group_add: ["46006"] # receiver configuration, which can contain credentials
     configs:
       - source: alertmanager_config
         target: /etc/alertmanager/alertmanager.yml
-        mode: 0444
     volumes:
       - alertmanager_data:/alertmanager
     networks: [internal]
@@ -74,10 +73,9 @@ services:
     # or a temporary loopback publish to inspect silences at 127.0.0.1:9093.
 
   prometheus:
-    # Pinned 2026-09-22 (audit G-7/NEW-4): repo:tag@sha256 — v3.x line.
-    # Re-pin deliberately (README.md here, "Digest pinning"); verify.sh
-    # --production (and CI's monitoring-verify job) fail a dropped digest.
-    image: prom/prometheus:v3.4.1@sha256:9abc6cf6aea7710d163dbb28d8eeb7dc5baef01e38fa4cd146a406dd9f07f70d
+    # This digest includes the Go dependency security update. Switch back
+    # to a stable tag when its digest contains the update.
+    image: prom/prometheus:main@sha256:fe2a0cb67e7bb7c60c15fee3e0bf17e019a8ce582338cc8224a5cf394286aa09
     # G-4 (2026-09-21 audit): the production hardening quartet,
     # applied to the operator tooling too — these containers join
     # the production network and read its metrics.
@@ -93,6 +91,7 @@ services:
         max-size: "10m"
         max-file: "3"
     profiles: ["monitoring"]
+    group_add: ["46004"] # Prometheus-only copy of the scrape bearer
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -108,8 +107,6 @@ services:
     configs:
       - source: metrics_token
         target: /etc/prometheus/metrics-token
-        # Read-only content mount; the HOST file must stay 0600/owner-only.
-        mode: 0444
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -139,10 +136,8 @@ services:
     # (loopback only — same rule as the api service in the production file).
 
   grafana:
-    # Pinned 2026-09-22 (audit G-7/NEW-4): repo:tag@sha256. Re-pin
-    # deliberately (README.md here, "Digest pinning"); verify.sh
-    # --production (and CI's monitoring-verify job) fail a dropped digest.
-    image: grafana/grafana:12.0.0@sha256:263cbefd5d9b179893c47c415daab4da5c1f3d6770154741eca4f45c81119884
+    build:
+      context: ./grafana-image
     # G-4 (2026-09-21 audit): the production hardening quartet,
     # applied to the operator tooling too — these containers join
     # the production network and read its metrics.
@@ -163,12 +158,22 @@ services:
         max-size: "10m"
         max-file: "3"
     profiles: ["monitoring"]
+    group_add: ["46007"]
+    secrets:
+      - grafana_admin_password
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        test -r /run/secrets/grafana_admin_password && test -s /run/secrets/grafana_admin_password ||
+          { echo 'Grafana admin password file is missing, unreadable, or empty' >&2; exit 1; }
+        exec /run.sh
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      # Fail closed like the rest of the stack: Grafana defaults to
-      # admin/admin, which must never reach a listening socket.
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD (openssl rand -base64 24) in the owner-only secrets file}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # The verified Prometheus plugin is already present in the image.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     volumes:
       # Dashboards as code (2026-09-21 audit workstream 6 follow-up): the
       # datasource AND a dashboard provider are provisioned read-only, and
@@ -188,11 +193,9 @@ services:
     mem_limit: 512M
     cpus: 0.5
     pids_limit: 256
-    # 2026-09-28 audit: /api/health is Grafana's documented health endpoint
-    # (no auth required, answers {"database":"ok"}). wget, not curl — the
-    # Ubuntu-based image ships no curl.
+    # The pinned Ubuntu-based image ships curl.
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health || exit 1"]
+      test: ["CMD", "curl", "--fail-early", "-fsS", "http://127.0.0.1:3000/api/health", "http://127.0.0.1:3000/public/plugins/prometheus/plugin.json"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -202,10 +205,7 @@ services:
     # Uptime probe of /readyz (default-on — see the profile note below) AND
     # the opt-in TLS cert-expiry probe (the `tls` module; enable its scrape
     # job in prometheus.yml together with real public hostnames).
-    # Pinned 2026-09-22 (audit G-7/NEW-4): repo:tag@sha256. Re-pin
-    # deliberately (README.md here, "Digest pinning"); verify.sh
-    # --production (and CI's monitoring-verify job) fail a dropped digest.
-    image: prom/blackbox-exporter:v0.25.0@sha256:b04a9fef4fa086a02fc7fcd8dcdbc4b7b35cc30cdee860fdc6a19dd8b208d63e
+    image: prom/blackbox-exporter:master@sha256:8b002c7b5c5b9822ee814ce3bc3d1592c70e3ee16bcc843676fba4a99ec54e1c
     # G-4 (2026-09-21 audit): the production hardening quartet,
     # applied to the operator tooling too — these containers join
     # the production network and read its metrics.
@@ -236,11 +236,9 @@ services:
     mem_limit: 96M
     cpus: 0.5
     pids_limit: 256
-    # 2026-09-28 audit: the exporter's own landing page on :9111 — if the
-    # probe process itself is wedged, Prometheus's probe_success failures
-    # should read alongside a red `docker compose ps`, not instead of it.
+    # Monitor the same exporter port that Prometheus scrapes.
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9111/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9115/ || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -252,10 +250,7 @@ services:
     # mindpattern-node scrape job in prometheus.yml and the
     # mindpattern-host alert group in alerts.yml:
     #   --profile monitoring --profile node up -d
-    # Pinned 2026-09-26 (resolved from the Docker Hub registry API, the
-    # same flow as README.md here, "Digest pinning"): repo:tag@sha256,
-    # v1.9.x multi-arch manifest list.
-    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     # G-4 (2026-09-21 audit) quartet, like its siblings. The HOST root
     # filesystem is mounted read-only at /host and the path flags below
     # point every collector at it — inside the container the exporter sees
@@ -316,7 +311,7 @@ networks:
 # The /metrics bearer token, mounted at /etc/prometheus/metrics-token for
 # prometheus.yml's bearer_token_file. NOT committed: create it by hand from
 # the same value the api service uses (README.md here, "Token wiring"):
-#   umask 077 && printf '%s' "$MINDPATTERN_METRICS_TOKEN" > token
+# Prepare the 0640 host files with ../prepare-secret-permissions.sh.
 # A missing file fails `docker compose up` eagerly (fail closed).
 configs:
   metrics_token:
@@ -327,6 +322,10 @@ configs:
   # silently absent.
   alertmanager_config:
     file: ./alertmanager/alertmanager.yml
+
+secrets:
+  grafana_admin_password:
+    file: ${MINDPATTERN_GRAFANA_ADMIN_PASSWORD_FILE:-./grafana/admin_password}
 
 volumes:
   prometheus_data: {}

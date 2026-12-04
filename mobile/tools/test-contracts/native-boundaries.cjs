@@ -116,7 +116,12 @@ exports.androidRelease = {
       ),
       ...tokenCases(
         'android/app/proguard-rules.pro',
-        ['-dontobfuscate'],
+        [
+          '-dontobfuscate',
+          'androidx.work.impl.WorkDatabase_Impl',
+          'app.notifee.core.database.NotifeeCoreDatabase_Impl',
+          'public <init>();',
+        ],
         'Android R8 minification',
       ),
       ...tokenCases(

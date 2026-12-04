@@ -50,7 +50,16 @@ function systemPrefersDark(): boolean {
 /** Apply a preference to the document (no-op outside the DOM). */
 export function applyThemePref(pref: ThemePref): void {
   if (typeof document === "undefined") return;
-  document.documentElement.dataset.theme = resolveTheme(pref, systemPrefersDark());
+  const root = document.documentElement;
+  const theme = resolveTheme(pref, systemPrefersDark());
+  if (root.dataset.theme !== theme) {
+    // Apply foreground and background together. Interpolating between
+    // opposite palettes can temporarily leave visible controls illegible.
+    root.dataset.themeChanging = "";
+    root.dataset.theme = theme;
+    void root.offsetWidth;
+    delete root.dataset.themeChanging;
+  }
   notifyPaletteChanged();
 }
 

@@ -1,4 +1,5 @@
-# Optional overlay for planned rotation. The previous key is read-only.
+# Optional overlay for planned rotation. Reapply the API reader group with
+# deploy/prepare-secret-permissions.sh when installing this read-only key.
 services:
   api:
     environment:

@@ -25,7 +25,7 @@ task in [security residuals](SECURITY_RESIDUALS.md).
 | `sense_making` | "your writing has leaned more on sense-making words" | causal+insight word density per day (LIWC-style dictionary), recent vs your earlier norm (Welch's t + density gates) | rising causal/insight word use tracks benefit in expressive writing: Pennebaker & Francis 1996; Campbell & Pennebaker 2003; Hevey 2014 |
 | `activity_diversity` | "the variety in your tagged activities has narrowed/widened" | weekly Shannon entropy over activity tags with **Miller–Madow bias correction** (raw plug-in entropy under-estimates by more than the effect gate), low-volume weeks excluded (≥2 tagged days and ≥2 distinct tags to count), recent vs earlier weeks (≥4 weekly observations per side; Welch's t + change gate); both directions surface | variety of pleasant activities tracks symptoms: Ong et al. 2023; Miller 1955/Madow (bias correction) |
 | `instability` | "bigger daily swings than usual" | spread of within-person residuals, recent vs earlier | affective instability literature |
-| `mood_shift` | "entries read lower than your baseline lately" | EWMA control chart (λ=0.18, ±3.1σ — the limit recalibrated 2026-09-26 by Monte Carlo simulation of the exact rule to keep the per-recompute false-alarm probability ≤5% at φ=0.5; run-of-3 beyond-limit points in the last 5, personal baseline, AR(1)-inflated limits) | Snippe et al. 2023; Smit, Schat & Ceulemans 2023 (methods) |
+| `mood_shift` | "entries read lower than your baseline lately" | EWMA control chart (λ=0.18, ±3.1σ, personal baseline, AR(1)-inflated limits). The latest point and at least two of the other four recent points must cross the same limit. See the [validation plan](VALIDATION_TO_90.md#analysis-calibration-and-language-safety) for simulated alarm frequencies and their scope. | Snippe et al. 2023; Smit, Schat & Ceulemans 2023 (methods) |
 | `rumination` | "the worry 'X' keeps returning" | near-duplicate **negative** phrase clusters + negation-heavy phrasing + absolutist-word density | Ehring & Watkins 2008 (RNT); Al-Mosaiwi & Johnstone 2018 (absolutist words) |
 | `topic` | "'guitar' has been taking up more space in your writing" | emergent topic discovery: recurring content n-grams beyond the fixed lexicon (function/theme/sentiment words excluded); RISING topics tested against your own earlier entries (exact binomial, BH) or persistent presence (≥30% of entries — a direct measurement requiring ≥4 distinct following-token contexts, suppressed when ≥80% covered by the run's own recurring-phrase clusters; carries `detail.presence=true`) | bursty recurring topics are a standard diary-analysis signal |
 | `recurring_phrase` | "the phrase 'X' keeps returning" | MinHash (64-perm) + LSH (16×4 bands) near-duplicate clustering | — |
@@ -36,16 +36,16 @@ task in [security residuals](SECURITY_RESIDUALS.md).
 ## Evidence and lifecycle
 
 Patterns carry a **lifecycle** (`candidate → emerging → confirmed → fading →
-archived`, 45-day evidence half-life). Statistical kinds (`temporal`,
-`mood_correlation`, `link`, `inertia`, `instability`, `mood_shift`) surface
-only after qualifying on **≥2 distinct recompute days** — evidence-date kinds need a qualification
-day contributing NEW evidence; window-stat kinds (computed on a sliding
-window — consecutive recomputes share ~179 of 180 days) need qualification
-days ≥2 calendar days apart. This is a repeated-qualification guard, not
-independent replication: overlapping windows reuse observations. It does
-not by itself establish a user-level false-discovery rate or clinical
-validity. Consequence: re-running an unchanged corpus the next day
-surfaces nothing new. Direct-measurement
+archived`, 45-day evidence half-life). Statistical kinds such as `temporal`,
+`mood_correlation`, `link`, `inertia`, `instability`, and `mood_shift` surface
+only after qualifying on **at least two distinct recompute days**.
+Evidence-date kinds require at least two distinct evidence days after the first
+qualification. Window-stat kinds need qualification days at least seven
+calendar days apart. The windows reuse observations, so the gate measures
+persistence across recomputes. User-level false-discovery rates and clinical
+validity require separate validation. A window-based claim can qualify again
+after seven calendar days even when it uses the same observations.
+Direct-measurement
 kinds (a literally repeated phrase, a persistent topic presence) report
 what is in the text and keep immediate surfacing. A **semantic flip**
 (dominant weekday, direction) retires the old pattern-id to fading and
@@ -91,9 +91,13 @@ English-only. Interface language and journal-analysis language are independent.
 
 The backend regression suite checks schedule-adjusted baselines, within-person
 detrending, weekly-cycle adjustment, and one Benjamini–Hochberg family over the
-run's statistical candidates. Candidate p-values are computed before effect-size
-filtering. Corrupt stored analysis state is discarded and rebuilt; authenticated
-entry failures remain errors.
+run's statistical candidates. A mood-shift candidate enters that family after
+the chart meets the alarm rule. Effect-size filters apply after correction.
+The chart estimates lag from the sequence of observed mood days, using the
+same estimate for its limits and alarm probability. A sustained level change
+can raise that estimate, which can make the chart less sensitive to the change.
+Corrupt stored analysis state is discarded and rebuilt; authenticated entry
+failures remain errors.
 
 The technical panel's `p_value` is the detector's raw, unadjusted p-value;
 the displayed number is not a BH-adjusted p-value. Passing the multiple-testing

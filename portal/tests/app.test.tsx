@@ -96,7 +96,10 @@ it("shows exact initial, unlocked and signed-out shell output", async () => {
   await flush(); expect(textOf(root)).toContain("Sign in");
   expect(publicSurface(root.toJSON())).toMatchSnapshot("initial sign-in shell");
   await typeInto(root,"Username","drportal"); await typeInto(root,"Password","pw"); await press(root,"Sign in");
-  await vi.waitFor(()=>expect(textOf(root)).toContain("Patients — Dr. Portal"));
+  await vi.waitFor(() => {
+    expect(textOf(root)).toContain("Patients — Dr. Portal");
+    expect(root.root.findAllByProps({ "data-testid": "key-fingerprint" })).toHaveLength(1);
+  });
   expect(publicSurface(root.toJSON())).toMatchSnapshot("unlocked caseload shell");
   await press(root,"Sign out"); await flush();
   expect(publicSurface(root.toJSON())).toMatchSnapshot("signed-out shell and key custody notice");

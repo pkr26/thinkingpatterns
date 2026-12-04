@@ -433,7 +433,8 @@ class TestExhaustiveRoleWalls:
                     nested = getattr(dep, "dependant", None)
                     if nested is not None:
                         stack.append(nested)
-            mapping[f"{sorted(route.methods - {'HEAD'})[0]} {route.path}"] = roles
+            for method in route.methods:
+                mapping[f"{method} {route.path}"] = roles
         return mapping
 
     def test_every_authenticated_route_has_a_role_wall(self, app):
@@ -507,7 +508,10 @@ class TestExhaustiveRoleWalls:
             assert response.status_code == 401, (
                 f"{key}: expected 401 anonymous, got {response.status_code} {response.text}"
             )
-            assert response.json()["code"] == "unauthorized", key
+            if method == "HEAD":
+                assert response.content == b"", key
+            else:
+                assert response.json()["code"] == "unauthorized", key
 
     async def test_therapist_token_rejected_on_every_user_route(self, client, app):
         mapping = self._route_roles(app)
@@ -527,7 +531,10 @@ class TestExhaustiveRoleWalls:
             assert response.status_code == 403, (
                 f"{key}: expected 403, got {response.status_code} {response.text}"
             )
-            assert response.json()["code"] == "forbidden", key
+            if method == "HEAD":
+                assert response.content == b"", key
+            else:
+                assert response.json()["code"] == "forbidden", key
 
     async def test_patient_token_rejected_on_every_therapist_route(self, client, app):
         mapping = self._route_roles(app)
@@ -547,7 +554,10 @@ class TestExhaustiveRoleWalls:
             assert response.status_code == 403, (
                 f"{key}: expected 403, got {response.status_code} {response.text}"
             )
-            assert response.json()["code"] == "forbidden", key
+            if method == "HEAD":
+                assert response.content == b"", key
+            else:
+                assert response.json()["code"] == "forbidden", key
 
     @staticmethod
     def _fill_params(path: str) -> str:

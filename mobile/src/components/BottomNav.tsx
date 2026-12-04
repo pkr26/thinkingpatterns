@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme";
 import { t as tr } from "../strings";
 
@@ -40,9 +41,15 @@ export function BottomNav({
   navigation?: { navigate: (screen: string) => void };
 }): React.JSX.Element {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const insetPadding = insets.bottom || insets.left || insets.right ? {
+    paddingBottom: styles.bar.paddingBottom + insets.bottom,
+    paddingLeft: styles.bar.paddingHorizontal + insets.left,
+    paddingRight: styles.bar.paddingHorizontal + insets.right,
+  } : null;
   return (
     <View
-      style={[styles.bar, { backgroundColor: t.colors.bg, borderTopColor: t.colors.border }]}
+      style={[styles.bar, { backgroundColor: t.colors.bg, borderTopColor: t.colors.border }, insetPadding]}
       accessibilityRole="tablist"
       accessibilityLabel={tr("nav.a11y")}
     >

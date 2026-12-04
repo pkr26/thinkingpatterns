@@ -62,12 +62,12 @@
     {
       "name": "web/motion-start/animation-lifecycle",
       "result": "passed",
-      "sha256": "3c1845adf74e6653ebeb68c68b61cda4265b4af3a0a481d584b0c19e5730be3c",
+      "sha256": "7c691630a4558d5d99eaede8790c658512c338948111626a590d39cbe1ce870c",
       "width": 900,
       "height": 900,
       "semanticEvidence": {
         "animations": 1,
-        "fromOpacity": 0,
+        "fromOpacity": 1,
         "toOpacity": 1,
         "fromOffset": 6,
         "toOffset": 0

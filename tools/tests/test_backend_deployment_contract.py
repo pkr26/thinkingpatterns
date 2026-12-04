@@ -10,14 +10,112 @@ import dataclasses
 import importlib
 import json
 import os
+import stat
+import subprocess
 import warnings
 from pathlib import Path
 from typing import get_type_hints
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = ROOT / "tools/tests/fixtures/deployment_defaults.json"
+
+
+def test_linux_compose_secret_provisioning_matches_mounted_readers(
+    tmp_path, monkeypatch
+):
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    monitoring = yaml.safe_load(
+        (ROOT / "deploy/monitoring/docker-compose.yml").read_text()
+    )
+    offsite = yaml.safe_load(
+        (ROOT / "deploy/backup-offsite/docker-compose.yml").read_text()
+    )
+    assert services["api"]["group_add"] == ["46001", "46003"]
+    assert services["backup"]["group_add"] == ["46002", "46003"]
+    assert services["db"]["secrets"] == ["postgres_password"]
+    assert services["backup"]["secrets"] == ["backup_key", "postgres_password"]
+    assert monitoring["services"]["prometheus"]["group_add"] == ["46004"]
+    assert monitoring["services"]["alertmanager"]["group_add"] == ["46006"]
+    grafana = monitoring["services"]["grafana"]
+    assert grafana["group_add"] == ["46007"]
+    assert grafana["secrets"] == ["grafana_admin_password"]
+    assert "GF_SECURITY_ADMIN_PASSWORD" not in grafana["environment"]
+    assert grafana["environment"]["GF_SECURITY_ADMIN_PASSWORD__FILE"] == (
+        "/run/secrets/grafana_admin_password"
+    )
+    assert offsite["services"]["backup-offsite"]["group_add"] == ["46005"]
+    assert offsite["services"]["backup-offsite"]["secrets"] == ["rclone_config"]
+
+    recorded_groups = tmp_path / "groups"
+    chgrp = tmp_path / "chgrp"
+    chgrp.write_text('#!/bin/sh\nprintf "%s %s\\n" "$2" "$3" >> "$GROUP_RECEIPT"\n')
+    chgrp.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("GROUP_RECEIPT", str(recorded_groups))
+    monkeypatch.setenv("MINDPATTERN_HOST_SECRET_GID_OFFSET", "100999")
+    directory = tmp_path / "secrets"
+    directory.mkdir(mode=0o755)
+    groups = {
+        name: 46001
+        for name in services["api"]["secrets"]
+        if name != "postgres_password"
+    }
+    groups.update(
+        totp_wrap_previous_secret=46001, backup_key=46002, postgres_password=46003
+    )
+    for name in groups:
+        (directory / name).write_text("synthetic fixture\n")
+
+    helper = ROOT / "deploy/prepare-secret-permissions.sh"
+    subprocess.run([helper, "application", directory], check=True)
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert all(
+        stat.S_IMODE((directory / name).stat().st_mode) == 0o640 for name in groups
+    )
+    expected_groups = {
+        str(directory / name): group + 100999 for name, group in groups.items()
+    }
+
+    token = tmp_path / "prometheus-token"
+    config = tmp_path / "alertmanager.yml"
+    ini = tmp_path / "rclone-config"
+    grafana_password = tmp_path / "grafana-password"
+    for role, file, group in (
+        ("prometheus", token, 46004),
+        ("alertmanager", config, 46006),
+        ("offsite", ini, 46005),
+        ("grafana", grafana_password, 46007),
+    ):
+        file.write_text("synthetic fixture\n")
+        subprocess.run([helper, role, file], check=True)
+        assert stat.S_IMODE(file.stat().st_mode) == 0o640
+        expected_groups[str(file)] = group + 100999
+
+    # A newly renamed rotation file gets the same reader as the old inode.
+    replacement = directory / "replacement"
+    replacement.write_text("new synthetic fixture\n")
+    replacement.chmod(0o600)
+    replacement.replace(directory / "totp_wrap_secret")
+    subprocess.run([helper, "application", directory], check=True)
+    assert stat.S_IMODE((directory / "totp_wrap_secret").stat().st_mode) == 0o640
+    observed_groups = {}
+    for line in recorded_groups.read_text().splitlines():
+        group, file = line.split(" ", 1)
+        observed_groups[file] = int(group)
+    assert observed_groups == expected_groups
+
+    # A missing or linked file fails before changing the other credentials.
+    (directory / "postgres_password").unlink()
+    (directory / "postgres_password").symlink_to(token)
+    prior_receipt = recorded_groups.read_text()
+    failure = subprocess.run(
+        [helper, "application", directory], check=False, capture_output=True
+    )
+    assert failure.returncode != 0
+    assert recorded_groups.read_text() == prior_receipt
 
 
 def _config(monkeypatch):

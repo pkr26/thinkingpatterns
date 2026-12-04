@@ -1,22 +1,10 @@
 # Production deployment contract.
 #
 # SECRETS: every credential mounts as a Compose secret file
-# `secrets:` FILES (0600, never in the container environment, invisible to
-# `docker inspect`), consumed via the app's `<VAR>_FILE` resolution — the same
-# posture the monitoring stack's bearer token already had. Copy each example
-# from deploy/secrets/, fill it, chmod 600:
-#
-#   mkdir -p deploy/secrets
-#   for f in token_secret auth_token_secret totp_wrap_secret pairing_secret \
-#            decoy_secret audit_mac_secret metrics_token backup_key postgres_password; do
-#     cp deploy/secrets/$f.example deploy/secrets/$f; chmod 600 deploy/secrets/$f
-#   done
-#   : > deploy/secrets/audit_mac_previous_secrets
-#   chmod 600 deploy/secrets/audit_mac_previous_secrets
-#   for f in token_secret auth_token_secret totp_wrap_secret pairing_secret \
-#            decoy_secret audit_mac_secret; do openssl rand -hex 32 > "deploy/secrets/$f"; done
-#   openssl rand -base64 32 > deploy/secrets/backup_key
-#   openssl rand -hex 16 > deploy/secrets/postgres_password
+# credentials are file-only and mounted read-only. Compose preserves the
+# source ownership and mode on Linux. Prepare the segregated reader groups
+# and 0640 permissions with deploy/prepare-secret-permissions.sh before
+# startup or after replacing a secret. See deploy/README.md for setup.
 #
 # The database password rode .env as the one documented EXCEPTION (compose
 # cannot interpolate a secret FILE into an environment value, so the api's
@@ -65,6 +53,9 @@ services:
     security_opt:
       - no-new-privileges:true
     read_only: true
+    group_add:
+      - "46001" # API purpose secrets
+      - "46003" # shared database password
     tmpfs:
       - /tmp:size=128m,mode=1777
     volumes:
@@ -175,17 +166,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+        # Replacing the database invalidates the API's session-level
+        # ownership lock. Restart the API after a Compose-managed update.
+        restart: true
 
   db:
-    # Digest-pinned (multi-arch manifest list, re-resolved 2026-09-26 via the
-    # Docker Hub registry API — previous pin 2026-09-07): 16-alpine is a
-    # mutable tag, and the database image is the one artifact where a silent
-    # swap is worst. Dependabot has no compose-ecosystem digest updates for
-    # service images, so bump this digest deliberately when adopting a new
-    # postgres:16-alpine build (`docker buildx imagetools inspect
-    # postgres:16-alpine`); deploy/monitoring/check-image-drift.sh gates
-    # staleness in CI.
-    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    # Release CI scans and tests this PostgreSQL image before publishing the
+    # digest. The backup worker shares its PostgreSQL base.
+    image: ${MINDPATTERN_DB_IMAGE:?set MINDPATTERN_DB_IMAGE to the PostgreSQL @sha256 reference from the release env asset}
 
     # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
     # logs on a busy API can fill the host disk).
@@ -207,7 +195,7 @@ services:
     # Hardening (2026-09-19 audit, L-85) with one documented carve-out
     # (2026-09-26 infra audit, I-3): the official entrypoint's
     # docker_setup_env → pg_setup_hba_conf path chown's PGDATA and then
-    # `exec gosu postgres` — both need a minimal capability set to run as
+    # `exec su-exec postgres` — both need a minimal capability set to run as
     # root before dropping privileges (docker-library/postgres#649).
     # cap_drop ALL with NO cap_add crash-loops the container (EPERM), so
     # the five POSIX file-ownership/identity capabilities are explicitly
@@ -241,7 +229,8 @@ services:
     cpus: 2.0
     pids_limit: 512
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mindpattern}"]
+      # The entrypoint starts a temporary socket-only server during initdb.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\""]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -287,6 +276,9 @@ services:
     # source `build` stanza here: a production backup must use the same
     # reviewed artifact whose SBOM/provenance was published with the API.
     image: ${MINDPATTERN_BACKUP_IMAGE:?set MINDPATTERN_BACKUP_IMAGE to the backup @sha256 reference from the release env asset}
+    group_add:
+      - "46002" # backup key
+      - "46003" # shared database password
 
     # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
     # logs on a busy API can fill the host disk).
@@ -455,8 +447,8 @@ volumes:
   # EVIDENCE, not authoritative state.
   auditjournal:
 
-# File-mounted secrets: copy every example from deploy/secrets/, generate an
-# independent non-empty value, and chmod 600. Production Compose intentionally
+# File-mounted secrets: generate each independent value and prepare host
+# modes and groups with deploy/prepare-secret-permissions.sh. Production Compose
 # requires every split secret so a new deployment cannot silently couple
 # authentication, TOTP wrapping, pairing, decoys, and audit integrity to the
 # root token.

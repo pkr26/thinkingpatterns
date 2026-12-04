@@ -75,6 +75,36 @@ final class NativeSceneCompatibilityTests: XCTestCase {
     XCTAssertEqual(delegate.bundleURL(), shippedBundle)
 #endif
   }
+
+  @MainActor
+  func testSceneAttachmentCorrectsStaleApplicationWindowGeometryImmediately() throws {
+    let appDelegate = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate)
+    let window = try XCTUnwrap(appDelegate.window)
+    let scene = try XCTUnwrap(window.windowScene)
+    let sceneDelegate = try XCTUnwrap(scene.delegate as? SceneDelegate)
+    let root = try XCTUnwrap(window.rootViewController)
+    let bounds = scene.coordinateSpace.bounds
+    defer {
+      window.windowScene = scene
+      window.frame = bounds
+      window.makeKeyAndVisible()
+    }
+
+    window.windowScene = nil
+    let staleFrame = bounds.insetBy(dx: 20, dy: 30)
+    window.frame = staleFrame
+    XCTAssertEqual(window.frame, staleFrame)
+    XCTAssertNotEqual(window.frame, bounds)
+
+    sceneDelegate.attach(window, to: scene)
+
+    XCTAssertTrue(sceneDelegate.window === window)
+    XCTAssertTrue(window.windowScene === scene)
+    XCTAssertEqual(window.frame, bounds)
+    XCTAssertTrue(window.isKeyWindow)
+    XCTAssertFalse(window.isHidden)
+    XCTAssertTrue(window.rootViewController === root)
+  }
 }
 
 private final class RecordingExpoDelegate: ExpoReactNativeFactoryDelegate {

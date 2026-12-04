@@ -5,7 +5,7 @@
  * deletion lock the interface and clear keys before returning to sign-in.
  * Crisis resources remain reachable from every state.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, clearSession, setSessionExpiredHandler } from "./api/client";
 import { abortInFlightFlush, flushQueueOnReconnect } from "./offlineQueue";
 import { preserveActiveDraft } from "./entryDraft";
@@ -384,9 +384,15 @@ export function App(): React.JSX.Element {
     setView({ kind: id as View["kind"] });
   }, [signOut]);
   const activeMore = MORE_KINDS.has(view.kind) ? [view.kind as string] : [];
+  const openCrisis = (event?: MouseEvent<HTMLButtonElement>): void => {
+    // Safari can activate a button without giving it DOM focus. Keep the
+    // actual invoking control available for the dialog's focus restoration.
+    event?.currentTarget.focus();
+    setCrisisOpen(true);
+  };
 
   return (
-    <AppFrame title="Fathom" onCrisis={() => setCrisisOpen(true)}>
+    <AppFrame title="Fathom" onCrisis={openCrisis}>
       {(erasures.length > 0 || erasureError) && <Card title={t("app.erasureTitle")}>
         <Note>{t("app.erasureExplanation")}</Note><ErrorBanner message={erasureError} />
         <Button label={t("app.erasureRetry")} onPress={() => void retryErasure()} />
@@ -433,15 +439,15 @@ export function App(): React.JSX.Element {
           <ViewBoundary resetKey={view.kind}>
           <Suspense fallback={<Note role="status">{t("common.loading")}</Note>}>
           {view.kind === "today" ? (
-            <EntryView onSaved={onSaved} onCrisis={() => setCrisisOpen(true)} />
+            <EntryView onSaved={onSaved} onCrisis={openCrisis} />
           ) : view.kind === "patterns" ? (
-            <PatternsView onCrisis={() => setCrisisOpen(true)} />
+            <PatternsView onCrisis={openCrisis} />
           ) : view.kind === "question" ? (
             <QuestionView onRefreshed={(message) => notify(message)} />
           ) : view.kind === "measures" ? (
-            <MeasuresView onCrisis={() => setCrisisOpen(true)} />
+            <MeasuresView onCrisis={openCrisis} />
           ) : view.kind === "safetyplan" ? (
-            <SafetyPlanView onCrisis={() => setCrisisOpen(true)} />
+            <SafetyPlanView onCrisis={openCrisis} />
           ) : view.kind === "share" ? (
             <ShareView />
           ) : view.kind === "settings" ? (

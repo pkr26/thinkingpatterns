@@ -1,12 +1,6 @@
-# Pinned by digest (multi-arch manifest list, re-resolved 2026-09-26 via the
-# Docker Hub registry API — Docker was unavailable locally, so this was
-# verified against the registry, not a local cache). 3.14-slim is a mutable
-# tag; the digest fixes the runtime base-image input.  It does NOT make the
-# final image byte-identical: asyncpg is compiled from source below and that
-# build still uses the builder image's apt repository and PEP-517 build
-# dependencies. Dependabot (docker ecosystem, .github/dependabot.yml) will
-# propose digest bumps as new 3.14-slim images publish.
-FROM python:3.14-slim@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d AS wheels
+# Pin the multi-architecture base used by the builder and runtime. The wheel
+# build also depends on the Debian repository and upstream PEP-517 inputs.
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS wheels
 
 WORKDIR /wheels
 
@@ -21,9 +15,16 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-FROM python:3.14-slim@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 WORKDIR /srv
+
+# Apply signed Debian updates published after the base image was built.
+# Scan the resulting image in CI and before publishing a release.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 
 # The builder verifies every *runtime requirement* sdist/wheel against the
 # locked upstream hashes before producing this private wheelhouse. Locally
@@ -33,11 +34,13 @@ WORKDIR /srv
 # build inputs rather than entries in the runtime lock; this is therefore a
 # hermetic final-stage install, not a claim of a bit-reproducible compiler
 # build. Install only the builder's closed wheelhouse with no resolver;
-# `pip check` verifies that its complete dependency graph was installed.
+# `pip check` verifies the installed dependency graph. Remove the installer
+# and its separate vendored dependencies before shipping the runtime.
 COPY requirements.lock.txt ./
 COPY --from=wheels /wheels/out /wheels
 RUN pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
     && pip check \
+    && pip uninstall --yes pip \
     && rm -rf /wheels requirements.lock.txt
 
 COPY app ./app

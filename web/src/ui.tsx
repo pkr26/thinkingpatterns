@@ -495,20 +495,18 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
   useLayoutEffect(() => {
     if (typeof document === "undefined") return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // True modality: everything the dialog sits INSIDE of must stay
-    // focusable, while its siblings go inert — the dialog itself is a
-    // child of #app-content (AppFrame renders it with the view), so the
-    // inert set is "children of the app content except the dialog's own
-    // subtree" (audit P3, hardening 2026-09-26 ii; the naive
-    // inert-on-#app-content variant muted the dialog's own focusables —
-    // caught live in E2E and pinned in tests/interaction.test.tsx).
-    const appContent = document.getElementById("app-content");
     const panelEl = panel.current;
-    const inerted =
-      appContent && panelEl
-        ? Array.from(appContent.children).filter((el) => !el.contains(panelEl) && !panelEl.contains(el))
-        : [];
-    inerted.forEach((el) => el.setAttribute("inert", ""));
+    if (!panelEl) return;
+    const inerted: Element[] = [];
+    // Keep the path to the dialog available and remove the surrounding
+    // view, header, and skip link from interaction and the accessibility tree.
+    for (let branch: Element = panelEl; branch.parentElement && branch !== document.body; branch = branch.parentElement) {
+      for (const sibling of branch.parentElement.children) {
+        if (sibling === branch || sibling.hasAttribute("inert")) continue;
+        sibling.setAttribute("inert", "");
+        inerted.push(sibling);
+      }
+    }
     const focusables = (): HTMLElement[] => {
       if (!panel.current) return [];
       return Array.from(

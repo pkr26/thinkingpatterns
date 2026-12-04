@@ -26,7 +26,7 @@ const forgeAdvisory = {
 const report = (vulnerabilities) => ({ auditReportVersion: 2, vulnerabilities });
 
 exports.audit = {
-  'resolves multiple approved report roots and rejects unreviewed or disconnected nodes'(root) {
+  'resolves the current approved report root and rejects unreviewed or disconnected nodes'(root) {
     return fixture((directory) => {
       const subject = write(
         directory,
@@ -42,8 +42,9 @@ exports.audit = {
         const [a,b] = JSON.parse(process.env.ROOTS);
         const report = vulnerabilities => ({auditReportVersion: 2, vulnerabilities});
         const make = via => ({via});
-        const realistic = report({ client: make(['transit','crypto']), transit: make(['client','pattern']), pattern: make([a]), crypto: make([b]) });
-        assert.deepEqual([...validateAuditResult(realistic,1)].sort(), [[a.url,a.name],[b.url,b.name]].sort());
+        const realistic = report({ client: make(['transit']), transit: make(['client','pattern']), pattern: make([a]) });
+        assert.deepEqual([...validateAuditResult(realistic,1)], [[a.url,a.name]]);
+        assert.throws(() => validateAuditResult(report({ crypto: make([b]) }), 1), /Unreviewed npm advisory/);
         assert.deepEqual([...validateAuditResult(report({}),0)],[]);
         for(const broken of [null,[],{}, {error:'offline'}, {auditReportVersion:1,vulnerabilities:{}}, report([]), report({a:null}), report({a:{name:'other',via:[a]}}),report({a:make([])}), report({a:make([[]])}), report({a:make(['absent'])}), report({a:make(['b']),b:make(['a'])}), report({a:make([a,{...a,url:b.url}])}), report({a:make([a,{name:'any'}])})]) assert.throws(()=>validateAuditGraph(broken));
         assert.throws(()=>validateAuditResult(realistic,0), /still reported/);
@@ -102,7 +103,7 @@ exports.audit = {
       assert.equal(clean.status, 0, clean.stderr);
       assert.match(clean.stdout, /audit clean/);
       const body = {
-        ...report({ z: { via: [forgeAdvisory] }, a: { via: [bracesAdvisory] } }),
+        ...report({ parent: { via: ['braces'] }, braces: { via: [bracesAdvisory] } }),
         metadata: { vulnerabilities: { moderate: 2, high: 3, critical: 4 } },
       };
       const allowed = run(body, 1);
@@ -111,10 +112,7 @@ exports.audit = {
         allowed.stdout,
         /2 affected dependency nodes \(2 moderate, 3 high, 4 critical\)/,
       );
-      assert.deepEqual(
-        allowed.stdout.trim().split('\n').slice(-2),
-        [forgeAdvisory, bracesAdvisory].map((x) => '- ' + x.name + ': ' + x.url),
-      );
+      assert.equal(allowed.stdout.trim().split('\n').at(-1), '- ' + bracesAdvisory.name + ': ' + bracesAdvisory.url);
       for (const [bad, status, message] of [
         [report({}), 2, 'operationally'],
         ['invalid', 1, 'did not return JSON'],

@@ -49,17 +49,19 @@ below).
 docker network ls | grep default    # e.g. mindpattern_default
 
 export MINDPATTERN_COMPOSE_NETWORK=mindpattern_default
-export MINDPATTERN_METRICS_TOKEN=<the token the api service uses>
-export GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24)
 
-# The scrape credential travels by FILE (Prometheus does not env-expand
-# config contents). Create the token file — owner-only, never committed
-# (gitignored); `docker compose up` refuses to start without it:
-umask 077
-printf '%s' "$MINDPATTERN_METRICS_TOKEN" > deploy/monitoring/token
+# On first install, create the Grafana admin password file.
+(umask 077; openssl rand -base64 24 > deploy/monitoring/grafana/admin_password)
+sudo bash deploy/prepare-secret-permissions.sh grafana deploy/monitoring/grafana/admin_password
+
+# Prepare the same API token for the Prometheus reader.
+install -m 0600 /etc/mindpattern/secrets/metrics_token deploy/monitoring/token
+sudo bash deploy/prepare-secret-permissions.sh prometheus deploy/monitoring/token
+# After creating alertmanager.yml and filling its receivers:
+sudo bash deploy/prepare-secret-permissions.sh alertmanager deploy/monitoring/alertmanager/alertmanager.yml
 
 docker compose -f deploy/monitoring/docker-compose.yml \
-  --profile monitoring up -d
+  --profile monitoring up --build -d
 
 # The blackbox /readyz probe starts WITH the stack above (default-on,
 # 2026-09-26 infra audit — no profile of its own, no extra flags).
@@ -84,9 +86,17 @@ switch to `host.docker.internal`: the API publishes port 8000 on
 `127.0.0.1` only, so the host's bridge address refuses the connection.
 
 Grafana listens on `127.0.0.1:3000` (loopback only, like the API): reach it
-through an SSH tunnel. Prometheus publishes nothing; use a temporary
+through an SSH tunnel. For an existing deployment, provision the password
+file before upgrading. Grafana preserves the existing admin login stored in
+its persistent database. Use `MINDPATTERN_GRAFANA_ADMIN_PASSWORD_FILE` for a
+different host file location. Prometheus publishes nothing; use a temporary
 loopback port or `docker compose exec prometheus promtool ...` if you need
 its UI.
+
+The Grafana build uses a digest-pinned upstream slim image with patched
+OpenFGA and copies the Prometheus plugin from the matching full upstream
+image. The assembled image carries the plugin on first boot and works
+without downloading more plugins. Rebuild Grafana when updating the pins.
 
 ## Token wiring
 
@@ -110,8 +120,10 @@ its UI.
    Fail closed, twice: `docker compose up` refuses to start when the token
    file is missing (compose resolves `configs: file:` eagerly), and
    Prometheus fails to load the config when the file exists but cannot be
-   read. Keep the host file `0600`/owner-only and never commit it (it is
-   gitignored).
+   read. Keep the file at `0640` with the Prometheus-only GID 46004 and never
+   commit it. Run the permission helper again after replacing the token and
+   recreate Prometheus. See the [Linux GID mapping instructions](../README.md)
+   for rootless or namespace-remapped Docker.
 
 ## Alert philosophy and severity mapping
 
@@ -168,7 +180,9 @@ absent. Where S1/S2 pages land is still an operator decision:
 `alertmanager/alertmanager.example.yml` is the minimal starting config
 (severity routing that mirrors the runbook, an inhibit rule, and the exact
 compose + prometheus.yml snippets in its header comment): copy it to
-`alertmanager.yml` and fill in the receiver URLs.
+`alertmanager.yml` under a `077` umask, fill in the receiver URLs, and apply
+the `alertmanager` permission helper above. The config is readable by its
+dedicated GID 46006 and may contain receiver credentials.
 
 The audio alerts supervise the application's durable tombstone/retry path;
 they do not replace an independent object-store lifecycle rule. Production
@@ -312,10 +326,10 @@ bash deploy/monitoring/verify.sh --production   # must still pass
 `repo:tag@sha256:<64-hex>` (or a required-env `${VAR:?}` form with no
 mutable default) across the production compose and both overlays, and the
 `monitoring-verify` job in `.github/workflows/ci.yml` runs the same
-assertion on every push — a dropped or stale digest fails the build, not
-the deploy. Re-resolve on every deliberate upgrade — exactly the
-discipline the `db` service's comment in the production compose file
-describes.
+assertion on every push. The pinned Prometheus, Alertmanager, and
+Blackbox Exporter digests include Go dependency security updates. When
+a stable tag includes those updates, resolve and test its digest before
+changing the pin.
 
 ## Verify
 

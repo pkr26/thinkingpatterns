@@ -32,7 +32,6 @@ vi.mock("@react-navigation/native-stack",async()=>{
  return{createNativeStackNavigator:()=>({Navigator,Screen:()=>null})};
 });
 vi.mock("@react-navigation/native",()=>({NavigationContainer:({children}:any)=>children}));
-vi.mock("react-native-safe-area-context",()=>({SafeAreaProvider:({children}:any)=>children}));
 const{AppNavigator,navigationRef}=await import("../src/navigation");
 const USER="a".repeat(32),OTHER="b".repeat(32),KEY=Buffer.alloc(32,19),SALT=Buffer.alloc(16,3),PASSWORD="a known account password";
 const MASTER=crypto.pbkdf2Sync(PASSWORD,SALT,600000,32,"sha256"),AUTH=Buffer.from(crypto.hkdfSync("sha256",MASTER,Buffer.alloc(32),Buffer.from("mindpattern/auth/v1"),32));

@@ -163,7 +163,10 @@ website notice — and say so in the filing.)
 
 Production mounts independent files for bearer signing, TOTP wrapping,
 pairing-code HMAC, decoy salts, audit MAC, metrics access, backups, and the
-legacy/root compatibility secret. Rotate only the compromised purpose:
+legacy/root compatibility secret. After replacing a file, apply the
+[deployment permission helper](../deploy/README.md) to the corresponding
+secret directory or monitoring file and recreate the containers that mount
+it so they read the new inode. Rotate only the compromised purpose:
 
 1. **Bearer compromise:** replace `auth_token_secret`; every outstanding
    bearer becomes invalid and users re-authenticate. Do not change the TOTP,
@@ -223,6 +226,11 @@ this).
    `mindpattern_audit_journal_failures_total`. Check the `db` container and
    Postgres logs for a database failure; use "Audit-journal failure" below if
    the journal is unhealthy. The app is fail-closed on either dependency.
+   After an unplanned database restart, `instance ownership unavailable`
+   can persist even after PostgreSQL recovers. Confirm the database is
+   healthy and that this deployment is its only API instance, restart
+   the API with `compose restart api` using the deployed Compose
+   configuration, and wait for `/readyz` to return 200.
 2. `/healthz` failing → the process itself: container logs, OOM (the
    memory limits exist to make this visible), CPU saturation from
    recomputes (`mindpattern_recompute_seconds` histogram — p95 climbing

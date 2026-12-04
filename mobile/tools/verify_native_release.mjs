@@ -16,7 +16,7 @@
  *   2. react-native-keychain is a direct dependency in package.json
  *      (src/secureStore.ts + src/biometricUnlock.ts depend on it; removal
  *      must fail preflight, not a device build).
- *   3. react-native-keychain is autolinked (npx react-native config).
+ *   3. react-native-keychain is autolinked by the installed React Native CLI.
  *   4. iOS Info.plist carries NSHealthShareUsageDescription +
  *      NSHealthUpdateUsageDescription — required whenever src/healthkit.ts
  *      is imported anywhere in the app source (the dependency is grepped,
@@ -50,8 +50,9 @@
  *      the .example template and the debug keystore are).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import propertyList from "plist";
 
 let failed = 0;
@@ -110,15 +111,23 @@ if (missing.length > 0) {
     "cannot inspect autolinking without the native projects (check 1 must pass first).",
   );
 } else {
-  const command = process.platform === "win32" ? "npx.cmd" : "npx";
-  const config = spawnSync(command, ["react-native", "config"], { encoding: "utf8" });
+  let config;
+  try {
+    // Execute the pinned project CLI directly. This also avoids npm command
+    // shims, which require a Windows command interpreter to execute.
+    const requireProject = createRequire(join(process.cwd(), "package.json"));
+    const reactNative = dirname(requireProject.resolve("react-native/package.json"));
+    config = spawnSync(process.execPath, [join(reactNative, "cli.js"), "config"], { encoding: "utf8" });
+  } catch {
+    // Missing local packages cannot establish that the native app links them.
+  }
   let platforms;
   try {
-    platforms = JSON.parse(config.stdout)?.dependencies?.["react-native-keychain"]?.platforms;
+    platforms = JSON.parse(config?.stdout)?.dependencies?.["react-native-keychain"]?.platforms;
   } catch {
     // Missing or non-JSON config output cannot establish that either platform links the package.
   }
-  if (config.status !== 0) {
+  if (config?.status !== 0) {
     fail("react-native-keychain autolinking", "`react-native config` could not inspect autolinking.");
   } else if (![platforms?.ios?.podspecPath, platforms?.android?.sourceDir].every(
     value => typeof value === "string" && value.trim().length > 0,
@@ -369,19 +378,26 @@ if (!androidExists) {
   const minifyOn =
     /def enableProguardInReleaseBuilds = true/.test(gradle) &&
     /minifyEnabled enableProguardInReleaseBuilds/.test(gradle);
-  let obfuscationOff = false;
+  let rules = "";
   try {
-    obfuscationOff = readFileSync(join("android", "app", "proguard-rules.pro"), "utf8").includes("-dontobfuscate");
+    rules = readFileSync(join("android", "app", "proguard-rules.pro"), "utf8");
   } catch {
-    /* missing file -> obfuscationOff stays false */
+    /* Missing file fails both shrinker rules. */
   }
-  if (minifyOn && obfuscationOff) {
-    pass("Android R8 minification", "release shrinks via R8; obfuscation deliberately off");
+  const obfuscationOff = /^\s*-dontobfuscate\s*$/m.test(rules);
+  const keptConstructors = [...rules.matchAll(/^\s*-keepclassmembers\s+class\s+([\w.]+)\s*\{\s*public\s+<init>\(\);\s*\}/gm)]
+    .map((rule) => rule[1]);
+  const requiredConstructors = [
+    "androidx.work.impl.WorkDatabase_Impl",
+    "app.notifee.core.database.NotifeeCoreDatabase_Impl",
+  ];
+  if (minifyOn && obfuscationOff && requiredConstructors.every((name) => keptConstructors.includes(name))) {
+    pass("Android R8 minification", "shrinks code and preserves the WorkManager and Notifee database constructors");
   } else {
     fail(
       "Android R8 minification",
-      "release must set enableProguardInReleaseBuilds = true (minifyEnabled) and proguard-rules.pro must keep " +
-        "-dontobfuscate — unminified release bytecode ships the full dead-code surface (audit F-1).",
+      "release must enable minification, retain -dontobfuscate, and keep the public zero-argument constructors " +
+        `Room calls by reflection: ${requiredConstructors.join(", ")}.`,
     );
   }
 }
@@ -462,11 +478,11 @@ if (!iosExists) {
 }
 
 // --- 13. No release keystore material in git ----------------------------------
-const tracked = spawnSync("git", ["ls-files"], { encoding: "utf8" });
+const tracked = spawnSync("git", ["ls-files", "-z"], { encoding: "utf8" });
 if (tracked.status !== 0) {
   fail("git keystore hygiene", "`git ls-files` could not run (not a git checkout?)");
 } else {
-  const files = tracked.stdout.split("\n");
+  const files = tracked.stdout.split("\0");
   // 2026-09-28 audit: the old pattern only matched files literally NAMED
   // "keystore.*" — `release-signing.jks`, `prod.p12`, `client.keystore`
   // or a provisioning profile all sailed through. Any key-material
@@ -476,7 +492,8 @@ if (tracked.status !== 0) {
   const KEY_DEBUG_ALLOWLIST = new Set([
     // The RN Android template's public debug keystore (password "android",
     // shipped by the template itself — zero release value).
-    join("android", "app", "debug.keystore"),
+    // Git reports repository-relative paths with forward slashes on Windows.
+    "android/app/debug.keystore",
   ]);
   const badKeystores = files.filter((f) =>
     (KEY_MATERIAL.test(f) || f.endsWith("keystore.properties"))

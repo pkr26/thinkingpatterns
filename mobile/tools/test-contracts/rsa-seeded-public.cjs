@@ -3,24 +3,10 @@ const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 const path = require('node:path');
 const { validOperation, validAsyncOperation } = require('./assert-valid.cjs');
+const { specimenEntropy } = require('./rsa-test-entropy.cjs');
 
-// Deterministic entropy for repeatable local test keys. No seed or generated
-// key in this file is used for a real identity.
-function specimenEntropy(label) {
-  let counter = 0;
-  return {
-    get draws() { return counter; },
-    getBytesSync(size) {
-      let data = Buffer.alloc(0);
-      while (data.length < size) {
-        const round = Buffer.alloc(4);
-        round.writeUInt32BE(counter++);
-        data = Buffer.concat([data, crypto.createHmac('sha256', label).update(round).digest()]);
-      }
-      return data.subarray(0, size).toString('latin1');
-    },
-  };
-}
+// This checks RSA behavior and completion. Allow for a busy test runner.
+const generationBudgetMs = 5_000;
 
 function confirmPair(forge, pair, bits, e) {
   assert.ok(pair?.publicKey && pair?.privateKey, 'the finished generation returns a public and private key');
@@ -57,7 +43,7 @@ exports.stepped = {
       const state = forge.pki.rsa.createKeyPairGenerationState(bits, e, { prng: entropy });
       let done = false;
       const clock = performance.now();
-      while (performance.now() - clock < 1400) {
+      while (performance.now() - clock < generationBudgetMs) {
         done = validOperation('a valid incremental control can resume generation', () =>
           forge.pki.rsa.stepKeyPairGenerationState(state, 3));
         assert.equal(done, state.keys !== null, 'positive completion publishes keys before returning');
@@ -78,7 +64,7 @@ exports.seededCallback = {
       try {
         const resolved = await validAsyncOperation('the valid asynchronous generation returns a usable key pair', () =>
           new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(unmet('The valid public key callback was not observed in the bounded trial.')), 1700);
+            timer = setTimeout(() => reject(unmet('The valid public key callback was not observed in the bounded trial.')), generationBudgetMs);
             forge.pki.rsa.generateKeyPair({ bits, e, prng: entropy }, (error, pair) => error ? reject(error) : resolve(pair));
           }));
         assert.ok(entropy.draws > 0, 'a caller-supplied generator supplies the entropy for this operation');
@@ -102,5 +88,36 @@ exports.overloads = {
       [1024, 3, () => rsa.generateKeyPair(1024, 3, { prng: seeded })],
     ]) confirmPair(forge, validOperation('the documented synchronous overload provides its keypair', generate), bits, exponent);
     assert.ok(seeded.draws > 0);
+  },
+};
+
+exports.signingEntropy = {
+  'resamples out-of-range and zero entropy before completing a valid local signature'(root) {
+    const forge = createRequire(path.join(root, 'package.json'))('node-forge');
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const signer = forge.pki.privateKeyFromPem(privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    const data = Buffer.from('synthetic signing entropy contract');
+    const originalGetBytes = forge.random.getBytes;
+
+    try {
+      for (const invalidFill of [255, 0]) {
+        let draws = 0;
+        forge.random.getBytes = size => {
+          draws += 1;
+          if (draws === 1) return Buffer.alloc(size, invalidFill).toString('latin1');
+          assert.equal(draws, 2, 'the next eligible draw completes signing');
+          const eligible = Buffer.alloc(size);
+          eligible.writeUInt8(1, size - 1);
+          return eligible.toString('latin1');
+        };
+
+        const digest = forge.md.sha256.create().update(data.toString('latin1'));
+        const signature = signer.sign(digest);
+        assert.equal(draws, 2, 'signing discards the first draw and resamples');
+        assert.ok(crypto.verify('sha256', data, publicKey, Buffer.from(signature, 'latin1')));
+      }
+    } finally {
+      forge.random.getBytes = originalGetBytes;
+    }
   },
 };

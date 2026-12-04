@@ -35,6 +35,7 @@ export async function observeBuiltStartup(browser, component, dist) {
     await new Promise((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); });
     const origin = 'http://127.0.0.1:' + server.address().port;
     await page.viewport(390, 844, true);
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source:
       'window.__startupErrors = []; window.addEventListener("error", event => { if (event.message) window.__startupErrors.push(event.message); });' });
@@ -55,6 +56,7 @@ export async function observeBuiltStartup(browser, component, dist) {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       const root = document.getElementById("root");
       const form = root?.querySelector("form");
+      const password = form?.querySelector('input[type="password"]');
       const title = document.title;
       const viewportWidth = document.documentElement.clientWidth;
       const styles = Array.from(document.styleSheets).filter(s => s.href).map(s => ({
@@ -73,7 +75,9 @@ export async function observeBuiltStartup(browser, component, dist) {
       style.remove(); probe.remove(); document.removeEventListener("securitypolicyviolation", onViolation);
       return {title, viewportWidth, charset: document.characterSet, robots: document.querySelector('meta[name="robots"]')?.content ?? null,
         hasMountNode: !!root, hasEntryModule: !!document.querySelector('script[type=module][src]'), errors: window.__startupErrors,
-        hasSignInForm: !!form?.querySelector('input[type="password"]') && !!form.querySelector('button[type="submit"]'),
+        hasSignInForm: !!password && !!form.querySelector('button[type="submit"]'),
+        coarsePointer: matchMedia('(pointer: coarse)').matches,
+        passwordFontSize: password ? parseFloat(getComputedStyle(password).fontSize) : null,
         rootText: (root?.textContent ?? "").slice(0,180), styles, inlineApplied, violations };
     })()`);
     const failed = [];
@@ -83,6 +87,7 @@ export async function observeBuiltStartup(browser, component, dist) {
     require(prepaint.language === "en", "document exposes its initial reading language", "document-contract");
     require(dom.charset === "UTF-8", "browser decodes the static shell as UTF-8");
     require(dom.viewportWidth === 390, "mobile layout uses the device viewport");
+    require(dom.coarsePointer && dom.passwordFontSize >= 16, "touch password fields keep the font large enough to avoid iOS focus zoom");
     require(!dom.inlineApplied && dom.violations.some(v => v.blocked === "inline" && v.directive.startsWith("style-src")), "browser enforces the fallback stylesheet policy");
     require(requests.some(r => r.path === "/startup-referrer-check" && r.referrer === null), "same-origin navigation context withholds the referrer");
     const stylesheet = name => dom.styles.find(s => s.path === name && s.rules > 0);
@@ -90,6 +95,30 @@ export async function observeBuiltStartup(browser, component, dist) {
     if (component === "web") {
       require(prepaint.theme === "dark", "saved system theme applies before the application module");
       require(dom.robots?.split(",").map(s => s.trim()).sort().join(",") === "nofollow,noindex", "document declares its crawler privacy preferences", "document-contract");
+      if (dom.hasSignInForm) {
+        await page.evaluate(`(() => {
+          const root = document.documentElement;
+          const help = document.querySelector('.btn--help');
+          const observer = new MutationObserver(() => {
+            if (root.dataset.theme !== 'light') return;
+            window.__themeColorTransitions = help.getAnimations()
+              .map(animation => animation.transitionProperty)
+              .filter(property => property === 'color' || property === 'background-color');
+            observer.disconnect();
+          });
+          observer.observe(root, {attributeFilter: ['data-theme']});
+        })()`);
+        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
+        await page.waitFor("Array.isArray(window.__themeColorTransitions)");
+        const transitions = await page.evaluate("window.__themeColorTransitions");
+        require(transitions.length === 0, "switching themes updates the foreground and background together");
+        await page.evaluate("document.querySelector('.btn--help').click()");
+        await page.waitFor("!!document.querySelector('[role=dialog]')");
+        await page.evaluate("document.querySelector('.dialog__actions button').click()");
+        await page.waitFor("!document.querySelector('[role=dialog]')");
+        require(await page.evaluate("document.activeElement === document.querySelector('.btn--help')"),
+          "closing the crisis dialog restores focus even when activation did not focus its trigger");
+      }
     } else {
       const print = stylesheet("/print.css");
       require(!!print, "browser loads the print stylesheet");

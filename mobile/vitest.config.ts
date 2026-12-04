@@ -7,6 +7,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.{ts,tsx}"],
+    // Native visual fixtures use Phoenix civil dates. Timezone scenarios
+    // can still select the zone they exercise within their own test.
+    env: { TZ: "America/Phoenix" },
     // Deterministic English for the suite's shipped-copy assertions; the
     // device locale of the machine running the tests must not leak in.
     setupFiles: ["tests/helpers/i18nSetup.ts"],
@@ -48,6 +51,10 @@ export default defineConfig({
       {
         find: /^react-native$/,
         replacement: fileURLToPath(new URL("./tests/helpers/rnMock.tsx", import.meta.url)),
+      },
+      {
+        find: /^react-native-safe-area-context$/,
+        replacement: fileURLToPath(new URL("./tests/helpers/safeAreaMock.tsx", import.meta.url)),
       },
       {
         find: /^react-native-quick-crypto$/,
