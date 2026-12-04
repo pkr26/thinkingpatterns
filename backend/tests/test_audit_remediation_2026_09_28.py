@@ -25,7 +25,6 @@ async def _make_client() -> AsyncClient:
     settings = Settings(environment="development")
     settings.database_url = "sqlite+aiosqlite://"
     settings.token_secret = "test-secret-not-for-production"
-    settings.unlock_threshold_days = 1
     settings.ops_rate_limit = 240
     settings.ops_rate_window = 60
     app = create_app(settings)

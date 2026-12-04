@@ -421,7 +421,7 @@ export function App(): React.JSX.Element {
           {view.kind === "today" ? (
             <EntryView onSaved={onSaved} onCrisis={openCrisis} />
           ) : view.kind === "patterns" ? (
-            <PatternsView onCrisis={openCrisis} />
+            <PatternsView onCrisis={openCrisis} onOpenQuestion={() => onNavSelect("question")} />
           ) : view.kind === "question" ? (
             <QuestionView onRefreshed={(message) => notify(message)} />
           ) : view.kind === "measures" ? (

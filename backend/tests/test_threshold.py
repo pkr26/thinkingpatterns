@@ -1,4 +1,4 @@
-"""The 30-day progressive-revelation threshold."""
+"""Analysis availability and writing activity."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.services import threshold
-from app.services.threshold import Phase, evaluate, is_unlocked
+from app.services.threshold import Phase, evaluate
 
 BASE = date(2026, 7, 1)
 
@@ -16,14 +16,14 @@ def test_empty_is_baseline():
     state = evaluate([])
     assert state.phase is Phase.BASELINE
     assert state.active_days == 0
-    assert state.days_remaining == 30
+    assert state.days_remaining == 1
 
 
 @pytest.mark.parametrize(
     "days,expected_phase",
     [
-        (1, "baseline"),
-        (29, "baseline"),
+        (1, "insight"),
+        (29, "insight"),
         (30, "insight"),
         (31, "insight"),
         (100, "insight"),
@@ -37,7 +37,7 @@ def test_phase_boundary(days, expected_phase):
 def test_duplicate_dates_count_once():
     dates = [BASE] * 50
     assert evaluate(dates).active_days == 1
-    assert evaluate(dates).phase is Phase.BASELINE
+    assert evaluate(dates).phase is Phase.INSIGHT
 
 
 def test_gap_days_do_not_block_unlock():
@@ -49,13 +49,12 @@ def test_gap_days_do_not_block_unlock():
     assert state.phase is Phase.INSIGHT
 
 
-def test_days_remaining_counts_down_and_clamps():
-    for active in (0, 10, 29):
-        assert (
-            evaluate([BASE + timedelta(days=i) for i in range(active)]).days_remaining
-            == 30 - active
-        )
-    assert evaluate([BASE + timedelta(days=i) for i in range(45)]).days_remaining == 0
+@pytest.mark.parametrize("active", [1, 10, 29, 30, 45])
+def test_existing_history_never_has_a_countdown(active):
+    dates = (BASE + timedelta(days=i) for i in range(active))
+    state = evaluate(dates, today=BASE + timedelta(days=active - 1))
+    assert state.days_remaining == 0
+    assert state.streak == active
 
 
 def test_streak_consecutive_ending_today():
@@ -84,23 +83,6 @@ def test_streak_broken_when_stale():
 
 def test_streak_empty():
     assert evaluate([], today=BASE).streak == 0
-
-
-def test_is_unlocked_helper():
-    dates = [BASE + timedelta(days=i) for i in range(30)]
-    assert is_unlocked(dates) is True
-    assert is_unlocked(dates[:29]) is False
-
-
-def test_custom_threshold():
-    dates = [BASE + timedelta(days=i) for i in range(10)]
-    assert evaluate(dates, threshold=10).phase is Phase.INSIGHT
-    assert evaluate(dates, threshold=11).phase is Phase.BASELINE
-
-
-def test_invalid_threshold_rejected():
-    with pytest.raises(ValueError):
-        evaluate([], threshold=0)
 
 
 def test_none_dates_ignored():

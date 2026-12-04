@@ -22,13 +22,12 @@ from tests.helpers import ClientEmulator, TherapistEmulator
 TODAY = date.today()
 
 
-async def _make_client(unlock_days: int = 1, ops_rate_limit: int = 240) -> AsyncClient:
+async def _make_client(ops_rate_limit: int = 240) -> AsyncClient:
     from httpx import ASGITransport
 
     settings = Settings(environment="development")
     settings.database_url = "sqlite+aiosqlite://"
     settings.token_secret = "test-secret-not-for-production"
-    settings.unlock_threshold_days = unlock_days
     settings.ops_rate_limit = ops_rate_limit
     settings.ops_rate_window = 60
     app = create_app(settings)
@@ -134,7 +133,7 @@ async def test_get_single_entry_primitive(client: AsyncClient):
 
 
 async def test_recompute_accepts_mixed_aad_generations():
-    http = await _make_client(unlock_days=1)
+    http = await _make_client()
     try:
         emu = ClientEmulator("m2mixed", "pw-m2-mixed-123")
         await emu.register(client=http)
@@ -210,7 +209,7 @@ async def _seed_rotation_fixture(http: AsyncClient):
 
 
 async def test_full_rotation_flow_recovers_every_collection():
-    http = await _make_client(unlock_days=1)
+    http = await _make_client()
     try:
         emu, old_key, old_auth_b64, therapist, consent = await _seed_rotation_fixture(http)
 
@@ -309,7 +308,7 @@ async def test_full_rotation_flow_recovers_every_collection():
 
 
 async def test_rekey_with_wrong_old_key_changes_nothing():
-    http = await _make_client(unlock_days=1)
+    http = await _make_client()
     try:
         emu = ClientEmulator("rekeybad", "pw-rekey-bad-12")
         await emu.register(client=http)
@@ -342,7 +341,7 @@ async def test_rekey_with_wrong_old_key_changes_nothing():
 
 
 async def test_rekey_requires_password_proof_and_single_use_tokens():
-    http = await _make_client(unlock_days=1)
+    http = await _make_client()
     try:
         emu = ClientEmulator("rekeyauth", "pw-rekey-auth-1")
         await emu.register(client=http)
@@ -440,7 +439,7 @@ async def test_credential_rotation_requires_the_current_verifier(client: AsyncCl
 
 
 async def test_rewrap_scoping_and_revoked_consents():
-    http = await _make_client(unlock_days=1)
+    http = await _make_client()
     try:
         emu, _old, _auth, therapist, consent = await _seed_rotation_fixture(http)
 

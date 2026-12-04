@@ -250,7 +250,7 @@ def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM alembic_version"
                 ).scalar_one()
-                == "d4b36f7c28a1"
+                == "e5a48d1b7f62"
             )
         command.downgrade(configuration, "base")
         assert inspect(migrated).get_table_names() == ["alembic_version"]
@@ -1127,10 +1127,10 @@ def test_deployment_revision_graph_exposes_one_unlabelled_chain(monkeypatch):
 
     monkeypatch.syspath_prepend(str(BACKEND))
     scripts = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert scripts.get_heads() == ["d4b36f7c28a1"]
+    assert scripts.get_heads() == ["e5a48d1b7f62"]
     assert scripts.get_bases() == ["73031d06d71b"]
     revisions = list(scripts.walk_revisions())
-    assert len(revisions) == 36
+    assert len(revisions) == 37
     # These are the public graph records consumed by Alembic's history and
     # branch commands. The deployment chain publishes no branch label,
     # including the empty label that can silently propagate to descendants.

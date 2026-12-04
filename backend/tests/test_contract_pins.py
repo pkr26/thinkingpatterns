@@ -240,7 +240,7 @@ def test_three_token_sentence_meets_phrase_floor():
 
 
 def test_threshold_of_one_day_is_valid():
-    assert evaluate([BASE], threshold=1).phase is Phase.INSIGHT
+    assert evaluate([BASE]).phase is Phase.INSIGHT
 
 
 def test_confidence_formula_pinned_for_known_corpus():
@@ -308,8 +308,6 @@ def test_error_messages_round_two():
         kdf.derive_master_key("p", b"12345678", kdf.MIN_ITERATIONS - 1)
     with pytest.raises(ValueError, match=r"^invalid HKDF output length"):
         kdf.hkdf_sha256(b"k", None, b"i", 0)
-    with pytest.raises(ValueError, match=r"^threshold must be at least 1 day"):
-        evaluate([], threshold=0)
     with pytest.raises(ValueError, match=r"^no dates to analyze"):
         patterns._dominant_weekday([])
     with pytest.raises(ValueError, match=r"^key must be 32 bytes"):

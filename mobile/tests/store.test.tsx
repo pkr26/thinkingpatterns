@@ -147,7 +147,7 @@ describe("SessionProvider", () => {
 
     await act(async () => { finishRecovery(1); });
     await flush();
-    expect(textOf(first)).toBe("loggedOut|false|0|30");
+    expect(textOf(first)).toBe("loggedOut|false|0|1");
     expect(api.isLoggedIn).not.toHaveBeenCalled();
     expect(unlock).not.toHaveBeenCalled();
 
@@ -156,7 +156,7 @@ describe("SessionProvider", () => {
     vi.mocked(api.isLoggedIn).mockResolvedValueOnce(false);
     const second = await render(<SessionProvider><Probe /></SessionProvider>);
     await flush();
-    expect(textOf(second)).toBe("loggedOut|false|0|30");
+    expect(textOf(second)).toBe("loggedOut|false|0|1");
     expect(accountErasureMocks.retryPendingAccountErasures).toHaveBeenCalledTimes(2);
   });
 
@@ -232,7 +232,7 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(first)).toBe("loggedIn|false|0|30");
+    expect(textOf(first)).toBe("loggedIn|false|0|1");
 
     vi.mocked(api.isLoggedIn).mockResolvedValue(false);
     const second = await render(
@@ -241,7 +241,7 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(second)).toBe("loggedOut|false|0|30");
+    expect(textOf(second)).toBe("loggedOut|false|0|1");
   });
 
   it("reconciles the local reminder schedule once per mount for the stored account — never without one", async () => {
@@ -278,16 +278,16 @@ describe("SessionProvider", () => {
         <Probe />
       </SessionProvider>,
     );
-    expect(textOf(root)).toBe("loading|false|0|30");
+    expect(textOf(root)).toBe("loading|false|0|1");
     await flush();
     resolveLogin(false);
     await flush();
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
 
     // The provider's own markLoggedIn flips the published status directly.
     session.markLoggedIn();
     await flush();
-    expect(textOf(root)).toBe("loggedIn|false|0|30");
+    expect(textOf(root)).toBe("loggedIn|false|0|1");
   });
 
   it("ignores async results that land after unmount", async () => {
@@ -312,7 +312,7 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(again)).toBe("loggedOut|false|0|30");
+    expect(textOf(again)).toBe("loggedOut|false|0|1");
   });
 
   it("adopts the server's unlock_days when meta reports a number", async () => {
@@ -326,7 +326,7 @@ describe("SessionProvider", () => {
     expect(textOf(root)).toBe("loggedOut|false|0|45");
   });
 
-  it("keeps the 30-day default when meta is offline or malformed", async () => {
+  it("keeps the first-day default when meta is offline or malformed", async () => {
     vi.mocked(api.meta).mockRejectedValue(new Error("offline"));
     const first = await render(
       <SessionProvider>
@@ -334,7 +334,7 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(first)).toBe("loggedOut|false|0|30");
+    expect(textOf(first)).toBe("loggedOut|false|0|1");
 
     vi.mocked(api.meta).mockResolvedValue({ unlock_days: "soon" } as never);
     const second = await render(
@@ -343,7 +343,7 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(second)).toBe("loggedOut|false|0|30");
+    expect(textOf(second)).toBe("loggedOut|false|0|1");
   });
 
   it("tracks the vault lock state through subscriptions", async () => {
@@ -353,16 +353,16 @@ describe("SessionProvider", () => {
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
 
     const keys = { masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 1), dataKey: Buffer.alloc(32, 2) };
     await act(async () => {
       vault.unlock(keys);
     });
-    expect(textOf(root)).toBe("loggedOut|true|0|30");
+    expect(textOf(root)).toBe("loggedOut|true|0|1");
     vault.lock();
     await flush();
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   it("refreshActiveDays publishes the server count and survives failures", async () => {
@@ -376,13 +376,13 @@ describe("SessionProvider", () => {
     await act(async () => {
       await session.refreshActiveDays();
     });
-    expect(textOf(root)).toBe("loggedOut|false|12|30");
+    expect(textOf(root)).toBe("loggedOut|false|12|1");
 
     vi.mocked(api.insights).mockRejectedValue(new Error("offline"));
     await act(async () => {
       await session.refreshActiveDays();
     });
-    expect(textOf(root)).toBe("loggedOut|false|12|30");
+    expect(textOf(root)).toBe("loggedOut|false|12|1");
   });
 
   it("ignores late progress responses after a newer refresh, adopted count or sign-out", async () => {
@@ -394,17 +394,17 @@ describe("SessionProvider", () => {
     await act(async () => { old = session.refreshActiveDays(); });
     vi.mocked(api.insights).mockResolvedValueOnce({ active_days: 11 } as never);
     await act(async () => { await session.refreshActiveDays(); finishOld({ active_days: 2 }); await old; });
-    expect(textOf(root)).toBe("loggedOut|false|11|30");
+    expect(textOf(root)).toBe("loggedOut|false|11|1");
 
     vi.mocked(api.insights).mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
     await act(async () => { old = session.refreshActiveDays(); });
     await act(async () => { const read = await session.beginProgressRead(); session.applyActiveDays(12, read!); finishOld({ active_days: 3 }); await old; });
-    expect(textOf(root)).toBe("loggedOut|false|12|30");
+    expect(textOf(root)).toBe("loggedOut|false|12|1");
 
     vi.mocked(api.insights).mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
     await act(async () => { old = session.refreshActiveDays(); });
     await act(async () => { await session.signOut(); finishOld({ active_days: 99 }); await old; });
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   it("setUnlockDays updates the published threshold", async () => {
@@ -441,7 +441,7 @@ describe("SessionProvider", () => {
     expect(api.logout).toHaveBeenCalledTimes(1);
     expect(api.clearSession).toHaveBeenCalledTimes(1);
     expect(vault.isUnlocked()).toBe(false);
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   it("signOut with a healthy server: revocation and session clear", async () => {
@@ -457,7 +457,7 @@ describe("SessionProvider", () => {
     });
     expect(api.logout).toHaveBeenCalledTimes(1);
     expect(api.clearSession).toHaveBeenCalledTimes(1);
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   // Unsynced offline entries live ONLY in the queue — sign-out must not destroy them (account
@@ -492,7 +492,7 @@ describe("SessionProvider", () => {
     await act(async () => {
       vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 1), dataKey: Buffer.alloc(32, 2) });
     });
-    expect(textOf(root)).toBe("loggedOut|true|0|30");
+    expect(textOf(root)).toBe("loggedOut|true|0|1");
 
     const listener = vi.mocked(AppState.addEventListener).mock.calls.filter(([event]) => event === "change").at(-1)?.[1] as (s: string) => void;
     expect(listener).toBeTypeOf("function");
@@ -500,12 +500,12 @@ describe("SessionProvider", () => {
       listener("background");
     });
     expect(vault.isUnlocked()).toBe(false);
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   it("useSession outside a provider returns safe no-op defaults", async () => {
     const root = await render(<Probe />);
-    expect(textOf(root)).toBe("loading|false|0|30");
+    expect(textOf(root)).toBe("loading|false|0|1");
     // Every default is callable and does nothing.
     session.markLoggedIn();
     session.setUnlockDays(3);
@@ -514,7 +514,7 @@ describe("SessionProvider", () => {
       await session.refreshActiveDays();
       await session.signOut();
     });
-    expect(textOf(root)).toBe("loading|false|0|30");
+    expect(textOf(root)).toBe("loading|false|0|1");
   });
 
   // The inactivity countdown must be a REAL reset: interaction restarts the
@@ -562,7 +562,7 @@ describe("SessionProvider", () => {
         vi.advanceTimersByTime(1_000);
       });
       expect(vault.isUnlocked()).toBe(false);
-      expect(textOf(root)).toBe("loggedOut|false|0|30");
+      expect(textOf(root)).toBe("loggedOut|false|0|1");
     } finally {
       vi.useRealTimers();
     }
@@ -625,7 +625,7 @@ describe("SessionProvider", () => {
         vi.advanceTimersByTime(1_000);
       });
       expect(vault.isUnlocked()).toBe(false);
-      expect(textOf(root)).toBe("loggedOut|false|0|30");
+      expect(textOf(root)).toBe("loggedOut|false|0|1");
     } finally {
       vi.useRealTimers();
     }
@@ -672,7 +672,7 @@ describe("SessionProvider", () => {
     await act(async () => {
       vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 1), dataKey: Buffer.alloc(32, 2) });
     });
-    expect(textOf(root)).toBe("loggedOut|true|0|30");
+    expect(textOf(root)).toBe("loggedOut|true|0|1");
 
     // The client invokes the registered handler before throwing its 401.
     const handler = vi.mocked(setUnauthorizedHandler).mock.calls[0]?.[0] as ((death: { accountDeleted: boolean }) => void) | null;
@@ -681,7 +681,7 @@ describe("SessionProvider", () => {
       handler?.({ accountDeleted: false });
     });
     expect(vault.isUnlocked()).toBe(false);
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 
   it("unregisters the 401 hook when the provider unmounts", async () => {
@@ -762,7 +762,7 @@ describe("SessionProvider", () => {
 });
 
 describe("M9: unlock_days sanitization", () => {
-  it("rejects hostile unlock_days values and keeps the 30-day default", async () => {
+  it("rejects hostile unlock_days values and keeps the first-day default", async () => {
     for (const bad of [0, -5, 400, 1.5, "soon", null]) {
       vi.mocked(api.meta).mockResolvedValue({ unlock_days: bad } as never);
       const root = await render(
@@ -771,7 +771,7 @@ describe("M9: unlock_days sanitization", () => {
         </SessionProvider>,
       );
       await flush();
-      expect(textOf(root)).toBe("loggedOut|false|0|30");
+      expect(textOf(root)).toBe("loggedOut|false|0|1");
     }
   });
 
@@ -886,7 +886,7 @@ describe("foreground activeDays refresh (E-10, audit round 2, 2026-09-21, F-11)"
       </SessionProvider>,
     );
     await flush();
-    expect(textOf(root)).toBe("loggedOut|false|0|30"); // nothing fetched yet
+    expect(textOf(root)).toBe("loggedOut|false|0|1"); // nothing fetched yet
 
     const listener = vi.mocked(AppState.addEventListener).mock.calls.filter(([event]) => event === "change").at(-1)?.[1] as (s: string) => void;
     await act(async () => {
@@ -894,7 +894,7 @@ describe("foreground activeDays refresh (E-10, audit round 2, 2026-09-21, F-11)"
     });
     await flush();
     expect(api.insights).toHaveBeenCalledTimes(1);
-    expect(textOf(root)).toBe("loggedOut|false|41|30");
+    expect(textOf(root)).toBe("loggedOut|false|41|1");
 
     // Backgrounding never refreshes; the next foreground adopts the rolled-
     // forward count, not a cached one.
@@ -909,7 +909,7 @@ describe("foreground activeDays refresh (E-10, audit round 2, 2026-09-21, F-11)"
     });
     await flush();
     expect(api.insights).toHaveBeenCalledTimes(2);
-    expect(textOf(root)).toBe("loggedOut|false|42|30");
+    expect(textOf(root)).toBe("loggedOut|false|42|1");
   });
 });
 
@@ -922,10 +922,10 @@ describe("authoritative progress on boot and verified unlock", () => {
     expect(session.activeDaysKnown).toBe(false); expect(session.activeDaysLoading).toBe(true);
     await act(async () => { finish({ active_days: 11 }); }); await flush();
     expect(session.activeDaysKnown).toBe(true); expect(session.activeDaysLoading).toBe(false);
-    expect(textOf(root)).toBe("loggedIn|false|11|30");
+    expect(textOf(root)).toBe("loggedIn|false|11|1");
     vi.mocked(api.insights).mockResolvedValue({ active_days: 12 } as never);
     await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32), dataKey: Buffer.alloc(32) }, "user-1")); await flush();
-    expect(textOf(root)).toBe("loggedIn|true|12|30"); expect(api.insights).toHaveBeenCalledTimes(2);
+    expect(textOf(root)).toBe("loggedIn|true|12|1"); expect(api.insights).toHaveBeenCalledTimes(2);
     await act(async () => vault.lock()); await flush();
     expect(api.insights).toHaveBeenCalledTimes(2); expect(session.activeDays).toBe(12);
   });

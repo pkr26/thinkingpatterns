@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Measure registration, login, entry creation and recompute latency and throughput. Use
---users to set the number of synthetic accounts. Measuring the insight phase requires aged
-accounts. Use --db-url to age test accounts in a local database or reuse accounts that have
-reached the threshold. The probe reports a baseline-only recompute as a failure. Set
+--users to set the number of synthetic accounts. Use --db-url for multi-day histories
+on new local accounts. A recompute must run the analyzer to count as successful. Set
 LOADTEST_PASSWORD or enter the password at the prompt. Reruns use deterministic salts to
 log in to the same synthetic accounts. Non-loopback targets require --yes-prod.
 """
@@ -75,9 +74,6 @@ class LoadUser:
         self.token: str | None = None
         self.user_id: str | None = None
         self.data_key: bytes | None = None
-        # Require the insight phase only when the seeded corpus includes at least 30
-        # distinct entry days.
-        self.expect_analysis = False
         self.last_recompute_state = "not-run"
 
     async def register(self) -> bool:
@@ -159,11 +155,7 @@ class LoadUser:
             f"phase={body.get('phase')} analyzer={body.get('analyzer')} "
             f"active_days={body.get('active_days')}"
         )
-        if self.expect_analysis and (
-            body.get("phase") != "insight" or body.get("analyzer") not in ("brain", "llm")
-        ):
-            return False
-        return True
+        return body.get("phase") == "insight" and body.get("analyzer") in ("brain", "llm")
 
 
 async def phase(client: httpx.AsyncClient, label: str, coros) -> Stats:
@@ -200,10 +192,7 @@ async def main() -> int:
         "--entries-per-user",
         type=int,
         default=32,
-        help="entries (on distinct days) seeded per user; >= 30 distinct days "
-        "is required for recompute to cross into the insight phase and "
-        "measure real analyzer work instead of a baseline no-op "
-        "(2026-09-19 audit, H-20)",
+        help="Number of journal entries to seed per user before requesting analysis.",
     )
     parser.add_argument(
         "--days-back",
@@ -215,13 +204,8 @@ async def main() -> int:
     parser.add_argument(
         "--db-url",
         default=None,
-        help="Optional SQLAlchemy URL of the API database. The entry API "
-        "only accepts dates within +/-1 day of account creation (the "
-        "threshold-inflation guard), so seeding 30+ distinct PAST days "
-        "requires backdating the load handles' created_at — exactly what "
-        "scripts/seed_demo.py does for the demo account. Without it, a "
-        "fresh database rejects the backdated entries (422) and the "
-        "recompute phase measures only the baseline no-op.",
+        help="Optional SQLAlchemy URL of the API database. Use it to age the synthetic "
+        "accounts before seeding entries older than the account creation date.",
     )
     args = parser.parse_args()
 
@@ -269,38 +253,19 @@ async def main() -> int:
             print("  server for the probe.")
 
         today = date.today()
-        if args.days_back < args.entries_per_user:
-            print(
-                f"  WARNING: --days-back ({args.days_back}) < --entries-per-user "
-                f"({args.entries_per_user}): entry days collide, distinct-day "
-                f"count drops below the 30-day threshold and recompute measures "
-                f"a baseline no-op. Raise --days-back."
-            )
-        # One entry per DISTINCT day, spread across the window: the day is
-        # computed so different entry indices never collide on the same
-        # date when days_back >= entries_per_user. Distinct calendar days
-        # are what the 30-day threshold counts.
         days = [
             today - timedelta(days=(e * args.days_back) // max(args.entries_per_user - 1, 1))
             for e in range(args.entries_per_user)
         ]
-        distinct_days = len(set(days))
-        if distinct_days >= 30 and not args.db_url:
+        if len(set(days)) < len(days):
+            print(f"  {len(days)} entries span {len(set(days))} distinct writing days.")
+        needs_aged_accounts = bool(days) and min(days) < today - timedelta(days=1)
+        if needs_aged_accounts and not args.db_url:
             print(
-                f"  NOTE: {distinct_days} distinct entry days require accounts that "
-                f"old — pass --db-url to backdate the load handles' created_at "
-                f"(seed_demo's mechanism) or the API's +/-1-day backdating "
-                f"guard will 422 every entry older than the account."
+                "  Seeding this history requires existing accounts old enough for the entry dates "
+                "or --db-url to age the synthetic accounts."
             )
-        if distinct_days < 30:
-            print(
-                f"  WARNING: only {distinct_days} distinct entry days seeded — "
-                f"below the 30-day insight threshold, so the recompute phase "
-                f"will exercise the BASELINE path only (no analyzer work). "
-                f"Use --entries-per-user 30 --days-back >= 30."
-            )
-
-        if args.db_url and distinct_days >= 30:
+        if needs_aged_accounts and args.db_url:
             from sqlalchemy import update
             from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -324,7 +289,6 @@ async def main() -> int:
 
         jobs = []
         for u in users:
-            u.expect_analysis = distinct_days >= 30
             for day in days:
                 jobs.append(
                     u.create_entry(

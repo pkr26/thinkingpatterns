@@ -158,7 +158,7 @@ exports[`LoginView > signs in: salt -> derive -> login -> onReady > sign-in fiel
 `;
 
 exports[`PatientView > covers the remaining describe arms: inertia, instability, topic, default, quoted phrase > all other pattern descriptions 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -167,15 +167,20 @@ exports[`PatientView > covers the remaining describe arms: inertia, instability,
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 5 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
     <h2 className="card__title">
       "Account summary"
@@ -185,6 +190,10 @@ exports[`PatientView > covers the remaining describe arms: inertia, instability,
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "5"
   <section className="card">
     <h2 className="card__title">
       "mood"
@@ -231,7 +240,7 @@ exports[`PatientView > covers the remaining describe arms: inertia, instability,
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <p className="note">
       "No notes yet."
@@ -314,7 +323,7 @@ exports[`PatientView > covers the remaining describe arms: inertia, instability,
 `;
 
 exports[`PatientView > renders pattern cards, the sensitive card non-quoting, and the drill-down > clinical pattern cards and print summary 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -323,15 +332,20 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
     <h2 className="card__title">
       "Account summary"
@@ -341,6 +355,10 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "A difficult thought has been returning"
@@ -394,7 +412,7 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <p className="note">
       "No notes yet."
@@ -484,7 +502,7 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
 `;
 
 exports[`PatientView > renders pattern cards, the sensitive card non-quoting, and the drill-down > decrypted evidence and mood sparkline 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -493,15 +511,22 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="evidence-heading" className="section-jump" type="button">
+      "Evidence entries"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
     <h2 className="card__title">
       "Account summary"
@@ -511,6 +536,10 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "temporal — work"
@@ -545,7 +574,7 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
     <button className="btn btn--small" disabled=false type="button">
       "Back to all patterns"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="evidence-heading" tabIndex=-1>
       "Evidence entries (3)"
     <div className="entry-row">
       <strong className="entry-date">
@@ -566,7 +595,7 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
       <p className="entry-text">
         "decrypted e-4"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "Notes on this pattern"
     <p className="note">
       "No notes on this pattern yet."
@@ -655,8 +684,77 @@ exports[`PatientView > renders pattern cards, the sensitive card non-quoting, an
       "Observations from the patient's own encrypted journal — not a diagnosis. Generated by Fathom.""
 `;
 
+exports[`PatientView > shows a first-day chart before analysis without unwrapping > first-day chart and draft editor 1`] = `
+"<main className="portal-main portal-workspace">
+  <header className="portal-head">
+    <div>
+      <h1>
+        "patienta"
+      <p className="note">
+        "sharing since 2026-09-01 · read-only — you cannot change their data"
+    <div className="no-print row row--wrap">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
+        "Print session summary"
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
+        "Back to patients"
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
+    <button className="btn btn--small" disabled=false type="button">
+      "Mark reviewed"
+    <span className="hint">
+      "Mark this chart reviewed to track patterns added after today."
+  <section className="card">
+    <h2 className="card__title" id="patterns-heading" tabIndex=-1>
+      "Shared patterns"
+    <p className="note">
+      "No pattern data has been computed yet for this patient. Your private clinician notes remain available below."
+  <section className="card no-print">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
+      "General notes about this patient"
+    <p className="note">
+      "No notes yet."
+    <div className="tpl-row">
+      <span className="hint tpl-row__label">
+        "Start from:"
+      <button className="tpl-chip" disabled=false type="button">
+        "Session focus"
+      <button className="tpl-chip" disabled=false type="button">
+        "Observed together"
+      <button className="tpl-chip" disabled=false type="button">
+        "Homework / between-session plan"
+      <button className="tpl-chip" disabled=false type="button">
+        "Questions for next visit"
+    <textarea aria-label="New note about this patient" className="textarea" disabled=false maxLength=100000 placeholder="Note about this patient…" rows=3 value="">
+    <div>
+      <p className="note" role="status">
+        "Drafts are encrypted on this device."
+      <button className="btn" disabled=true type="button">
+        "Save note"
+    <details className="disclose">
+      <summary>
+        "How private clinician notes are encrypted"
+      <div className="disclose__body">
+        <p className="note note--muted">
+          "Private clinician notes are encrypted under YOUR password before leaving this page. They are not shared with the patient or added to their journal, and may remain in your account after the patient stops sharing; delete them when your records policy requires it."
+  <div className="print-only">
+    <h1>
+      "Fathom session summary — "
+      "patienta"
+    <p className="print-meta">
+      "Sharing since 2026-09-01"
+      " "
+      "· summary generated "
+      "CURRENT_DATE"
+    <p className="print-footer">
+      "Observations from the patient's own encrypted journal — not a diagnosis. Generated by Fathom.""
+`;
+
 exports[`PatientView > shows an honest placeholder for notes it cannot decrypt > unreadable private note with recovery explanation 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -665,15 +763,20 @@ exports[`PatientView > shows an honest placeholder for notes it cannot decrypt >
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
     <h2 className="card__title">
       "Account summary"
@@ -683,6 +786,10 @@ exports[`PatientView > shows an honest placeholder for notes it cannot decrypt >
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "A difficult thought has been returning"
@@ -736,7 +843,7 @@ exports[`PatientView > shows an honest placeholder for notes it cannot decrypt >
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <div className="entry-row">
       <p className="note">
@@ -844,72 +951,8 @@ exports[`PatientView > shows an honest placeholder for notes it cannot decrypt >
       "Observations from the patient's own encrypted journal — not a diagnosis. Generated by Fathom.""
 `;
 
-exports[`PatientView > shows the baseline phase note without unwrapping > baseline chart and draft editor 1`] = `
-"<main className="portal-main">
-  <header className="portal-head">
-    <div>
-      <h1>
-        "patienta"
-      <p className="note">
-        "sharing since 2026-09-01 · read-only — you cannot change their data"
-    <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
-        "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
-        "Back to patients"
-  <div className="no-print row row--wrap mb-14">
-    <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
-    <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
-  <section className="card">
-    <h2 className="card__title">
-      "Baseline phase"
-    <p className="note">
-      "Still in the baseline phase — 27 active day(s) until patterns surface. Your private clinician notes remain available below."
-  <section className="card no-print">
-    <h2 className="card__title">
-      "General notes about this patient"
-    <p className="note">
-      "No notes yet."
-    <div className="tpl-row">
-      <span className="hint tpl-row__label">
-        "Start from:"
-      <button className="tpl-chip" disabled=false type="button">
-        "Session focus"
-      <button className="tpl-chip" disabled=false type="button">
-        "Observed together"
-      <button className="tpl-chip" disabled=false type="button">
-        "Homework / between-session plan"
-      <button className="tpl-chip" disabled=false type="button">
-        "Questions for next visit"
-    <textarea aria-label="New note about this patient" className="textarea" disabled=false maxLength=100000 placeholder="Note about this patient…" rows=3 value="">
-    <div>
-      <p className="note" role="status">
-        "Drafts are encrypted on this device."
-      <button className="btn" disabled=true type="button">
-        "Save note"
-    <details className="disclose">
-      <summary>
-        "How private clinician notes are encrypted"
-      <div className="disclose__body">
-        <p className="note note--muted">
-          "Private clinician notes are encrypted under YOUR password before leaving this page. They are not shared with the patient or added to their journal, and may remain in your account after the patient stops sharing; delete them when your records policy requires it."
-  <div className="print-only">
-    <h1>
-      "Fathom session summary — "
-      "patienta"
-    <p className="print-meta">
-      "Sharing since 2026-09-01"
-      " "
-      "· summary generated "
-      "CURRENT_DATE"
-    <p className="print-footer">
-      "Observations from the patient's own encrypted journal — not a diagnosis. Generated by Fathom.""
-`;
-
 exports[`PatientView 2026-09-17 wave > note editing round-trips through the PATCH endpoint > versioned edited note and revision controls 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -918,15 +961,20 @@ exports[`PatientView 2026-09-17 wave > note editing round-trips through the PATC
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
     <h2 className="card__title">
       "Account summary"
@@ -936,6 +984,10 @@ exports[`PatientView 2026-09-17 wave > note editing round-trips through the PATC
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "A difficult thought has been returning"
@@ -989,7 +1041,7 @@ exports[`PatientView 2026-09-17 wave > note editing round-trips through the PATC
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <div className="entry-row">
       <p className="note">
@@ -1102,7 +1154,7 @@ exports[`PatientView 2026-09-17 wave > note editing round-trips through the PATC
 `;
 
 exports[`PatientView item-9 surfacing (2026-09-27) > an endorsed item 9 renders the bordered safety row on screen AND in the printed summary > endorsed item-nine screen and print follow-up 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -1111,17 +1163,24 @@ exports[`PatientView item-9 surfacing (2026-09-27) > an endorsed item 9 renders 
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="measures-heading" className="section-jump" type="button">
+      "Recorded measures"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="measures-heading" tabIndex=-1>
       "Recorded measures (1)"
     <div>
       <p className="note">
@@ -1141,6 +1200,10 @@ exports[`PatientView item-9 surfacing (2026-09-27) > an endorsed item 9 renders 
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "A difficult thought has been returning"
@@ -1194,7 +1257,7 @@ exports[`PatientView item-9 surfacing (2026-09-27) > an endorsed item 9 renders 
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <p className="note">
       "No notes yet."
@@ -1293,7 +1356,7 @@ exports[`PatientView item-9 surfacing (2026-09-27) > an endorsed item 9 renders 
 `;
 
 exports[`PatientView recorded measures (MBC, 2026-09-19) > renders decrypted measure scores with the interpretation-belongs-to-you copy > recorded measure interpretation 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <div>
       <h1>
@@ -1302,17 +1365,24 @@ exports[`PatientView recorded measures (MBC, 2026-09-19) > renders decrypted mea
         "sharing since 2026-09-01 · read-only — you cannot change their data"
         " · 6 patterns new for you to review"
     <div className="no-print row row--wrap">
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Print session summary"
-      <button className="btn btn--small" disabled=false type="button">
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Back to patients"
-  <div className="no-print row row--wrap mb-14">
+  <nav aria-label="Patient chart sections" className="workspace-nav no-print">
+    <button aria-controls="patterns-heading" className="section-jump" type="button">
+      "Patterns"
+    <button aria-controls="measures-heading" className="section-jump" type="button">
+      "Recorded measures"
+    <button aria-controls="notes-heading" className="section-jump" type="button">
+      "Clinician notes"
+  <div className="no-print row row--wrap chart-review">
     <button className="btn btn--small" disabled=false type="button">
-      "Mark reviewed (start the delta anchor)"
+      "Mark reviewed"
     <span className="hint">
-      "The new-pattern count anchors the first time you mark reviewed."
+      "Mark this chart reviewed to track patterns added after today."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="measures-heading" tabIndex=-1>
       "Recorded measures (2)"
     <div>
       <svg aria-label="PHQ-9 (depression) trend over 2 readings: first 14, latest 9, low 9, high 14 (higher is more of what the instrument measures; interpretation is the clinician's)" className="trend" role="img" viewBox="0 0 320 40">
@@ -1333,6 +1403,10 @@ exports[`PatientView recorded measures (MBC, 2026-09-19) > renders decrypted mea
       "?"
       " active days"
       " · average reading unavailable · source and coverage unavailable for this older analysis"
+  <h2 className="workspace-heading" id="patterns-heading" tabIndex=-1>
+    "Shared patterns"
+    <span className="workspace-count">
+      "6"
   <section className="card">
     <h2 className="card__title">
       "A difficult thought has been returning"
@@ -1386,7 +1460,7 @@ exports[`PatientView recorded measures (MBC, 2026-09-19) > renders decrypted mea
     <button className="btn btn--small" disabled=false type="button">
       "See the evidence"
   <section className="card no-print">
-    <h2 className="card__title">
+    <h2 className="card__title" id="notes-heading" tabIndex=-1>
       "General notes about this patient"
     <p className="note">
       "No notes yet."
@@ -1483,15 +1557,28 @@ exports[`PatientView recorded measures (MBC, 2026-09-19) > renders decrypted mea
 `;
 
 exports[`PatientsView > E (2026-09-26): entering the patient's id pulls the SAS beside the code, with compare-out-of-band copy > out-of-band patient pairing verification 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1516,12 +1603,8 @@ exports[`PatientsView > E (2026-09-26): entering the patient's id pulls the SAS 
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1529,7 +1612,7 @@ exports[`PatientsView > E (2026-09-26): entering the patient's id pulls the SAS 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1544,23 +1627,27 @@ exports[`PatientsView > E (2026-09-26): entering the patient's id pulls the SAS 
 `;
 
 exports[`PatientsView > lists active and stopped patients; open hands the patient up > active and stopped patient rows 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <section className="card">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "1"
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1570,8 +1657,10 @@ exports[`PatientsView > lists active and stopped patients; open hands the patien
           "2026-09-01"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1583,8 +1672,15 @@ exports[`PatientsView > lists active and stopped patients; open hands the patien
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1592,7 +1688,7 @@ exports[`PatientsView > lists active and stopped patients; open hands the patien
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1607,15 +1703,28 @@ exports[`PatientsView > lists active and stopped patients; open hands the patien
 `;
 
 exports[`PatientsView > shows the empty state and generates pairing codes > active pairing code 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1630,12 +1739,8 @@ exports[`PatientsView > shows the empty state and generates pairing codes > acti
       "Show verification code"
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1643,7 +1748,7 @@ exports[`PatientsView > shows the empty state and generates pairing codes > acti
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1658,26 +1763,35 @@ exports[`PatientsView > shows the empty state and generates pairing codes > acti
 `;
 
 exports[`PatientsView > shows the empty state and generates pairing codes > empty caseload and pairing controls 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1685,7 +1799,7 @@ exports[`PatientsView > shows the empty state and generates pairing codes > empt
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1700,25 +1814,25 @@ exports[`PatientsView > shows the empty state and generates pairing codes > empt
 `;
 
 exports[`PatientsView caseload summaries (2026-09-19) > decrypts server summaries and shows the sensitive banner without opening charts > consented caseload summary and sensitive banner 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "F3EA 67E5 8DD3 DEF0 EA04 C676 CD80 7836"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "2"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -1726,31 +1840,27 @@ exports[`PatientsView caseload summaries (2026-09-19) > decrypts server summarie
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1763,7 +1873,7 @@ exports[`PatientsView caseload summaries (2026-09-19) > decrypts server summarie
           "a sensitive card is present — review ordering puts it first"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1774,8 +1884,19 @@ exports[`PatientsView caseload summaries (2026-09-19) > decrypts server summarie
           " · 0 patterns as of 2026-09-19"
       <button className="btn" disabled=false type="button">
         "Open patterns"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "F3EA 67E5 8DD3 DEF0 EA04 C676 CD80 7836"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1783,7 +1904,7 @@ exports[`PatientsView caseload summaries (2026-09-19) > decrypts server summarie
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">

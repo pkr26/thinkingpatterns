@@ -410,7 +410,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       await finite("genuine proof-bearing wrap PUT reached current server", wrapArrived.promise);
       if (rotationCommits !== 0 || !hasSession()) throw setup("rotation committed before current chart admission");
       viewRetired = true; phase = "retired action"; await press("Open patterns");
-      await complete("same-session real chart loaded before sharing revocation", () => rendered().includes(patientName) && rendered().includes("Still in the baseline phase") && rendered().includes("No notes yet."));
+      await complete("same-session real chart loaded before sharing revocation", () => rendered().includes(patientName) && rendered().includes("No pattern data has been computed yet") && rendered().includes("No notes yet."));
       await finite("actual chart notes/measures/insights settle", Promise.all(chartOriginals));
       if (chartOriginals.length !== 3 || !hasSession() || !tokens.has("owned-retirement-bearer-1")) throw setup("current chart or unchanged original API bearer absent");
       allowWrapCommit.resolve(); await finite("backend identity replacement committed before ACK release", wrapCommitted.promise);
@@ -468,7 +468,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       await settleSecurityOriginals(); await drain();
       expect(admissionEvents.filter(event => event.retired), "retired account-security producer cannot admit another genuine crypto job or protected HTTP operation").toEqual([]);
       expect(hasSession(), "retired security completion cannot lock the current chart").toBe(true);
-      expect(rendered()).toContain("Still in the baseline phase");
+      expect(rendered()).toContain("No pattern data has been computed yet");
       expect(boundaryReached).toBe(true);
       if (fallback) { expect(expectedNativeRingFailures).toBe(1); expect(ringOpenCalls).toBe(1); }
       expect((await api.me()).username).toBe(USER); await drain();
@@ -480,7 +480,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       await press("Open patterns");
       viewRetired = true; phase = "retired action";
       if (kdfBoundary && firstKdf!.settled) throw setup("original native PBKDF2 completed before public view retirement");
-      await complete("healthy current chart while old security view is retired", () => rendered().includes(patientName) && rendered().includes("Still in the baseline phase") && rendered().includes("No notes yet."));
+      await complete("healthy current chart while old security view is retired", () => rendered().includes(patientName) && rendered().includes("No pattern data has been computed yet") && rendered().includes("No notes yet."));
       await finite("original current chart notes, measures and insights producers", Promise.all(chartOriginals));
       if (chartOriginals.length !== 3) throw setup("current chart did not issue its three genuine public API producers");
       if (!kdfBoundary) send(heldResponse!, { salt: SALT });
@@ -490,7 +490,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       expect(hasSession()).toBe(true); expect(tokens.has("owned-retirement-bearer-1")).toBe(true);
       expect((await api.me()).username).toBe(USER); await drain();
       expect(rotationCommits).toBe(0); expect(disableCommits).toBe(0); expect(logoutRequests).toBe(0);
-      expect(successfulLogins).toBe(1); expect(rendered()).toContain("Still in the baseline phase");
+      expect(successfulLogins).toBe(1); expect(rendered()).toContain("No pattern data has been computed yet");
     } else {
       await finite("owned pending old-form salt request", heldSalt.promise);
       // This enabled rendered button is the actual App lockDown path.

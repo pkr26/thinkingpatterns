@@ -2,8 +2,9 @@
 
 The deterministic engine computes observations against the user's own history.
 `update(state, entries, today)` takes its clock input explicitly; the same corpus,
-prior state, and date produce the same result. Patterns become available after
-30 distinct active journaling days.
+prior state, and date produce the same result. A user can request analysis
+after the first saved entry. Each detector requires its own minimum evidence
+before it can surface a pattern.
 
 The [research reference](research.md) records citations, design rationale, and
 scientific limitations. These methods support reflective observations; they do

@@ -160,10 +160,10 @@ describe("InsightsScreen phases", () => {
       await onRefresh();
     });
     expect(textOf(root)).not.toContain("You've mentioned 'work'");
-    expect(textOf(root)).toContain("Nothing solid yet");
+    expect(textOf(root)).toContain("Your observations");
   });
 
-  it("baseline: encourages writing with the exact countdown", async () => {
+  it("baseline: explains how observations become available", async () => {
     vi.mocked(api.insights).mockResolvedValue({
       phase: "baseline",
       active_days: 12,
@@ -172,9 +172,8 @@ describe("InsightsScreen phases", () => {
     const root = await render(<InsightsScreen />);
     await flush();
     const text = textOf(root);
-    expect(text).toContain("Keep writing");
-    expect(text).toContain("Keep writing — 18 days to your patterns");
-    expect(text).toContain("any \"insight\" would");
+    expect(text).toContain("Your journal");
+    expect(text).toContain("Each pattern needs enough evidence");
     // Baseline shows neither the empty-insight state nor the insight footnote.
     expect(text).not.toContain("Nothing solid yet");
     expect(text).not.toContain("not advice or diagnosis");
@@ -282,7 +281,7 @@ describe("InsightsScreen phases", () => {
     expect(byKind("REPEATED PHRASE")).toContain('The phrase "can\'t sleep"');
     expect(byKind("PATTERN")).toContain("'unknown' appeared");
     // No baseline copy leaks into the insight phase.
-    expect(text).not.toContain("Keep writing");
+    expect(text).not.toContain("Your journal");
     expect(text).not.toContain("Nothing solid yet");
   });
 
@@ -358,7 +357,7 @@ describe("InsightsScreen phases", () => {
     } as never);
     const root = await render(<InsightsScreen />);
     await flush();
-    expect(textOf(root)).toContain("Nothing solid yet");
+    expect(textOf(root)).toContain("Your observations");
   });
 
   it("shows a calm mapped message with a Retry button when loading fails", async () => {
@@ -372,7 +371,7 @@ describe("InsightsScreen phases", () => {
     await pressLabel(root, "Try again");
     await flush();
     expect(textOf(root)).not.toContain("offline");
-    expect(textOf(root)).toContain("Keep writing");
+    expect(textOf(root)).toContain("Your journal");
   });
 
   // A 401 from the insights fetch is surfaced honestly (the vault lock itself is the client hook's
@@ -629,7 +628,7 @@ describe("InsightsScreen evidence view", () => {
     const root = await render(<InsightsScreen />);
     await flush();
     const text = textOf(root);
-    expect(text).toContain("Keep writing — 18 days to your patterns");
+    expect(text).toContain("Your journal");
     expect(text).toContain("Writing streak: 3 days");
     expect(text).toContain("Your mood, this month (stays on this device):");
     // The sparkline renders an up bar (positive day) and a down bar, with a
@@ -855,15 +854,15 @@ describe("InsightsScreen evidence view", () => {
     const root = await render(<InsightsScreen />);
     await flush();
     const text = textOf(root);
-    expect(text).toContain("Keep writing — 1 day to your patterns");
+    expect(text).toContain("Your journal");
     expect(text).toContain("Writing streak: 1 day");
-    // One mood day is not a trend: no sparkline yet.
-    expect(text).not.toContain("Your mood, this month");
+    // A single recorded mood appears in the chart.
+    expect(text).toContain("Your mood, this month");
   });
 });
 
 describe("M9: server-controlled values are sanitized before render", () => {
-  it("renders a malformed days_remaining as 0 instead of trusting it", async () => {
+  it("omits a malformed remaining-day count", async () => {
     vi.mocked(api.insights).mockResolvedValue({
       phase: "baseline",
       active_days: 3,
@@ -871,7 +870,7 @@ describe("M9: server-controlled values are sanitized before render", () => {
     } as never);
     const root = await render(<InsightsScreen />);
     await flush();
-    expect(textOf(root)).toContain("Keep writing — 0 days to your patterns");
+    expect(textOf(root)).toContain("Your journal");
   });
 
   it("rejects an unknown phase instead of trusting it", async () => {
@@ -1125,7 +1124,7 @@ describe("sparklineSummary", () => {
     );
     // Degenerate inputs stay sane (the component guards these, the summary
     // must not crash if reused): one day is a point, not a trend.
-    expect(sparklineSummary([day(0.4)])).toBe("Mood trend: steady over 1 day, latest positive");
+    expect(sparklineSummary([day(0.4)])).toBe("One day recorded. Mood: positive.");
     expect(sparklineSummary([])).toBe("Mood trend: steady over 0 days, latest neutral");
   });
 });
@@ -1256,7 +1255,7 @@ describe("L-58: the main pattern-card list respects the phase gate", () => {
     } as never);
     const root = await render(<InsightsScreen />);
     await flush();
-    expect(textOf(root)).toContain("Keep writing");
+    expect(textOf(root)).toContain("Your journal");
     expect(textOf(root)).not.toContain("You've mentioned 'work'");
     expect(textOf(root)).not.toContain("TIMING");
     // The insight-phase empty state belongs to the insight phase alone.
@@ -1383,13 +1382,13 @@ describe("L-60: overlapping loads are sequenced (older cannot replace newer)", (
       resolveNew?.({ phase: "baseline", active_days: 1, days_remaining: 29 });
     });
     await flush();
-    expect(textOf(root)).toContain("Keep writing");
+    expect(textOf(root)).toContain("Your journal");
     // The older request now FAILS — its error belongs to a superseded load.
     await act(async () => {
       rejectOld?.(new Error("stale failure"));
     });
     await flush();
-    expect(textOf(root)).toContain("Keep writing");
+    expect(textOf(root)).toContain("Your journal");
     expect(textOf(root)).not.toContain("Something went wrong");
     await act(async () => root.unmount());
   });

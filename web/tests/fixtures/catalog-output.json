@@ -3842,9 +3842,9 @@
       "phase": "full",
       "locale": "en",
       "key": "onboarding.panel1Body",
-      "plain": "After 30 days of writing, the app shows you patterns too slow to notice on your own — every one with the evidence behind it. Never advice, never a diagnosis.",
+      "plain": "You can check for patterns after your first saved entry. Each observation appears when there is enough evidence in your journal.",
       "vars": {},
-      "interpolated": "After 30 days of writing, the app shows you patterns too slow to notice on your own — every one with the evidence behind it. Never advice, never a diagnosis."
+      "interpolated": "You can check for patterns after your first saved entry. Each observation appears when there is enough evidence in your journal."
     },
     {
       "phase": "full",
@@ -4027,36 +4027,6 @@
       "plain": "This policy lives inside the app — reading it needs no connection and leaves no trace anywhere.",
       "vars": {},
       "interpolated": "This policy lives inside the app — reading it needs no connection and leaves no trace anywhere."
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "entry.daysToPatterns",
-      "plain": "{active}/{total} days to your patterns",
-      "vars": {
-        "active": "value-1",
-        "total": "value-2"
-      },
-      "interpolated": "value-1/value-2 days to your patterns"
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "entry.patternsUnlocked",
-      "plain": "Patterns unlocked",
-      "vars": {},
-      "interpolated": "Patterns unlocked"
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "entry.progressA11y",
-      "plain": "Progress toward your patterns: {done} of {total} days",
-      "vars": {
-        "done": "value-1",
-        "total": "value-2"
-      },
-      "interpolated": "Progress toward your patterns: value-1 of value-2 days"
     },
     {
       "phase": "full",
@@ -9192,22 +9162,46 @@
     {
       "phase": "full",
       "locale": "en",
-      "key": "insights.baselineReading",
-      "plain": "Reading your baseline…",
-      "vars": {},
-      "interpolated": "Reading your baseline…"
+      "key": "insights.writingDayOne",
+      "plain": "{count} writing day",
+      "vars": {
+        "count": "value-1"
+      },
+      "interpolated": "value-1 writing day"
     },
     {
       "phase": "full",
       "locale": "en",
-      "key": "insights.baselineProgress",
-      "plain": "Building your baseline: {active} active day{activeUnit}, {remaining} to go before patterns surface.",
+      "key": "insights.writingDayMany",
+      "plain": "{count} writing days",
       "vars": {
-        "active": "value-1",
-        "activeUnit": "value-2",
-        "remaining": "value-3"
+        "count": "value-1"
       },
-      "interpolated": "Building your baseline: value-1 active dayvalue-2, value-3 to go before patterns surface."
+      "interpolated": "value-1 writing days"
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "insights.startWriting",
+      "plain": "Save your first entry to check for patterns.",
+      "vars": {},
+      "interpolated": "Save your first entry to check for patterns."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "insights.readyToRefresh",
+      "plain": "Your journal is ready for its first analysis.",
+      "vars": {},
+      "interpolated": "Your journal is ready for its first analysis."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "insights.openRefresh",
+      "plain": "Go to pattern refresh",
+      "vars": {},
+      "interpolated": "Go to pattern refresh"
     },
     {
       "phase": "full",
@@ -9221,9 +9215,9 @@
       "phase": "full",
       "locale": "en",
       "key": "insights.baselineNote",
-      "plain": "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.",
+      "plain": "This mood history is computed on this device from your entries and stays here.",
       "vars": {},
-      "interpolated": "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time."
+      "interpolated": "This mood history is computed on this device from your entries and stays here."
     },
     {
       "phase": "full",
@@ -9392,17 +9386,17 @@
       "phase": "full",
       "locale": "en",
       "key": "insights.noneYetWeb",
-      "plain": "No patterns surfaced yet — the engine only speaks when the evidence clears its statistical bars.",
+      "plain": "Your journal has been analyzed. Patterns will appear here when there is enough evidence to support them.",
       "vars": {},
-      "interpolated": "No patterns surfaced yet — the engine only speaks when the evidence clears its statistical bars."
+      "interpolated": "Your journal has been analyzed. Patterns will appear here when there is enough evidence to support them."
     },
     {
       "phase": "full",
       "locale": "en",
       "key": "insights.thresholdNotice",
-      "plain": "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence.",
+      "plain": "Your first analysis is ready. Each pattern shown includes its supporting evidence.",
       "vars": {},
-      "interpolated": "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+      "interpolated": "Your first analysis is ready. Each pattern shown includes its supporting evidence."
     },
     {
       "phase": "full",
@@ -9986,17 +9980,17 @@
       "phase": "full",
       "locale": "en",
       "key": "onboarding.webPanel2Title",
-      "plain": "Thirty honest days",
+      "plain": "Start with one entry",
       "vars": {},
-      "interpolated": "Thirty honest days"
+      "interpolated": "Start with one entry"
     },
     {
       "phase": "full",
       "locale": "en",
       "key": "onboarding.webPanel2Body",
-      "plain": "Patterns need data. For your first 30 active days you will see your streak and your local mood trend — and nothing else. After the threshold, Fathom surfaces the patterns too slow for a human to notice: weekday themes, day-after links, returning worries.",
+      "plain": "See your mood history as you write. After your first saved entry, you can check for patterns. Each observation appears when your journal has enough evidence to support it.",
       "vars": {},
-      "interpolated": "Patterns need data. For your first 30 active days you will see your streak and your local mood trend — and nothing else. After the threshold, Fathom surfaces the patterns too slow for a human to notice: weekday themes, day-after links, returning worries."
+      "interpolated": "See your mood history as you write. After your first saved entry, you can check for patterns. Each observation appears when your journal has enough evidence to support it."
     },
     {
       "phase": "full",
@@ -10053,9 +10047,9 @@
       "phase": "full",
       "locale": "en",
       "key": "privacy.webS1",
-      "plain": "What this app encrypts: everything you write. Your password derives a key on this device; entries, patterns, questions and measures travel and rest as opaque ciphertext the server cannot read.",
+      "plain": "Your entries, patterns, questions and measures are encrypted on this device before they sync. The server stores the encrypted versions.",
       "vars": {},
-      "interpolated": "What this app encrypts: everything you write. Your password derives a key on this device; entries, patterns, questions and measures travel and rest as opaque ciphertext the server cannot read."
+      "interpolated": "Your entries, patterns, questions and measures are encrypted on this device before they sync. The server stores the encrypted versions."
     },
     {
       "phase": "full",
@@ -10069,9 +10063,9 @@
       "phase": "full",
       "locale": "en",
       "key": "privacy.webS3",
-      "plain": "One deliberate exception: when you press \"Refresh patterns\", your key travels inside a single-use processing session over TLS, is held in memory only, and is destroyed the moment the analysis consumes it.",
+      "plain": "Refreshing patterns sends your key to a temporary server session so the service can read and analyze your journal in memory. Changing your password can also send the journal key to a temporary session to verify it.",
       "vars": {},
-      "interpolated": "One deliberate exception: when you press \"Refresh patterns\", your key travels inside a single-use processing session over TLS, is held in memory only, and is destroyed the moment the analysis consumes it."
+      "interpolated": "Refreshing patterns sends your key to a temporary server session so the service can read and analyze your journal in memory. Changing your password can also send the journal key to a temporary session to verify it."
     },
     {
       "phase": "full",
@@ -10133,9 +10127,9 @@
       "phase": "full",
       "locale": "en",
       "key": "question.refreshBody",
-      "plain": "Runs the analysis over your encrypted journal. This is the ONLY action that sends your key to the server — inside a single-use session that is destroyed the moment the analysis finishes.",
+      "plain": "Refreshing sends your journal key to a single-use server session. The service reads your entries in memory and saves the results encrypted.",
       "vars": {},
-      "interpolated": "Runs the analysis over your encrypted journal. This is the ONLY action that sends your key to the server — inside a single-use session that is destroyed the moment the analysis finishes."
+      "interpolated": "Refreshing sends your journal key to a single-use server session. The service reads your entries in memory and saves the results encrypted."
     },
     {
       "phase": "full",
@@ -10180,30 +10174,10 @@
     {
       "phase": "full",
       "locale": "en",
-      "key": "question.refreshBaselineOne",
-      "plain": "Baseline updated — {days} active day to go.",
-      "vars": {
-        "days": "value-1"
-      },
-      "interpolated": "Baseline updated — value-1 active day to go."
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "question.refreshBaselineMany",
-      "plain": "Baseline updated — {days} active days to go.",
-      "vars": {
-        "days": "value-1"
-      },
-      "interpolated": "Baseline updated — value-1 active days to go."
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "question.refreshBaselineUnknown",
-      "plain": "Baseline updated.",
+      "key": "question.refreshNoAnalysis",
+      "plain": "There is no new pattern analysis yet.",
       "vars": {},
-      "interpolated": "Baseline updated."
+      "interpolated": "There is no new pattern analysis yet."
     },
     {
       "phase": "full",
@@ -11140,17 +11114,6 @@
         "date": "value-1"
       },
       "interpolated": "Showing value-1"
-    },
-    {
-      "phase": "full",
-      "locale": "en",
-      "key": "insights.baselineProgressA11y",
-      "plain": "{active} active days, {remaining} remaining",
-      "vars": {
-        "active": "value-1",
-        "remaining": "value-2"
-      },
-      "interpolated": "value-1 active days, value-2 remaining"
     },
     {
       "phase": "full",
@@ -13163,9 +13126,9 @@
       "phase": "full",
       "locale": "es",
       "key": "onboarding.panel1Body",
-      "plain": "Después de 30 días de escritura, la app le muestra patrones demasiado lentos para notarlos por su cuenta — cada uno con la evidencia que lo respalda. Nunca consejos, nunca un diagnóstico.",
+      "plain": "Puede buscar patrones después de guardar su primera entrada. Cada observación aparece cuando hay suficiente evidencia en su diario.",
       "vars": {},
-      "interpolated": "Después de 30 días de escritura, la app le muestra patrones demasiado lentos para notarlos por su cuenta — cada uno con la evidencia que lo respalda. Nunca consejos, nunca un diagnóstico."
+      "interpolated": "Puede buscar patrones después de guardar su primera entrada. Cada observación aparece cuando hay suficiente evidencia en su diario."
     },
     {
       "phase": "full",
@@ -13348,36 +13311,6 @@
       "plain": "Esta política vive dentro de la app — leerla no requiere conexión y no deja rastro en ningún lugar.",
       "vars": {},
       "interpolated": "Esta política vive dentro de la app — leerla no requiere conexión y no deja rastro en ningún lugar."
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "entry.daysToPatterns",
-      "plain": "{active}/{total} días para sus patrones",
-      "vars": {
-        "active": "value-1",
-        "total": "value-2"
-      },
-      "interpolated": "value-1/value-2 días para sus patrones"
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "entry.patternsUnlocked",
-      "plain": "Patrones desbloqueados",
-      "vars": {},
-      "interpolated": "Patrones desbloqueados"
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "entry.progressA11y",
-      "plain": "Progreso hacia sus patrones: {done} de {total} días",
-      "vars": {
-        "done": "value-1",
-        "total": "value-2"
-      },
-      "interpolated": "Progreso hacia sus patrones: value-1 de value-2 días"
     },
     {
       "phase": "full",
@@ -18513,22 +18446,46 @@
     {
       "phase": "full",
       "locale": "es",
-      "key": "insights.baselineReading",
-      "plain": "Leyendo su línea base…",
-      "vars": {},
-      "interpolated": "Leyendo su línea base…"
+      "key": "insights.writingDayOne",
+      "plain": "{count} día de escritura",
+      "vars": {
+        "count": "value-1"
+      },
+      "interpolated": "value-1 día de escritura"
     },
     {
       "phase": "full",
       "locale": "es",
-      "key": "insights.baselineProgress",
-      "plain": "Construyendo su línea base: {active} día{activeUnit} con actividad, faltan {remaining} para que aparezcan los patrones.",
+      "key": "insights.writingDayMany",
+      "plain": "{count} días de escritura",
       "vars": {
-        "active": "value-1",
-        "activeUnit": "value-2",
-        "remaining": "value-3"
+        "count": "value-1"
       },
-      "interpolated": "Construyendo su línea base: value-1 díavalue-2 con actividad, faltan value-3 para que aparezcan los patrones."
+      "interpolated": "value-1 días de escritura"
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "insights.startWriting",
+      "plain": "Guarde su primera entrada para buscar patrones.",
+      "vars": {},
+      "interpolated": "Guarde su primera entrada para buscar patrones."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "insights.readyToRefresh",
+      "plain": "Su diario está listo para el primer análisis.",
+      "vars": {},
+      "interpolated": "Su diario está listo para el primer análisis."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "insights.openRefresh",
+      "plain": "Ir a actualizar patrones",
+      "vars": {},
+      "interpolated": "Ir a actualizar patrones"
     },
     {
       "phase": "full",
@@ -18542,9 +18499,9 @@
       "phase": "full",
       "locale": "es",
       "key": "insights.baselineNote",
-      "plain": "Esta tendencia se calcula en este dispositivo a partir de sus entradas y nunca se sincroniza. Los patrones necesitan 30 días con actividad — los datos honestos llevan tiempo.",
+      "plain": "Este historial de ánimo se calcula a partir de sus entradas y se queda en este dispositivo.",
       "vars": {},
-      "interpolated": "Esta tendencia se calcula en este dispositivo a partir de sus entradas y nunca se sincroniza. Los patrones necesitan 30 días con actividad — los datos honestos llevan tiempo."
+      "interpolated": "Este historial de ánimo se calcula a partir de sus entradas y se queda en este dispositivo."
     },
     {
       "phase": "full",
@@ -18713,17 +18670,17 @@
       "phase": "full",
       "locale": "es",
       "key": "insights.noneYetWeb",
-      "plain": "Aún no hay patrones — el motor solo habla cuando la evidencia supera sus umbrales estadísticos.",
+      "plain": "El análisis de su diario ha terminado. Aquí aparecerán los patrones cuando haya suficiente evidencia para respaldarlos.",
       "vars": {},
-      "interpolated": "Aún no hay patrones — el motor solo habla cuando la evidencia supera sus umbrales estadísticos."
+      "interpolated": "El análisis de su diario ha terminado. Aquí aparecerán los patrones cuando haya suficiente evidencia para respaldarlos."
     },
     {
       "phase": "full",
       "locale": "es",
       "key": "insights.thresholdNotice",
-      "plain": "Sus patrones están activos — treinta días honestos de datos, calculados solo a partir de su propia escritura. Cada tarjeta muestra su evidencia.",
+      "plain": "Su primer análisis está listo. Cada patrón que se muestra incluye la evidencia que lo respalda.",
       "vars": {},
-      "interpolated": "Sus patrones están activos — treinta días honestos de datos, calculados solo a partir de su propia escritura. Cada tarjeta muestra su evidencia."
+      "interpolated": "Su primer análisis está listo. Cada patrón que se muestra incluye la evidencia que lo respalda."
     },
     {
       "phase": "full",
@@ -19307,17 +19264,17 @@
       "phase": "full",
       "locale": "es",
       "key": "onboarding.webPanel2Title",
-      "plain": "Treinta días honestos",
+      "plain": "Empiece con una entrada",
       "vars": {},
-      "interpolated": "Treinta días honestos"
+      "interpolated": "Empiece con una entrada"
     },
     {
       "phase": "full",
       "locale": "es",
       "key": "onboarding.webPanel2Body",
-      "plain": "Los patrones necesitan datos. Durante sus primeros 30 días con actividad verá su racha y su tendencia local de ánimo — y nada más. Tras el umbral, Fathom revela los patrones demasiado lentos para que una persona los note: temas por día de la semana, vínculos al día siguiente, preocupaciones que vuelven.",
+      "plain": "Consulte su historial de ánimo a medida que escribe. Puede buscar patrones después de guardar su primera entrada. Cada observación aparece cuando su diario ofrece suficiente evidencia para respaldarla.",
       "vars": {},
-      "interpolated": "Los patrones necesitan datos. Durante sus primeros 30 días con actividad verá su racha y su tendencia local de ánimo — y nada más. Tras el umbral, Fathom revela los patrones demasiado lentos para que una persona los note: temas por día de la semana, vínculos al día siguiente, preocupaciones que vuelven."
+      "interpolated": "Consulte su historial de ánimo a medida que escribe. Puede buscar patrones después de guardar su primera entrada. Cada observación aparece cuando su diario ofrece suficiente evidencia para respaldarla."
     },
     {
       "phase": "full",
@@ -19374,9 +19331,9 @@
       "phase": "full",
       "locale": "es",
       "key": "privacy.webS1",
-      "plain": "Lo que esta app cifra: todo lo que usted escribe. Su contraseña genera una llave en este dispositivo; las entradas, patrones, preguntas y cuestionarios viajan y descansan como texto cifrado opaco que el servidor no puede leer.",
+      "plain": "Sus entradas, patrones, preguntas y cuestionarios se cifran en este dispositivo antes de sincronizarse. El servidor guarda las versiones cifradas.",
       "vars": {},
-      "interpolated": "Lo que esta app cifra: todo lo que usted escribe. Su contraseña genera una llave en este dispositivo; las entradas, patrones, preguntas y cuestionarios viajan y descansan como texto cifrado opaco que el servidor no puede leer."
+      "interpolated": "Sus entradas, patrones, preguntas y cuestionarios se cifran en este dispositivo antes de sincronizarse. El servidor guarda las versiones cifradas."
     },
     {
       "phase": "full",
@@ -19390,9 +19347,9 @@
       "phase": "full",
       "locale": "es",
       "key": "privacy.webS3",
-      "plain": "Una excepción deliberada: al pulsar \"Actualizar patrones\", su llave viaja dentro de una sesión de procesamiento de un solo uso por TLS, se mantiene solo en memoria y se destruye en el momento en que el análisis la consume.",
+      "plain": "Al actualizar los patrones, se envía su llave a una sesión temporal del servidor para leer y analizar su diario en memoria. Cambiar su contraseña también puede enviar la llave del diario a una sesión temporal para verificarla.",
       "vars": {},
-      "interpolated": "Una excepción deliberada: al pulsar \"Actualizar patrones\", su llave viaja dentro de una sesión de procesamiento de un solo uso por TLS, se mantiene solo en memoria y se destruye en el momento en que el análisis la consume."
+      "interpolated": "Al actualizar los patrones, se envía su llave a una sesión temporal del servidor para leer y analizar su diario en memoria. Cambiar su contraseña también puede enviar la llave del diario a una sesión temporal para verificarla."
     },
     {
       "phase": "full",
@@ -19454,9 +19411,9 @@
       "phase": "full",
       "locale": "es",
       "key": "question.refreshBody",
-      "plain": "Ejecuta el análisis sobre su diario cifrado. Esta es la ÚNICA acción que envía su llave al servidor — dentro de una sesión de un solo uso que se destruye en el momento en que el análisis termina.",
+      "plain": "Al actualizar, se envía la llave de su diario a una sesión del servidor de un solo uso. El servicio lee sus entradas en memoria y guarda los resultados cifrados.",
       "vars": {},
-      "interpolated": "Ejecuta el análisis sobre su diario cifrado. Esta es la ÚNICA acción que envía su llave al servidor — dentro de una sesión de un solo uso que se destruye en el momento en que el análisis termina."
+      "interpolated": "Al actualizar, se envía la llave de su diario a una sesión del servidor de un solo uso. El servicio lee sus entradas en memoria y guarda los resultados cifrados."
     },
     {
       "phase": "full",
@@ -19501,30 +19458,10 @@
     {
       "phase": "full",
       "locale": "es",
-      "key": "question.refreshBaselineOne",
-      "plain": "Línea base actualizada — falta {days} día con actividad.",
-      "vars": {
-        "days": "value-1"
-      },
-      "interpolated": "Línea base actualizada — falta value-1 día con actividad."
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "question.refreshBaselineMany",
-      "plain": "Línea base actualizada — faltan {days} días con actividad.",
-      "vars": {
-        "days": "value-1"
-      },
-      "interpolated": "Línea base actualizada — faltan value-1 días con actividad."
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "question.refreshBaselineUnknown",
-      "plain": "Línea base actualizada.",
+      "key": "question.refreshNoAnalysis",
+      "plain": "Todavía no hay un nuevo análisis de patrones.",
       "vars": {},
-      "interpolated": "Línea base actualizada."
+      "interpolated": "Todavía no hay un nuevo análisis de patrones."
     },
     {
       "phase": "full",
@@ -20461,17 +20398,6 @@
         "date": "value-1"
       },
       "interpolated": "Mostrando value-1"
-    },
-    {
-      "phase": "full",
-      "locale": "es",
-      "key": "insights.baselineProgressA11y",
-      "plain": "{active} días activos, {remaining} restantes",
-      "vars": {
-        "active": "value-1",
-        "remaining": "value-2"
-      },
-      "interpolated": "value-1 días activos, value-2 restantes"
     },
     {
       "phase": "full",

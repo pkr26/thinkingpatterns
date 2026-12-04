@@ -256,7 +256,7 @@ async def test_recompute_reports_deleted_account_after_the_lifecycle_fence(monke
 
     monkeypatch.setattr(insights, "_entry_dates", active_dates)
     state = SimpleNamespace(
-        settings=SimpleNamespace(unlock_threshold_days=1),
+        settings=SimpleNamespace(),
         key_store=SimpleNamespace(pop=lambda *_args, **_kwargs: popped_key),
         sessionmaker=sessionmaker,
     )

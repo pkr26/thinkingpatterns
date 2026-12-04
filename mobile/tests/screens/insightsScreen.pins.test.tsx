@@ -316,13 +316,13 @@ describe("InsightsScreen pins: sparklineSummary boundaries", () => {
     const { sparklineSummary } = await import("../../src/screens/InsightsScreen");
     const day = (value: number): { date: string; value: number } => ({ date: "2026-09-01", value });
     // Use one-day halves for an exact positive threshold difference.
-    expect(sparklineSummary([day(0.15), day(0.3)])).toBe("Mood trend: steady over 2 days, latest positive");
+    expect(sparklineSummary([day(0.15), day(0.3)])).toBe("Two days recorded. Latest mood: positive.");
     // Use the same boundary on the negative side.
-    expect(sparklineSummary([day(-0.15), day(-0.3)])).toBe("Mood trend: steady over 2 days, latest negative");
+    expect(sparklineSummary([day(-0.15), day(-0.3)])).toBe("Two days recorded. Latest mood: negative.");
     // Halves must be halves: full-array averaging halves the diff and
     // would flatten this 0.2 gap into "steady".
     expect(sparklineSummary([day(0.4), day(0.4), day(0.6), day(0.6)])).toBe("Mood trend: rising over 4 days, latest positive");
-    expect(sparklineSummary([day(0.1), day(0.8)])).toBe("Mood trend: rising over 2 days, latest positive");
+    expect(sparklineSummary([day(0.1), day(0.8)])).toBe("Two days recorded. Latest mood: positive.");
   });
 
   it("effect-size band edges are exclusive at 0.2 and 0.5", async () => {
@@ -359,13 +359,13 @@ describe("InsightsScreen pins: sparkline geometry and gating", () => {
     expectStyle(root, { borderRadius: 1 });
   });
 
-  it("two mood days are not yet a trend: no sparkline heading", async () => {
+  it("two recorded moods appear in the chart", async () => {
     await recordMood(dataKey, "user-1", localDateISO(new Date(Date.now() - 86_400_000)), 0.5);
     await recordMood(dataKey, "user-1", localDateISO(), 0.5);
     vi.mocked(api.insights).mockResolvedValue({ phase: "baseline", active_days: 5, days_remaining: 25 } as never);
     const root = await render(<InsightsScreen />);
     await flush();
-    expect(textOf(root)).not.toContain("Your mood, this month");
+    expect(textOf(root)).toContain("Your mood, this month");
   });
 
   it("no mood log: no streak line, and nothing reads a null-user log", async () => {

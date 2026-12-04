@@ -17,7 +17,7 @@ exports[`Writing question renders a safe public surface after its vault is locke
         <path d="M12 3l7 3v5c0 4.5-3 7.6-7 9.2C8 18.6 5 15.5 5 11V6z">
         <path d="M9 11.6l2.1 2.1 4-4.2">
     <p className="note" style={"whiteSpace":"pre-wrap"}>
-      "Runs the analysis over your encrypted journal. This is the ONLY action that sends your key to the server — inside a single-use session that is destroyed the moment the analysis finishes."
+      "Refreshing sends your journal key to a single-use server session. The service reads your entries in memory and saves the results encrypted."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <path d="M20 12a8 8 0 1 1-2.34-5.66">
@@ -42,7 +42,7 @@ exports[`Writing question renders its settled public empty-account surface in en
         <path d="M12 3l7 3v5c0 4.5-3 7.6-7 9.2C8 18.6 5 15.5 5 11V6z">
         <path d="M9 11.6l2.1 2.1 4-4.2">
     <p className="note" style={"whiteSpace":"pre-wrap"}>
-      "Runs the analysis over your encrypted journal. This is the ONLY action that sends your key to the server — inside a single-use session that is destroyed the moment the analysis finishes."
+      "Refreshing sends your journal key to a single-use server session. The service reads your entries in memory and saves the results encrypted."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <path d="M20 12a8 8 0 1 1-2.34-5.66">
@@ -67,7 +67,7 @@ exports[`Writing question renders its settled public empty-account surface in es
         <path d="M12 3l7 3v5c0 4.5-3 7.6-7 9.2C8 18.6 5 15.5 5 11V6z">
         <path d="M9 11.6l2.1 2.1 4-4.2">
     <p className="note" style={"whiteSpace":"pre-wrap"}>
-      "Ejecuta el análisis sobre su diario cifrado. Esta es la ÚNICA acción que envía su llave al servidor — dentro de una sesión de un solo uso que se destruye en el momento en que el análisis termina."
+      "Al actualizar, se envía la llave de su diario a una sesión del servidor de un solo uso. El servicio lee sus entradas en memoria y guarda los resultados cifrados."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <path d="M20 12a8 8 0 1 1-2.34-5.66">

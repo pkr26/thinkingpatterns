@@ -1,7 +1,7 @@
 """Seed a therapist caseload for portal UI checks against a running development API.
 
 Use a fresh test database. The fixture includes patients with active and revoked
-sharing, baseline and insight histories, questionnaire responses, and edited and
+sharing, journals with and without saved analysis, questionnaire responses, and edited and
 pattern-anchored clinician notes."""
 
 from __future__ import annotations
@@ -524,7 +524,7 @@ async def main() -> None:
                 date.today(),
             )
             await grant(client, eve, therapist)
-            print(f"  {EVE}: baseline patient (no recompute)")
+            print(f"  {EVE}: no saved analysis")
 
         frank = await register_patient(client, FRANK, FRANK_PW)
         if frank:
@@ -556,7 +556,7 @@ async def main() -> None:
         f"  therapist {THERAPIST} / {THERAPIST_PW}\n"
         f"  patient {CAROL} / {CAROL_PW} (insight, flagged PHQ-9, notes)\n"
         f"  patient {DAVE} / {DAVE_PW} (insight)\n"
-        f"  patient {EVE} / {EVE_PW} (baseline)\n"
+        f"  patient {EVE} / {EVE_PW} (no saved analysis)\n"
         f"  patient {FRANK} / {FRANK_PW} (revoked, notes remain)"
     )
 

@@ -259,9 +259,7 @@ async def test_list_suppresses_summary_when_patient_leaves_insight_phase(client)
     row = next(r for r in listed if r["user_id"] == patient.user_id)
     assert row["summary_blob"] is not None  # insight-phase: summary served
 
-    # Delete the journal below the threshold: the stored summary must stop
-    # being served (nothing is revealed below the threshold, including
-    # stored leftovers — the same gate as every patterns read).
+    # Deleting all entries must also hide the stored summary.
     for day in daterange(32, TODAY):
         for prefix in ("c-", "w-"):
             deleted = await client.delete(
@@ -309,7 +307,7 @@ def _request(state: SimpleNamespace) -> SimpleNamespace:
 async def test_recompute_refuses_a_pre_logout_bearer_after_the_fence(monkeypatch):
     """Advance the token epoch while recompute waits for the lifecycle lock."""
     state = SimpleNamespace(
-        settings=SimpleNamespace(unlock_threshold_days=1),
+        settings=SimpleNamespace(),
         key_store=SimpleNamespace(pop=lambda *_a, **_k: bytearray(crypto.KEY_SIZE)),
     )
 
@@ -477,7 +475,7 @@ async def test_recompute_rechecks_phase_inside_the_fence(monkeypatch):
     account back to baseline: nothing may be decrypted or stored."""
     answers = [
         [TODAY - timedelta(days=i) for i in range(30)],  # pre-fence read: insight
-        [TODAY - timedelta(days=i) for i in range(5)],  # in-fence re-read: baseline
+        [],  # the last entry was deleted before the in-fence check
     ]
 
     async def dates(_session, _user_id):
@@ -502,7 +500,7 @@ async def test_recompute_rechecks_phase_inside_the_fence(monkeypatch):
         yield _Session()
 
     state = SimpleNamespace(
-        settings=SimpleNamespace(unlock_threshold_days=30),
+        settings=SimpleNamespace(),
         key_store=SimpleNamespace(pop=lambda *_a, **_k: bytearray(crypto.KEY_SIZE)),
         sessionmaker=sessionmaker,
     )

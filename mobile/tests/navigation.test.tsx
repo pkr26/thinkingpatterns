@@ -163,7 +163,7 @@ describe("AppNavigator", () => {
     expect(text).toContain("Save entry");
     // The Question screen auto-loads its key-free content on mount: the
     // baseline card (with its caption) is visible without any tap.
-    expect(text).toContain("For now, one question a day");
+    expect(text).toContain("Personal questions appear");
     expect(text).toContain("Save server URL");
     expect(text).toContain("Delete my account and data");
     // Screen titles are the product's navigation contract.

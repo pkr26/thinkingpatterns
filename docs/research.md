@@ -43,8 +43,9 @@ reproduces the audit's main finding).*
    Pixels"), streaks, weekly/monthly reports, **crisis resources reachable in 1–2 taps**
    (only ~35% of apps provide them — being in the 65% is a real liability), immediate
    first-value on day one, and wearable/HealthKit correlation. MindDoc deliberately
-   gates assessment behind 14 days *and explains why* — precedent for our 30-day gate,
-   but they show structured value during the wait; we show a countdown.
+   gates assessment behind 14 days and explains why. Fathom now lets users
+   request analysis from the first saved entry and explains the evidence
+   required for individual observations.
 
 5. **Sentiment NLP: our hand-rolled 120-word lexicon should be replaced by standard,
    still-deterministic instruments.** VADER (MIT license) adds graded valence,
@@ -397,7 +398,7 @@ Prioritized by (evidence strength × impact on insight quality × implementation
 | 9 | **EWMA tuning**: λ 0.3 → ~0.15–0.2, per-theme channels, baseline = stabilized running estimate not oldest-third | Smit, Schat & Ceulemans 2023 methods paper | S |
 | 10 | **Temporal test selection-bias fix** (all-7-weekdays into BH family) | Standard multiple-testing practice | S |
 | 11 | **Crisis resources + stepped safe-messaging design** | §4.3; APA/Wysa/#chatsafe | M |
-| 12 | **Pre-threshold value**: mood sparkline + streaks + top-words (client-side, no decryption — keeps threshold honesty) | §1.2 activation norm; MindDoc precedent | M |
+| 12 | **Early journaling value**: device-local mood history and streaks before patterns have enough evidence | §1.2 activation norm; MindDoc precedent | M |
 | 13 | **Confidence framing in UI** (render lifecycle as Daylio-style evidence labels; "based on your last N weeks") | Daylio pattern; APA transparency | S |
 | 14 | **Question engine expansion** (pattern-anchored, date-referencing, occasional gratitude/meaning prompts referencing Pennebaker/Emmons mechanisms) | Smyth 2018; Emmons 2003; Niles 2013 | S |
 

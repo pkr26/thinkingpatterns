@@ -68,7 +68,6 @@ async def test_recompute_holds_no_transaction_across_analysis(client, app, setti
     """While the brain/LLM analysis runs (seconds of CPU), NO session of this
     request holds an open transaction — reads committed/closed beforehand,
     the write transaction opens only after analysis."""
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("txwindow", "pw-tx-window")
     await emu.register(client)
     await emu.create_entry(client, "one calm day", TODAY, client_entry_id="e-tx")
@@ -112,7 +111,6 @@ async def _insight_rows(app, user_id: str):
 
 
 async def test_repeated_recomputes_are_idempotent(client, app, settings):
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("idem", "pw-idem")
     await emu.register(client)
     await emu.create_entry(client, "steady day", TODAY, client_entry_id="e-idem")
@@ -233,7 +231,6 @@ async def test_recompute_write_after_account_delete_is_410(client, settings, mon
     from sqlalchemy.exc import IntegrityError
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("gonerace", "pw-gone-race")
     await emu.register(client)
     await emu.create_entry(client, "last entry", TODAY, client_entry_id="e-gone")
@@ -310,7 +307,7 @@ async def test_v1_mount_serves_the_full_flow(client):
 
     insights = await client.get("/api/v1/insights", headers=emu.headers)
     assert insights.status_code == 200
-    assert insights.json()["phase"] == "baseline"
+    assert insights.json()["phase"] == "insight"
 
 
 async def test_v1_and_legacy_share_rate_buckets(client, settings):
@@ -610,7 +607,6 @@ def test_llm_url_without_api_key_warns_but_boots(caplog):
 async def test_timestamps_read_back_tz_aware_on_sqlite(client, app, settings):
     """SQLite storage is naive; the UTCDateTime type must attach UTC on read
     so API responses serialize identically on both backends."""
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("tznorm", "pw-tz-norm")
     await emu.register(client)
     await emu.create_entry(client, "timestamp probe", TODAY, client_entry_id="e-tz")
@@ -1023,7 +1019,6 @@ async def test_insights_payload_passes_pattern_dicts_through(client, settings):
     """The API layer never interprets the pattern payload: whatever the
     engine's to_dict() emits (including new keys like a "sensitive" flag)
     lands verbatim in the encrypted blob."""
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("opaque", "pw-opaque")
     await emu.register(client)
     await emu.create_entry(client, "work work work work deadline", TODAY, client_entry_id="e-op")

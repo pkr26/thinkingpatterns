@@ -24,7 +24,7 @@ import {
   unwrapPatientDataKey,
   type PatternPayload,
 } from "../crypto";
-import { Button, Card, Disclosure, ErrorBanner, Note as NoteText, theme } from "../ui";
+import { Button, Card, Disclosure, ErrorBanner, Note as NoteText, SectionJump, theme } from "../ui";
 import { usePortalDrafts } from "../noteDrafts";
 import { printPage, randomBytes, visitAnchorStore } from "../platform";
 import { displayError } from "../errors";
@@ -771,9 +771,9 @@ export function PatientView(props: {
       if (!sharedLoadCurrent()) return;
       if (!summary.blob || summary.phase !== "insight") {
         setPhaseNote(
-          summary.phase === "baseline"
-            ? `Still in the baseline phase — ${summary.days_remaining} active day(s) until patterns surface. Your private clinician notes remain available below.`
-            : "No pattern data has been computed yet for this patient.",
+          summary.phase === "baseline" && summary.active_days === 0
+            ? "No journal entries yet. Patterns can appear as the patient writes and requests analysis."
+            : "No pattern data has been computed yet for this patient. Your private clinician notes remain available below.",
         );
         setPatterns([]);
       } else {
@@ -1190,7 +1190,7 @@ export function PatientView(props: {
   };
 
   return (
-    <main className="portal-main">
+    <main className="portal-main portal-workspace">
       <header className="portal-head">
         <div>
           <h1>{patient.username}</h1>
@@ -1204,16 +1204,25 @@ export function PatientView(props: {
           </NoteText>
         </div>
         <div className="no-print row row--wrap">
-          <Button label="Print session summary" small onPress={printPage} />
-          <Button label="Back to patients" small onPress={props.onBack} />
+          <Button label="Print session summary" small variant="ghost" onPress={printPage} />
+          <Button label="Back to patients" small variant="ghost" onPress={props.onBack} />
           {props.onSignOut && <Button label="Sign out" small danger onPress={props.onSignOut} />}
         </div>
       </header>
 
       {showSharedData && (
-        <div className="no-print row row--wrap mb-14">
+        <nav className="workspace-nav no-print" aria-label="Patient chart sections">
+          {(phaseNote || patterns !== null) && <SectionJump target="patterns-heading">Patterns</SectionJump>}
+          {(measureGroups.length > 0 || measuresError) && <SectionJump target="measures-heading">Recorded measures</SectionJump>}
+          {selected && <SectionJump target="evidence-heading">Evidence entries</SectionJump>}
+          <SectionJump target="notes-heading">Clinician notes</SectionJump>
+        </nav>
+      )}
+
+      {showSharedData && (
+        <div className="no-print row row--wrap chart-review">
           <Button
-            label={lastReviewed ? "Mark reviewed (update the delta anchor)" : "Mark reviewed (start the delta anchor)"}
+            label="Mark reviewed"
             small
             onPress={() => {
               // Use a calendar date in the clinician’s time zone for the review anchor.
@@ -1225,8 +1234,8 @@ export function PatientView(props: {
           />
           <span className="hint">
             {lastReviewed
-              ? `New-pattern counting is anchored to ${lastReviewed} on this computer's calendar; it moves only when you mark reviewed.`
-              : "The new-pattern count anchors the first time you mark reviewed."}
+              ? `Showing new patterns since your last review on ${lastReviewed}, on this computer's calendar.`
+              : "Mark this chart reviewed to track patterns added after today."}
           </span>
         </div>
       )}
@@ -1256,10 +1265,10 @@ export function PatientView(props: {
         </NoteText>
       )}
 
-      {showSharedData && phaseNote && <Card title="Baseline phase"><NoteText>{phaseNote}</NoteText></Card>}
+      {showSharedData && phaseNote && <Card title="Shared patterns" headingId="patterns-heading"><NoteText>{phaseNote}</NoteText></Card>}
 
       {showSharedData && measureGroups.length > 0 && (
-        <Card title={`Recorded measures (${measures?.length ?? 0})`}>
+        <Card headingId="measures-heading" title={`Recorded measures (${measures?.length ?? 0})`}>
           {measureGroups.map((group) => (
             <div key={group.instrument}>
               <MeasureTrend instrument={measureLabel(group.instrument)} readings={group.readings} />
@@ -1287,7 +1296,7 @@ export function PatientView(props: {
       )}
 
       {showSharedData && measuresError && !measureGroups.length && (
-        <Card title="Recorded measures">
+        <Card headingId="measures-heading" title="Recorded measures">
           <NoteText tone="warn">
             Could not load this patient's recorded measures — {measuresError}.
             The rest of this chart is unaffected.
@@ -1310,9 +1319,14 @@ export function PatientView(props: {
       )}
 
       {showSharedData && patterns !== null && patterns.length === 0 && !phaseNote && (
-        <Card title="Patterns"><NoteText>No recurring pattern has enough evidence yet.</NoteText></Card>
+        <Card headingId="patterns-heading" title="Shared patterns"><NoteText>No recurring pattern has enough evidence yet.</NoteText></Card>
       )}
 
+      {showSharedData && patterns !== null && patterns.length > 0 && (
+        <h2 className="workspace-heading" id="patterns-heading" tabIndex={-1}>
+          Shared patterns<span className="workspace-count">{patterns.length}</span>
+        </h2>
+      )}
       {showSharedData && (selected ? (
         <Card title={selected.detail.sensitive ? "A difficult thought has been returning" : `${selected.kind} — ${selected.label}`}>
           <NoteText>{describePattern(selected)}</NoteText>
@@ -1352,7 +1366,7 @@ export function PatientView(props: {
 
       {selected && (
         // Exclude the patient’s decrypted journal text from print.
-        <Card className="no-print" title={`Evidence entries (${entries?.length ?? 0})`}>
+        <Card headingId="evidence-heading" className="no-print" title={`Evidence entries (${entries?.length ?? 0})`}>
           {/* Omit entries without a mood score. A numeric zero would imply a neutral mood. */}
           {entries !== null && (
             <MoodSparkline
@@ -1432,6 +1446,7 @@ export function PatientView(props: {
       )}
 
       <Card
+        headingId="notes-heading"
         className="no-print"
         title={
           selected

@@ -42,7 +42,7 @@ describe("OnboardingScreen", () => {
     await flush();
     expect(textOf(root)).toContain("1 of 3");
     expect(textOf(root)).toContain("Write each day");
-    expect(textOf(root)).toContain("patterns too slow to notice");
+    expect(textOf(root)).toContain("you can see which days it comes from");
     expect(textOf(root)).toContain("Never advice, never a diagnosis.");
 
     await pressLabel(root, "Continue");

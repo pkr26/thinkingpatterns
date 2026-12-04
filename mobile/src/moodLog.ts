@@ -1,11 +1,8 @@
 /**
- * Device-local mood log for the baseline phase (pre-threshold feedback).
+ * Device-local mood and writing history.
  *
- * One number per day, derived on-device from the day's entry — never
- * synced, never seen by the server. It powers the streak + mood-trend view
- * while the account is below the pattern threshold; after the threshold
- * the mini-brain's analysis (re-derived from the encrypted corpus)
- * replaces it.
+ * A daily value comes from a check-in or an on-device estimate of the writing.
+ * The encrypted log powers the streak and mood chart from the first entry.
  *
  * Privacy: the log is ENCRYPTED under the account's data key (AES-256-GCM,
  * AAD-bound to the account id) — the same key that encrypts entries. A

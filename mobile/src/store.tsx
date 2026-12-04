@@ -138,7 +138,7 @@ const SessionContext = createContext<SessionState>({
   activeDays: 0,
   activeDaysKnown: false,
   activeDaysLoading: false,
-  unlockDays: 30,
+  unlockDays: 1,
   erasureIncomplete: false,
   markLoggedIn: () => {},
   setUnlockDays: () => {},
@@ -160,7 +160,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const progressOwner = useRef<string | null>(null);
   const accountGeneration = useRef(0);
   const progressRequest = useRef(0);
-  const [unlockDays, setUnlockDays] = useState(30);
+  const [unlockDays, setUnlockDays] = useState(1);
   const [erasureIncomplete, setErasureIncomplete] = useState(false);
 
   /** (Re)arm the inactivity lock: drop any pending timer and start a fresh
@@ -258,7 +258,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       api.meta().then((m) => {
         const days = sanitizeUnlockDays(m?.unlock_days);
         if (ownsBootGeneration() && hydrationScope === localWriteScopeEpoch() && days !== null) setUnlockDays(days);
-      }).catch(() => {}); // offline / old server: keep the 30-day default
+      }).catch(() => {}); // offline / old server: analysis starts with the first writing day by default
     })();
     // Cold restart: the bearer token survives on disk but the key vault
     // does not — navigation shows the unlock gate until it reopens.

@@ -54,7 +54,7 @@ export function Button(props: {
   );
 }
 
-export function Card(props: { children: ReactNode; deep?: boolean; title?: string; className?: string; tone?: "danger" }): React.JSX.Element {
+export function Card(props: { children: ReactNode; deep?: boolean; title?: string; headingId?: string; className?: string; tone?: "danger" }): React.JSX.Element {
   const classes = ["card"];
   if (props.deep) classes.push("card--deep");
   if (props.tone === "danger") classes.push("card--danger");
@@ -63,10 +63,21 @@ export function Card(props: { children: ReactNode; deep?: boolean; title?: strin
     <section className={classes.join(" ")}>
       {props.title && (
         // Card sections sit directly below the page's h1.
-        <h2 className="card__title">{props.title}</h2>
+        <h2 className="card__title" id={props.headingId} tabIndex={props.headingId ? -1 : undefined}>{props.title}</h2>
       )}
       {props.children}
     </section>
+  );
+}
+
+/** Focus a section without replacing the hash that identifies the open patient chart. */
+export function SectionJump({ target, children }: { target: string; children: ReactNode }): React.JSX.Element {
+  return (
+    <button type="button" className="section-jump" aria-controls={target} onClick={() => {
+      const heading = document.getElementById(target);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView?.({ block: "start" });
+    }}>{children}</button>
   );
 }
 

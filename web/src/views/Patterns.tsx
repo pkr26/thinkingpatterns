@@ -1,5 +1,5 @@
 /**
- * Analysis cards with evidence, local mutes, and baseline mood progress.
+ * Analysis cards with evidence, local mutes, and a device-local mood history.
  *
  * Crisis-adjacent patterns never quote sensitive text; they link to support.
  * Muted pattern ids are content-derived and persist encrypted. Server mute
@@ -18,7 +18,7 @@ import { recordThresholdNotice, thresholdNoticeShown } from "../thresholdNotice"
 import { t } from "../strings";
 import { vault } from "../vault";
 import { moodFill, usePaletteVersion } from "../tokens";
-import { Button, Card, ErrorBanner, Icon, Note, ProgressTrack, Skeleton } from "../ui";
+import { Button, Card, ErrorBanner, Icon, Note, Skeleton } from "../ui";
 
 /** One surfaced pattern, as the brain's encrypted payload carries it. */
 export interface PatternPayload {
@@ -119,7 +119,7 @@ function MoodTrendChart({ days }: { days: { date: string; value: number }[] }): 
         );
       })}
       <text x={0} y={height + 12} className="chart__axis">{days[0]!.date.slice(5)}</text>
-      <text x={Math.max(width, 120)} y={height + 12} textAnchor="end" className="chart__axis">{days[days.length - 1]!.date.slice(5)}</text>
+      {days.length > 1 && <text x={Math.max(width, 120)} y={height + 12} textAnchor="end" className="chart__axis">{days[days.length - 1]!.date.slice(5)}</text>}
     </svg>
     <details className="disclosure"><summary>{t("insights.trendData")}</summary>
       <table><thead><tr><th scope="col">{t("insights.chartDate")}</th><th scope="col">{t("insights.chartMood")}</th></tr></thead>
@@ -129,16 +129,15 @@ function MoodTrendChart({ days }: { days: { date: string; value: number }[] }): 
   );
 }
 
-export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element {
+export function PatternsView(props: { onCrisis: () => void; onOpenQuestion?: () => void }): React.JSX.Element {
   const beginOperation = usePatientOperation();
   // The trend bars draw with JS-side palette values — re-render on theme flips.
   usePaletteVersion();
-  const [phase, setPhase] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ activeDays: number; remaining: number } | null>(null);
+  const [summary, setSummary] = useState<{ activeDays: number; hasAnalysis: boolean } | null>(null);
   const [patterns, setPatterns] = useState<PatternPayload[] | null>(null);
   const [muted, setMuted] = useState<Set<string>>(new Set());
   const [pendingMutes, setPendingMutes] = useState<Map<string, boolean>>(new Map());
-  const [localTrend, setLocalTrend] = useState<{ date: string; value: number }[]>([]);
+  const [localTrend, setLocalTrend] = useState<{ date: string; value: number }[] | null>(null);
   const [notice, setNotice] = useState<{ text: string; operation: PatientOperation; run: number } | null>(null);
   const [error, setError] = useState("");
   const generation = useRef(0);
@@ -153,6 +152,14 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
       return;
     }
     setError("");
+    const loadLocalTrend = (): void => {
+      void recentMoods(operation.keys.dataKey, owner, 30)
+        .catch(() => [])
+        .then((days) => {
+          if (generation.current !== run || !operation.current()) return;
+          setLocalTrend(days.map((day) => ({ date: day.date, value: day.value })));
+        });
+    };
     // Load the encrypted local preferences and pending changes before rendering
     // the verified patterns, so a muted card never flashes into the main list.
     const muteState = Promise.all([
@@ -178,27 +185,24 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
     }
     if (outcome.kind === "offline") {
       setError(t("insights.offlineWeb"));
+      loadLocalTrend();
       return;
     }
     // ok: pull the decrypted summary directly for the richer fields. Immediate re-check after the
     // awaits above: a lock that landed mid-reconcile is a quiet no-op, never vault.get()'s throw as
     // an unhandled rejection.
     if (!operation.current()) return;
-    const keys = operation.keys;
     const summary = outcome.summary;
     if (!summary || generation.current !== run) {
       if (!summary) setError(t("insights.summaryFailedWeb"));
       return;
     }
-    // Fail CLOSED on an unknown phase — mobile's InsightsScreen rejects anything but
-    // baseline|insight; this view used to render the insight UI (and burn the one-time threshold
-    // notice) for ANY non-baseline value a future or hostile server emitted.
+    // Keep support for the legacy baseline phase while rejecting unknown wire values.
     if (summary.phase !== "baseline" && summary.phase !== "insight") {
       setError(t("insights.unknownPhase"));
       return;
     }
-    setPhase(summary.phase);
-    setProgress({ activeDays: summary.active_days, remaining: summary.days_remaining });
+    setSummary({ activeDays: summary.active_days, hasAnalysis: outcome.payload !== null });
     if (summary.blob) {
       try {
         const payload = outcome.payload;
@@ -209,7 +213,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
         setMuted(localMutes);
         setPendingMutes(pending);
         setPatterns(Array.isArray(stats?.patterns) ? stats!.patterns! : []);
-        // The one-time threshold-crossing notice.
+        // The one-time notice follows the first verified analysis.
         if (summary.phase !== "baseline") {
           const shown = await thresholdNoticeShown(owner);
           if (generation.current !== run || !operation.current()) return;
@@ -223,12 +227,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
     } else {
       setPatterns([]);
     }
-    void recentMoods(keys.dataKey, owner, 30)
-      .then((days) => {
-        if (generation.current !== run || !operation.current()) return;
-        setLocalTrend(days.map((d) => ({ date: d.date, value: d.value })));
-      })
-      .catch(() => undefined);
+    loadLocalTrend();
   }, [beginOperation]);
 
   // A durable “shown” stamp follows the committed notice. A view retired
@@ -283,21 +282,27 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
     <>
       {notice && <Note role="status" tone="ok">{notice.text}</Note>}
       <Card title={t("insights.titleWeb")}>
-        {phase === "baseline" || phase === null ? (
+        {summary && (
           <>
-            <Note role="status">{progress ? t("insights.baselineProgress", { active: progress.activeDays, remaining: progress.remaining, activeUnit: progress.activeDays === 1 ? "" : "s" }) : t("insights.baselineReading")}</Note>
-            {progress && (
-              <ProgressTrack
-                progress={progress.activeDays + progress.remaining > 0 ? progress.activeDays / (progress.activeDays + progress.remaining) : 0}
-                label={t("insights.baselineProgressA11y", { active: progress.activeDays, remaining: progress.remaining })}
-              />
+            <Note>{t("insights.activeIntro")}</Note>
+            <Note tone="muted">
+              {t(summary.activeDays === 1 ? "insights.writingDayOne" : "insights.writingDayMany", { count: summary.activeDays })}
+            </Note>
+            {!summary.hasAnalysis && (
+              <Note role="status">{t(summary.activeDays === 0 ? "insights.startWriting" : "insights.readyToRefresh")}</Note>
             )}
-            {localTrend.length > 1 && <MoodTrendChart days={localTrend} />}
-            {(patterns === null || localTrend.length === 0) && <Skeleton lines={2} />}
+            {summary.activeDays > 0 && props.onOpenQuestion && (
+              <Button label={t("insights.openRefresh")} icon="refresh" onPress={props.onOpenQuestion} variant="ghost" small />
+            )}
+          </>
+        )}
+        {!summary && !error && <Note role="status">{t("common.loading")}</Note>}
+        {localTrend === null && !error && <Skeleton lines={2} />}
+        {localTrend && localTrend.length > 0 && (
+          <>
+            <MoodTrendChart days={localTrend} />
             <Note tone="muted">{t("insights.baselineNote")}</Note>
           </>
-        ) : (
-          <Note>{t("insights.activeIntro")}</Note>
         )}
         {mutedCount > 0 && (
           <>
@@ -362,7 +367,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
           </Card>
         );
       })}
-      {visible !== null && visible.length === 0 && phase !== "baseline" && (
+      {summary?.hasAnalysis && visible !== null && visible.length === 0 && mutedCount === 0 && (
         <Card>
           <Note>{t("insights.noneYetWeb")}</Note>
         </Card>

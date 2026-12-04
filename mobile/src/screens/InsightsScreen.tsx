@@ -483,11 +483,11 @@ export function sparklineSummary(days: MoodDay[]): string {
   const half = Math.floor(n / 2);
   const avg = (slice: MoodDay[]): number =>
     slice.length === 0 ? 0 : slice.reduce((sum, d) => sum + d.value, 0) / slice.length;
-  const diff = avg(days.slice(half)) - avg(days.slice(0, half));
-  // One day is a point, not a trend.
-  const trend = n < 2 ? "insights.spark.steady" : diff > 0.15 ? "insights.spark.rising" : diff < -0.15 ? "insights.spark.falling" : "insights.spark.steady";
   const latest = days[n - 1]?.value ?? 0;
   const latestKey = latest > 0 ? "insights.spark.positive" : latest < 0 ? "insights.spark.negative" : "insights.spark.neutral";
+  if (n === 1 || n === 2) return tr(n === 1 ? "insights.spark.single" : "insights.spark.two", { latest: tr(latestKey) });
+  const diff = avg(days.slice(half)) - avg(days.slice(0, half));
+  const trend = diff > 0.15 ? "insights.spark.rising" : diff < -0.15 ? "insights.spark.falling" : "insights.spark.steady";
   return tr("insights.spark.summary", {
     trend: tr(trend),
     count: n,
@@ -587,9 +587,9 @@ const MUTE_NOTE_MS = 2_600;
 
 export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.Element {
   const t = useTheme();
-  const { applyActiveDays, beginProgressRead, finishProgressRead, unlockDays, touchActivity } = useSession();
+  const { applyActiveDays, beginProgressRead, finishProgressRead, touchActivity } = useSession();
   const [phase, setPhase] = useState<string>("loading");
-  const [remaining, setRemaining] = useState(0);
+  const [hasAnalysis, setHasAnalysis] = useState(false);
   const [patterns, setPatterns] = useState<PatternCard[]>([]);
   /**
    * Honesty signal: "other" = the engine stepped aside for text-derived claims in this journal's
@@ -709,7 +709,6 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         throw new Error(tr("insights.unknownPhase"));
       }
       setPhase(summary.phase);
-      setRemaining(typeof summary.days_remaining === "number" && Number.isFinite(summary.days_remaining) ? summary.days_remaining : 0);
       // The active-days counter applies from THIS response: refreshActiveDays() here issued a
       // second GET /insights per load — double latency and double rate budget for data already in
       // hand.
@@ -741,6 +740,7 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         // valid-GCM blob otherwise renders as today's truth.
         await checkAnalysisGeneration(userId, payload.state_seq, summary.state_seq, current);
         if (!current()) return;
+        setHasAnalysis(true);
         setLanguageNote(payload.stats?.language === "other");
         const list = sanitizePatterns(payload.stats?.patterns);
         for (const p of list) {
@@ -748,6 +748,8 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         }
         setPatterns(list);
       } else {
+        setHasAnalysis(false);
+        setLanguageNote(false);
         setPatterns([]);
       }
     } catch (err) {
@@ -792,18 +794,15 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
       {phase === "baseline" && (
         <View style={cardStyles.card}>
           <Text style={cardStyles.cardTitle}>
-            {tr("insights.baselineTitle", {
-              count: remaining,
-              unit: tr(remaining === 1 ? "common.day" : "common.days"),
-            })}
+            {tr("insights.baselineTitle")}
           </Text>
-          <Text style={cardStyles.cardBody}>{tr("insights.baselineBody", { days: unlockDays })}</Text>
+          <Text style={cardStyles.cardBody}>{tr("insights.baselineBody")}</Text>
           {streak > 0 && (
             <Text style={cardStyles.meta}>
               {streak === 1 ? tr("common.streakOne", { count: streak }) : tr("common.streakMany", { count: streak })}
             </Text>
           )}
-          {moods.length > 2 && (
+          {moods.length > 0 && (
             <>
               <Text style={cardStyles.meta}>{tr("insights.moodMonthDevice")}</Text>
               <MoodSparkline days={moods} />
@@ -817,20 +816,18 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
           <Text style={cardStyles.cardBody}>{tr("insights.languageBody")}</Text>
         </View>
       )}
-      {phase === "insight" && patterns.filter(rendersInList).length === 0 && !busy && (
+      {phase === "insight" && patterns.filter(rendersInList).length === 0 && !busy && !error && (
         <View style={cardStyles.card}>
-          <Text style={cardStyles.cardTitle}>{tr("insights.nothingSolidTitle")}</Text>
+          <Text style={cardStyles.cardTitle}>{tr(hasAnalysis ? "insights.nothingSolidTitle" : "insights.startTitle")}</Text>
           <Text style={cardStyles.cardBody}>
             {patterns.some((p) => isMuted(p) && !isSensitive(p))
               ? tr("insights.allMutedBody")
-              : tr("insights.noEvidenceBody")}
+              : tr(hasAnalysis ? "insights.noEvidenceBody" : "insights.startBody")}
           </Text>
+          {!hasAnalysis && navigation && <GhostButton label={tr("insights.openQuestion")} onPress={() => navigation.navigate("Question")} />}
         </View>
       )}
-      {phase === "insight" && moods.length > 2 && (
-        // The mood check-in keeps paying off after the threshold: the
-        // trend it fed during baseline stays visible beside the pattern
-        // cards (device-local, never synced — same data, same rules).
+      {phase === "insight" && moods.length > 0 && (
         <View style={cardStyles.card}>
           <Text style={cardStyles.cardTitle}>{tr("insights.moodMonth")}</Text>
           <MoodSparkline days={moods} />

@@ -798,3 +798,76 @@ def test_dated_insight_unique_constraint_deduplicates_before_enforcing(tmp_path,
                 ("dupe", "user-1", "question", "2026-01-03", b"x", "2026-02-01T00:00:00+00:00"),
             )
     engine.dispose()
+
+
+def test_analysis_reset_migration_only_retires_results_older_than_every_entry(
+    tmp_path, monkeypatch
+):
+    db_file = tmp_path / "restarted-journal.db"
+    monkeypatch.setenv("MINDPATTERN_DB_URL", f"sqlite+aiosqlite:///{db_file}")
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    command.upgrade(cfg, "d4b36f7c28a1")
+    engine = create_engine(f"sqlite:///{db_file}")
+    with engine.begin() as conn:
+        for owner in ("restarted", "tie", "mixed", "empty", "clinician"):
+            conn.exec_driver_sql(
+                """INSERT INTO users (id, username, salt, verifier, scrypt_salt, created_at,
+                is_active, token_epoch, llm_consent) VALUES (?, ?, 's', ?, ?, ?, 1, 1, 0)""",
+                (owner, owner, b"v", b"s", "2026-01-01 00:00:00"),
+            )
+        for owner, days in (("restarted", [5, 6]), ("tie", [4]), ("mixed", [3, 5]), ("empty", [])):
+            for day in days:
+                conn.exec_driver_sql(
+                    """INSERT INTO entries (id, user_id, client_entry_id, blob, entry_date,
+                    received_at) VALUES (?, ?, ?, ?, '2026-01-01', ?)""",
+                    (f"{owner}-{day}", owner, str(day), b"authored", f"2026-01-0{day} 00:00:00"),
+                )
+            for kind in ("brain", "patterns", "question"):
+                conn.exec_driver_sql(
+                    """INSERT INTO insights (id, user_id, kind, blob, created_at, state_seq)
+                    VALUES (?, ?, ?, ?, '2026-01-04T00:00:00+00:00', 7)""",
+                    (f"{owner}-{kind}", owner, kind, b"derived"),
+                )
+            conn.exec_driver_sql(
+                """INSERT INTO consents (id, user_id, therapist_id, status, scope, granted_at,
+                wrapped_key, summary_blob) VALUES (?, ?, 'clinician', 'active', 'full', ?, ?, ?)""",
+                (owner, owner, "2026-01-01 00:00:00", b"grant", b"summary"),
+            )
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert dict(conn.exec_driver_sql("SELECT id, insight_reset_seq FROM users").all()) == {
+            "restarted": 8,
+            "tie": 0,
+            "mixed": 0,
+            "empty": 0,
+            "clinician": 0,
+        }
+        assert dict(
+            conn.exec_driver_sql("SELECT user_id, count(*) FROM insights GROUP BY user_id").all()
+        ) == {
+            "tie": 3,
+            "mixed": 3,
+            "empty": 3,
+        }
+        assert (
+            conn.exec_driver_sql(
+                "SELECT count(*) FROM entries WHERE blob = ?", (b"authored",)
+            ).scalar_one()
+            == 5
+        )
+        assert conn.exec_driver_sql(
+            "SELECT wrapped_key, summary_blob FROM consents WHERE user_id = 'restarted'"
+        ).one() == (b"grant", None)
+        assert (
+            conn.exec_driver_sql(
+                "SELECT count(*) FROM consents WHERE summary_blob = ?", (b"summary",)
+            ).scalar_one()
+            == 3
+        )
+        assert (
+            conn.exec_driver_sql(
+                "SELECT patients_revision FROM users WHERE id = 'clinician'"
+            ).scalar_one()
+            == 1
+        )
+    engine.dispose()

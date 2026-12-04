@@ -122,7 +122,7 @@ describe("OnboardingScreen pins: the per-node style contract", () => {
     expect(textNode(root, "Write each day").props.style).toEqual(
       [{ fontSize: 26, fontWeight: "700", lineHeight: 33 }, { color: "#ede8df" }],
     );
-    expect(textNode(root, (s) => s.startsWith("After 30 days of writing")).props.style).toEqual(
+    expect(textNode(root, (s) => s.startsWith("You can review your mood")).props.style).toEqual(
       [{ fontSize: 16, lineHeight: 24 }, { color: "#cfc7ba" }],
     );
   });

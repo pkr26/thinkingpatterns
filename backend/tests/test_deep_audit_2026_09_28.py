@@ -64,8 +64,7 @@ async def test_recompute_accepts_client_shaped_created_at(client):
     )
     assert recompute.status_code == 200, recompute.text
     body = recompute.json()
-    # The corpus must have been ANALYZED, not merely tolerated: 31 seeded
-    # days move the account past the 30-day baseline phase.
+    # Verify that the analyzer processed the seeded corpus.
     assert body["phase"] != "baseline", body
     assert body["analyzer"] != "none", body
 
@@ -76,8 +75,7 @@ async def test_inner_date_still_rejects_far_dates(client):
     as before — the fix widens the accepted WIRE SHAPE, not the tolerance."""
     emu = ClientEmulator("audit-h1b", "p")
     await emu.register(client)
-    # Enough honest history to push the account past the baseline phase so
-    # the parser actually runs (a lone entry is never analyzed).
+    # Seed valid entries alongside the malformed timestamp.
     await _seed_client_shaped_entries(client, emu, days=31)
 
     day = date.today() - timedelta(days=31)

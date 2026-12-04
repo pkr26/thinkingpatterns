@@ -4,8 +4,9 @@ Fathom is an encrypted journaling application that helps people recognize
 patterns in their mental state. It combines a patient web client, a native
 mobile app, a therapist portal, and a FastAPI service.
 
-After 30 distinct active journaling days, the deterministic analysis engine
-can surface patterns with supporting evidence and a reflective question.
+You can request analysis after saving your first journal entry. The
+deterministic engine can surface patterns with supporting evidence and a
+reflective question when enough relevant data is available.
 The product provides observations, not diagnosis, treatment, or advice.
 
 The code, package names, native project names, and `MINDPATTERN_*` environment

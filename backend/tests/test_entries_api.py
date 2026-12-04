@@ -188,7 +188,6 @@ async def test_rejects_entries_predating_the_account(client):
             "entry_date": (TODAY - timedelta(days=5)).isoformat(),
         },
     )
-    # Backdating 30 distinct days in an afternoon must not fast-forward the
-    # 30-day progressive-revelation threshold.
+    # The server only accepts dates compatible with the account history.
     assert response.status_code == 422
     assert "before this account" in response.json()["detail"]

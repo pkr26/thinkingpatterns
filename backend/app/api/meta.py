@@ -1,5 +1,5 @@
 """Unauthenticated, non-personal server facts (client UI needs them to be
-honest): the configured revelation threshold and whether the optional LLM
+honest): the first writing day for analysis and whether the optional LLM
 path exists at all. Contains no user data; same posture as /healthz."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from ..api.consents import SHARING_DISCLOSURE_VERSION
 from ..cache import make_rate_limiter
 from ..schemas import MetaResponse
 from ..services import llm, stt
+from ..services.threshold import FIRST_WRITING_DAY
 
 router = APIRouter(prefix="/meta", tags=["meta"])
 
@@ -31,7 +32,7 @@ async def get_meta(request: Request) -> MetaResponse:
     return MetaResponse(
         version=__version__,
         api_version=API_VERSION,
-        unlock_days=settings.unlock_threshold_days,
+        unlock_days=FIRST_WRITING_DAY,
         llm_available=llm_available,
         llm_provider_name=(settings.llm_provider_name.strip() or None) if llm_available else None,
         llm_data_retention=(settings.llm_data_retention.strip() or None) if llm_available else None,

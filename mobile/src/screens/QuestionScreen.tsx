@@ -1,8 +1,7 @@
 /**
  * Daily reflective questions with explicit consent for server processing.
- * Before the analysis threshold, the built-in pool answers on-device. An
- * offline phase check uses the same pool; authentication and server errors
- * remain visible.
+ * A built-in prompt is available without analysis, including offline.
+ * Authentication and server errors remain visible.
  *
  * Mounting may fetch phase information and decrypt a stored question, but
  * never opens a processing session. Creating a personalized question needs
@@ -42,19 +41,14 @@ type FeedbackRecovery = { scope: number; owner: string | null; keyGeneration: nu
 
 export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.Element {
   const t = useTheme();
-  // unlockDays rides along for the baseline caption's fallback (below) — the store's sanitized
-  // server value, not a hardcoded 30 (a server configured for a different threshold rendered the
-  // wrong count whenever dayProgress had not loaded yet).
-  const { touchActivity, unlockDays } = useSession();
+  const { touchActivity } = useSession();
   const [phase, setPhase] = useState<"unknown" | "baseline" | "insight">("unknown");
   /**
-   * Display an offline prompt when the server cannot confirm the phase. Keep the phase and day
-   * count visibly unverified.
+   * Display an offline prompt when the server cannot confirm the phase.
    */
   const [phaseAssumedOffline, setPhaseAssumedOffline] = useState(false);
-  const [dayProgress, setDayProgress] = useState<{ active: number; total: number } | null>(null);
   const [question, setQuestion] = useState<string | null>(null);
-  /** The pre-threshold day-one question (on-device generic pool). */
+  /** A local writing prompt for days without a personal question. */
   const [generic, setGeneric] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -316,7 +310,6 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
           // not "baseline". The generic question still renders; the captions say what is true.
           setPhase("baseline"); // display path only — see phaseAssumedOffline
           setPhaseAssumedOffline(true);
-          setDayProgress(null); // unknown offline — the card omits the day counter
           setGeneric(genericQuestionForDate(localDateISO(), getLocale()));
           return;
         }
@@ -324,13 +317,6 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       }
       if (summary.phase !== "insight") {
         setPhase("baseline");
-        const active = typeof summary.active_days === "number" && Number.isFinite(summary.active_days)
-          ? summary.active_days
-          : 0;
-        const total = Number.isFinite(summary.days_remaining) && Number.isFinite(summary.active_days)
-          ? summary.days_remaining + summary.active_days
-          : 0;
-        setDayProgress(Number.isFinite(total) && total > 0 ? { active, total } : null);
         // Day-one value: a reflective question TODAY from the built-in
         // pool, computed on-device — nothing leaves the phone for it, so
         // no key ships and no consent explainer belongs here.
@@ -360,6 +346,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       // is told plainly what happens BEFORE anything is sent.
       // The mount auto-load stops HERE (allowKeyShip=false): the button
       // below is the explicit act that may continue.
+      setGeneric(genericQuestionForDate(localDateISO(), getLocale()));
       if (!allowKeyShip) return;
       const sessionUserId = await api.getUserId();
       assertOwnership(operation);
@@ -490,21 +477,14 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
           <Text style={{ color: t.colors.body, fontSize: t.type.body.fontSize, lineHeight: 22 }}>{notice}</Text>
         </View>
       )}
-      {phase === "baseline" && generic && !question && (
+      {generic && !question && (
         <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.xl }]}>
           <Text style={[styles.cardTitle, { color: t.colors.accent }]}>{tr("question.today")}</Text>
           <Text style={[styles.question, { color: t.colors.text }]}>{generic}</Text>
           <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize, lineHeight: 17 }}>
-            {phaseAssumedOffline
-              ? tr("question.captionOffline")
-              : tr("question.baselineCaption", { days: dayProgress?.total ?? unlockDays })}
+            {tr("question.captionBaseline")}
           </Text>
-          {dayProgress && (
-            <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize }}>
-              {tr("question.dayOf", { active: dayProgress.active, total: dayProgress.total })}
-            </Text>
-          )}
-<GhostButton
+          <GhostButton
             label={tr("question.writeAbout")}
             center={false}
             onPress={() => void writeAbout(generic)}
@@ -545,7 +525,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       )}
       <View>
         <PrimaryButton
-          label={question ?? generic ? tr("question.refresh") : tr("question.showToday")}
+          label={question || (phase === "baseline" && generic) ? tr("question.refresh") : tr("question.showToday")}
           onPress={onShowQuestion}
           busy={busy}
         />
@@ -553,7 +533,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
           {phaseAssumedOffline
             ? tr("question.captionOffline")
             : phase === "baseline"
-              ? tr("question.captionBaseline")
+              ? tr("question.baselineCaption")
               : tr("question.captionInsight")}
         </Text>
       </View>

@@ -429,7 +429,7 @@ describe("portal printing, layout and accessibility", () => {
     const root = await render(<PatientsView displayName="Dr. Portal" onOpen={vi.fn()} onSignOut={vi.fn()} />);
     await flush();
     expect(textOf(root)).toContain("zeta");
-    await typeInto(root, "search", "pat");
+    await typeInto(root, "Search", "pat");
     await flush();
     const text = textOf(root);
     expect(text).toContain("patienta");

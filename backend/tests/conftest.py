@@ -39,7 +39,6 @@ def settings() -> Settings:
     s.database_url = _test_db_url() or "sqlite+aiosqlite://"
     s.token_secret = "test-secret-not-for-production"
     s.processing_session_ttl = 300
-    s.unlock_threshold_days = 30
     s.auth_rate_limit = 10
     s.entries_rate_limit = 1000  # tests seed many entries quickly
     return s

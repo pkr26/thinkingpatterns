@@ -257,18 +257,6 @@
     "diagnostic": "analysis_blob_budget must be >= 1024"
   },
   {
-    "name": "unlock_threshold_days=3651",
-    "settings": {
-      "environment": "development",
-      "max_body_bytes": 1024,
-      "audio_max_body_bytes": 1024,
-      "analysis_blob_budget": 1024,
-      "body_buffer_concurrency": 1,
-      "unlock_threshold_days": 3651
-    },
-    "diagnostic": "unlock_threshold_days must be <= 3650"
-  },
-  {
     "name": "max_entries_per_user=1000001",
     "settings": {
       "environment": "development",

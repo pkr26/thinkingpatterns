@@ -50,7 +50,7 @@ const questionResponse = async (pid?: string): Promise<Response> => {
 
 function stubEverything(responses: { insights?: () => Promise<Response> | Response; question?: () => Promise<Response> | Response; entries?: () => Response }): ReturnType<typeof stubFetch> {
   return stubFetch((url) => {
-    if (url.endsWith("/insights") && !url.includes("recompute")) return responses.insights ? responses.insights() : jsonResponse({ phase: "baseline", active_days: 1, streak: 1, days_remaining: 29, blob: null });
+    if (url.endsWith("/insights") && !url.includes("recompute")) return responses.insights ? responses.insights() : jsonResponse({ phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0 });
     if (url.endsWith("/questions/today")) return responses.question ? responses.question() : jsonResponse({ detail: "none" }, { status: 404 });
     if (url.startsWith(`${ORIGIN}/api/v1/entries?`)) return responses.entries ? responses.entries() : jsonResponse([], { headers: { "X-Entries-Revision": "1" } });
     return jsonResponse({ detail: "unmatched" }, { status: 404 });
@@ -70,13 +70,23 @@ afterEach(() => {
 });
 
 describe("PatternsView", () => {
-  it("baseline: honest progress + the device-local trend, never synced", async () => {
+  it("reports a writing day without a countdown or an invented analysis", async () => {
     stubEverything({});
     const root = await render(<PatternsView onCrisis={() => undefined} />);
     await settle(40, 4);
-    expect(textOf(root)).toContain("Building your baseline");
-    expect(textOf(root)).toContain("29 to go");
-    expect(textOf(root)).toContain("never synced");
+    expect(textOf(root)).toContain("1 writing day");
+    expect(textOf(root)).toContain("Your journal is ready for its first analysis.");
+    expect(textOf(root)).not.toContain("29 to go");
+  });
+
+  it("omits an older server's countdown for an account that has already written", async () => {
+    stubEverything({
+      insights: () => jsonResponse({ phase: "baseline", active_days: 1, streak: 1, days_remaining: 29, blob: null, state_seq: 0 }),
+    });
+    const root = await render(<PatternsView onCrisis={() => undefined} />);
+    await settle(40, 4);
+    expect(textOf(root)).toContain("1 writing day");
+    expect(textOf(root)).not.toContain("29 to go");
   });
 
   it("renders pattern cards with lifecycle labels and evidence panels", async () => {
@@ -222,14 +232,14 @@ describe("PatternsView", () => {
     expect([...pids]).toEqual(["topic:legacy"]);
   });
 
-  it("the one-time threshold notice appears exactly once", async () => {
+  it("the first-analysis notice appears exactly once", async () => {
     stubEverything({ insights: () => insightsResponse([]) });
     const root = await render(<PatternsView onCrisis={() => undefined} />);
     await settle(40, 4);
-    expect(textOf(root)).toContain("Your patterns are live");
+    expect(textOf(root)).toContain("Your first analysis is ready");
     const second = await render(<PatternsView onCrisis={() => undefined} />);
     await settle(40, 4);
-    expect(textOf(second)).not.toContain("Your patterns are live");
+    expect(textOf(second)).not.toContain("Your first analysis is ready");
   });
 });
 
@@ -288,7 +298,7 @@ describe("QuestionView", () => {
     expect(JSON.parse(String(recomputeCall!.init.body))).toHaveProperty("feedback_blob");
     // The feedback queue was consumed:
     expect(await buildFeedbackBlob(DATA_KEY, USER)).toBeNull();
-    expect(textOf(root)).toContain("ONLY action that sends your key");
+    expect(textOf(root)).toContain("Refreshing sends your journal key to a single-use server session.");
   });
 });
 

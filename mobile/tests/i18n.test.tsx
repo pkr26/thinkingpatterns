@@ -90,7 +90,7 @@ describe("t() under the pinned English locale", () => {
   });
 
   it("interpolates {name} placeholders (strings and numbers) and leaves unknown ones literal", () => {
-    expect(t("entry.daysToPatterns", { active: 3, total: 30 })).toBe("3/30 days to your patterns");
+    expect(t("entry.writingDays", { count: 3 })).toBe("3 writing days");
     expect(t("history.entryA11y", { date: "Monday" })).toBe("Entry from Monday");
     expect(t("insights.desc.temporal", { label: "work", count: 4, day: "Friday" }))
       .toBe("You've mentioned 'work' 4 times, most often on Fridays.");
@@ -214,7 +214,7 @@ describe("screens render under es", () => {
     sessionState = { activeDays: 0, unlockDays: 30, touchActivity: vi.fn() };
     const root = await render(<EntryScreen navigation={{ navigate: vi.fn() }} />);
     const text = textOf(root);
-    expect(text).toContain("0/30 días para sus patrones"); // es progress line
+    expect(text).toContain("0 días de escritura"); // es progress line
     expect(text).toContain("Guardar entrada"); // es save button
     expect(text).toContain("Agregar detalles (opcional)"); // es disclosure
     expect(text).toContain("Ayuda"); // es nav "Get help" (module loaded under es)

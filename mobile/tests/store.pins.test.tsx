@@ -127,7 +127,7 @@ describe("store pins: idle countdown wiring", () => {
         await vi.advanceTimersByTimeAsync(5 * 60_000);
       });
       expect(vault.isUnlocked()).toBe(false);
-      expect(textOf(root)).toBe("loggedOut|false|0|30");
+      expect(textOf(root)).toBe("loggedOut|false|0|1");
     } finally {
       vi.useRealTimers();
     }
@@ -226,7 +226,7 @@ describe("store pins: refreshActiveDays guard", () => {
     });
     // A guard forced to true would setActiveDays(undefined) and render
     // "undefined" into the published state.
-    expect(textOf(root)).toBe("loggedOut|false|0|30");
+    expect(textOf(root)).toBe("loggedOut|false|0|1");
   });
 });
 

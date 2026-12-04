@@ -31,7 +31,6 @@ from app.config import (
     MAX_BODY_READ_TIMEOUT_SECONDS,
     MAX_DB_POOL_TIMEOUT,
     MAX_ENTRIES_PER_USER,
-    MAX_UNLOCK_THRESHOLD_DAYS,
     MAX_USER_BLOB_BYTES,
     Settings,
     _optional_bool_env,
@@ -142,7 +141,6 @@ def test_config_rejects_remaining_operational_upper_bounds():
 def test_config_rejects_absurd_resource_knobs_2026_09_21():
     # Bound settings that control resource consumption.
     for name, ceiling in (
-        ("unlock_threshold_days", MAX_UNLOCK_THRESHOLD_DAYS),
         ("max_entries_per_user", MAX_ENTRIES_PER_USER),
         ("max_user_blob_bytes", MAX_USER_BLOB_BYTES),
         ("db_pool_timeout", MAX_DB_POOL_TIMEOUT),

@@ -128,6 +128,10 @@ class User(Base):
     # An epoch change revokes all account bearers. Individual logouts normally revoke only
     # the token ID.
     token_epoch: Mapped[int] = mapped_column(default=1)
+    # Retain the analysis generation after an emptied journal's derived records are removed.
+    insight_reset_seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
     # Collection mutations advance the owning account's revision so offset-paginated
     # clients can detect changes between pages.
     entries_revision: Mapped[int] = mapped_column(
@@ -303,6 +307,10 @@ class EntryGuardBootstrap(Base):
     __tablename__ = "entry_guard_bootstrap"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+# Analysis generations travel through JavaScript clients as exact integers.
+MAX_INSIGHT_SEQUENCE = 2**53 - 1
 
 
 class Insight(Base):

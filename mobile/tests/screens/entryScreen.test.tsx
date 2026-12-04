@@ -147,15 +147,15 @@ describe("EntryScreen progress display", () => {
     const refresh = vi.fn(async () => {});
     sessionState = { ...sessionState, activeDaysKnown: false, activeDaysLoading: true, refreshActiveDays: refresh };
     const loading = await render(<EntryScreen navigation={nav} />);
-    expect(textOf(loading)).toContain("Checking your writing days"); expect(textOf(loading)).not.toContain("0/30");
+    expect(textOf(loading)).toContain("Checking your writing days"); expect(textOf(loading)).not.toContain("0 writing days");
     expect(loading.root.findAll(node => node.props.accessibilityRole === "progressbar")).toHaveLength(0);
     sessionState = { ...sessionState, activeDaysLoading: false };
     const unavailable = await render(<EntryScreen navigation={nav} />);
-    expect(textOf(unavailable)).toContain("writing-day count is unavailable"); expect(textOf(unavailable)).not.toContain("0/30");
+    expect(textOf(unavailable)).toContain("writing-day count is unavailable"); expect(textOf(unavailable)).not.toContain("0 writing days");
     await pressLabel(unavailable, "Refresh writing days"); expect(refresh).toHaveBeenCalledOnce();
     sessionState = { ...sessionState, activeDaysKnown: true };
     const knownZero = await render(<EntryScreen navigation={nav} />);
-    expect(textOf(knownZero)).toContain("0/30 days");
+    expect(textOf(knownZero)).toContain("0 writing days");
   });
   it("refreshes authoritative progress after an acknowledged save, and keeps offline queueing independent", async () => {
     const refreshActiveDays = vi.fn(async () => {});
@@ -188,10 +188,10 @@ describe("EntryScreen progress display", () => {
       expect(inputByPlaceholder(root, "What's going on today?").props.value).toBe("My private English draft stays mine");
     } finally { await act(async () => { setLocale("en"); }); }
   });
-  it("shows the countdown before the threshold and the unlocked state after", async () => {
+  it("shows actual writing days for new and long-running journals", async () => {
     const before = await render(<EntryScreen navigation={nav} />);
     await flush();
-    expect(textOf(before)).toContain("0/30 days to your patterns");
+    expect(textOf(before)).toContain("0 writing days");
     expect(textOf(before)).not.toContain("Patterns unlocked");
     // Not busy while idle: a typed entry makes Save enabled.
     await writeEntry(before, "draft text");
@@ -200,7 +200,7 @@ describe("EntryScreen progress display", () => {
     sessionState = { activeDays: 30, unlockDays: 30 };
     const after = await render(<EntryScreen navigation={nav} />);
     await flush();
-    expect(textOf(after)).toContain("Patterns unlocked");
+    expect(textOf(after)).toContain("30 writing days");
     expect(textOf(after)).not.toContain("days to your patterns");
   });
 
@@ -219,47 +219,21 @@ describe("EntryScreen progress display", () => {
     expect(scroll.props.keyboardDismissMode).toBe("on-drag");
   });
 
-  it("a hostile unlockDays of 0 still renders a full bar, never NaN/Infinity", async () => {
-    sessionState = { activeDays: 5, unlockDays: 0, touchActivity };
-    const root = await render(<EntryScreen navigation={nav} />);
-    await flush();
-    const { View } = await import("react-native");
-    const fill = root.root
-      .findAllByType(View)
-      .map((n) => n.props.style)
-      .flat()
-      .find((s: unknown) => typeof s === "object" && s !== null && "width" in (s as object));
-    expect(fill).toMatchObject({ width: "100%" });
-    expect(textOf(root)).toContain("Patterns unlocked");
-  });
-
-  it("renders a progress bar proportional to active days", async () => {    sessionState = { activeDays: 12, unlockDays: 30 };
-    const root = await render(<EntryScreen navigation={nav} />);
-    await flush();
-    const { View } = await import("react-native");
-    const fill = root.root
-      .findAllByType(View)
-      .map((n) => n.props.style)
-      .flat()
-      .find((s: unknown) => typeof s === "object" && s !== null && "width" in (s as object));
-    expect(fill).toMatchObject({ width: "40%" });
-  });
-
-  describe("threshold moment (one-time patterns-ready card, 2026-09-19)", () => {
-    it("shows the card once on the crossing day — then never again for this account", async () => {
-      sessionState = { activeDays: 30, unlockDays: 30, touchActivity };
+  describe("first-entry analysis introduction", () => {
+    it("shows the card once after the first writing day — then never again for this account", async () => {
+      sessionState = { activeDays: 1, unlockDays: 1, touchActivity };
       const first = await render(<EntryScreen navigation={nav} />);
       await flush();
-      expect(textOf(first)).toContain("your patterns are ready for a first look");
-      expect(textOf(first)).toContain("30 days of writing");
-      await pressLabel(first, "See your patterns");
+      expect(textOf(first)).toContain("In Patterns you can review");
+      expect(textOf(first)).toContain("1 writing day");
+      await pressLabel(first, "Open Patterns");
       expect(nav.navigate).toHaveBeenCalledWith("Insights");
       await act(async () => first.unmount());
 
       // A fresh mount, same account: the recorded stamp suppresses it forever.
       const second = await render(<EntryScreen navigation={nav} />);
       await flush();
-      expect(textOf(second)).not.toContain("your patterns are ready");
+      expect(textOf(second)).not.toContain("In Patterns you can review");
       await act(async () => second.unmount());
     });
 
@@ -267,17 +241,17 @@ describe("EntryScreen progress display", () => {
       sessionState = { activeDays: 29, unlockDays: 30, touchActivity };
       const root = await render(<EntryScreen navigation={nav} />);
       await flush();
-      expect(textOf(root)).not.toContain("your patterns are ready");
+      expect(textOf(root)).not.toContain("In Patterns you can review");
       await act(async () => root.unmount());
     });
 
     it("'Not now' hides the card for the rest of the session", async () => {
-      sessionState = { activeDays: 30, unlockDays: 30, touchActivity };
+      sessionState = { activeDays: 1, unlockDays: 1, touchActivity };
       const root = await render(<EntryScreen navigation={nav} />);
       await flush();
-      expect(textOf(root)).toContain("your patterns are ready");
+      expect(textOf(root)).toContain("In Patterns you can review");
       await pressLabel(root, "Not now");
-      expect(textOf(root)).not.toContain("your patterns are ready");
+      expect(textOf(root)).not.toContain("In Patterns you can review");
       expect(nav.navigate).not.toHaveBeenCalled();
       await act(async () => root.unmount());
     });
@@ -286,7 +260,7 @@ describe("EntryScreen progress display", () => {
       sessionState = { activeDays: 5, unlockDays: 0, touchActivity };
       const root = await render(<EntryScreen navigation={nav} />);
       await flush();
-      expect(textOf(root)).not.toContain("your patterns are ready");
+      expect(textOf(root)).not.toContain("In Patterns you can review");
       await act(async () => root.unmount());
     });
   });
@@ -308,10 +282,6 @@ describe("EntryScreen progress display", () => {
     expectStyle(root, { backgroundColor: "#211e1a" }); // themed container
     expectStyle(root, { gap: 6 }); // progressRow
     expectStyle(root, { color: "#a29a8c", fontSize: 13 }); // progressLabel
-    expectStyle(root, { height: 6, overflow: "hidden" }); // progressTrack base
-    expectStyle(root, { backgroundColor: "#2a2620", borderRadius: 3 }); // progressTrack themed
-    expectStyle(root, { height: 6 }); // progressFill base
-    expectStyle(root, { backgroundColor: "#b7d5b2", borderRadius: 3, width: "0%" }); // progressFill themed
     expectStyle(root, { minHeight: 140, textAlignVertical: "top" }); // input base (autogrow)
     expectStyle(root, {
       backgroundColor: "#2a2620", color: "#ede8df", borderRadius: 12, padding: 16, fontSize: 16,
@@ -738,13 +708,12 @@ describe("EntryScreen save pipeline", () => {
     expect(input.props.accessibilityLabel).toBe("Journal entry");
   });
 
-  it("the progress bar is a real progressbar to assistive tech", async () => {
+  it("shows writing days as text without a countdown", async () => {
     sessionState = { activeDays: 12, unlockDays: 30, touchActivity };
     const root = await render(<EntryScreen navigation={nav} />);
     await flush();
-    const bar = root.root.findAll((n) => n.props.accessibilityRole === "progressbar")[0];
-    expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 30, now: 12 });
-    expect(bar.props.accessibilityLabel).toBe("Progress toward your patterns: 12 of 30 days");
+    expect(textOf(root)).toContain("12 writing days");
+    expect(root.root.findAll(n => n.props.accessibilityRole === "progressbar")).toHaveLength(0);
   });
 });
 

@@ -49,12 +49,12 @@ describe.skipIf(!live)("live drill against the dev backend", () => {
 
     const meta = await api.meta();
     expect(meta.api_version).toBe("v1");
-    expect(meta.unlock_days).toBeGreaterThan(0);
+    expect(meta.unlock_days).toBe(1);
 
     const insights = await api.insights();
     expect(insights.phase).toBe("baseline");
     expect(insights.active_days).toBe(0);
-    expect(insights.blob).toBeNull(); // nothing is decrypted before the threshold
+    expect(insights.blob).toBeNull();
 
     // A fresh derivation must reproduce the same verifier (same salt).
     const again = await derivePatientKeys(await deriveMasterKey(password, fromBase64(saltB64)));
@@ -76,7 +76,7 @@ describe.skipIf(!live)("live drill against the dev backend", () => {
     (globalThis as { window?: unknown }).window = realWindow;
   });
 
-  it("P4: entry create → byte-paged walk → decrypt → edit (versioned) → delete", async () => {
+  it("entry create → first-day analysis → decrypt → edit (versioned) → delete", async () => {
     const realWindow = (globalThis as { window?: unknown }).window;
     delete (globalThis as { window?: unknown }).window;
     (globalThis as { window?: unknown }).window = { location: { origin: BACKEND } };
@@ -87,13 +87,20 @@ describe.skipIf(!live)("live drill against the dev backend", () => {
     const token = await auth.register(username, toBase64(salt), toBase64(keys.authKey), MINIMUM_AGE_ATTESTATION);
     setSession(token.token, token.user_id, username);
     vault.unlock(keys, token.user_id);
-    const { encryptEntry, decryptEntry } = await import("../../src/crypto/patient");
+    const { encryptEntry, decryptEntry, decryptInsights } = await import("../../src/crypto/patient");
     const { newClientEntryId } = await import("../../src/entryId");
     const { localDateISO } = await import("../../src/dates");
 
     const entryId = newClientEntryId(localDateISO());
     const created = await encryptEntry(keys.dataKey, token.user_id, entryId, "A drill entry, calm and quiet.", new Date().toISOString(), 0.3, { sleep: 4, tags: ["rest"] }, 1);
     await api.createEntry(entryId, created.blobB64, localDateISO(), 1);
+
+    expect(await api.insights()).toMatchObject({ phase: "insight", active_days: 1, days_remaining: 0, blob: null });
+    const processing = await api.openProcessingSession(toBase64(keys.dataKey));
+    expect(await api.recompute(processing.session_token)).toMatchObject({ phase: "insight", active_days: 1, patterns_stored: 0 });
+    const analysis = await api.insights();
+    expect(analysis.blob).toBeTruthy();
+    expect((await decryptInsights(keys.dataKey, token.user_id, analysis.blob!)).stats).toMatchObject({ patterns: [] });
 
     const walk = await (await import("../../src/api/client")).listEntriesWalk();
     expect(walk.length).toBe(1);

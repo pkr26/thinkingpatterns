@@ -267,9 +267,7 @@ class ClientEmulator:
         """Move this account's created_at back *days* days.
 
         The server rejects entries dated before the account existed (minus a
-        timezone-grace day) so the 30-day threshold cannot be fast-forwarded
-        by backdated entries; tests that legitimately seed historical corpora
-        must age the account first — exactly what a real 30-day user has.
+        timezone-grace day). Age synthetic accounts before seeding dated entries.
         """
         from datetime import timedelta
 

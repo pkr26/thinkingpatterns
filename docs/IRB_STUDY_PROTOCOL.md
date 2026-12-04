@@ -14,15 +14,12 @@ observations. Institutional review must precede recruitment or data collection.
 - **Type**: single-arm, mixed-methods usability + acceptability study,
   4 weeks of naturalistic app use + 3 structured sessions (baseline,
   week 2, week 4).
-- **Evaluated scope**: onboarding, journaling, threshold explanations and
-  comprehension of investigator-supplied sample cards. A new account needs
-  30 distinct active journaling days before personal analysis unlocks. Four
-  weeks cannot meet that threshold even with daily writing; the suggested
-  three-times-weekly cadence is also insufficient. This protocol therefore
-  does not evaluate participants' own generated observations or post-unlock
-  workflows. Those endpoints require a separately reviewed longer protocol
-  with enough active days and subsequent experience; the app's production
-  threshold remains unchanged.
+- **Evaluated scope**: onboarding, journaling, how users request analysis,
+  and comprehension of investigator-supplied sample cards. Users can request
+  analysis after their first saved entry. Patterns may take different amounts
+  of evidence to appear, so supplied samples give every participant the same
+  comprehension task. Evaluating the usefulness of personal observations
+  requires a separately reviewed protocol.
 - **N**: 30 adult journal users (18+), balanced for Spanish/English
   locale; proposed qualitative sample, with thematic sufficiency assessed
   and reported rather than assumed. Quantitative statistics are descriptive only.
@@ -68,7 +65,7 @@ observations. Institutional review must precede recruitment or data collection.
 | Construct | Instrument | When |
 |---|---|---|
 | System usability | SUS (10-item) | week 4 |
-| Acceptability of the 30-active-day threshold explanation | ad-hoc 5-item (clarity, expected burden, trust; pilot and report reliability); does not measure completed threshold experience | week 2 + 4 |
+| Acceptability of the analysis explanation | ad-hoc 5-item (clarity, trust, and expectations about evidence; pilot and report reliability) | week 2 + 4 |
 | Sample-card comprehension | ad-hoc comprehension task: interpret 3 investigator-supplied sample cards; no participant's generated observations | week 4 |
 | Engagement (self-reported, privacy-preserving) | self-reported frequency; NO app telemetry exists to harvest — the app collects none | all sessions |
 | Qualitative experience | semi-structured interview (~30 min) | week 4 |
@@ -121,7 +118,7 @@ description of exactly this shape: "In a
 4-week single-arm usability study (N=30), participants rated the app
 X (SUS) and Y% correctly described three supplied sample cards as
 observations rather than diagnoses." These results do not establish
-post-unlock personal-pattern usability or longitudinal usefulness.
+personal-pattern usability or longitudinal usefulness.
 No efficacy claims, no clinical
 outcome claims, no wellness-outcome claims beyond self-reported
 acceptability.

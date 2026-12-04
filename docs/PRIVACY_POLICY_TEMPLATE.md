@@ -14,8 +14,9 @@ EU/EEA.`
 ## What we are
 
 Fathom is designed as a personal journaling and pattern-observation app. You
-write journal entries; after 30 active days the app shows you patterns
-from your OWN writing (for example, that a topic tends to appear on
+can request analysis after your first saved entry. When your journal has
+enough relevant evidence, the app shows you patterns from your own
+writing (for example, that a topic tends to appear on
 Sundays, or that the day after poor sleep your entries read lower). It
 makes no diagnosis, treatment recommendation, or individual risk prediction,
 and every pattern card shows its evidence. `LEGAL/REGULATORY RELEASE GATE:

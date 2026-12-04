@@ -4,26 +4,27 @@ exports[`a pending encrypted mood read keeps the public baseline loading placeho
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "2 writing days"
   <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Building your baseline: 2 active days, 28 to go before patterns surface."
-  <div className="stack">
-    <div aria-label="2 active days, 28 remaining" aria-valuemax=100 aria-valuemin=0 aria-valuenow=7 className="progress-track" role="progressbar">
-      <div className="progress-fill" style={"width":"7%"}>
+    "Your journal is ready for its first analysis."
   <div aria-hidden="true" className="stack">
     <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.""
+    <div className="skeleton skeleton--line-short">"
 `;
 
 exports[`a visible legacy pattern without a persistent pid cannot create a mute or feedback record 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+  "Your first analysis is ready. Each pattern shown includes its supporting evidence."
 <section className="card">
   <h2 className="card__title">
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
 <section className="card">
   <h2 className="card__title">
     "A repeated topic observation"
@@ -49,12 +50,14 @@ exports[`a visible legacy pattern without a persistent pid cannot create a mute 
 
 exports[`evidence only announces writing days when entry counts accompany them, and otherwise uses the missing-data marker 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+  "Your first analysis is ready. Each pattern shown includes its supporting evidence."
 <section className="card">
   <h2 className="card__title">
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
 <section className="card">
   <h2 className="card__title">
     "A repeated topic observation"
@@ -99,44 +102,65 @@ exports[`evidence only announces writing days when entry counts accompany them, 
       "Mute""
 `;
 
-exports[`renders 0 encrypted local mood days with honest baseline geometry and accessible data 1`] = `
+exports[`renders 0 encrypted local mood days with accessible data 1`] = `
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Building your baseline: 0 active days, 0 to go before patterns surface."
-  <div className="stack">
-    <div aria-label="0 active days, 0 remaining" aria-valuemax=100 aria-valuemin=0 aria-valuenow=0 className="progress-track" role="progressbar">
-      <div className="progress-fill" style={"width":"0%"}>
-  <div aria-hidden="true" className="stack">
-    <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.""
+    "0 writing days"
+  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
+    "Save your first entry to check for patterns.""
 `;
 
-exports[`renders 1 encrypted local mood days with honest baseline geometry and accessible data 1`] = `
+exports[`renders 1 encrypted local mood days with accessible data 1`] = `
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Building your baseline: 1 active day, 22 to go before patterns surface."
-  <div className="stack">
-    <div aria-label="1 active days, 22 remaining" aria-valuemax=100 aria-valuemin=0 aria-valuenow=4 className="progress-track" role="progressbar">
-      <div className="progress-fill" style={"width":"4%"}>
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.""
+    "1 writing day"
+  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
+    "Your journal is ready for its first analysis."
+  <svg aria-label="Your local mood trend" className="chart" role="img" style={"maxWidth":520} viewBox="0 0 120 104">
+    <line className="chart__baseline" x1=0 x2=120 y1=44 y2=44>
+    <rect className="chart__bar" height=34 rx=2.5 style={"fill":"#cd8f82"} width=10 x=0 y=44>
+      <title>
+        "2026-09-01: -1.00"
+    <text className="chart__axis" x=0 y=100>
+      "09-01"
+  <details className="disclosure">
+    <summary>
+      "Mood chart data"
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">
+            "Date"
+          <th scope="col">
+            "Recorded mood"
+      <tbody>
+        <tr>
+          <th scope="row">
+            "2026-09-01"
+          <td>
+            "-1.00"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "This mood history is computed on this device from your entries and stays here.""
 `;
 
-exports[`renders 3 encrypted local mood days with honest baseline geometry and accessible data 1`] = `
+exports[`renders 3 encrypted local mood days with accessible data 1`] = `
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "3 writing days"
   <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Building your baseline: 8 active days, 22 to go before patterns surface."
-  <div className="stack">
-    <div aria-label="8 active days, 22 remaining" aria-valuemax=100 aria-valuemin=0 aria-valuenow=27 className="progress-track" role="progressbar">
-      <div className="progress-fill" style={"width":"27%"}>
+    "Your journal is ready for its first analysis."
   <svg aria-label="Your local mood trend" className="chart" role="img" style={"maxWidth":520} viewBox="0 0 120 104">
     <line className="chart__baseline" x1=0 x2=120 y1=44 y2=44>
     <rect className="chart__bar" height=34 rx=2.5 style={"fill":"#cd8f82"} width=10 x=0 y=44>
@@ -179,18 +203,19 @@ exports[`renders 3 encrypted local mood days with honest baseline geometry and a
           <td>
             "0.80"
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.""
+    "This mood history is computed on this device from your entries and stays here.""
 `;
 
-exports[`renders 12 encrypted local mood days with honest baseline geometry and accessible data 1`] = `
+exports[`renders 12 encrypted local mood days with accessible data 1`] = `
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "12 writing days"
   <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Building your baseline: 8 active days, 22 to go before patterns surface."
-  <div className="stack">
-    <div aria-label="8 active days, 22 remaining" aria-valuemax=100 aria-valuemin=0 aria-valuenow=27 className="progress-track" role="progressbar">
-      <div className="progress-fill" style={"width":"27%"}>
+    "Your journal is ready for its first analysis."
   <svg aria-label="Your local mood trend" className="chart" role="img" style={"maxWidth":520} viewBox="0 0 168 104">
     <line className="chart__baseline" x1=0 x2=168 y1=44 y2=44>
     <rect className="chart__bar" height=34 rx=2.5 style={"fill":"#cd8f82"} width=10 x=0 y=44>
@@ -305,7 +330,7 @@ exports[`renders 12 encrypted local mood days with honest baseline geometry and 
           <td>
             "0.80"
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time.""
+    "This mood history is computed on this device from your entries and stays here.""
 `;
 
 exports[`renders a verified minimal analysis without inventing a pattern card or repeating the threshold notice 1`] = `
@@ -314,19 +339,23 @@ exports[`renders a verified minimal analysis without inventing a pattern card or
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
 <section className="card">
   <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No patterns surfaced yet — the engine only speaks when the evidence clears its statistical bars.""
+    "Your journal has been analyzed. Patterns will appear here when there is enough evidence to support them.""
 `;
 
 exports[`renders authored methods, lifecycle, disclosure and sensitive output in en 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+  "Your first analysis is ready. Each pattern shown includes its supporting evidence."
 <section className="card">
   <h2 className="card__title">
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
 <section className="card">
   <h2 className="card__title">
     "A repeated temporal observation"
@@ -755,12 +784,14 @@ exports[`renders authored methods, lifecycle, disclosure and sensitive output in
 
 exports[`renders authored methods, lifecycle, disclosure and sensitive output in es 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Sus patrones están activos — treinta días honestos de datos, calculados solo a partir de su propia escritura. Cada tarjeta muestra su evidencia."
+  "Su primer análisis está listo. Cada patrón que se muestra incluye la evidencia que lo respalda."
 <section className="card">
   <h2 className="card__title">
     "Patrones"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observaciones, no veredictos — calculadas únicamente a partir de su propia escritura. Cada tarjeta muestra su evidencia."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 días de escritura"
 <section className="card">
   <h2 className="card__title">
     "A repeated temporal observation"
@@ -1191,13 +1222,6 @@ exports[`renders the public offline failure without leaking transport content 1`
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Reading your baseline…"
-  <div aria-hidden="true" className="stack">
-    <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time."
   <div className="banner banner--error" role="alert">
     "Offline — patterns need a connection to refresh.""
 `;
@@ -1206,13 +1230,6 @@ exports[`renders the public server failure without leaking transport content 1`]
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Reading your baseline…"
-  <div aria-hidden="true" className="stack">
-    <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time."
   <div className="banner banner--error" role="alert">
     "The server hit a problem — try again in a moment.""
 `;
@@ -1221,13 +1238,6 @@ exports[`renders the public tampered failure without leaking transport content 1
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Reading your baseline…"
-  <div aria-hidden="true" className="stack">
-    <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time."
   <div className="banner banner--error" role="alert">
     "Your session ended — sign in again.""
 `;
@@ -1236,25 +1246,20 @@ exports[`renders the public unknown failure without leaking transport content 1`
 "<section className="card">
   <h2 className="card__title">
     "Patterns"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Reading your baseline…"
-  <div aria-hidden="true" className="stack">
-    <div className="skeleton skeleton--line">
-    <div className="skeleton skeleton--line-short">
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "This trend is computed on this device from your entries and is never synced. Patterns need 30 active days — honest data takes time."
   <div className="banner banner--error" role="alert">
     "server reported an unknown insights phase""
 `;
 
 exports[`shows 1 muted patterns and restores one through its authored control 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+  "Your first analysis is ready. Each pattern shown includes its supporting evidence."
 <section className="card">
   <h2 className="card__title">
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
     "1 pattern muted — they stay muted on this browser and in future analyses after your next refresh."
   <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1286,19 +1291,18 @@ exports[`shows 1 muted patterns and restores one through its authored control 1`
 
 exports[`shows 2 muted patterns and restores one through its authored control 1`] = `
 "<p className="note note--ok" role="status" style={"whiteSpace":"pre-wrap"}>
-  "Your patterns are live — thirty honest days of data, computed only from your own writing. Every card shows its evidence."
+  "Your first analysis is ready. Each pattern shown includes its supporting evidence."
 <section className="card">
   <h2 className="card__title">
     "Patterns"
   <p className="note" style={"whiteSpace":"pre-wrap"}>
     "Observations, not verdicts — computed only from your own writing. Every card shows its evidence."
   <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "8 writing days"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
     "2 patterns muted — they stay muted on this browser and in future analyses after your next refresh."
   <button className="btn btn--ghost btn--small" disabled=false type="button">
     "Unmute: A repeated topic observation"
   <button className="btn btn--ghost btn--small" disabled=false type="button">
-    "Unmute: a private pattern"
-<section className="card">
-  <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No patterns surfaced yet — the engine only speaks when the evidence clears its statistical bars.""
+    "Unmute: a private pattern""
 `;

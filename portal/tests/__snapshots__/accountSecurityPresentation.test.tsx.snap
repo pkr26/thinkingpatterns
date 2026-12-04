@@ -1,15 +1,28 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`drops an old local pairing fingerprint when the next local fingerprint calculation fails > fresh pairing with unavailable local cross-check 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -38,12 +51,8 @@ exports[`drops an old local pairing fingerprint when the next local fingerprint 
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -51,7 +60,7 @@ exports[`drops an old local pairing fingerprint when the next local fingerprint 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -66,15 +75,28 @@ exports[`drops an old local pairing fingerprint when the next local fingerprint 
 `;
 
 exports[`finishes a failed account-status read with an honest setup action > account status failure offers setup 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -84,12 +106,8 @@ exports[`finishes a failed account-status read with an honest setup action > acc
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -97,7 +115,7 @@ exports[`finishes a failed account-status read with an honest setup action > acc
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -185,15 +203,28 @@ exports[`finishes a failed account-status read with an honest setup action > acc
 `;
 
 exports[`masks a freshly minted authenticator secret after the previous revealed setup was dismissed > replacement authenticator setup starts masked 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -203,12 +234,8 @@ exports[`masks a freshly minted authenticator secret after the previous revealed
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -216,7 +243,7 @@ exports[`masks a freshly minted authenticator secret after the previous revealed
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -316,15 +343,28 @@ exports[`masks a freshly minted authenticator secret after the previous revealed
 `;
 
 exports[`presents pending account status without assuming MFA is enabled or disabled > pending honest MFA account status 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -334,12 +374,8 @@ exports[`presents pending account status without assuming MFA is enabled or disa
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -347,7 +383,7 @@ exports[`presents pending account status without assuming MFA is enabled or disa
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -429,15 +465,28 @@ exports[`presents pending account status without assuming MFA is enabled or disa
 `;
 
 exports[`presents readable access history including account-wide lifecycle rows > access history and lifecycle actions 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -447,12 +496,8 @@ exports[`presents readable access history including account-wide lifecycle rows 
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <p className="note">
       "PATIENT_ACCESS_TIMESTAMP"
@@ -464,7 +509,7 @@ exports[`presents readable access history including account-wide lifecycle rows 
       " — "
       "rotate wrap key"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -479,15 +524,28 @@ exports[`presents readable access history including account-wide lifecycle rows 
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #0) > pairing fingerprint 0123456789abcdef 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -514,12 +572,8 @@ exports[`presents the exact pairing fingerprint outcome (case #0) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -527,7 +581,7 @@ exports[`presents the exact pairing fingerprint outcome (case #0) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -542,15 +596,28 @@ exports[`presents the exact pairing fingerprint outcome (case #0) > pairing fing
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #1) > pairing fingerprint prefix0123456789abcdef 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -575,12 +642,8 @@ exports[`presents the exact pairing fingerprint outcome (case #1) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -588,7 +651,7 @@ exports[`presents the exact pairing fingerprint outcome (case #1) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -603,15 +666,28 @@ exports[`presents the exact pairing fingerprint outcome (case #1) > pairing fing
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #2) > pairing fingerprint 0123456789abcdefsuffix 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -636,12 +712,8 @@ exports[`presents the exact pairing fingerprint outcome (case #2) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -649,7 +721,7 @@ exports[`presents the exact pairing fingerprint outcome (case #2) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -664,15 +736,28 @@ exports[`presents the exact pairing fingerprint outcome (case #2) > pairing fing
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #3) > pairing fingerprint 0123456789ABCDEF 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -697,12 +782,8 @@ exports[`presents the exact pairing fingerprint outcome (case #3) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -710,7 +791,7 @@ exports[`presents the exact pairing fingerprint outcome (case #3) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -725,15 +806,28 @@ exports[`presents the exact pairing fingerprint outcome (case #3) > pairing fing
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #4) > pairing fingerprint absent 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -758,12 +852,8 @@ exports[`presents the exact pairing fingerprint outcome (case #4) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -771,7 +861,7 @@ exports[`presents the exact pairing fingerprint outcome (case #4) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -786,15 +876,28 @@ exports[`presents the exact pairing fingerprint outcome (case #4) > pairing fing
 `;
 
 exports[`presents the exact pairing fingerprint outcome (case #5) > pairing fingerprint fedcba9876543210 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -823,12 +926,8 @@ exports[`presents the exact pairing fingerprint outcome (case #5) > pairing fing
       "mismatch means the account id was entered wrong here or a key was substituted: re-check the id first, then generate a new code and do not proceed."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -836,7 +935,7 @@ exports[`presents the exact pairing fingerprint outcome (case #5) > pairing fing
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -851,15 +950,28 @@ exports[`presents the exact pairing fingerprint outcome (case #5) > pairing fing
 `;
 
 exports[`preserves account custody explanations, field accessibility, secret visibility and recovery exports > account custody and MFA setup controls 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -869,12 +981,8 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -882,7 +990,7 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -970,15 +1078,28 @@ exports[`preserves account custody explanations, field accessibility, secret vis
 `;
 
 exports[`preserves account custody explanations, field accessibility, secret visibility and recovery exports > locally rendered authenticator enrollment 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -988,12 +1109,8 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1001,7 +1118,7 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1106,15 +1223,28 @@ exports[`preserves account custody explanations, field accessibility, secret vis
 `;
 
 exports[`preserves account custody explanations, field accessibility, secret visibility and recovery exports > masked enrollment secret 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1124,12 +1254,8 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1137,7 +1263,7 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1237,15 +1363,28 @@ exports[`preserves account custody explanations, field accessibility, secret vis
 `;
 
 exports[`preserves account custody explanations, field accessibility, secret visibility and recovery exports > single-use recovery codes and disable controls 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1255,12 +1394,8 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1268,7 +1403,7 @@ exports[`preserves account custody explanations, field accessibility, secret vis
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1377,26 +1512,35 @@ exports[`preserves account custody explanations, field accessibility, secret vis
 `;
 
 exports[`refuses account-key actions while no unlocked custody session is available > public caseload without unlocked custody 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1404,7 +1548,7 @@ exports[`refuses account-key actions while no unlocked custody session is availa
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1486,15 +1630,28 @@ exports[`refuses account-key actions while no unlocked custody session is availa
 `;
 
 exports[`reports a non-Error disable failure and drops the clinician's entered secrets > disable failure clears entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1504,12 +1661,8 @@ exports[`reports a non-Error disable failure and drops the clinician's entered s
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1517,7 +1670,7 @@ exports[`reports a non-Error disable failure and drops the clinician's entered s
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1613,15 +1766,28 @@ exports[`reports a non-Error disable failure and drops the clinician's entered s
 `;
 
 exports[`reports a non-Error enable failure and drops the clinician's entered secrets > enable failure clears entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1631,12 +1797,8 @@ exports[`reports a non-Error enable failure and drops the clinician's entered se
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1644,7 +1806,7 @@ exports[`reports a non-Error enable failure and drops the clinician's entered se
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1746,15 +1908,28 @@ exports[`reports a non-Error enable failure and drops the clinician's entered se
 `;
 
 exports[`reports a non-Error setup failure and drops the clinician's entered secrets > setup failure clears entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1764,12 +1939,8 @@ exports[`reports a non-Error setup failure and drops the clinician's entered sec
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1777,7 +1948,7 @@ exports[`reports a non-Error setup failure and drops the clinician's entered sec
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1867,15 +2038,28 @@ exports[`reports a non-Error setup failure and drops the clinician's entered sec
 `;
 
 exports[`reports clipboard failure for shown-once recovery codes and retires it when closing security > reopened security has no old recovery-copy note or entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -1885,12 +2069,8 @@ exports[`reports clipboard failure for shown-once recovery codes and retires it 
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1898,7 +2078,7 @@ exports[`reports clipboard failure for shown-once recovery codes and retires it 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -1994,15 +2174,30 @@ exports[`reports clipboard failure for shown-once recovery codes and retires it 
 `;
 
 exports[`reports pairing creation and verification failures with specific safe fallback copy > pairing creation failure 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <div className="banner banner--error" role="alert">
+    "could not create a pairing code"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2012,14 +2207,8 @@ exports[`reports pairing creation and verification failures with specific safe f
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <div className="banner banner--error" role="alert">
-    "could not create a pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2027,7 +2216,7 @@ exports[`reports pairing creation and verification failures with specific safe f
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2042,15 +2231,28 @@ exports[`reports pairing creation and verification failures with specific safe f
 `;
 
 exports[`reports pairing creation and verification failures with specific safe fallback copy > pairing verification failure 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2071,12 +2273,8 @@ exports[`reports pairing creation and verification failures with specific safe f
       "could not load the verification code"
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2084,7 +2282,7 @@ exports[`reports pairing creation and verification failures with specific safe f
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2099,15 +2297,28 @@ exports[`reports pairing creation and verification failures with specific safe f
 `;
 
 exports[`requires a password and complete code before disable MFA administration > MFA action with complete bounded code 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2117,12 +2328,8 @@ exports[`requires a password and complete code before disable MFA administration
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2130,7 +2337,7 @@ exports[`requires a password and complete code before disable MFA administration
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2224,15 +2431,28 @@ exports[`requires a password and complete code before disable MFA administration
 `;
 
 exports[`requires a password and complete code before disable MFA administration > MFA action with incomplete normalized code 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2242,12 +2462,8 @@ exports[`requires a password and complete code before disable MFA administration
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2255,7 +2471,7 @@ exports[`requires a password and complete code before disable MFA administration
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2349,15 +2565,28 @@ exports[`requires a password and complete code before disable MFA administration
 `;
 
 exports[`requires a password and complete code before disable MFA administration > MFA action without current password 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2367,12 +2596,8 @@ exports[`requires a password and complete code before disable MFA administration
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2380,7 +2605,7 @@ exports[`requires a password and complete code before disable MFA administration
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2474,15 +2699,28 @@ exports[`requires a password and complete code before disable MFA administration
 `;
 
 exports[`requires a password and complete code before enable MFA administration > MFA action with complete bounded code 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2492,12 +2730,8 @@ exports[`requires a password and complete code before enable MFA administration 
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2505,7 +2739,7 @@ exports[`requires a password and complete code before enable MFA administration 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2605,15 +2839,28 @@ exports[`requires a password and complete code before enable MFA administration 
 `;
 
 exports[`requires a password and complete code before enable MFA administration > MFA action with incomplete normalized code 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2623,12 +2870,8 @@ exports[`requires a password and complete code before enable MFA administration 
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2636,7 +2879,7 @@ exports[`requires a password and complete code before enable MFA administration 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2736,15 +2979,28 @@ exports[`requires a password and complete code before enable MFA administration 
 `;
 
 exports[`requires a password and complete code before enable MFA administration > MFA action without current password 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2754,12 +3010,8 @@ exports[`requires a password and complete code before enable MFA administration 
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2767,7 +3019,7 @@ exports[`requires a password and complete code before enable MFA administration 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2867,15 +3119,28 @@ exports[`requires a password and complete code before enable MFA administration 
 `;
 
 exports[`requires a password and complete code before setup MFA administration > MFA action without current password 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -2885,12 +3150,8 @@ exports[`requires a password and complete code before setup MFA administration >
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2898,7 +3159,7 @@ exports[`requires a password and complete code before setup MFA administration >
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -2986,15 +3247,28 @@ exports[`requires a password and complete code before setup MFA administration >
 `;
 
 exports[`requires the isolated password confirmation input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3004,12 +3278,8 @@ exports[`requires the isolated password confirmation input before changing accou
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3017,7 +3287,7 @@ exports[`requires the isolated password confirmation input before changing accou
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3105,15 +3375,28 @@ exports[`requires the isolated password confirmation input before changing accou
 `;
 
 exports[`requires the isolated password current input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3123,12 +3406,8 @@ exports[`requires the isolated password current input before changing account cu
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3136,7 +3415,7 @@ exports[`requires the isolated password current input before changing account cu
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3224,15 +3503,28 @@ exports[`requires the isolated password current input before changing account cu
 `;
 
 exports[`requires the isolated password new input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3242,12 +3534,8 @@ exports[`requires the isolated password new input before changing account custod
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3255,7 +3543,7 @@ exports[`requires the isolated password new input before changing account custod
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3343,15 +3631,28 @@ exports[`requires the isolated password new input before changing account custod
 `;
 
 exports[`requires the isolated recovery current input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3361,12 +3662,8 @@ exports[`requires the isolated recovery current input before changing account cu
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3374,7 +3671,7 @@ exports[`requires the isolated recovery current input before changing account cu
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3462,15 +3759,28 @@ exports[`requires the isolated recovery current input before changing account cu
 `;
 
 exports[`requires the isolated recovery intended input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3480,12 +3790,8 @@ exports[`requires the isolated recovery intended input before changing account c
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3493,7 +3799,7 @@ exports[`requires the isolated recovery intended input before changing account c
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3581,15 +3887,28 @@ exports[`requires the isolated recovery intended input before changing account c
 `;
 
 exports[`requires the isolated recovery repair state input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3599,12 +3918,8 @@ exports[`requires the isolated recovery repair state input before changing accou
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3612,7 +3927,7 @@ exports[`requires the isolated recovery repair state input before changing accou
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3700,15 +4015,28 @@ exports[`requires the isolated recovery repair state input before changing accou
 `;
 
 exports[`requires the isolated rotation confirmation input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3718,12 +4046,8 @@ exports[`requires the isolated rotation confirmation input before changing accou
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3731,7 +4055,7 @@ exports[`requires the isolated rotation confirmation input before changing accou
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3819,15 +4143,28 @@ exports[`requires the isolated rotation confirmation input before changing accou
 `;
 
 exports[`requires the isolated rotation current input before changing account custody > isolated missing account custody input 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3837,12 +4174,8 @@ exports[`requires the isolated rotation current input before changing account cu
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3850,7 +4183,7 @@ exports[`requires the isolated rotation current input before changing account cu
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -3938,15 +4271,28 @@ exports[`requires the isolated rotation current input before changing account cu
 `;
 
 exports[`retains recovery codes only while focus remains inside their custody block > recovery-code custody after focus transition 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -3956,12 +4302,8 @@ exports[`retains recovery codes only while focus remains inside their custody bl
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -3969,7 +4311,7 @@ exports[`retains recovery codes only while focus remains inside their custody bl
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4076,15 +4418,28 @@ exports[`retains recovery codes only while focus remains inside their custody bl
 `;
 
 exports[`retains recovery codes only while focus remains outside their custody block > recovery-code custody after focus transition 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4094,12 +4449,8 @@ exports[`retains recovery codes only while focus remains outside their custody b
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4107,7 +4458,7 @@ exports[`retains recovery codes only while focus remains outside their custody b
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4203,15 +4554,28 @@ exports[`retains recovery codes only while focus remains outside their custody b
 `;
 
 exports[`shows access-history progress and its failure without retaining stale action rows > failed access history 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4221,12 +4585,8 @@ exports[`shows access-history progress and its failure without retaining stale a
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4236,7 +4596,7 @@ exports[`shows access-history progress and its failure without retaining stale a
     <p className="note note--danger" role="status">
       "could not load the access history"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -4251,15 +4611,28 @@ exports[`shows access-history progress and its failure without retaining stale a
 `;
 
 exports[`shows access-history progress and its failure without retaining stale action rows > pending access history 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4269,12 +4642,8 @@ exports[`shows access-history progress and its failure without retaining stale a
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=true type="button">
@@ -4282,7 +4651,7 @@ exports[`shows access-history progress and its failure without retaining stale a
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -4297,15 +4666,28 @@ exports[`shows access-history progress and its failure without retaining stale a
 `;
 
 exports[`shows disable administration progress and preserves host-held key hygiene > completed MFA administration and cleared entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4315,12 +4697,8 @@ exports[`shows disable administration progress and preserves host-held key hygie
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4328,7 +4706,7 @@ exports[`shows disable administration progress and preserves host-held key hygie
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4418,15 +4796,28 @@ exports[`shows disable administration progress and preserves host-held key hygie
 `;
 
 exports[`shows disable administration progress and preserves host-held key hygiene > pending MFA administration 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4436,12 +4827,8 @@ exports[`shows disable administration progress and preserves host-held key hygie
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4449,7 +4836,7 @@ exports[`shows disable administration progress and preserves host-held key hygie
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4543,15 +4930,28 @@ exports[`shows disable administration progress and preserves host-held key hygie
 `;
 
 exports[`shows enable administration progress and preserves host-held key hygiene > completed MFA administration and cleared entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4561,12 +4961,8 @@ exports[`shows enable administration progress and preserves host-held key hygien
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4574,7 +4970,7 @@ exports[`shows enable administration progress and preserves host-held key hygien
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4681,15 +5077,28 @@ exports[`shows enable administration progress and preserves host-held key hygien
 `;
 
 exports[`shows enable administration progress and preserves host-held key hygiene > pending MFA administration 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4699,12 +5108,8 @@ exports[`shows enable administration progress and preserves host-held key hygien
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4712,7 +5117,7 @@ exports[`shows enable administration progress and preserves host-held key hygien
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4812,15 +5217,28 @@ exports[`shows enable administration progress and preserves host-held key hygien
 `;
 
 exports[`shows setup administration progress and preserves host-held key hygiene > completed MFA administration and cleared entered secrets 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4830,12 +5248,8 @@ exports[`shows setup administration progress and preserves host-held key hygiene
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4843,7 +5257,7 @@ exports[`shows setup administration progress and preserves host-held key hygiene
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -4943,15 +5357,28 @@ exports[`shows setup administration progress and preserves host-held key hygiene
 `;
 
 exports[`shows setup administration progress and preserves host-held key hygiene > pending MFA administration 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -4961,12 +5388,8 @@ exports[`shows setup administration progress and preserves host-held key hygiene
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -4974,7 +5397,7 @@ exports[`shows setup administration progress and preserves host-held key hygiene
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="stack">
       <h3 className="section-label section-label--flush">
@@ -5062,15 +5485,28 @@ exports[`shows setup administration progress and preserves host-held key hygiene
 `;
 
 exports[`shows the real loading, retry and empty caseload states without exposing placeholder patients > empty caseload after successful retry 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -5080,12 +5516,8 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -5093,7 +5525,7 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -5108,15 +5540,26 @@ exports[`shows the real loading, retry and empty caseload states without exposin
 `;
 
 exports[`shows the real loading, retry and empty caseload states without exposing placeholder patients > pending caseload 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+  <p className="note">
+    "Loading your caseload…"
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -5126,12 +5569,8 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "Loading your caseload…"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -5139,7 +5578,7 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -5154,15 +5593,29 @@ exports[`shows the real loading, retry and empty caseload states without exposin
 `;
 
 exports[`shows the real loading, retry and empty caseload states without exposing placeholder patients > retryable caseload failure 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <div className="banner banner--error" role="alert">
+    "could not load patients"
+  <div className="mt-8">
+    <button className="btn btn--small" disabled=false type="button">
+      "Retry loading patients"
+  <h2 className="workspace-heading">
+    "Active patients"
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -5172,15 +5625,8 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <div className="banner banner--error" role="alert">
-    "could not load patients"
-  <div className="mt-8">
-    <button className="btn btn--small" disabled=false type="button">
-      "Retry loading patients"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -5188,7 +5634,7 @@ exports[`shows the real loading, retry and empty caseload states without exposin
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -5203,15 +5649,28 @@ exports[`shows the real loading, retry and empty caseload states without exposin
 `;
 
 exports[`starts a new pairing comparison with no stale SAS, fingerprint or error while the server works > fresh pairing comparison pending 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -5230,12 +5689,8 @@ exports[`starts a new pairing comparison with no stale SAS, fingerprint or error
       "Checking…"
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -5243,7 +5698,7 @@ exports[`starts a new pairing comparison with no stale SAS, fingerprint or error
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -5258,15 +5713,28 @@ exports[`starts a new pairing comparison with no stale SAS, fingerprint or error
 `;
 
 exports[`starts a new pairing comparison with no stale SAS, fingerprint or error while the server works > new pairing session retires old comparison 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -5285,12 +5753,8 @@ exports[`starts a new pairing comparison with no stale SAS, fingerprint or error
       "Show verification code"
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -5298,7 +5762,7 @@ exports[`starts a new pairing comparison with no stale SAS, fingerprint or error
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">

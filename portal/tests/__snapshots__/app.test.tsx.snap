@@ -107,15 +107,28 @@ exports[`shows exact initial, unlocked and signed-out shell output > signed-out 
 `;
 
 exports[`shows exact initial, unlocked and signed-out shell output > unlocked caseload shell 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0"
+  <p className="note">
+    "No patients are sharing with you yet."
   <section className="card">
-    <h2 className="card__title">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
       "Connect a new patient"
     <p className="note">
       "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
@@ -125,12 +138,8 @@ exports[`shows exact initial, unlocked and signed-out shell output > unlocked ca
       "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
     <button className="btn" disabled=false type="button">
       "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
-  <p className="note">
-    "No patients are sharing with you yet."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -138,7 +147,7 @@ exports[`shows exact initial, unlocked and signed-out shell output > unlocked ca
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">

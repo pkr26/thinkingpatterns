@@ -1,4 +1,4 @@
-"""The 30-day threshold: progressive revelation of detected patterns."""
+"""Journal activity and analysis availability."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Iterable
 
-DEFAULT_UNLOCK_DAYS = 30
+FIRST_WRITING_DAY = 1
 
 
 def _utc_today() -> date:
@@ -67,21 +67,22 @@ def current_streak(dates: Iterable[date], today: date | None = None) -> int:
 
 def evaluate(
     dates: Iterable[date],
-    threshold: int = DEFAULT_UNLOCK_DAYS,
+    threshold: int = FIRST_WRITING_DAY,
     today: date | None = None,
 ) -> ThresholdState:
-    """Compute the revelation phase and progress toward unlocking insights."""
+    """Report writing activity. Each detector determines its own evidence requirements."""
     if threshold < 1:
         raise ValueError("threshold must be at least 1 day")
-    active = count_active_days(dates)
+    distinct = {d for d in dates if d is not None}
+    active = len(distinct)
     phase = Phase.INSIGHT if active >= threshold else Phase.BASELINE
     return ThresholdState(
         active_days=active,
-        streak=current_streak(dates, today),
+        streak=current_streak(distinct, today),
         phase=phase,
         days_remaining=max(0, threshold - active),
     )
 
 
-def is_unlocked(dates: Iterable[date], threshold: int = DEFAULT_UNLOCK_DAYS) -> bool:
+def is_unlocked(dates: Iterable[date], threshold: int = FIRST_WRITING_DAY) -> bool:
     return evaluate(dates, threshold).phase is Phase.INSIGHT

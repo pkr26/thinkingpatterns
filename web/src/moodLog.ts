@@ -1,9 +1,8 @@
 /**
- * Device-local mood log for the baseline phase — ported from mobile's
+ * Device-local mood log — ported from mobile's
  * moodLog.ts onto the kvstore seam + async WebCrypto. One number per day,
  * derived on-device from the day's check-in — never synced, never seen by
- * the server. It powers the streak + mood-trend view while the account is
- * below the pattern threshold.
+ * the server. It powers the on-device streak and mood history.
  *
  * Privacy: the log is ENCRYPTED under the account's data key (AES-256-GCM,
  * AAD-bound to the account id). A device-storage reader gets ciphertext,

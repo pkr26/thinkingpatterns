@@ -14,7 +14,7 @@ it.each(["Measures", "Patterns"])("%s first native DOM commit reports no fabrica
   resetTestState(); installSession("native-first-chart");
   vault.unlock({ authKey: new Uint8Array(32).fill(7), dataKey: new Uint8Array(32).fill(7) }, "native-first-chart");
   stubFetch(url => new URL(url).pathname.endsWith("/insights")
-    ? jsonResponse({ phase: "baseline", active_days: 0, days_remaining: 30, streak: 0, blob: null })
+    ? jsonResponse({ phase: "baseline", active_days: 0, days_remaining: 1, streak: 0, blob: null })
     : jsonResponse([], { headers: { "X-Measures-Revision": "1" } }));
   const container = document.createElement("div"); document.body.append(container);
   const commits: { errors: string[]; progress: string[]; loading: string }[] = [];
@@ -32,5 +32,8 @@ it.each(["Measures", "Patterns"])("%s first native DOM commit reports no fabrica
     expect(commits[0]!.loading).toContain("0 of 9 answered");
     expect(commits[0]!.progress).toContain("0 of 9 answered");
     expect(commits[0]!.loading).not.toContain(t("measures.item9Title"));
-  } else expect(commits[0]!.loading).toContain("Reading your baseline");
+  } else {
+    expect(commits[0]!.loading).toContain(t("common.loading"));
+    expect(commits[0]!.progress).toEqual([]);
+  }
 });

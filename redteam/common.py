@@ -73,7 +73,6 @@ def make_settings(**overrides: Any):
     s.database_url = "sqlite+aiosqlite:///" + tempfile.mkdtemp(prefix="redteam-harness-") + "/harness.db"  # noqa: E501
     s.token_secret = "redteam-audit-secret-32-chars-min!!"
     s.processing_session_ttl = 300
-    s.unlock_threshold_days = 30
     s.auth_rate_limit = 10
     s.entries_rate_limit = 1000
     for k, v in overrides.items():
@@ -202,7 +201,7 @@ _MOOD_WORDS = [
 
 async def seed_unlocked_user(app, client, username: str, password: str,
                              days: int = 35, text_fn=None) -> dict:
-    """A user past the 30-day threshold with real (direct-insert) history.
+    """A user with enough history to exercise the analysis detectors.
 
     The default text VARIES day to day: a constant-sentiment corpus is a
     separate, deliberate attack case (see c_api.py C3.mood-shift-phi-1),

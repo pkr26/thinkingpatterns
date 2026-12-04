@@ -89,7 +89,7 @@ describe("PatternsView funnels", () => {
     });
     const root = await render(<PatternsView onCrisis={() => undefined} />);
     await settle(40, 4);
-    expect(textOf(root)).toContain("only speaks when the evidence clears");
+    expect(textOf(root)).toContain("when there is enough evidence to support them");
   });
 });
 
@@ -178,7 +178,7 @@ describe("QuestionView funnels", () => {
     expect(refreshed.length).toBeGreaterThan(0);
   });
 
-  it("a baseline refresh reports the days remaining", async () => {
+  it("a legacy baseline refresh reports that no new analysis was produced", async () => {
     let refreshed = "";
     stubFetch((url) => {
       if (url.endsWith("/processing/sessions")) return jsonResponse({ session_token: "pst", expires_in: 300 });
@@ -190,7 +190,7 @@ describe("QuestionView funnels", () => {
     await settle(40, 2);
     await press(root, "Refresh patterns");
     await settle(40, 4);
-    expect(refreshed).toContain("8");
+    expect(refreshed).toBe("There is no new pattern analysis yet.");
   });
 });
 

@@ -49,7 +49,6 @@ MAX_RATE_LIMIT = 100_000  # hits per window
 MAX_BODY_READ_TIMEOUT_SECONDS = 120
 # Bound settings that can otherwise exhaust memory or make analysis windows impractically
 # large.
-MAX_UNLOCK_THRESHOLD_DAYS = 3_650  # 10 years max baseline (default 30)
 MAX_ENTRIES_PER_USER = 1_000_000  # 100x the 10k default storage quota
 MAX_USER_BLOB_BYTES = 8 * 1024 * 1024 * 1024  # 8 GiB (32x the 256 MiB quota)
 MAX_DB_POOL_TIMEOUT = 600  # seconds waiting for a pooled connection
@@ -334,7 +333,6 @@ class Settings:
     token_ttl_seconds: int = 86_400
 
     processing_session_ttl: int = 300
-    unlock_threshold_days: int = 30
 
     auth_rate_limit: int = 10
     auth_rate_window: int = 60
@@ -375,8 +373,7 @@ class Settings:
     max_entries_per_user: int = 10_000
     max_user_blob_bytes: int = 256 * 1024 * 1024  # 256 MiB total ciphertext
     # Analysis corpus cap: how many of the most recent entries one recompute
-    # decrypts. The 30-day threshold still counts ALL entry dates (from DB
-    # metadata, no decryption needed), so the cap cannot un-lock a phase.
+    # decrypts. The activity summary counts every distinct stored entry date.
     recompute_entry_limit: int = 2_000
     # Bound the ciphertext loaded for analysis independently of the account's storage
     # quota.
@@ -594,7 +591,6 @@ class Settings:
         for name in (
             "token_ttl_seconds",
             "processing_session_ttl",
-            "unlock_threshold_days",
             "auth_rate_limit",
             "auth_rate_window",
             "totp_failure_limit",
@@ -719,8 +715,6 @@ class Settings:
                 "analysis_blob_budget must be >= max_body_bytes "
                 "(the budget must fit at least one max-size entry)"
             )
-        if self.unlock_threshold_days > MAX_UNLOCK_THRESHOLD_DAYS:
-            raise RuntimeError(f"unlock_threshold_days must be <= {MAX_UNLOCK_THRESHOLD_DAYS}")
         if self.max_entries_per_user > MAX_ENTRIES_PER_USER:
             raise RuntimeError(f"max_entries_per_user must be <= {MAX_ENTRIES_PER_USER}")
         if self.max_user_blob_bytes > MAX_USER_BLOB_BYTES:
@@ -952,7 +946,6 @@ class Settings:
             decoy_secret=_secret_env("MINDPATTERN_DECOY_SECRET"),
             token_ttl_seconds=_int_env("MINDPATTERN_TOKEN_TTL", 86_400),
             processing_session_ttl=_int_env("MINDPATTERN_PROCESSING_TTL", 300),
-            unlock_threshold_days=_int_env("MINDPATTERN_UNLOCK_DAYS", 30),
             auth_rate_limit=_int_env("MINDPATTERN_AUTH_RATE_LIMIT", 10),
             auth_rate_window=_int_env("MINDPATTERN_AUTH_RATE_WINDOW", 60),
             entries_rate_limit=_int_env("MINDPATTERN_ENTRIES_RATE_LIMIT", 120),

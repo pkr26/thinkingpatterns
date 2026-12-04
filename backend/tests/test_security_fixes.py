@@ -121,7 +121,7 @@ def test_env_value_is_normalized_case_and_whitespace():
 
 
 def test_numeric_env_ranges_abort_startup():
-    for bad in ({"token_ttl_seconds": 0}, {"auth_rate_window": 0}, {"unlock_threshold_days": -1}):
+    for bad in ({"token_ttl_seconds": 0}, {"auth_rate_window": 0}):
         with pytest.raises(RuntimeError, match="must be >= 1"):
             Settings(environment="development", database_url="sqlite+aiosqlite://", **bad)
     with pytest.raises(RuntimeError, match="must be >= 1024"):
@@ -478,7 +478,7 @@ async def test_recompute_over_total_corpus_budget_returns_200(client):
     await emu.register(client)
     await emu.backdate_account(client, days=120)
     n = MAX_ANALYSIS_TOTAL_CHARS // MAX_ANALYSIS_TEXT_CHARS + 1
-    days = daterange(40, date.today())  # 40 active days >= the 30-day threshold
+    days = daterange(40, date.today())
     for i in range(n):
         await emu.create_entry(
             client,
@@ -1033,7 +1033,6 @@ def _settings_with_llm(settings) -> Settings:
 
 async def test_llm_requires_consent_even_when_configured(client, settings, monkeypatch):
     _settings_with_llm(settings)
-    settings.unlock_threshold_days = 1
     called = []
     from app.services.llm import LLMAnalyzer
 
@@ -1053,12 +1052,12 @@ async def test_llm_requires_consent_even_when_configured(client, settings, monke
     assert called == [], "journal text must not leave the server without consent"
 
 
-async def test_llm_never_runs_before_threshold(client, settings, monkeypatch):
+async def test_first_entry_analysis_stays_deterministic(client, settings, monkeypatch):
     _settings_with_llm(settings)
     from app.services.llm import LLMAnalyzer
 
     def _must_not_run(self, entries):  # pragma: no cover - fails the test if reached
-        pytest.fail("LLM ran during the baseline phase")
+        pytest.fail("LLM ran during first-entry analysis")
 
     monkeypatch.setattr(LLMAnalyzer, "extract_patterns", _must_not_run)
 
@@ -1066,13 +1065,12 @@ async def test_llm_never_runs_before_threshold(client, settings, monkeypatch):
     await emu.register(client)
     await emu.create_entry(client, "day one", TODAY)
     body = await emu.recompute(client)
-    assert body["phase"] == "baseline"
-    assert body["analyzer"] == "none"
+    assert body["phase"] == "insight"
+    assert body["analyzer"] == "brain"
 
 
 async def test_llm_with_consent_runs_and_output_is_sanitized(client, settings, monkeypatch):
     _settings_with_llm(settings)
-    settings.unlock_threshold_days = 1
 
     hostile_model_output = {
         "choices": [
@@ -1231,11 +1229,10 @@ async def test_register_rejects_non_16_byte_salts(client):
 
 
 async def test_meta_endpoint_exposes_threshold_and_llm_flag(client, settings):
-    settings.unlock_threshold_days = 30
     response = await client.get("/api/meta")
     assert response.status_code == 200
     body = response.json()
-    assert body["unlock_days"] == 30
+    assert body["unlock_days"] == 1
     assert body["llm_available"] is False
     settings.llm_url = "https://llm.example"
     response = await client.get("/api/meta")

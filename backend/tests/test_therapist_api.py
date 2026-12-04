@@ -777,14 +777,15 @@ class TestTherapistReads:
         assert len(second.json()) == 1
         assert "X-Next-Offset" not in second.headers
 
-    async def test_baseline_phase_patient_gets_no_blob(self, client):
+    async def test_short_history_without_analysis_has_no_blob(self, client):
         patient, th = await self._shared_patient(client, days=5)
         response = await client.get(
             f"/api/therapist/patients/{patient.user_id}/insights", headers=th.headers
         )
         assert response.status_code == 200
         body = response.json()
-        assert body["phase"] == "baseline"
+        assert body["phase"] == "insight"
+        assert body["active_days"] == 5
         assert body["blob"] is None
 
     async def test_revoked_consent_reads_404(self, client):

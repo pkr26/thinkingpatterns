@@ -127,7 +127,6 @@ async def test_rotating_spoofed_xff_cannot_evade_rate_limit(client, settings):
 
 
 async def test_processing_token_is_bound_to_its_owner_at_api_level(client, settings):
-    settings.unlock_threshold_days = 1  # reach the key-consuming path
     alice = ClientEmulator("alice-x", "pw-one")
     bob = ClientEmulator("bob-x", "pw-two")
     await alice.register(client)
@@ -225,10 +224,7 @@ async def test_deleted_account_bearer_token_is_dead(client):
     assert stale.json()["code"] == "account_deleted"
 
 
-async def test_get_insights_respects_configured_threshold(client, settings):
-    # recompute honours MINDPATTERN_UNLOCK_DAYS; GET /insights must agree,
-    # or the client UI and the stored blob tell different stories.
-    settings.unlock_threshold_days = 2
+async def test_short_history_summary_and_recompute_agree(client):
     emu = ClientEmulator("threshold-drift", "pw")
     await emu.register(client)
     from datetime import timedelta
@@ -246,11 +242,10 @@ async def test_get_insights_respects_configured_threshold(client, settings):
 
     summary = await client.get("/api/insights", headers=emu.headers)
     assert summary.status_code == 200
-    assert summary.json()["phase"] == "insight", "GET /api/insights ignored MINDPATTERN_UNLOCK_DAYS"
+    assert summary.json()["phase"] == "insight"
 
 
 async def test_wrong_key_recompute_leaves_previous_insights_intact(client, settings):
-    settings.unlock_threshold_days = 1  # single entry must reach the decrypt path
     emu = ClientEmulator("intact", "pw")
     await emu.register(client)
     await emu.create_entry(client, "one calm entry", TODAY)

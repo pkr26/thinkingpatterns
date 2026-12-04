@@ -218,7 +218,7 @@ async def test_recompute_releases_its_acquired_guard_after_an_interrupted_read(m
             state=SimpleNamespace(
                 sessionmaker=sessionmaker,
                 key_store=SimpleNamespace(pop=Mock(return_value=key)),
-                settings=SimpleNamespace(unlock_threshold_days=1),
+                settings=SimpleNamespace(),
             )
         )
     )
@@ -331,7 +331,6 @@ def prepare(db, monkeypatch):
     monkeypatch.setattr(insights, "_recompute_locks", UserLocks())
     monkeypatch.setattr(insights, "_utc_today", lambda: NOW.date())
     monkeypatch.setattr(threshold, "_utc_today", lambda: NOW.date())
-    db.settings.unlock_threshold_days = 3
     db.request.app.state.key_store = InMemoryKeyStore()
     preflight = insights._preflight_legacy_rotation
 
@@ -500,7 +499,7 @@ async def test_reads_hide_old_insights_and_require_the_current_day_and_account(
     await db.session.commit()
     out = await insights.get_insights(db.request, db.owner, db.session)
     assert out.model_dump() == dict(
-        phase="baseline", active_days=0, streak=0, days_remaining=3, blob=None, state_seq=7
+        phase="baseline", active_days=0, streak=0, days_remaining=1, blob=None, state_seq=7
     )
     detail = "no question for today; open a processing session and run /insights/recompute"
     with pytest.raises(ApiError) as failure:
@@ -623,10 +622,10 @@ async def test_local_upload_counts_real_dates_increments_sequence_and_stores_exa
     )
     out = await insights.local_recompute(body, db.request, db.owner, db.session)
     assert out.model_dump() == dict(
-        phase="baseline",
+        phase="insight",
         active_days=2,
         streak=2,
-        days_remaining=1,
+        days_remaining=0,
         patterns_stored=count or 0,
         patterns_new=0,
         patterns_fading=0,

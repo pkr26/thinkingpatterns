@@ -1,9 +1,4 @@
-"""The full pipeline: encrypt -> sync -> processing session -> recompute -> gate.
-
-This is the product's core story told end-to-end: five weeks of Sunday work
-anxiety, invisible at day 29, revealed as patterns at day 30, with one
-deterministic reflective question per day.
-"""
+"""End-to-end tests for encrypted journaling, evidence-based patterns and daily questions."""
 
 from __future__ import annotations
 
@@ -42,7 +37,7 @@ async def seed_corpus(client, emu, days: int) -> None:
             await emu.create_entry(client, CALM, day, client_entry_id=f"c-{day.isoformat()}")
 
 
-async def test_full_pipeline_unlocks_at_threshold(client, monkeypatch):
+async def test_supported_patterns_surface_with_repeated_evidence(client, monkeypatch):
     emu = ClientEmulator("longterm", "deep-password")
     await emu.register(client)
     # 70 days = 10 Sundays + ~12 scattered weekday work days: enough
@@ -94,7 +89,6 @@ async def test_full_pipeline_unlocks_at_threshold(client, monkeypatch):
 
 
 async def test_recompute_releases_the_account_lifecycle_fence(client, settings, monkeypatch):
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("recompute-release", "deep-password")
     await emu.register(client)
     await emu.create_entry(client, CALM, TODAY)
@@ -124,58 +118,128 @@ async def test_recompute_releases_the_account_lifecycle_fence(client, settings, 
             await context.__aexit__(None, None, None)
 
 
-async def test_baseline_phase_before_threshold(client, app):
+async def test_first_entry_can_be_analyzed_without_unearned_patterns(client, app):
     emu = ClientEmulator("newbie", "fresh-password")
     await emu.register(client)
-    await seed_corpus(client, emu, days=29)
+    empty = (await client.get("/api/insights", headers=emu.headers)).json()
+    assert (empty["phase"], empty["active_days"], empty["days_remaining"]) == ("baseline", 0, 1)
 
-    session_token = await emu.open_processing_session(client)
-    recompute = await client.post(
-        "/api/insights/recompute",
-        headers={**emu.headers, "X-Processing-Token": session_token},
+    await emu.create_entry(client, "An ordinary first day.", TODAY)
+    summary = (await client.get("/api/insights", headers=emu.headers)).json()
+    assert (summary["phase"], summary["active_days"], summary["days_remaining"]) == (
+        "insight",
+        1,
+        0,
     )
-    body = recompute.json()
-    assert body["phase"] == "baseline"
-    assert body["days_remaining"] == 1
+    assert summary["blob"] is None
+    body = await emu.recompute(client)
+    assert body["analyzer"] == "brain"
     assert body["patterns_stored"] == 0
-    assert body["analyzer"] == "none"  # nothing was decrypted or analyzed
-
-    # Baseline stores NO insight blob at all — there is nothing to leak.
-    summary = await client.get("/api/insights", headers=emu.headers)
-    assert summary.json()["blob"] is None
-
-    # The session the client opened is consumed (single-use hygiene): the
-    # keystore holds no usable key while the account is pre-threshold.
+    assert body["question_stored"] is False
     assert len(app.state.key_store) == 0
-
-    question = await client.get("/api/questions/today", headers=emu.headers)
-    assert question.status_code == 404
+    assert (await emu.decrypt_insights(client))["stats"]["patterns"] == []
 
 
-@pytest.mark.parametrize("pending_token", [None, "already-expired-session"])
-async def test_baseline_recompute_needs_no_usable_processing_key(
-    client, app, settings, pending_token
+async def test_short_history_can_show_a_supported_recurring_phrase(client):
+    emu = ClientEmulator("early-repeat", "fresh-password")
+    await emu.register(client)
+    await emu.backdate_account(client, days=10)
+    for offset in range(10):
+        await emu.create_entry(
+            client, "I walked down the path by the river.", TODAY - timedelta(days=offset)
+        )
+
+    result = await emu.recompute(client)
+    assert result["active_days"] == 10
+    cards = (await emu.decrypt_insights(client))["stats"]["patterns"]
+    assert any(card["kind"] == "recurring_phrase" for card in cards)
+
+
+@pytest.mark.parametrize("legacy_empty_journal", [False, True])
+async def test_new_first_entry_retires_old_analysis_and_its_generation(
+    client, app, legacy_empty_journal
 ):
-    """Date-only progress is available before unlocking any journal key."""
-    settings.unlock_threshold_days = 2
-    emu = ClientEmulator("baseline-date-progress", "fresh-password")
+    from sqlalchemy import delete, update
+
+    from app.models import Entry, User
+    from tests.helpers import TherapistEmulator
+
+    patient = ClientEmulator("returning-writer", "fresh-password")
+    therapist = TherapistEmulator("reflection-reader", "fresh-password")
+    await patient.register(client)
+    await therapist.register(client)
+    code = await therapist.create_pairing_code(client)
+    grant = await patient.grant_consent(client, code, therapist.wrap_pub_key, therapist.user_id)
+    assert grant["status"] == 201
+    await patient.backdate_account(client, days=10)
+    for offset in range(10):
+        await patient.create_entry(
+            client,
+            "I walked down the path by the river.",
+            TODAY - timedelta(days=offset),
+            f"old-{offset}",
+        )
+    old = await patient.recompute(client)
+    assert old["question_stored"] and old["patterns_stored"]
+    roster_url = "/api/therapist/patients"
+    assert (await client.get(roster_url, headers=therapist.headers)).json()[0]["summary_blob"]
+    if legacy_empty_journal:
+        # The older delete path left derived ciphertext behind when the journal became empty.
+        async with app.state.sessionmaker() as session:
+            await session.execute(delete(Entry).where(Entry.user_id == patient.user_id))
+            await session.execute(
+                update(User)
+                .where(User.id == patient.user_id)
+                .values(entry_count=0, entry_blob_bytes=0)
+            )
+            await session.commit()
+    else:
+        for offset in range(10):
+            response = await client.delete(f"/api/entries/old-{offset}", headers=patient.headers)
+            assert response.status_code == 204
+
+    await patient.create_entry(client, "A fresh journal.", TODAY)
+    summary = (await client.get("/api/insights", headers=patient.headers)).json()
+    assert summary["phase"] == "insight" and summary["active_days"] == 1
+    assert summary["blob"] is None and summary["state_seq"] > old["state_seq"]
+    assert (await client.get("/api/questions/today", headers=patient.headers)).status_code == 404
+    assert (await client.get(roster_url, headers=therapist.headers)).json()[0][
+        "summary_blob"
+    ] is None
+    clinician = (
+        await client.get(f"{roster_url}/{patient.user_id}/insights", headers=therapist.headers)
+    ).json()
+    assert clinician["blob"] is None and clinician["state_seq"] == summary["state_seq"]
+    dummy = base64.b64encode(bytes(32)).decode()
+    stale = await client.post(
+        "/api/insights/local-recompute",
+        headers=patient.headers,
+        json={
+            "base_state_seq": old["state_seq"],
+            "analysis_dates": [TODAY.isoformat()],
+            "state_blob": dummy,
+            "patterns_blob": dummy,
+        },
+    )
+    assert stale.status_code == 409
+    fresh = await patient.recompute(client)
+    assert fresh["state_seq"] > summary["state_seq"]
+    assert fresh["patterns_stored"] == 0 and not fresh["question_stored"]
+
+
+@pytest.mark.parametrize("pending_token,status", [(None, 401), ("already-expired-session", 403)])
+async def test_first_entry_recompute_requires_a_usable_processing_key(
+    client, pending_token, status
+):
+    emu = ClientEmulator("first-day-progress", "fresh-password")
     await emu.register(client)
     await emu.create_entry(client, "An ordinary first day.", TODAY)
     headers = dict(emu.headers)
     if pending_token is not None:
         headers["X-Processing-Token"] = pending_token
-
     response = await client.post("/api/insights/recompute", headers=headers)
-
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["phase"] == "baseline"
-    assert body["active_days"] == 1
-    assert body["days_remaining"] == 1
-    assert body["analyzer"] == "none"
-    assert body["patterns_stored"] == 0
-    assert body["question_stored"] is False
-    assert len(app.state.key_store) == 0
+    assert response.status_code == status
+    assert (await client.get("/api/insights", headers=emu.headers)).json()["blob"] is None
 
 
 async def test_question_is_deterministic_within_day(client):
@@ -194,7 +258,6 @@ async def test_question_is_deterministic_within_day(client):
 
 
 async def test_recompute_requires_processing_session(client, settings):
-    settings.unlock_threshold_days = 1  # reach the key-requiring branch
     emu = ClientEmulator("nosession", "p")
     await emu.register(client)
     await emu.create_entry(client, "hello", TODAY)
@@ -210,7 +273,6 @@ async def test_recompute_requires_processing_session(client, settings):
 
 
 async def test_processing_session_is_single_use(client, settings):
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("onceonly", "p")
     await emu.register(client)
     await emu.create_entry(client, "hello", TODAY)
@@ -230,7 +292,6 @@ async def test_processing_session_is_single_use(client, settings):
 
 
 async def test_processing_session_key_lifecycle(client, app, settings):
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator("keys", "p")
     await emu.register(client)
     await emu.create_entry(client, "hello", TODAY)
@@ -347,9 +408,9 @@ async def test_insights_phase_tracks_current_activity(client):
 
     response = await client.get("/api/insights", headers=emu.headers)
     body = response.json()
-    assert body["phase"] == "baseline"
+    assert body["phase"] == "insight"
     assert body["active_days"] == 10
-    assert body["days_remaining"] == 20
+    assert body["days_remaining"] == 0
     assert body["blob"] is None  # nothing computed yet
 
 

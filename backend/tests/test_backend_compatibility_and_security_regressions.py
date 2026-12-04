@@ -142,7 +142,6 @@ def test_settings_defaults_are_pinned(clean_env):
         "decoy_secret": "",
         "token_ttl_seconds": 86_400,
         "processing_session_ttl": 300,
-        "unlock_threshold_days": 30,
         "auth_rate_limit": 10,
         "auth_rate_window": 60,
         # Limit second-factor failures per username across source addresses.
@@ -267,7 +266,7 @@ def test_from_env_wires_every_variable(clean_env, monkeypatch):
     assert settings.token_secret == "x" * 45
     assert settings.token_ttl_seconds == 1234
     assert settings.processing_session_ttl == 123
-    assert settings.unlock_threshold_days == 21
+    assert not hasattr(settings, "unlock_threshold_days")
     assert settings.auth_rate_limit == 5
     assert settings.auth_rate_window == 55
     assert settings.entries_rate_limit == 6
@@ -967,9 +966,7 @@ async def test_processing_session_errors_are_exact(client):
 
     emu = ClientEmulator("perr", "pw-p-errors")
     await emu.register(client)
-    # The token checks sit behind the threshold gate: only a post-threshold
-    # account reaches them.
-    await seed_corpus(client, emu, days=35)
+    await seed_corpus(client, emu, days=1)
 
     empty_token = await client.post(
         "/api/insights/recompute", headers={**emu.headers, "X-Processing-Token": ""}
@@ -1006,23 +1003,23 @@ async def test_question_404_detail_is_exact(client):
     )
 
 
-async def test_baseline_recompute_stores_nothing(client):
+async def test_first_day_recompute_stores_no_unearned_pattern(client):
     emu = ClientEmulator("basepin", "pw-base-pin")
     await emu.register(client)
     from tests.test_insights_api import seed_corpus
 
-    await seed_corpus(client, emu, days=29)
+    await seed_corpus(client, emu, days=1)
     token = await emu.open_processing_session(client)
     recompute = await client.post(
         "/api/insights/recompute", headers={**emu.headers, "X-Processing-Token": token}
     )
     body = recompute.json()
-    assert body["phase"] == "baseline"
+    assert body["phase"] == "insight"
     assert body["question_stored"] is False
     assert body["patterns_stored"] == 0
 
     insights = await client.get("/api/insights", headers=emu.headers)
-    assert insights.json()["blob"] is None
+    assert insights.json()["blob"] is not None
 
 
 async def test_insights_payload_declares_version_two(client):
@@ -1912,7 +1909,7 @@ async def test_entries_limit_of_one_is_valid(client):
 def test_insights_response_default_blob_is_none():
     from app.schemas import InsightsResponse
 
-    payload = InsightsResponse(phase="baseline", active_days=1, streak=0, days_remaining=29)
+    payload = InsightsResponse(phase="insight", active_days=1, streak=0, days_remaining=0)
     assert payload.blob is None
 
 
@@ -1971,16 +1968,15 @@ def test_retry_after_header_floors_at_exactly_one_second():
     assert _limit_response(7).headers["Retry-After"] == "7"
 
 
-async def test_baseline_recompute_writes_no_insight_rows(client, app):
+async def test_empty_recompute_writes_no_insight_rows(client, app):
     emu = ClientEmulator("norows", "pw-no-rows")
     await emu.register(client)
-    from tests.test_insights_api import seed_corpus
-
-    await seed_corpus(client, emu, days=29)
     token = await emu.open_processing_session(client)
-    await client.post(
+    response = await client.post(
         "/api/insights/recompute", headers={**emu.headers, "X-Processing-Token": token}
     )
+    assert response.status_code == 400
+    assert len(app.state.key_store) == 0
     async with app.state.sessionmaker() as session:
         rows = (
             (await session.execute(select(Insight).where(Insight.user_id == emu.user_id)))
@@ -1990,9 +1986,8 @@ async def test_baseline_recompute_writes_no_insight_rows(client, app):
     assert rows == []
 
 
-async def test_threshold_recompute_without_patterns_stores_nothing(client, app):
-    """Post-threshold but no qualifying pattern: question_stored False,
-    patterns_stored 0, and nothing written."""
+async def test_recompute_without_patterns_stores_no_personalized_question(client, app):
+    """An analyzed history with no qualifying evidence cannot generate a personalized question."""
     emu = ClientEmulator("nopatterns", "pw-no-patterns")
     await emu.register(client)
     await emu.backdate_account(client, days=40)
@@ -2089,7 +2084,7 @@ async def test_meta_payload_is_exact(client):
     assert response.json() == {
         "version": "1.0.0",
         "api_version": "v1",
-        "unlock_days": 30,
+        "unlock_days": 1,
         "llm_available": False,
         "llm_provider_name": None,
         "llm_data_retention": None,
@@ -2857,8 +2852,8 @@ async def _regressed_account(client, app, username: str) -> ClientEmulator:
     await emu.recompute(client)
     blob = (await client.get("/api/insights", headers=emu.headers)).json()["blob"]
     assert blob is not None  # insight phase: the blob is legitimately served
-    # Delete 3 days: 29 distinct active days — back below the threshold.
-    for day in sorted(ids_by_day)[:3]:
+    # Removing every entry hides results that belonged to the previous journal.
+    for day in ids_by_day:
         response = await client.delete(f"/api/entries/{ids_by_day[day]}", headers=emu.headers)
         assert response.status_code == 204
     return emu

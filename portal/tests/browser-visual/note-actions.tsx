@@ -33,7 +33,7 @@ async function renderSavedNote() {
     if (url.pathname.endsWith("/notes"))
       return Promise.resolve(Response.json([note], { headers: { "X-Notes-Revision": "1" } }));
     if (url.pathname.endsWith("/insights"))
-      return Promise.resolve(Response.json({ phase: "baseline", blob: null, active_days: 1, days_remaining: 2 }));
+      return Promise.resolve(Response.json({ phase: "insight", blob: null, active_days: 1, days_remaining: 0, streak: 1, state_seq: 0 }));
     return Promise.resolve(Response.json([]));
   };
   setSession("synthetic-clinician", location.origin);

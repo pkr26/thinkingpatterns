@@ -87,8 +87,8 @@ configured metrics bearer token; production disables it when no token is set.
 
 ## Synthetic demo data
 
-The analysis threshold requires 30 distinct active days. The demo seeder creates
-84 days of synthetic journal history using the real client key schedule and API.
+The demo seeder creates 84 days of synthetic history so multiple detectors
+can gather evidence. It uses the real client key schedule and API.
 Use a disposable database. Run these in separate terminals:
 
 ```sh

@@ -732,20 +732,30 @@ describe("PatientView", () => {
     expect(textOf(root)).toContain("See the evidence");
   });
 
-  it("shows the baseline phase note without unwrapping", async () => {
+  it("distinguishes a patient who has never written from one awaiting analysis", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "baseline", active_days: 0, streak: 0, days_remaining: 1, blob: null, state_seq: 0,
     });
     const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
     await flush();
-    expect(textOf(root)).toContain("baseline phase");
-    expectPublicView(root, "baseline chart and draft editor");
+    expect(textOf(root)).toContain("No journal entries yet.");
     expect(mockedCrypto.unwrapPatientDataKey).not.toHaveBeenCalled();
   });
 
-  it("loads private notes page-by-page during baseline and explains their scope", async () => {
+  it("shows a first-day chart before analysis without unwrapping", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
+    });
+    const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
+    await flush();
+    expect(textOf(root)).toContain("No pattern data has been computed yet");
+    expectPublicView(root, "first-day chart and draft editor");
+    expect(mockedCrypto.unwrapPatientDataKey).not.toHaveBeenCalled();
+  });
+
+  it("loads private notes page-by-page before the first analysis and explains their scope", async () => {
+    mockedApi.patientInsights.mockResolvedValueOnce({
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
     });
     // A byte-bound server page can be shorter than the 100-row request while
     // still having more notes. The header, not the short length, drives the
@@ -772,7 +782,7 @@ describe("PatientView", () => {
 
   it("restarts the entire note traversal after a collection_changed snapshot conflict", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
     });
     const stale = {
       id: "stale-note", client_note_id: "stale-client", pattern_pid: null, blob: "stale",
@@ -1043,7 +1053,7 @@ describe("PatientView", () => {
 
   it("stops note paging at the finite portal cap instead of accumulating a chart forever", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
     });
     for (let page = 0; page < 20; page += 1) {
       mockedApi.notes.mockResolvedValueOnce({
@@ -1098,7 +1108,7 @@ describe("PatientView", () => {
 
   it("accepts an exactly capped note history after its empty terminal probe", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
     });
     for (let page = 0; page < 20; page += 1) {
       mockedApi.notes.mockResolvedValueOnce({
@@ -1216,7 +1226,7 @@ describe("PatientView 2026-09-17 wave", () => {
     expect(textOf(root)).toContain("since you marked reviewed 2026-08-01");
     expect(window.sessionStorage.getItem("mindpattern.lastVisit.therapist-1.user-1")).toBe("2026-08-01T00:00:00.000Z");
 
-    await press(root, "Mark reviewed (update the delta anchor)");
+    await press(root, "Mark reviewed");
     await flush();
     // The new anchor is the CLINICIAN-LOCAL calendar date (YYYY-MM-DD), not a UTC instant — a plain
     // date string here.
@@ -1234,7 +1244,7 @@ describe("PatientView 2026-09-17 wave", () => {
     const sensitiveIdx = titles.findIndex((t) => t.includes("A difficult thought"));
     expect(sensitiveIdx).toBeGreaterThanOrEqual(0);
     // The first pattern-titled card in the list is the sensitive one.
-    const patternTitles = titles.filter((t) => !t.includes("Account summary"));
+    const patternTitles = titles.slice(titles.findIndex((t) => t.includes("Shared patterns")) + 1);
     expect(String(patternTitles[0])).toContain("A difficult thought");
   });
 
@@ -1916,7 +1926,7 @@ describe("audit fixes 2026-09-20", () => {
 
   it("L-79: a legacy 409 code 'conflict' restarts the traversal once like collection_changed", async () => {
     mockedApi.patientInsights.mockResolvedValueOnce({
-      phase: "baseline", active_days: 3, streak: 0, days_remaining: 27, blob: null, state_seq: 0,
+      phase: "insight", active_days: 1, streak: 1, days_remaining: 0, blob: null, state_seq: 0,
     });
     const stale = {
       id: "stale-note", client_note_id: "stale-client", pattern_pid: null, blob: "stale",

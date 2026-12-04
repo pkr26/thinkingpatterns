@@ -49,7 +49,6 @@ class RecordingStore(InMemoryKeyStore):
 @pytest_asyncio.fixture
 async def recompute_db(collection_db, monkeypatch):
     db = collection_db
-    db.settings.unlock_threshold_days = 3
     db.request.app.state.sessionmaker = build_sessionmaker(db.engine)
     db.request.app.state.key_store = RecordingStore()
     db.factory = db.request.app.state.sessionmaker
@@ -406,7 +405,7 @@ async def test_recompute_reauthorizes_inside_lifecycle_fence(recompute_db, monke
                     await session.execute(delete(Entry).where(Entry.user_id == OWNER))
                     await session.execute(delete(User).where(User.id == OWNER))
                 elif change == "baseline":
-                    await session.execute(delete(Entry).where(Entry.id != db.rows[0].id))
+                    await session.execute(delete(Entry))
                 else:
                     await session.execute(
                         update(User)
@@ -424,9 +423,9 @@ async def test_recompute_reauthorizes_inside_lifecycle_fence(recompute_db, monke
         response = await call(db)
         assert response.model_dump() == dict(
             phase="baseline",
-            active_days=1,
+            active_days=0,
             streak=0,
-            days_remaining=2,
+            days_remaining=1,
             patterns_stored=0,
             question_stored=False,
             analyzer="none",
@@ -732,7 +731,6 @@ def test_chosen_pattern_owner_matches_real_deduplicated_language_rotation(langua
     "mode",
     [
         "empty",
-        "baseline",
         "missing-token",
         "foreign-token",
         "expired-token",
@@ -747,8 +745,6 @@ async def test_recompute_public_gates_and_exact_error_envelopes(recompute_db, mo
     given = token(db)
     if mode == "empty":
         await db.session.execute(delete(Entry))
-    elif mode == "baseline":
-        db.settings.unlock_threshold_days = 10
     elif mode == "missing-token":
         given = None
     elif mode == "foreign-token":
@@ -772,56 +768,37 @@ async def test_recompute_public_gates_and_exact_error_envelopes(recompute_db, mo
         )
         seal_entry_guard(db.rows[0], db.settings, v2_bound=False)
     await db.session.commit()
-    if mode == "baseline":
-        foreign = db.key_store.create(KEY, 60, owner=OTHER)
-        response = await insights.recompute(db.request, db.owner, given, None)
-        assert response.model_dump() == dict(
-            phase="baseline",
-            active_days=3,
-            streak=3,
-            days_remaining=7,
-            patterns_stored=0,
-            question_stored=False,
-            analyzer="none",
-            patterns_new=0,
-            patterns_fading=0,
-            state_seq=0,
-        )
-        with pytest.raises(KeyNotFound):
-            db.key_store.get(given, owner=OWNER)
-        assert db.key_store.get(foreign, owner=OTHER) == bytearray(KEY)
-    else:
-        wanted = {
-            "empty": (400, "no entries to analyze", "bad_request"),
-            "missing-token": (
-                401,
-                "missing processing session token",
-                "processing_session_required",
-            ),
-            "foreign-token": (
-                403,
-                "processing session missing or expired",
-                "processing_session_invalid",
-            ),
-            "expired-token": (
-                403,
-                "processing session missing or expired",
-                "processing_session_invalid",
-            ),
-            "blob-budget": (
-                413,
-                "analysis blob budget is smaller than the newest entry; refusing to analyze an empty corpus",
-                "payload_too_large",
-            ),
-            "guard-tamper": (400, "entry blob failed authentication", "entry_blob_invalid"),
-            "entry-tamper": (400, "entry blob failed authentication", "entry_blob_invalid"),
-            "entry-json": (400, "entry payload malformed", "entry_payload_malformed"),
-        }[mode]
-        with pytest.raises(ApiError) as failure:
-            await insights.recompute(db.request, db.owner, given, None)
-        envelope(failure, *wanted)
-        if mode == "foreign-token":
-            assert db.key_store.get(given, owner=OTHER) == bytearray(KEY)
+    wanted = {
+        "empty": (400, "no entries to analyze", "bad_request"),
+        "missing-token": (
+            401,
+            "missing processing session token",
+            "processing_session_required",
+        ),
+        "foreign-token": (
+            403,
+            "processing session missing or expired",
+            "processing_session_invalid",
+        ),
+        "expired-token": (
+            403,
+            "processing session missing or expired",
+            "processing_session_invalid",
+        ),
+        "blob-budget": (
+            413,
+            "analysis blob budget is smaller than the newest entry; refusing to analyze an empty corpus",
+            "payload_too_large",
+        ),
+        "guard-tamper": (400, "entry blob failed authentication", "entry_blob_invalid"),
+        "entry-tamper": (400, "entry blob failed authentication", "entry_blob_invalid"),
+        "entry-json": (400, "entry payload malformed", "entry_payload_malformed"),
+    }[mode]
+    with pytest.raises(ApiError) as failure:
+        await insights.recompute(db.request, db.owner, given, None)
+    envelope(failure, *wanted)
+    if mode == "foreign-token":
+        assert db.key_store.get(given, owner=OTHER) == bytearray(KEY)
     assert db.calls == []
     assert await stored(db) == []
     if db.key_store.popped is not None:

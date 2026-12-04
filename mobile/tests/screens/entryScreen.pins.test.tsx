@@ -167,17 +167,11 @@ describe("EntryScreen pins: initial-state and boundary guards", () => {
     expect(textOf(root)).toContain("90,001 / 100,000");
   });
 
-  it("unlockDays=0 with activeDays=0 renders a full bar, never NaN", async () => {
+  it("zero or missing server metadata cannot distort the visible writing-day count", async () => {
     sessionState = { activeDays: 0, unlockDays: 0, touchActivity };
     const root = await render(<EntryScreen navigation={nav} />);
     await flush();
-    const { View } = await import("react-native");
-    const fill = root.root
-      .findAllByType(View)
-      .map((n) => n.props.style)
-      .flat()
-      .find((s: unknown) => typeof s === "object" && s !== null && "width" in (s as object));
-    expect((fill as { width: string }).width).toBe("100%");
+    expect(textOf(root)).toContain("0 writing days");
   });
 
   it("runs without a navigation prop at all (the focus listener hook is optional-chained)", async () => {
@@ -301,7 +295,7 @@ describe("EntryScreen pins: node-exact style contracts", () => {
     vi.mocked(localStreak).mockResolvedValue(4);
     const root = await render(<EntryScreen navigation={nav} />);
     await flush();
-    expect(styleOfText(root, "days to your patterns")).toEqual({ color: "#a29a8c", fontSize: 13 });
+    expect(styleOfText(root, "writing days")).toEqual({ color: "#a29a8c", fontSize: 13 });
     expect(styleOfText(root, "Writing streak: 4 days")).toEqual({ color: "#a29a8c", fontSize: 12 });
     await writeEntry(root, "x".repeat(95_000));
     expect(styleOfText(root, "95,000 / 100,000")).toEqual({ color: "#a29a8c", fontSize: 12, textAlign: "right" });

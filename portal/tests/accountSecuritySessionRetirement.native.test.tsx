@@ -602,7 +602,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
           await finite("first original atomic password HTTP awaits genuine response", firstAtomicArrived.promise);
           if (atomicOriginals.length !== 1 || atomicOriginals[0]!.retired || !heldAtomicResponse || heldAtomicResponse.writableEnded) throw setup("first live atomic password request not genuinely held");
           retireCustodyThroughCurrentB();
-          await complete("distinct current B authenticates before the original atomic response completes", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("Still in the baseline phase"));
+          await complete("distinct current B authenticates before the original atomic response completes", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("No pattern data has been computed yet"));
           if (passwordCommits !== 0 || !tokens.has("owned-retirement-bearer-1")) throw setup("owned response gate must precede any credential/token-epoch commit");
           releaseAtomicResponse();
           await settleOriginalAtomicProducers(); await settleOriginalCustodyProducers(); await settleOriginalSecurityKeyProducers(); await drain();
@@ -651,7 +651,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
             await finite("genuine security profile HTTP held before original reply", heldMeArrived.promise);
             const meOriginal = credentialMeOriginals[0]; if (!meOriginal || !heldMeResponse || heldMeResponse.writableEnded) throw setup("original security profile Promise missing");
             retireCustodyThroughCurrentB();
-            await complete("distinct authenticated B settles before original security profile release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("Still in the baseline phase"));
+            await complete("distinct authenticated B settles before original security profile release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("No pattern data has been computed yet"));
             releaseCredentialMe(); await finite("same original public api.me Promise", meOriginal);
           } else await finite("same original full credential crypto Promise retires view", retirementObserved.promise);
           await settleOriginalSecurityKeyProducers(); await settleOriginalCredentialProducers();
@@ -670,7 +670,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
           if (!saltOriginal || !heldResponse || heldResponse.writableEnded || custodyActOpen) throw setup("original salt producer or closed submit act missing");
           if (custodyBoundary === "after salt") {
             retireCustodyThroughCurrentB();
-            await complete("current authenticated B plaintext before original salt release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("Still in the baseline phase"));
+            await complete("current authenticated B plaintext before original salt release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("No pattern data has been computed yet"));
           }
           send(heldResponse, { salt: SALT });
           await finite("same original public auth.saltFor Promise", saltOriginal);
@@ -690,7 +690,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
           const notesOriginal = notesOriginals[0]; if (!notesOriginal) throw setup("original custody notes A Promise missing");
           if (custodyBoundary === "after notes") {
             retireCustodyThroughCurrentB();
-            await complete("distinct valid current chart B settles before A notes release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("Still in the baseline phase"));
+            await complete("distinct valid current chart B settles before A notes release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("No pattern data has been computed yet"));
             releaseCustodyNotes(); await finite("same original custody notes A Promise", notesOriginal);
           } else {
             releaseCustodyNotes();
@@ -698,7 +698,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
               await finite("original custody revisions A HTTP arrival", revisionsArrived.promise);
               const revisionsOriginal = revisionsOriginals[0]; if (!revisionsOriginal) throw setup("original custody revisions A Promise missing");
               retireCustodyThroughCurrentB();
-              await complete("distinct valid current chart B settles before A revisions release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("Still in the baseline phase"));
+              await complete("distinct valid current chart B settles before A revisions release", () => hasSession() && rendered().includes(currentPlain) && rendered().includes("No pattern data has been computed yet"));
               releaseCustodyRevisions(); await finite("same original custody revisions A Promise", revisionsOriginal);
             } else await finite("same original crypto Promise retires A through B navigation", retirementObserved.promise);
           }

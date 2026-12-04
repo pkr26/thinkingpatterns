@@ -1,4 +1,4 @@
-"""Seed baseline and insight-phase patients against a running development API.
+"""Seed patients with and without saved analysis against a development API.
 
 Alice has 70 journal days and questionnaire history, including a flagged PHQ-9
 response. Bob has 10 days and no analysis. Each journal ends yesterday so its
@@ -263,8 +263,8 @@ async def main() -> None:
 
         bob = await register(client, BOB, BOB_PW)
         if bob is not None:
-            await backdate(args.db_url, bob.user_id, 10)
-            await seed_journal(client, bob, 10)
+            await backdate(args.db_url, bob.user_id, 1)
+            await seed_journal(client, bob, 1)
             await record_measure(
                 bob,
                 client,
@@ -277,12 +277,12 @@ async def main() -> None:
                 },
                 date.today(),
             )
-            print(f"  {BOB}: baseline patient (no recompute), gad7 4 recorded")
+            print(f"  {BOB}: one writing day, no saved analysis, gad7 4 recorded")
 
     print(
         "\ncredentials:\n"
         f"  patient {ALICE} / {ALICE_PW}  (insight phase, flagged PHQ-9)\n"
-        f"  patient {BOB} / {BOB_PW}  (baseline phase)\n"
+        f"  patient {BOB} / {BOB_PW}  (one writing day, no saved analysis)\n"
         "therapist: register through the portal UI (Dr. E2E Gui)"
     )
 

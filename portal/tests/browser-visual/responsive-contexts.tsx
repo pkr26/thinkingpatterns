@@ -40,10 +40,12 @@ window.fetch = async (resource, options) => {
     if (url.pathname.endsWith("/measures")) return Response.json(measures);
     if (url.pathname.endsWith("/insights"))
       return Response.json({
-        phase: "baseline",
+        phase: "insight",
         blob: null,
-        days_remaining: 2,
+        days_remaining: 0,
         active_days: 1,
+        streak: 1,
+        state_seq: 0,
       });
     return Response.json([]);
   }

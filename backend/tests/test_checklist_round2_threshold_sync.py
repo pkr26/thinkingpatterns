@@ -58,12 +58,12 @@ class TestTimezoneDayBoundary:
         for day in daterange(28, TODAY - timedelta(days=1)):  # 28 distinct days
             await emu.create_entry(client, f"day {day}", day)
         summary = await client.get("/api/insights", headers=emu.headers)
-        assert summary.json()["days_remaining"] == 2
+        assert summary.json()["active_days"] == 28
 
         tomorrow_local = TODAY + timedelta(days=1)  # the UTC+14 00:01-local date
         await emu.create_entry(client, "00:01 my time", tomorrow_local, "tz-e-1")
         summary = await client.get("/api/insights", headers=emu.headers)
-        assert summary.json()["days_remaining"] == 1
+        assert summary.json()["active_days"] == 29
 
     async def test_two_minutes_across_local_midnight_count_as_two_active_days(self, client):
         # 23:59 on day X and 00:01 on day X+1 (any zone): two entries, two
@@ -74,12 +74,12 @@ class TestTimezoneDayBoundary:
         for day in daterange(28, TODAY - timedelta(days=2)):
             await emu.create_entry(client, f"day {day}", day)
         summary = await client.get("/api/insights", headers=emu.headers)
-        assert summary.json()["days_remaining"] == 2
+        assert summary.json()["active_days"] == 28
 
         await emu.create_entry(client, "23:59 local", TODAY - timedelta(days=1), "tz-p-1")
         await emu.create_entry(client, "00:01 local", TODAY, "tz-p-2")
         summary = await client.get("/api/insights", headers=emu.headers)
-        assert summary.json()["days_remaining"] == 0
+        assert summary.json()["active_days"] == 30
 
     async def test_same_instant_seen_from_both_extremes_never_double_counts(self, client):
         # One UTC instant is 06:00 "today" in UTC−12's evening... in local
@@ -91,7 +91,7 @@ class TestTimezoneDayBoundary:
         await emu.create_entry(client, "single write", TODAY, "tz-s-1")
         await emu.create_entry(client, "same day rewrite", TODAY, "tz-s-2")
         summary = await client.get("/api/insights", headers=emu.headers)
-        assert summary.json()["days_remaining"] == 29  # one active day, not two
+        assert summary.json()["active_days"] == 1  # one active day, not two
 
 
 class TestDistinctDaysNotEntries:
@@ -102,8 +102,8 @@ class TestDistinctDaysNotEntries:
             await emu.create_entry(client, f"entry {i} same day", TODAY, f"burst-{i}")
         summary = await client.get("/api/insights", headers=emu.headers)
         body = summary.json()
-        assert body["phase"] == "baseline"
-        assert body["days_remaining"] == 29
+        assert body["phase"] == "insight"
+        assert body["active_days"] == 1
 
     async def test_forty_entries_spread_over_the_grace_window_are_two_days(self, client):
         # The most an attacker can span with a fresh account is
@@ -115,16 +115,16 @@ class TestDistinctDaysNotEntries:
             await emu.create_entry(client, f"entry {i}", day, f"grace-{i}")
         summary = await client.get("/api/insights", headers=emu.headers)
         body = summary.json()
-        assert body["phase"] == "baseline"
-        assert body["days_remaining"] == 28
+        assert body["phase"] == "insight"
+        assert body["active_days"] == 2
 
 
 class TestFabricatedPhaseClaim:
-    async def test_recompute_ignores_a_fabricated_phase_and_stays_baseline(self, client):
+    async def test_recompute_ignores_a_fabricated_phase_and_counts_its_own_rows(self, client):
         emu = ClientEmulator("liar-client", "pw")
         await emu.register(client)
         await emu.backdate_account(client, days=60)
-        for day in daterange(5, TODAY):  # 5 active days — far below the gate
+        for day in daterange(5, TODAY):
             await emu.create_entry(client, "ordinary day", day)
 
         token = await emu.open_processing_session(client)
@@ -132,7 +132,7 @@ class TestFabricatedPhaseClaim:
             "/api/insights/recompute",
             headers={**emu.headers, "X-Processing-Token": token},
             json={
-                "phase": "insight",
+                "phase": "baseline",
                 "active_days": 99,
                 "unlock_days": 0,
                 "force": True,
@@ -140,13 +140,13 @@ class TestFabricatedPhaseClaim:
         )
         assert response.status_code == 200, response.text
         body = response.json()
-        assert body["phase"] == "baseline", "the server computes the phase from its own rows"
-        assert body["days_remaining"] == 25
+        assert body["phase"] == "insight", "the server computes the phase from its own rows"
+        assert body["active_days"] == 5
 
         stored = await client.get("/api/insights", headers=emu.headers)
-        assert stored.json()["blob"] is None, "nothing may be stored below the gate"
+        assert stored.json()["blob"] is not None
         questions = await client.get("/api/questions/today", headers=emu.headers)
-        assert questions.status_code == 404
+        assert questions.status_code == 404  # No supported pattern for a personalized question.
 
 
 class TestExactBodyCapBoundary:

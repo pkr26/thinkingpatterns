@@ -169,8 +169,7 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
    *  (no guilt — a streak you don't have is not a debt). */
   const [streak, setStreak] = useState(0);
   /**
-   * The one-time threshold-crossing card: the day the 30-day ask completes finally announces
-   * itself.
+   * Introduce Patterns once an entry is available for analysis on this server.
    */
   const [patternsReady, setPatternsReady] = useState(false);
   /** Rotating gentle starters for blank-page days (never required). */
@@ -446,11 +445,7 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   },
      []);
 
-  // The threshold moment: when the server-reported active days first reach
-  // the unlock threshold (and this account has never been told), show the
-  // one-time card. unlockDays <= 0 (hostile/absurd metadata) never fires —
-  // there was no wait to complete. The stamp is recorded when the card is
-  // shown, so it can never nag; a storage read failure errs toward showing.
+  // An older server may require more history before it accepts analysis.
   useEffect(() => {
     if (!progressKnown || unlockDays <= 0 || activeDays < unlockDays) return;
     let cancelled = false;
@@ -787,10 +782,6 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
     }
   };
 
-  // unlockDays comes from server metadata (clamped in the store, but a
-  // hostile value of 0 must never produce NaN/Infinity styling here).
-  const progress = unlockDays > 0 ? Math.min(1, activeDays / unlockDays) : 1;
-
   // Which check-in channels hold a pick, in display order — the collapsed
   // summary names them so nothing is ever silently set behind the fold.
   const detailChannels: string[] = [];
@@ -809,23 +800,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       >
         <View style={{ gap: 6 }}>
           <Text style={{ color: t.colors.muted, fontSize: t.type.bodySmall.fontSize }}>
-            {!progressKnown ? tr(activeDaysLoading ? "entry.progressLoading" : "entry.progressUnavailable") : activeDays >= unlockDays
-              ? tr("entry.patternsUnlocked")
-              : tr("entry.daysToPatterns", { active: activeDays, total: unlockDays })}
+            {!progressKnown ? tr(activeDaysLoading ? "entry.progressLoading" : "entry.progressUnavailable")
+              : tr(activeDays === 1 ? "entry.writingDay" : "entry.writingDays", { count: activeDays })}
           </Text>
-          {progressKnown && <View
-            style={[styles.progressTrack, { backgroundColor: t.colors.card, borderRadius: t.radius.sm }]}
-            accessibilityRole="progressbar"
-            accessibilityLabel={tr("entry.progressA11y", { done: Math.min(activeDays, unlockDays), total: unlockDays })}
-            accessibilityValue={{ min: 0, max: unlockDays, now: Math.min(activeDays, unlockDays) }}
-          >
-            <View
-              style={[
-                styles.progressFill,
-                { backgroundColor: t.colors.primaryBright, borderRadius: t.radius.sm, width: `${progress * 100}%` },
-              ]}
-            />
-          </View>}
           {!progressKnown && !activeDaysLoading && <GhostButton label={tr("entry.progressRetry")} onPress={() => { void refreshActiveDays(); }} />}
           {streak > 0 && (
             <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize }}>
@@ -865,12 +842,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
           </View>}
         </View>}
         {patternsReady && (
-          // The payoff for thirty days of discipline — calm, honest about
-          // sparseness (patterns still have to EARN their way in), and one
-          // hop to the Patterns screen. Shown once per account, ever.
           <View style={[styles.readyCard, { backgroundColor: t.colors.card, borderRadius: t.radius.lg }]}>
             <Text style={{ color: t.colors.text, fontSize: t.type.body.fontSize, lineHeight: 22 }}>
-              {tr("entry.readyBody", { days: unlockDays })}
+              {tr("entry.readyBody")}
             </Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <GhostButton
@@ -1241,8 +1215,6 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
 const styles = StyleSheet.create({
   // The dead `flex: { flex: 1 }` entry was deleted.
   container: { flex: 1 },
-  progressTrack: { height: 6, overflow: "hidden" },
-  progressFill: { height: 6 },
   // Autogrowing multiline: a modest floor, no ceiling — the box grows with
   // the entry instead of forcing a fixed 220pt frame.
   input: { minHeight: 140, textAlignVertical: "top" },

@@ -1,9 +1,9 @@
 /**
  * Daily reflection and explicit consent to refresh patterns.
  *
- * Only the refresh action opens a processing session with the data key.
- * Encrypted feedback joins the next refresh. Baseline and offline states
- * use a deterministic, localized question from the device's built-in pool.
+ * An explicit refresh opens a processing session with the data key and
+ * includes encrypted feedback. When no question is available, the device
+ * chooses a deterministic, localized question from its built-in pool.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
@@ -60,7 +60,7 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
     } catch (err) {
       if (generation.current !== run || !operation.current()) return;
       if (err instanceof ApiError && err.status === 404) {
-        // Baseline phase: 404 is the honest "no question yet" — today's
+        // A 404 means there is no saved question for today. The
         // reflective question comes from the built-in LOCALIZED pool,
         // computed on-device; nothing leaves this device for it.
         setQuestion(null);
@@ -106,8 +106,7 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
     try {
       const permit=await kv.captureWritePermit(owner,dataKey);
       if (!operation.current()) return;
-      // The ONLY place the data key leaves the client: a single-use,
-      // TTL-bounded processing session opened by this explicit button.
+      // Opening this single-use, TTL-bounded session sends the data key.
       const session = await api.openProcessingSession(toBase64(dataKey));
       if (!operation.current()) return;
       let feedbackReceipt: FeedbackReceipt | null = null;
@@ -121,9 +120,7 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
       if (!operation.current()) return;
       props.onRefreshed(
         result.phase === "baseline"
-          ? result.days_remaining === undefined
-            ? t("question.refreshBaselineUnknown")
-            : t(result.days_remaining === 1 ? "question.refreshBaselineOne" : "question.refreshBaselineMany", { days: result.days_remaining })
+          ? t("question.refreshNoAnalysis")
           : t("question.refreshDone"),
       );
       await load();

@@ -116,11 +116,11 @@ describe("QuestionScreen pins: card presence guards", () => {
     vi.mocked(api.insights).mockRejectedValue(new ApiError(500, "boom"));
     const root = await render(<QuestionScreen />);
     await flush();
-    expect(textOf(root)).not.toContain("For now, one question a day");
+    expect(textOf(root)).not.toContain("After 30 days of writing");
     expect(textOf(root)).not.toContain("questions start coming from YOUR patterns");
   });
 
-  it("a stale generic never re-renders after the phase moves to insight", async () => {
+  it("the current built-in prompt remains available when analysis finds no personal question", async () => {
     // Load 1 (mount auto-load): baseline — the generic pool fills the card.
     vi.mocked(api.insights).mockResolvedValueOnce({ phase: "baseline", active_days: 4, days_remaining: 26 } as never);
     // Load 2 (explicit): insight phase, no stored question, no pattern strong enough.
@@ -132,10 +132,10 @@ describe("QuestionScreen pins: card presence guards", () => {
     expect(textOf(root)).toContain(GENERIC);
     await pressLabel(root, "Refresh");
     await flush();
-    // The notice card is up; the stale generic card must NOT be.
+    // The user can still write from the local prompt.
     expect(textOf(root)).toContain("No recurring pattern has enough evidence yet");
-    expect(textOf(root)).not.toContain("For now, one question a day");
-    expect(textOf(root)).not.toContain(GENERIC);
+    expect(textOf(root)).not.toContain("After 30 days of writing");
+    expect(textOf(root)).toContain(GENERIC);
   });
 
   it("the notice clears when a later load succeeds", async () => {
@@ -164,7 +164,7 @@ describe("QuestionScreen pins: card presence guards", () => {
       .mockRejectedValue(new ApiError(0, "server unreachable"));
     const root = await render(<QuestionScreen />);
     await flush();
-    expect(textOf(root)).toContain("Day 4 of 30");
+    expect(textOf(root)).not.toContain("Day 4 of 30");
     await pressLabel(root, "Refresh");
     await flush();
     // Offline the day counter is unknowable AND the phase is only assumed: the counter from the
@@ -175,13 +175,13 @@ describe("QuestionScreen pins: card presence guards", () => {
     expect(textOf(root)).toContain("Can't reach the server right now");
   });
 
-  it("a null days_remaining degrades to the default threshold — never 'Day 4 of 4'", async () => {
+  it("a null legacy remaining count cannot manufacture a deadline", async () => {
     vi.mocked(api.insights).mockResolvedValue({ phase: "baseline", active_days: 4, days_remaining: null } as never);
     const root = await render(<QuestionScreen />);
     await flush();
     expect(textOf(root)).toContain(GENERIC);
     expect(textOf(root)).not.toContain("Day 4 of");
-    expect(textOf(root)).toContain("After 30 days of writing");
+    expect(textOf(root)).toContain("Personal questions appear");
   });
 });
 
@@ -239,7 +239,7 @@ describe("QuestionScreen pins: node-exact style contracts", () => {
     vi.mocked(api.insights).mockResolvedValue({ phase: "baseline", active_days: 4, days_remaining: 26 } as never);
     const root = await render(<QuestionScreen />);
     await flush();
-    expect(parentViewStyle(root, "For now, one question a day")).toEqual([
+    expect(parentViewStyle(root, "Today's question comes from a small built-in set")).toEqual([
       { padding: 22, gap: 12 },
       { backgroundColor: "#2a2620", borderRadius: 14 },
     ]);
@@ -251,8 +251,8 @@ describe("QuestionScreen pins: node-exact style contracts", () => {
       { fontSize: 22, fontWeight: "600", lineHeight: 30 },
       { color: "#ede8df" },
     ]);
-    expect(styleOfText(root, "For now, one question a day")).toEqual({ color: "#a29a8c", fontSize: 12, lineHeight: 17 });
-    expect(styleOfText(root, "Day 4 of 30")).toEqual({ color: "#a29a8c", fontSize: 12 });
+    expect(styleOfText(root, "Today's question comes from a small built-in set")).toEqual({ color: "#a29a8c", fontSize: 12, lineHeight: 17 });
+    expect(textOf(root)).not.toContain("Day 4 of 30");
     expect((touchableByLabel(root, "Write about this").props as { style: unknown[] }).style).toEqual([
       { padding: 12 },
       false,
@@ -290,7 +290,7 @@ describe("QuestionScreen pins: node-exact style contracts", () => {
     // on-device variant; its style array is the pin (same in both phases).
     const root = await render(<QuestionScreen />);
     await flush();
-    expect(styleArrayOfText(root, "nothing leaves this device for it")).toEqual([
+    expect(styleArrayOfText(root, "Personal questions appear")).toEqual([
       { textAlign: "center", marginTop: 8, lineHeight: 16 },
       { color: "#a29a8c", fontSize: 12 },
     ]);

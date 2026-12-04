@@ -5,13 +5,11 @@ content beyond what the client chose to put in the encrypted payload.
 
 Enforced here beyond blob opacity:
   * entry_date is client-supplied, so it is bounded to "not before the
-    account existed (minus one day of timezone grace)" — backdating 30
-    distinct days in an afternoon must not fast-forward the 30-day
-    progressive-revelation threshold — and to "not after server-UTC today
+    account existed (minus one day of timezone grace)" and to "not after server-UTC today
     plus one day of forward grace" (clients send their DEVICE-LOCAL date:
     a UTC+14 user's morning entry is already tomorrow in UTC, and must not
     be rejected all morning; wider future-dating would let a client write
-    entries the threshold counts but the calendar hasn't reached).
+    entries far ahead of their local calendar).
   * a per-account storage quota (entry count + total ciphertext bytes)
     bounds recompute/export memory and database growth.
 """
@@ -38,7 +36,7 @@ from ..deps import (
     require_regular_user,
 )
 from ..locks import UserLocks, lifecycle_locks
-from ..models import AudioAttachment, Entry, User, utcnow
+from ..models import MAX_INSIGHT_SEQUENCE, AudioAttachment, Consent, Entry, Insight, User, utcnow
 from ..schemas import (
     CLIENT_ID_PATTERN,
     AudioAttachmentMeta,
@@ -58,6 +56,7 @@ from ._paging import (
     select_byte_page,
     verify_fetched_page,
 )
+from ._sharing_state import advance_counterpart_revisions_for_deletion
 
 __all__ = [
     "MAX_COLLECTION_REVISION",
@@ -70,7 +69,7 @@ router = APIRouter(prefix="/entries", tags=["entries"])
 
 # How far before account creation an entry may claim to have been written.
 # One day of grace absorbs timezone skew between the client's "today" and
-# the server's UTC created_at — and still makes a 30-day backfill impossible.
+# the server's UTC created_at.
 BACKDATE_GRACE_DAYS = 1
 
 # How far past server-UTC today an entry may claim. The client sends its
@@ -253,8 +252,7 @@ def _validate_entry_date(entry_date: date_type, user: User) -> None:
         )
     # Earliest believable entry: the account's creation day, or the server's
     # today if UTC ran ahead of the client's local calendar — whichever is
-    # earlier — minus one day of timezone grace. Bulk backdating (the 30-day
-    # threshold fast-forward) stays impossible either way.
+    # earlier — minus one day of timezone grace.
     created_day = user.created_at.date() if user.created_at else today
     earliest = min(created_day, today) - timedelta(days=BACKDATE_GRACE_DAYS)
     if entry_date < earliest:
@@ -276,6 +274,30 @@ async def _fresh_active_entry_user(
         raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
     await ensure_no_rekey(session, user_id)
     return fresh
+
+
+async def _retire_empty_journal_analysis(
+    session: AsyncSession, user: User, *, last_entry_deleted: bool
+) -> None:
+    """Forget derived journal content in the entry transaction, retaining its replay boundary."""
+    latest_seq = await session.scalar(
+        select(func.max(Insight.state_seq)).where(Insight.user_id == user.id)
+    )
+    if latest_seq is not None:
+        await session.execute(delete(Insight).where(Insight.user_id == user.id))
+    if last_entry_deleted or latest_seq is not None:
+        user.insight_reset_seq = min(
+            MAX_INSIGHT_SEQUENCE, max(user.insight_reset_seq, latest_seq or 0) + 1
+        )
+    cleared = await session.execute(
+        update(Consent)
+        .where(Consent.user_id == user.id, Consent.summary_blob.is_not(None))
+        .values(summary_blob=None, summary_eph_pub=None, summary_updated_at=None)
+    )
+    if db_rowcount(cleared):
+        await advance_counterpart_revisions_for_deletion(
+            session, account_id=user.id, therapist=False
+        )
 
 
 @router.post(
@@ -332,6 +354,16 @@ async def create_entry(
                 content_version=1,
             )
             seal_entry_guard(row, request.app.state.settings, v2_bound=False)
+            if (
+                fresh_user.entry_count == 0
+                and await session.scalar(
+                    select(Entry.id).where(Entry.user_id == fresh_user.id).limit(1)
+                )
+                is None
+            ):
+                # Older releases retained derived records after the last entry was deleted.
+                # Retire those records before the first new entry makes this journal readable.
+                await _retire_empty_journal_analysis(session, fresh_user, last_entry_deleted=False)
             session.add(row)
             try:
                 # Commit the row, revision and quota counters together so readers observe
@@ -654,6 +686,13 @@ async def delete_entry(
             await delete_attachment_for_entry(
                 session, request.app.state.settings, fresh_user.id, client_entry_id
             )
+            if (
+                await session.scalar(
+                    select(Entry.id).where(Entry.user_id == fresh_user.id).limit(1)
+                )
+                is None
+            ):
+                await _retire_empty_journal_analysis(session, fresh_user, last_entry_deleted=True)
             # Echo the revision after deletion so clients can continue paged sync.
             new_revision = await _increment_entries_revision(session, fresh_user)
             response.headers[ENTRIES_REVISION_HEADER] = str(new_revision)

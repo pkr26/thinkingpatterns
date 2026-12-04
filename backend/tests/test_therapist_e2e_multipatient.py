@@ -33,7 +33,7 @@ class World:
     th: TherapistEmulator
     other: TherapistEmulator
     alice: ClientEmulator  # insight phase: 70 days, patterns, measures
-    bob: ClientEmulator  # baseline phase: 10 days
+    bob: ClientEmulator  # first entry, before requesting analysis
     carol: ClientEmulator  # insight phase: 40 days, revoke/re-grant target
     dave: ClientEmulator  # registered, never linked
     consents: dict[str, dict] = field(default_factory=dict)
@@ -100,7 +100,7 @@ async def _world(client, monkeypatch) -> World:
 
     alice and carol get the two-recompute dance so their patterns carry
     evidence dates (drill-down data) and post-grant summaries exist; bob
-    stays baseline with a single recompute, proving the phase gates.
+    has saved one entry without requesting analysis.
     """
     th = TherapistEmulator("dre2e", "pw-e2e", "Dr. E2E")
     await th.register(client)
@@ -117,7 +117,7 @@ async def _world(client, monkeypatch) -> World:
 
     bob = ClientEmulator("e2e-bob", "pw-bob")
     await bob.register(client)
-    await _seed(client, bob, days=10)
+    await bob.create_entry(client, CALM, TODAY, client_entry_id="bob-first", content_version=1)
 
     dave = ClientEmulator("e2e-dave", "pw-dave")
     await dave.register(client)
@@ -133,7 +133,6 @@ async def _world(client, monkeypatch) -> World:
         _advance_a_day(monkeypatch)
         await patient.recompute(client)
         monkeypatch.undo()
-    await bob.recompute(client)  # baseline: no patterns, no served summary
 
     # alice's measurement-based-care trail: a flagged PHQ-9 (item 9 = 2),
     # a GAD-7, and an unflagged older PHQ-9.
@@ -384,21 +383,19 @@ class TestAct2Visibility:
         assert readings["m-gad7-then"]["score"] == 9
         assert "item9" not in readings["m-gad7-then"]  # GAD-7 has no item 9
 
-    async def test_baseline_patient_visibility_is_phase_gated(self, client, monkeypatch):
-        """bob is 10 days in: no patterns blob and no caseload summary — but
-        his consented measures and journal entries remain readable (the
-        disclosure covers them; only insights are phase-gated)."""
+    async def test_first_entry_before_and_after_requested_analysis(self, client, monkeypatch):
+        """A linked clinician can read a patient's first entry and the subsequent empty-card snapshot."""
         world = await _world(client, monkeypatch)
         bob, th = world.bob, world.th
 
-        insights = await client.get(
-            f"/api/therapist/patients/{bob.user_id}/insights", headers=th.headers
-        )
+        insights_url = f"/api/therapist/patients/{bob.user_id}/insights"
+        insights = await client.get(insights_url, headers=th.headers)
         assert insights.status_code == 200
         body = insights.json()
-        assert body["phase"] == "baseline"
+        assert body["phase"] == "insight"
+        assert body["active_days"] == 1
         assert body["blob"] is None
-        assert body["days_remaining"] > 0
+        assert body["days_remaining"] == 0
 
         listing = await _patients_list(client, th)
         bob_row = world.row_for(listing, "e2e-bob")
@@ -411,16 +408,38 @@ class TestAct2Visibility:
             params={"limit": 10},
         )
         assert measures.status_code == 200
-        listing_row = world.row_for(await _patients_list(client, th), "e2e-bob")
-        data_key = _unwrap(client, th, bob, listing_row)
+        data_key = _unwrap(client, th, bob, bob_row)
         rows = measures.json()
         assert len(rows) == 1
         assert _decrypt_measure(data_key, bob.user_id, rows[0])["score"] == 4
 
         entries = await _read_entries(client, th, bob, {"limit": 25})
-        assert len(entries) == 10
-        for row in entries:
-            assert _decrypt_entry(data_key, bob.user_id, row)["text"] in {WORK_ANXIOUS, CALM}
+        assert len(entries) == 1
+        assert _decrypt_entry(data_key, bob.user_id, entries[0])["text"] == CALM
+
+        computed = await bob.recompute(client)
+        assert computed["patterns_stored"] == 0 and not computed["question_stored"]
+        after = await client.get(insights_url, headers=th.headers)
+        assert after.status_code == 200, after.text
+        current = after.json()
+        assert (current["phase"], current["active_days"], current["days_remaining"]) == (
+            "insight",
+            1,
+            0,
+        )
+        snapshot = _decrypt_insights(data_key, bob.user_id, current["blob"])
+        assert snapshot["state_seq"] == current["state_seq"] == computed["state_seq"] > 0
+        assert snapshot["stats"]["patterns"] == []
+
+        published = world.row_for(await _patients_list(client, th), "e2e-bob")
+        caseload_payload = sharing_crypto.unwrap_summary_payload(
+            th.unlock_private_key(),
+            published["summary_eph_pub"],
+            base64.b64decode(published["summary_blob"]),
+            bob.user_id,
+            th.user_id,
+        )
+        assert json.loads(caseload_payload)["patterns"] == 0
 
     async def test_caseload_summary_served_only_where_valid(self, client, monkeypatch):
         world = await _world(client, monkeypatch)

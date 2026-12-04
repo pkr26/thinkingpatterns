@@ -202,7 +202,7 @@ describe("2026-09-26 audit L: insights state_seq guard", () => {
     } as never);
     const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
     await flush();
-    expect(rtr.textOf(root)).toContain("baseline phase");
+    expect(rtr.textOf(root)).toContain("No pattern data has been computed yet");
     expect(mockedCrypto.decryptInsights).not.toHaveBeenCalled();
   });
 

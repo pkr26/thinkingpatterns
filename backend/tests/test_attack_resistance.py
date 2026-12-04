@@ -144,7 +144,6 @@ class TestLshWorkBounds:
 
 
 async def _insight_phase_user(client, settings, name: str) -> ClientEmulator:
-    settings.unlock_threshold_days = 1
     emu = ClientEmulator(name, "deep-password")
     await emu.register(client)
     await emu.backdate_account(client, days=4)

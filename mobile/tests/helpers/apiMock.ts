@@ -28,7 +28,7 @@ export const ENTRY_PAGE_BYTES = 2 * 1024 * 1024;
 export function makeApiMock() {
   const listEntries = vi.fn(async () => []);
   return {
-    meta: vi.fn(async () => ({ unlock_days: 30, llm_available: false, sharing_available: true })),
+    meta: vi.fn(async () => ({ unlock_days: 1, llm_available: false, sharing_available: true })),
     getBaseUrl: vi.fn(async () => "http://localhost:8000"),
     isLoggedIn: vi.fn(async () => false),
     getUserId: vi.fn(async () => "user-1"),
@@ -88,7 +88,7 @@ export function makeApiMock() {
     // MBC measures
     createMeasure: vi.fn(async () => ({})),
     listMeasures: vi.fn(async () => []),
-    insights: vi.fn(async () => ({ phase: "baseline", active_days: 0, days_remaining: 30 })),
+    insights: vi.fn(async () => ({ phase: "baseline", active_days: 0, days_remaining: 1 })),
     questionToday: vi.fn(async () => ({ for_date: "2026-09-03", blob: "" })),
     openProcessingSession: vi.fn(async () => ({ session_token: "st" })),
     recompute: vi.fn(async () => ({ question_stored: true })),

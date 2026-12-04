@@ -1,25 +1,27 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`acknowledges the scan footprint, displays current triage counts and retains exact reviewed-date deltas > fresh scan replaces older summaries 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -27,30 +29,26 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -61,7 +59,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -73,7 +71,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 2 new"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -90,8 +88,10 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -103,8 +103,19 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -112,7 +123,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -127,25 +138,27 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
 `;
 
 exports[`acknowledges the scan footprint, displays current triage counts and retains exact reviewed-date deltas > scan requires permission for server audit footprint 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -153,27 +166,23 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=true type="button">
+      "Scan caseload for triage"
   <div className="scan-confirm">
     <p className="note note--warn">
       "This scan downloads and decrypts every active patient's pattern data — one request and one audit entry per patient (their app can see that this portal read their patterns). The decrypted counts are held only for this screen; nothing is stored."
@@ -188,7 +197,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -199,7 +208,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -210,7 +219,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -225,8 +234,10 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -238,8 +249,19 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -247,7 +269,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -262,25 +284,27 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
 `;
 
 exports[`acknowledges the scan footprint, displays current triage counts and retains exact reviewed-date deltas > sensitive-first then new-since-reviewed order 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -288,30 +312,26 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="triage">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -328,7 +348,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -340,7 +360,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 2 new"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -351,8 +371,10 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -364,8 +386,19 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -373,7 +406,7 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -388,25 +421,27 @@ exports[`acknowledges the scan footprint, displays current triage counts and ret
 `;
 
 exports[`does not retain any provider-held patient key after a failed or successful scan > failed scan preserves older summary while keys retire 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -414,30 +449,26 @@ exports[`does not retain any provider-held patient key after a failed or success
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -448,7 +479,7 @@ exports[`does not retain any provider-held patient key after a failed or success
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -460,7 +491,7 @@ exports[`does not retain any provider-held patient key after a failed or success
           " · 2 new"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -475,8 +506,10 @@ exports[`does not retain any provider-held patient key after a failed or success
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -488,8 +521,19 @@ exports[`does not retain any provider-held patient key after a failed or success
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -497,7 +541,7 @@ exports[`does not retain any provider-held patient key after a failed or success
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -512,48 +556,46 @@ exports[`does not retain any provider-held patient key after a failed or success
 `;
 
 exports[`lets a successful empty scan replace an older sensitive summary > zero-pattern scan overrides older warning 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -564,7 +606,7 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -575,7 +617,7 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -584,14 +626,14 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
           "sharing since "
           "2026-09-02"
           " · 0 patterns (scanned just now)"
-        <p className="note note--warn">
-          "a sensitive card is present — review ordering puts it first"
         <p className="note">
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -603,8 +645,19 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -612,7 +665,7 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -627,25 +680,27 @@ exports[`lets a successful empty scan replace an older sensitive summary > zero-
 `;
 
 exports[`makes a failed scan row honest while preserving its older encrypted summary > failed patient scan retains dated summary 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -653,30 +708,26 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -687,7 +738,7 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -699,7 +750,7 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
           " · 2 new"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -714,8 +765,10 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -727,8 +780,19 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -736,7 +800,7 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -751,25 +815,27 @@ exports[`makes a failed scan row honest while preserving its older encrypted sum
 `;
 
 exports[`names every sensitive patient with plural grammar and preserves a failed scan's earlier warning > plural warning remains after failed scan 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "2"
       " of your patients "
@@ -777,30 +843,26 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
       " in their current patterns. Opening "
       "those charts"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -811,7 +873,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           " · 1 pattern as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -824,7 +886,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           "a sensitive card is present — review ordering puts it first"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -839,8 +901,10 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -852,8 +916,19 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -861,7 +936,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -876,25 +951,27 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
 `;
 
 exports[`names every sensitive patient with plural grammar and preserves a failed scan's earlier warning > two sensitive patients before scan 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "2"
       " of your patients "
@@ -902,31 +979,27 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
       " in their current patterns. Opening "
       "those charts"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -937,7 +1010,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           " · 1 pattern as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -950,7 +1023,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           "a sensitive card is present — review ordering puts it first"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -965,8 +1038,10 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -978,8 +1053,19 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -987,7 +1073,7 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1002,25 +1088,27 @@ exports[`names every sensitive patient with plural grammar and preserves a faile
 `;
 
 exports[`renders consent grants and summary dates, then searches and orders the same accessible patients > alphabetical caseload 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -1028,31 +1116,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="username">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1063,7 +1147,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1074,7 +1158,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1089,8 +1173,10 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1102,8 +1188,19 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1111,7 +1208,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1126,25 +1223,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
 `;
 
 exports[`renders consent grants and summary dates, then searches and orders the same accessible patients > empty filtered caseload 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0 of 3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -1152,27 +1251,23 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="unknown">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="username">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
@@ -1180,8 +1275,10 @@ exports[`renders consent grants and summary dates, then searches and orders the 
     "No patients match “"
     "unknown"
     "”."
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1193,8 +1290,19 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1202,7 +1310,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1217,25 +1325,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
 `;
 
 exports[`renders consent grants and summary dates, then searches and orders the same accessible patients > newest share and stopped consent 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -1243,31 +1353,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1278,7 +1384,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1289,7 +1395,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1304,8 +1410,10 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1317,8 +1425,19 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1326,7 +1445,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1341,25 +1460,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
 `;
 
 exports[`renders consent grants and summary dates, then searches and orders the same accessible patients > trimmed case-insensitive search 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "1 of 3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -1367,31 +1488,27 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="  ALPHA  ">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="username">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1402,8 +1519,10 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1415,8 +1534,19 @@ exports[`renders consent grants and summary dates, then searches and orders the 
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1424,7 +1554,7 @@ exports[`renders consent grants and summary dates, then searches and orders the 
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1439,49 +1569,47 @@ exports[`renders consent grants and summary dates, then searches and orders the 
 `;
 
 exports[`reports an authenticated summary with no supplied date as unknown > unknown authenticated summary date 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1492,7 +1620,7 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
           " · 1 pattern as of an unknown date"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1503,7 +1631,7 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
           " · 1 pattern as of an unknown date"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1516,8 +1644,10 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1529,8 +1659,19 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1538,7 +1679,7 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1553,48 +1694,46 @@ exports[`reports an authenticated summary with no supplied date as unknown > unk
 `;
 
 exports[`scans absent ciphertext without inventing a clinical pattern > scan honestly records zero available patterns 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1605,7 +1744,7 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1616,7 +1755,7 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1625,14 +1764,14 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
           "sharing since "
           "2026-09-02"
           " · 0 patterns (scanned just now)"
-        <p className="note note--warn">
-          "a sensitive card is present — review ordering puts it first"
         <p className="note">
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1644,8 +1783,19 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1653,7 +1803,7 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1668,48 +1818,46 @@ exports[`scans absent ciphertext without inventing a clinical pattern > scan hon
 `;
 
 exports[`scans baseline without inventing a clinical pattern > scan honestly records zero available patterns 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1720,7 +1868,7 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1731,7 +1879,7 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1740,14 +1888,14 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
           "sharing since "
           "2026-09-02"
           " · 0 patterns (scanned just now)"
-        <p className="note note--warn">
-          "a sensitive card is present — review ordering puts it first"
         <p className="note">
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1759,8 +1907,19 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1768,7 +1927,7 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1783,48 +1942,46 @@ exports[`scans baseline without inventing a clinical pattern > scan honestly rec
 `;
 
 exports[`scans missing public key without inventing a clinical pattern > scan honestly records zero available patterns 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1835,7 +1992,7 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1846,7 +2003,7 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1855,14 +2012,14 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
           "sharing since "
           "2026-09-02"
           " · 0 patterns (scanned just now)"
-        <p className="note note--warn">
-          "a sensitive card is present — review ordering puts it first"
         <p className="note">
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1874,8 +2031,19 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1883,7 +2051,7 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -1898,48 +2066,46 @@ exports[`scans missing public key without inventing a clinical pattern > scan ho
 `;
 
 exports[`scans missing wrapped key without inventing a clinical pattern > scan honestly records zero available patterns 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=false value="triage">
             "triage"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1950,7 +2116,7 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1961,7 +2127,7 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
           " · 0 patterns (scanned just now)"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -1970,14 +2136,14 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
           "sharing since "
           "2026-09-02"
           " · 0 patterns (scanned just now)"
-        <p className="note note--warn">
-          "a sensitive card is present — review ordering puts it first"
         <p className="note">
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -1989,8 +2155,19 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -1998,7 +2175,7 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2013,25 +2190,27 @@ exports[`scans missing wrapped key without inventing a clinical pattern > scan h
 `;
 
 exports[`shows scanning progress and stops further patient reads when the clinician leaves > scan pending 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -2039,31 +2218,27 @@ exports[`shows scanning progress and stops further patient reads when the clinic
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=true type="button">
-      "Scanning caseload…"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=true type="button">
+      "Scanning caseload…"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2074,7 +2249,7 @@ exports[`shows scanning progress and stops further patient reads when the clinic
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2085,7 +2260,7 @@ exports[`shows scanning progress and stops further patient reads when the clinic
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2100,8 +2275,10 @@ exports[`shows scanning progress and stops further patient reads when the clinic
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -2113,8 +2290,19 @@ exports[`shows scanning progress and stops further patient reads when the clinic
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2122,7 +2310,7 @@ exports[`shows scanning progress and stops further patient reads when the clinic
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2137,25 +2325,27 @@ exports[`shows scanning progress and stops further patient reads when the clinic
 `;
 
 exports[`uses authenticated payload date when summary update timestamp is invalid > invalid timestamp falls back to authenticated date 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -2163,31 +2353,27 @@ exports[`uses authenticated payload date when summary update timestamp is invali
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2198,7 +2384,7 @@ exports[`uses authenticated payload date when summary update timestamp is invali
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2209,7 +2395,7 @@ exports[`uses authenticated payload date when summary update timestamp is invali
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2224,8 +2410,10 @@ exports[`uses authenticated payload date when summary update timestamp is invali
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -2237,8 +2425,19 @@ exports[`uses authenticated payload date when summary update timestamp is invali
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2246,7 +2445,7 @@ exports[`uses authenticated payload date when summary update timestamp is invali
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2261,25 +2460,27 @@ exports[`uses authenticated payload date when summary update timestamp is invali
 `;
 
 exports[`uses authenticated payload date when summary update timestamp is null > invalid timestamp falls back to authenticated date 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -2287,31 +2488,27 @@ exports[`uses authenticated payload date when summary update timestamp is null >
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2322,7 +2519,7 @@ exports[`uses authenticated payload date when summary update timestamp is null >
           " · 0 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2333,7 +2530,7 @@ exports[`uses authenticated payload date when summary update timestamp is null >
           " · 3 patterns as of 2026-09-29"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <section className="card">
+  <section className="card caseload-patient">
     <div className="row-between">
       <div>
         <strong className="patient-name">
@@ -2348,8 +2545,10 @@ exports[`uses authenticated payload date when summary update timestamp is null >
           "voice recordings shared"
       <button className="btn" disabled=false type="button">
         "Open patterns"
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -2361,8 +2560,19 @@ exports[`uses authenticated payload date when summary update timestamp is null >
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2370,7 +2580,7 @@ exports[`uses authenticated payload date when summary update timestamp is null >
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">
@@ -2385,25 +2595,27 @@ exports[`uses authenticated payload date when summary update timestamp is null >
 `;
 
 exports[`uses the requested search spelling only after trimming it in the empty-results message > trimmed empty-results search spelling 1`] = `
-"<main className="portal-main">
+"<main className="portal-main portal-workspace">
   <header className="portal-head">
     <h1>
       "Patients — "
       "Dr. Portal"
-    <button className="btn btn--small" disabled=false type="button">
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Sign out"
-  <section className="card">
-    <h2 className="card__title">
-      "Connect a new patient"
-    <p className="note">
-      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
-    <p className="fingerprint" data-testid="key-fingerprint">
-      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
-    <p className="note">
-      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
-    <button className="btn" disabled=false type="button">
-      "Generate pairing code"
-  <div className="mb-14" data-testid="sensitive-banner">
+  <nav aria-label="Caseload sections" className="workspace-nav">
+    <button aria-controls="pairing-heading" className="section-jump" type="button">
+      "Connect a patient"
+    <button aria-controls="stopped-heading" className="section-jump" type="button">
+      "Stopped sharing"
+    <button aria-controls="history-heading" className="section-jump" type="button">
+      "Access history"
+    <button aria-controls="security-heading" className="section-jump" type="button">
+      "Account security"
+  <h2 className="workspace-heading">
+    "Active patients"
+    <span className="workspace-count">
+      "0 of 3"
+  <div className="caseload-notice" data-testid="sensitive-banner">
     <p className="note note--warn">
       "1"
       " of your patients "
@@ -2411,27 +2623,23 @@ exports[`uses the requested search spelling only after trimming it in the empty-
       " in their current patterns. Opening "
       "that chart"
       " puts the non-quoting card first — the wording itself is never echoed here."
-  <h3 className="section-label section-label--gap">
-    "ACTIVE"
   <div className="toolbar">
-    <button className="btn btn--small" disabled=false type="button">
-      "Scan caseload for triage"
     <label className="toolbar__search">
-      "search"
-      " "
+      "Search"
       <input aria-label="Search patients by username" className="input" placeholder="username…" value="  Nobody  ">
     <label className="toolbar__sort">
-      "sort"
-      " "
+      "Sort"
       <span className="select-wrap">
         <select aria-label="Sort patients" className="select" value="shared">
           <option value="shared">
             "newest share"
           <option value="username">
             "username"
-          <option value="triage">
+          <option disabled=true value="triage">
             "triage"
             " (scan first)"
+    <button className="btn btn--ghost btn--small" disabled=false type="button">
+      "Scan caseload for triage"
   <div className="mb-10">
     <span className="hint">
       "The triage scan fetches each patient's decrypted pattern counts sequentially — nothing is stored."
@@ -2439,8 +2647,10 @@ exports[`uses the requested search spelling only after trimming it in the empty-
     "No patients match “"
     "Nobody"
     "”."
-  <h3 className="section-label section-label--gap">
-    "STOPPED SHARING"
+  <h2 className="workspace-heading" id="stopped-heading" tabIndex=-1>
+    "Stopped sharing"
+    <span className="workspace-count">
+      "1"
   <section className="card card--deep">
     <div className="row-between">
       <div>
@@ -2452,8 +2662,19 @@ exports[`uses the requested search spelling only after trimming it in the empty-
           " — their entries and patterns are no longer reachable. Your notes about this patient stay."
       <button className="btn btn--small" disabled=false type="button">
         "Open my notes"
+  <section className="card">
+    <h2 className="card__title" id="pairing-heading" tabIndex=-1>
+      "Connect a new patient"
+    <p className="note">
+      "Generate a pairing code and read it to your patient. They enter it in their app, see your name, and confirm with their password. The code works once and expires in 15 minutes."
+    <p className="fingerprint" data-testid="key-fingerprint">
+      "BF90 212A DC0A C08D 3327 7DBF 4FE7 684F"
+    <p className="note">
+      "Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit."
+    <button className="btn" disabled=false type="button">
+      "Generate pairing code"
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="history-heading" tabIndex=-1>
       "My access history"
     <div className="row row--wrap">
       <button className="btn btn--small" disabled=false type="button">
@@ -2461,7 +2682,7 @@ exports[`uses the requested search spelling only after trimming it in the empty-
       <span className="hint">
         "Every read and write this portal performed (newest 100) — nothing is loaded until you ask."
   <section className="card card--deep">
-    <h2 className="card__title">
+    <h2 className="card__title" id="security-heading" tabIndex=-1>
       "Account security"
     <div className="row row--wrap">
       <button className="btn btn--ghost btn--small" disabled=false type="button">

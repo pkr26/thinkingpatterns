@@ -221,8 +221,7 @@ export const en: Record<string, string> = {
     "We couldn't verify your encryption key — the server sent a response this app doesn't understand. Nothing was changed; updating the app may help.",
 
   "onboarding.panel1Title": "Write each day",
-  "onboarding.panel1Body":
-    "After 30 days of writing, the app shows you patterns too slow to notice on your own — every one with the evidence behind it. Never advice, never a diagnosis.",
+  "onboarding.panel1Body": "You can review your mood from your first entry. When your writing supports a pattern, you can see which days it comes from. Never advice, never a diagnosis.",
   "onboarding.panel2Title": "Your words stay yours",
   "onboarding.panel2Body":
     "Your entries are encrypted on this device before upload. Your password protects the encryption key; the server stores ciphertext. For an analysis or a key migration you explicitly start, the relevant key is used once — held in memory for up to 5 minutes, then destroyed. It is never stored.",
@@ -254,12 +253,12 @@ export const en: Record<string, string> = {
     "Deleting your account removes your entries, patterns, and account from the live database. Database backups and server logs expire on the operator's own schedule — deletion cannot reach back into them. An export contains your scoped account content and consent/access history, but excludes security and operational records.",
   "privacy.footnote": "This policy lives inside the app — reading it needs no connection and leaves no trace anywhere.",
 
-  "entry.daysToPatterns": "{active}/{total} days to your patterns",
+  "entry.writingDay": "{count} writing day",
+  "entry.writingDays": "{count} writing days",
   "entry.progressLoading": "Checking your writing days…",
   "entry.progressUnavailable": "Your writing-day count is unavailable right now",
   "entry.progressRetry": "Refresh writing days",
-  "entry.patternsUnlocked": "Patterns unlocked",
-  "entry.progressA11y": "Progress toward your patterns: {done} of {total} days",
+
   "entry.wroteToday": "Already wrote today",
   "entry.draftRestored": "Draft restored",
   "entry.deviceDraftNote": "Typed drafts are backed up encrypted on this device. Unsaved recordings are not included.",
@@ -276,11 +275,10 @@ export const en: Record<string, string> = {
   "entry.ramDraftConflict": "Your earlier editor is also available, including its check-in details. Restore it or keep these new edits.",
   "entry.restoreRamDraft": "Restore earlier editor",
   "entry.keepRamCurrent": "Keep these new edits",
-  "entry.readyBody":
-    "{days} days of writing — your patterns are ready for a first look. Not everything will have surfaced yet: patterns earn their place as evidence builds, and whatever shows up comes with the days behind it.",
-  "entry.seePatterns": "See your patterns",
-  "entry.seePatternsA11y": "See your patterns",
-  "entry.dismissReadyA11y": "Dismiss the patterns-ready notice",
+  "entry.readyBody": "In Patterns you can review your mood and any observations supported by your entries.",
+  "entry.seePatterns": "Open Patterns",
+  "entry.seePatternsA11y": "Open Patterns",
+  "entry.dismissReadyA11y": "Dismiss this tip",
   "entry.startWith": "Start with: {chip}",
   "entry.placeholder": "What's going on today?",
   "entry.journalA11y": "Journal entry",
@@ -417,10 +415,14 @@ export const en: Record<string, string> = {
   "history.discardEditCancel": "Keep editing",
 
   "insights.tryAgainA11y": "Try loading your patterns again",
-  "insights.baselineTitle": "Keep writing — {count} {unit} to your patterns",
-  "insights.baselineBody":
-    "The wait is deliberate: with less than {days} days of entries, any \"insight\" would be a guess dressed up as a finding. Real patterns need real history.",
+  "insights.baselineTitle": "Your journal",
+  "insights.baselineBody": "Each entry you save adds to your history. Each pattern needs enough evidence of its own.",
   "insights.moodMonthDevice": "Your mood, this month (stays on this device):",
+  "insights.startTitle": "Your observations",
+  "insights.startBody": "You can request an analysis from the Question screen. Patterns appear when your entries support them.",
+  "insights.openQuestion": "Open Question",
+  "insights.spark.single": "One day recorded. Mood: {latest}.",
+  "insights.spark.two": "Two days recorded. Latest mood: {latest}.",
   "insights.nothingSolidTitle": "Nothing solid yet",
   "insights.allMutedBody": "Every current pattern is muted — unmute one below, or keep writing.",
   "insights.noEvidenceBody": "No recurring pattern has enough evidence. Keep writing.",
@@ -625,8 +627,8 @@ export const en: Record<string, string> = {
   "question.keyShipBody":
     "To compute your patterns, your encryption key is sent to the server once — held in memory for up to 5 minutes, then destroyed. It is never stored, and it is only ever sent when you ask from this screen.",
   "question.today": "Today",
-  "question.baselineCaption": "For now, one question a day. After {days} days of writing, your questions start coming from YOUR patterns.",
-  "question.dayOf": "Day {active} of {total}",
+  "question.baselineCaption": "Personal questions appear when your entries support a pattern.",
+
   "question.writeAbout": "Write about this",
   "question.writeAboutA11y": "Write about this question",
   "question.oneADay": "One question a day. No advice — just something to sit with.",

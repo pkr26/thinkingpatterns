@@ -18,7 +18,6 @@ from tests.helpers import ClientEmulator
 async def test_each_server_recompute_advances_all_publication_generation_copies(client, app):
     patient = ClientEmulator("publication-generation", "password")
     await patient.register(client)
-    app.state.settings.unlock_threshold_days = 1
     await patient.create_entry(
         client, "A calm and ordinary day", date.today(), client_entry_id="one"
     )
@@ -57,7 +56,6 @@ async def test_persisted_daily_question_survives_restart_and_new_analysis_candid
 ):
     patient = ClientEmulator("publication-question", "password")
     await patient.register(client)
-    app.state.settings.unlock_threshold_days = 1
     today = date.today()
     await patient.create_entry(client, "A calm and ordinary day", today, client_entry_id="morning")
     update = brain.update

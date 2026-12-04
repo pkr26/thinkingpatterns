@@ -95,6 +95,17 @@ async function queuedClicks(label: string) {
   });
 }
 
+it("jumps from the caseload to setup without changing the route or creating a pairing code", async () => {
+  vi.spyOn(api, "patients").mockResolvedValue(patients);
+  const pairing = vi.spyOn(api, "newPairingCode");
+  await mount();
+  const route = window.location.href;
+  await click("Connect a patient");
+  expect(document.activeElement).toBe(host.querySelector("#pairing-heading"));
+  expect(window.location.href).toBe(route);
+  expect(pairing).not.toHaveBeenCalled();
+});
+
 it("coalesces queued scan confirmations into one audited read per patient", async () => {
   vi.spyOn(api, "patients").mockResolvedValue(patients);
   const first = pending<InsightsSummary>();

@@ -246,9 +246,10 @@ it("a pending native scan closes every current public admission and completes on
     await completed("authenticated sensitive summary and scan admission", () => textOf(root!).includes("2 of your patients have sensitive cards") && root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage"));
     await press(root, "Scan caseload for triage");
     expect(root.root.findAllByType("button").some(button => textOfNode(button) === "Start the triage scan")).toBe(true);
-    // A second actual main-button press starts the first scan. Once busy,
-    // the enclosing confirmation branch must disappear as well.
-    await press(root, "Scan caseload for triage"); await finite("first authenticated scan HTTP arrival", firstArrived);
+    // Opening the confirmation never starts the scan. Only the explicit confirmation does.
+    expect(root.root.findAllByType("button").find(button => textOfNode(button) === "Scan caseload for triage")?.props.disabled).toBe(true);
+    expect(current.dispatches.filter(request => request.path.endsWith("/insights"))).toHaveLength(0);
+    await press(root, "Start the triage scan"); await finite("first authenticated scan HTTP arrival", firstArrived);
     expect(root.root.findAllByType("button").find(button => textOfNode(button) === "Scanning caseload…")?.props.disabled).toBe(true);
     const confirmation = root.root.findAllByType("button").find(button => textOfNode(button) === "Start the triage scan");
     expect(confirmation, "The current confirmation must retire while scanning; no saved handler delivery is a user input").toBeUndefined();

@@ -16,7 +16,6 @@ def settings():
     return Settings(
         environment="development",
         database_url="sqlite+aiosqlite://",
-        unlock_threshold_days=3,
         auth_rate_limit=100,
         processing_rate_limit=100,
     )

@@ -47,8 +47,7 @@ export async function reconcileInsights(): Promise<ReconcileOutcome> {
   }
   if (!current()) return { kind: "locked" };
   if (summary.blob === null) {
-    // Baseline phase: nothing is decrypted before the threshold — there is
-    // no generation to guard yet.
+    // There is no stored analysis generation to verify.
     return { kind: "ok", phase: summary.phase, stateSeq: null, summary, payload: null };
   }
   let payload: InsightsPayload;

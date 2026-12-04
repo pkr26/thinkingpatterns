@@ -575,16 +575,14 @@ async def test_recompute_empty_account_contract(client):
     assert r.json() == {"detail": "no entries to analyze", "code": "bad_request"}
 
 
-async def test_baseline_recompute_reports_zero_lifecycle_counters(client):
+async def test_single_entry_reports_zero_lifecycle_counters(client):
     emu = ClientEmulator("baselinepin", "pw-baseline-pin")
     await emu.register(client)
     await emu.backdate_account(client, days=10)
     await emu.create_entry(client, "one ordinary day", T0 - timedelta(days=2))
-    r = await client.post("/api/insights/recompute", headers=emu.headers)
-    assert r.status_code == 200
-    body = r.json()
-    assert body["phase"] == "baseline"
-    assert body["analyzer"] == "none"
+    body = await emu.recompute(client)
+    assert body["phase"] == "insight"
+    assert body["analyzer"] == "brain"
     assert body["patterns_new"] == 0
     assert body["patterns_fading"] == 0
 

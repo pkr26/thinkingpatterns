@@ -58,7 +58,6 @@ services:
       MINDPATTERN_SCRYPT_PREVIOUS_NS: ${MINDPATTERN_SCRYPT_PREVIOUS_NS:-}
       MINDPATTERN_METRICS_TOKEN_FILE: /run/secrets/metrics_token
       MINDPATTERN_AUDIT_JOURNAL: /var/lib/mindpattern/audit/journal.log
-      MINDPATTERN_UNLOCK_DAYS: "30"
       # Safe forwarding is opt-in: the app accepts X-Forwarded-For only when
       # the direct peer also matches this explicit IP/CIDR allowlist. Do not
       # use uvicorn --proxy-headers; the app validates the raw peer itself.

@@ -8,10 +8,8 @@ Owned plaintext buffers and the data-key copy are zeroized on every exit;
 immutable parser strings may remain until garbage collection, as documented
 in security.enclave.
 
-Baseline accounts decrypt nothing and run no analysis. A supplied pending
-session is discarded to avoid retaining an unused key. Analysis starts only
-after the active-day threshold and uses deterministic findings throughout;
-provider narration is disabled. The account lifecycle lock protects the
+An empty journal has nothing to analyze. After the first saved entry,
+each detector applies its own evidence requirements. Provider narration is disabled. The account lifecycle lock protects the
 fresh authorization check and subsequent processing from concurrent changes.
 
 Corpus and state reads use a short transaction closed before CPU work.
@@ -64,6 +62,7 @@ from ..models import (
     KIND_BRAIN,
     KIND_PATTERNS,
     KIND_QUESTION,
+    MAX_INSIGHT_SEQUENCE,
     AudioAttachment,
     AudioDeletion,
     Consent,
@@ -129,7 +128,7 @@ QUESTION_RETENTION_DAYS = 90
 
 
 def _utc_today() -> date_type:
-    """Use the UTC date for thresholds and daily question selection."""
+    """Use the UTC date for daily question selection."""
     return datetime.now(timezone.utc).date()
 
 
@@ -529,6 +528,14 @@ async def _load_or_create_rekey_journal(
     return journal
 
 
+def _next_insight_sequence(previous: int) -> int:
+    if previous >= MAX_INSIGHT_SEQUENCE:
+        raise ApiError(
+            status_code=503, detail="analysis generation exhausted", code="service_unavailable"
+        )
+    return previous + 1
+
+
 def _rekey_insight_batch(
     old_key: bytearray, new_key: bytearray, rows: list, user_id: str
 ) -> tuple[list[dict], int]:
@@ -554,13 +561,7 @@ def _rekey_insight_batch(
             next_seq = int(seq)
             payload = bytes(plain.data)
             if kind in (KIND_BRAIN, KIND_PATTERNS):
-                if next_seq >= 2**53 - 1:
-                    raise ApiError(
-                        status_code=503,
-                        detail="analysis generation exhausted",
-                        code="service_unavailable",
-                    )
-                next_seq += 1
+                next_seq = _next_insight_sequence(next_seq)
                 try:
                     value = json.loads(payload)
                     if not isinstance(value, dict):
@@ -1570,7 +1571,7 @@ async def _load_rows(
 
 
 async def _entry_dates(session: AsyncSession, user_id: str) -> list[date_type]:
-    """Distinct active dates for the threshold evaluation — an index-only
+    """Distinct active dates for the activity summary — an index-only
     scan over ix_entries_user_date (no row, and no ciphertext, is fetched)."""
     return list(
         (
@@ -1628,37 +1629,15 @@ async def recompute(
     # can detect a concurrent logout.
     expected_epoch = user.token_epoch
 
-    # Phase comes from plaintext DB dates — no decryption, no key needed.
-    # Load ONLY the distinct dates here: a baseline-phase recompute must not
-    # pull the account's whole ciphertext corpus (potentially hundreds of
-    # MiB) into memory just to answer "still 12 days to go".
+    # Check for entries without reading journal ciphertext or requiring a key.
     async with sessionmaker() as session:
         date_rows = await _entry_dates(session, user.id)
     if not date_rows:
+        if x_processing_token:
+            key_store.destroy(x_processing_token, owner=user.id)
         raise ApiError(status_code=400, detail="no entries to analyze", code="bad_request")
 
-    state = threshold.evaluate(date_rows, settings.unlock_threshold_days)
     today = _utc_today()
-
-    if state.phase is not Phase.INSIGHT:
-        # BASELINE: reveal nothing, decrypt nothing, analyze nothing. Any
-        # session token the client opened is consumed (destroyed) so the
-        # keystore does not hold an unused key for the rest of the TTL.
-        if x_processing_token:
-            # The token is account-bound just like the insight-phase pop.
-            # A baseline caller may clean up only its own pending session.
-            key_store.destroy(x_processing_token, owner=user.id)
-        return RecomputeResponse(
-            phase=state.phase.value,
-            active_days=state.active_days,
-            streak=state.streak,
-            days_remaining=state.days_remaining,
-            patterns_stored=0,
-            question_stored=False,
-            analyzer="none",
-        )
-
-    # ---- insight phase: key required, session single-use -------------------
     if not x_processing_token:
         raise ApiError(
             status_code=401,
@@ -1708,15 +1687,11 @@ async def recompute(
                     # A token retired while this request waited cannot authorize analysis.
                     raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
                 await ensure_no_rekey(session, user.id)
-                # Check the phase while holding the lock because entry deletions can move
-                # the account below the threshold.
+                # The last entry may have been deleted while waiting for the lock.
                 date_rows = await _entry_dates(session, user.id)
-                state = threshold.evaluate(date_rows, settings.unlock_threshold_days)
+                state = threshold.evaluate(date_rows)
                 if state.phase is not Phase.INSIGHT:
-                    # Baseline re-established while this recompute waited:
-                    # reveal nothing, store nothing. The popped session key
-                    # is scrubbed by the finally like every other exit, and
-                    # the response mirrors the pre-fence baseline path.
+                    # Report the newly empty journal without decrypting or storing anything.
                     return RecomputeResponse(
                         phase=state.phase.value,
                         active_days=state.active_days,
@@ -1732,9 +1707,9 @@ async def recompute(
                     settings.recompute_entry_limit,
                     settings.analysis_blob_budget,
                 )
-                # Above threshold, an empty page means the byte budget could not fit the
+                # For a nonempty journal, an empty page means the budget could not fit the
                 # newest entry. Preserve the stored patterns.
-                if not rows and date_rows:
+                if not rows:
                     raise ApiError(
                         status_code=413,
                         detail=(
@@ -1751,7 +1726,7 @@ async def recompute(
                 # the secure context as one more encrypted item and comes back
                 # out updated.
                 prior = await _latest_insight(session, user.id, KIND_BRAIN)
-                prior_seq = prior.state_seq if prior is not None else 0
+                prior_seq = prior.state_seq if prior is not None else fresh_user.insight_reset_seq
                 # Keep the first question chosen for this UTC day even if the candidate
                 # pool changes.
                 question_pinned = (
@@ -1925,7 +1900,7 @@ async def recompute(
 
             # Store the same generation inside and alongside the ciphertext so a client can
             # detect replay.
-            state_seq = prior_seq + 1
+            state_seq = _next_insight_sequence(prior_seq)
             insights_payload = {
                 "v": 2,
                 "phase": state.phase.value,
@@ -2173,8 +2148,7 @@ async def local_recompute(
             detail="blobs must be within the storage size bounds",
             code="validation_error",
         )
-    # Validate client dates for wire compatibility. Only stored entry dates count toward
-    # the unlock threshold.
+    # Validate client dates for wire compatibility. Activity comes from stored entries.
     for raw in body.analysis_dates:
         try:
             date_type.fromisoformat(raw)
@@ -2214,26 +2188,21 @@ async def local_recompute(
                 code="rekey_in_progress",
             )
         prior = await _latest_insight(session, fresh_user.id, "brain")
-        prior_seq = prior.state_seq if prior is not None else 0
+        prior_seq = prior.state_seq if prior is not None else fresh_user.insight_reset_seq
         if prior_seq != body.base_state_seq:
             raise ApiError(
                 status_code=409,
                 detail="the stored brain state moved since this analysis ran",
                 code="conflict",
             )
-        # Ground the claimed scope: only dates the account actually has
-        # (real_dates drives the honest threshold evaluation below — a
-        # client cannot claim analysis of data that does not exist).
-        real_dates = set(await _entry_dates(session, fresh_user.id))
-        # Use stored activity dates to report the account's current phase.
-        state = threshold.evaluate(sorted(real_dates), settings.unlock_threshold_days)
+        state = threshold.evaluate(await _entry_dates(session, fresh_user.id))
         # patterns_stored honesty: the server CANNOT count the patterns in
         # the opaque client-encrypted payload (no key exists on this path
         # by design), so the only truthful counts are the client's declared
         # patterns_count or, absent a claim, 0 — never the count of analysis
         # DATES the old response invented (len(grounded)).
         patterns_stored = body.patterns_count if body.patterns_count is not None else 0
-        state_seq = prior_seq + 1
+        state_seq = _next_insight_sequence(prior_seq)
         try:
             # The second replacement can autoflush the first insert. Keep
             # every SQL write inside the account-retirement error boundary.
@@ -2276,14 +2245,11 @@ async def get_insights(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    # Same configured threshold as /insights/recompute, or the summary and
-    # the stored blob disagree about the user's phase. Distinct dates only —
-    # the index serves this without touching row data.
+    # Distinct dates are available without touching journal ciphertext.
     rows = await _entry_dates(session, user.id)
-    state = threshold.evaluate(rows, request.app.state.settings.unlock_threshold_days)
+    state = threshold.evaluate(rows)
     latest = await _latest_insight(session, user.id, "patterns")
-    # Entry deletions can return the account to baseline. Check its current phase before
-    # serving a stored result.
+    # An empty journal has no current observations.
     blob = (
         base64.b64encode(bytes(latest.blob)).decode("ascii")
         if latest and state.phase is Phase.INSIGHT
@@ -2295,7 +2261,7 @@ async def get_insights(
         streak=state.streak,
         days_remaining=state.days_remaining,
         blob=blob,
-        state_seq=latest.state_seq if latest is not None else 0,
+        state_seq=latest.state_seq if latest is not None else user.insight_reset_seq,
     )
 
 
@@ -2312,10 +2278,9 @@ async def get_question_today(
     session: AsyncSession = Depends(get_session),
 ):
     today = _utc_today()
-    # Entry deletions can return the account to baseline. Check its current phase before
-    # serving a stored result.
+    # An empty journal has no current observations.
     dates = await _entry_dates(session, user.id)
-    state = threshold.evaluate(dates, request.app.state.settings.unlock_threshold_days)
+    state = threshold.evaluate(dates)
     if state.phase is not Phase.INSIGHT:
         raise ApiError(
             status_code=404,

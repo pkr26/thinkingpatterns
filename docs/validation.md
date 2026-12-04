@@ -53,6 +53,10 @@ quota/read/write failures. Use real crypto and persistent storage. Confirm
 that displayed save states match actual custody, and that a lost response
 offers a recoverable continuation.
 
+With a fresh journal, verify that a single synced entry is enough to request
+analysis, that supported local mood history is visible from one check-in,
+and that an analysis with insufficient evidence presents an empty state.
+
 Inspect 390px, 768px and desktop layouts at 200% zoom with long English and
 Spanish text. Check keyboard focus, labels, live regions, dialog escape,
 44px touch targets where applicable and screen-reader task completion.

@@ -594,7 +594,6 @@ async def test_roster_summary_obeys_current_phase_disclosure_and_grant(
     sharing_db, phase, disclosure, status
 ):
     db = sharing_db
-    db.settings.unlock_threshold_days = 3
     await seed_consent(
         db,
         status=status,
@@ -622,7 +621,6 @@ async def test_clinical_insights_keep_the_authoritative_sequence_without_leaking
     sharing_db, has_latest, phase
 ):
     db = sharing_db
-    db.settings.unlock_threshold_days = 3
     await seed_consent(db)
     if phase == "insight":
         await chart_rows(db, "entries")

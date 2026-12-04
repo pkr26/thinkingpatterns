@@ -79,7 +79,7 @@ it("finite Native progress counts cannot overflow the baseline day counter or ca
  const restoreSnapshotDate = pinEntrySnapshotCalendar();
  try {
 
- summary={phase:"baseline",active_days:1e308,days_remaining:1e308};await mount();expect(words()).not.toContain("Infinity");expect(words()).toContain("30 days");
+ summary={phase:"baseline",active_days:1e308,days_remaining:1e308};await mount();expect(words()).not.toContain("Infinity");expect(words()).toContain("Personal questions appear");
 
  } finally { restoreSnapshotDate(); }
 });
@@ -139,7 +139,7 @@ it.each(["active_days","days_remaining"] as const)("an overflowed Native %s coun
  const restoreSnapshotDate = ["finite Native progress counts cannot overflow the baseline day counter or caption", "an overflowed Native active_days count cannot appear in baseline progress", "an overflowed Native days_remaining count cannot appear in baseline progress", "a Native malformed remaining count null cannot manufacture a day counter", "a Native malformed remaining count \"26\" cannot manufacture a day counter", "a Native malformed remaining count {} cannot manufacture a day counter", "a Native malformed remaining count undefined cannot manufacture a day counter", "a Native account-key transition clears the previous baseline writing prompt"].includes(expect.getState().currentTestName ?? "") ? pinEntrySnapshotCalendar() : () => {};
  try {
 
- summary={phase:"baseline",active_days:4,days_remaining:26,[field]:Number.POSITIVE_INFINITY};await mount();expect(words()).not.toContain("Infinity");expect(words()).not.toContain("Day ");expect(words()).toContain("30 days");
+ summary={phase:"baseline",active_days:4,days_remaining:26,[field]:Number.POSITIVE_INFINITY};await mount();expect(words()).not.toContain("Infinity");expect(words()).not.toContain("Day ");expect(words()).toContain("Personal questions appear");
 
  } finally { restoreSnapshotDate(); }
 });
@@ -147,7 +147,7 @@ it.each([null,"26",{},[]])("a Native malformed remaining count %j cannot manufac
  const restoreSnapshotDate = ["finite Native progress counts cannot overflow the baseline day counter or caption", "an overflowed Native active_days count cannot appear in baseline progress", "an overflowed Native days_remaining count cannot appear in baseline progress", "a Native malformed remaining count null cannot manufacture a day counter", "a Native malformed remaining count \"26\" cannot manufacture a day counter", "a Native malformed remaining count {} cannot manufacture a day counter", "a Native malformed remaining count undefined cannot manufacture a day counter", "a Native account-key transition clears the previous baseline writing prompt"].includes(expect.getState().currentTestName ?? "") ? pinEntrySnapshotCalendar() : () => {};
  try {
 
- summary={phase:"baseline",active_days:4,days_remaining:value};await mount();expect(words()).not.toContain("Day 4 of");expect(words()).toContain("30 days");
+ summary={phase:"baseline",active_days:4,days_remaining:value};await mount();expect(words()).not.toContain("Day 4 of");expect(words()).toContain("Personal questions appear");
 
  } finally { restoreSnapshotDate(); }
 });

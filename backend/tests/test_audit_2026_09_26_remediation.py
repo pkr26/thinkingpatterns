@@ -878,7 +878,7 @@ async def test_entry_delete_echoes_the_new_entries_revision(client):
 async def test_local_recompute_reports_the_real_phase_and_counts(client):
     patient = ClientEmulator("lr-honest", "deep-password")
     await patient.register(client)
-    # A below-threshold account (3 distinct days, threshold 30).
+    # A short journal with three distinct writing days.
     from datetime import timedelta as _td
 
     from app.security import crypto
@@ -911,9 +911,9 @@ async def test_local_recompute_reports_the_real_phase_and_counts(client):
     # streak=0, days_remaining=0), and the pattern count is the client's
     # declared count (the server cannot read the opaque payload) — never
     # the old len(analysis_dates).
-    assert body["phase"] != "insight"
+    assert body["phase"] == "insight"
     assert body["active_days"] == 3
-    assert body["days_remaining"] >= 1
+    assert body["days_remaining"] == 0
     assert body["patterns_stored"] == 7
 
     no_claim = await client.post(

@@ -341,10 +341,10 @@ async def seed_extra_day(client, emu):
     assert response.status_code in (201, 409), response.text
 
 
-async def test_baseline_still_stores_no_brain_state(client):
+async def test_short_history_can_start_brain_state(client):
     emu = ClientEmulator("nofirst", "pw-nofirst")
     await emu.register(client)
-    await seed(client, emu, days=29)  # below threshold
+    await seed(client, emu, days=1)
 
     await emu.recompute(client)
     from sqlalchemy import select
@@ -358,7 +358,7 @@ async def test_baseline_still_stores_no_brain_state(client):
             .scalars()
             .all()
         )
-    assert rows == []
+    assert {row.kind for row in rows} == {"brain", "patterns"}
 
 
 async def test_recompute_response_carries_lifecycle_counters(client):

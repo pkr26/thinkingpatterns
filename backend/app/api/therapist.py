@@ -1052,17 +1052,11 @@ async def list_patients(
                     continue
                 consent, patient = fresh.Consent, fresh.User
                 active = consent.status == "active"
-                # Omit stored summaries when the patient's current activity falls below the
-                # insight threshold.
+                # Omit old summaries when the patient has deleted every entry.
                 insight_phase = False
                 if active:
                     dates = await _entry_dates(session, patient_id)
-                    insight_phase = (
-                        threshold.evaluate(
-                            dates, request.app.state.settings.unlock_threshold_days
-                        ).phase
-                        is threshold.Phase.INSIGHT
-                    )
+                    insight_phase = threshold.evaluate(dates).phase is threshold.Phase.INSIGHT
                 # Require a disclosure that covers summaries even when an older grant has
                 # stored summary material.
                 serve_summary = (
@@ -1188,10 +1182,9 @@ async def read_patient_insights(
             consent = await _active_consent(session, user, user_id)
             await _audit(session, user, consent.user_id, "read_insights")
             rows = await _entry_dates(session, consent.user_id)
-            state = threshold.evaluate(rows, request.app.state.settings.unlock_threshold_days)
+            state = threshold.evaluate(rows)
             latest = await _latest_insight(session, consent.user_id, "patterns")
-            # Deletions can take a patient below threshold after an insight has been
-            # stored.
+            # Hide old observations after the last entry is deleted.
             blob = (
                 base64.b64encode(bytes(latest.blob)).decode("ascii")
                 if latest and state.phase is threshold.Phase.INSIGHT
@@ -1205,7 +1198,14 @@ async def read_patient_insights(
                 blob=blob,
                 # Echo the generation embedded in the encrypted payload for client replay
                 # detection.
-                state_seq=latest.state_seq if latest is not None else 0,
+                state_seq=(
+                    latest.state_seq
+                    if latest is not None
+                    else await session.scalar(
+                        select(User.insight_reset_seq).where(User.id == consent.user_id)
+                    )
+                    or 0
+                ),
             )
             await session.commit()  # the audit row
     return response

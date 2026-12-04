@@ -12,7 +12,7 @@ describe("onboarding", () => {
     expect(textOf(root)).toContain("A journal that is yours alone");
     expect(textOf(root)).toContain("Step 1 of 3");
     await press(root, "Next");
-    expect(textOf(root)).toContain("Thirty honest days");
+    expect(textOf(root)).toContain("Start with one entry");
     await press(root, "Next");
     expect(textOf(root)).toContain("You are in control");
     expect(onDone).not.toHaveBeenCalled();
@@ -33,8 +33,9 @@ describe("privacy screen", () => {
     const onBack = vi.fn();
     const root = await render(<Privacy onBack={onBack} />);
     const text = textOf(root);
-    expect(text).toContain("everything you write");
-    expect(text).toContain("single-use processing session");
+    expect(text).toContain("encrypted on this device before they sync");
+    expect(text).toContain("read and analyze your journal in memory");
+    expect(text).toContain("Changing your password can also send the journal key");
     expect(text).toContain("never what");
     await press(root, "Back");
     expect(onBack).toHaveBeenCalledTimes(1);

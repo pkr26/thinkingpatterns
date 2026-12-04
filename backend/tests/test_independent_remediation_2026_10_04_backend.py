@@ -125,7 +125,6 @@ async def test_authenticated_v2_observation_rejects_legacy_replay_even_after_amn
     from app.models import Entry, Insight
     from app.security.entry_guard import validate_entry_guard
 
-    settings.unlock_threshold_days = 1
     patient = ClientEmulator("guard-replay-" + str(corrupt_state), "synthetic password")
     await patient.register(client)
     legacy = await patient.create_entry(client, "old anxious work", date.today(), "entry")
@@ -163,7 +162,6 @@ async def test_entry_guard_metadata_tamper_fails_closed(client, app, settings, m
 
     from app.models import Entry
 
-    settings.unlock_threshold_days = 1
     patient = ClientEmulator("guard-tamper-" + mutation, "synthetic password")
     await patient.register(client)
     await patient.create_entry(client, "calm home", date.today(), "entry", content_version=1)
@@ -197,7 +195,6 @@ async def test_legacy_edits_remain_compatible_until_positive_v2_and_sticky_survi
     from app.models import Entry
     from app.security.entry_guard import validate_entry_guard
 
-    settings.unlock_threshold_days = 1
     patient = ClientEmulator("guard-compatibility", "synthetic password")
     await patient.register(client)
     await patient.create_entry(client, "old calm home", date.today(), "entry")
@@ -320,7 +317,6 @@ async def test_real_rekey_upgrades_legacy_guard_and_preserves_boundary(client, a
     from app.security import crypto
     from app.security.entry_guard import validate_entry_guard
 
-    settings.unlock_threshold_days = 1
     patient = ClientEmulator("guard-real-rekey", "old synthetic password")
     await patient.register(client)
     legacy = await patient.create_entry(client, "legacy calm home", date.today(), "entry")
@@ -410,7 +406,6 @@ async def test_old_valid_unknown_guard_cannot_mix_with_unassociated_legacy_ciphe
     from app.models import Entry
     from app.security.entry_guard import guard_values
 
-    settings.unlock_threshold_days = 1
     patient = ClientEmulator("guard-history-mix", "synthetic password")
     await patient.register(client)
     legacy = await patient.create_entry(client, "old legacy calm", date.today(), "entry")

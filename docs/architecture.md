@@ -30,8 +30,8 @@ and scrubs owned key/plaintext byte buffers. Python and JavaScript string copies
 are reclaimed by their runtimes and cannot be reliably zeroized. This is an
 in-process boundary, not a hardware enclave or TEE attestation guarantee.
 
-The server enforces 30 distinct active days before analysis. Entry dates are
-validated against account creation and the permitted timezone grace. See the
+The server can analyze a journal from its first saved entry when requested.
+Entry dates are validated against account creation and the permitted timezone grace. See the
 [analysis guide](analysis.md) for evidence thresholds and the on-device port.
 Production recompute does not dispatch journal text to a narration-only LLM.
 Separately consented transcription and translation remain distinct provider paths.

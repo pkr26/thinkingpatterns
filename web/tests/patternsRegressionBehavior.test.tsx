@@ -66,7 +66,7 @@ it.each(["en", "es"] as const)("renders authored methods, lifecycle, disclosure 
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
 });
 
-it.each([0, 1, 3, 12])("renders %i encrypted local mood days with honest baseline geometry and accessible data", async count => {
+it.each([0, 1, 3, 12])("renders %i encrypted local mood days with accessible data", async count => {
   for (let i = 0; i < count; i++) await recordMood(key(), OWNER, `2026-09-${String(i + 1).padStart(2, "0")}`, [-1, 0, .8][i % 3]!);
   // Observe the real renderer's duplicate-sibling-key diagnostic. All
   // console output is forwarded unchanged; unrelated diagnostics stay visible.
@@ -77,13 +77,31 @@ it.each([0, 1, 3, 12])("renders %i encrypted local mood days with honest baselin
       args[0].includes("Keys should be unique so that components maintain their identity across updates.")) duplicateKeyErrors.push(args);
   });
   try {
-  server(() => jsonResponse({ phase: "baseline", active_days: count === 0 ? 0 : count === 1 ? 1 : 8, days_remaining: count === 0 ? 0 : 22, streak: 1, blob: null }));
+  server(() => jsonResponse({ phase: count === 0 ? "baseline" : "insight", active_days: count, days_remaining: count === 0 ? 1 : 0, streak: 1, blob: null }));
   const root = await ready();
-  expect(root.root.findAllByType("rect")).toHaveLength(count > 1 ? count : 0);
-  expect(root.root.findAllByType("tbody")).toHaveLength(count > 1 ? 1 : 0);
+  expect(root.root.findAllByType("rect")).toHaveLength(count);
+  expect(root.root.findAllByType("tbody")).toHaveLength(count > 0 ? 1 : 0);
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
   expect(duplicateKeyErrors, "The actual encrypted mood table must not emit React's duplicate sibling-key diagnostic").toEqual([]);
   } finally { observingErrors.mockRestore(); }
+});
+
+it("offers the refresh shortcut after a single saved writing day", async () => {
+  server(() => jsonResponse({ phase: "insight", active_days: 1, days_remaining: 0, streak: 1, blob: null }));
+  const openQuestion = vi.fn();
+  const root = await render(<PatternsView onCrisis={() => {}} onOpenQuestion={openQuestion} />);
+  await settle(15, 3);
+  expect(textOf(root)).toContain("1 writing day");
+  await press(root, "Go to pattern refresh");
+  expect(openQuestion).toHaveBeenCalledOnce();
+});
+
+it("shows the first device-local mood check-in when the analysis server is offline", async () => {
+  await recordMood(key(), OWNER, "2026-09-01", 0.8);
+  server(() => { throw new TypeError("network unavailable"); });
+  const root = await ready();
+  expect(textOf(root)).toContain(t("insights.offlineWeb"));
+  expect(root.root.findAllByType("rect")).toHaveLength(1);
 });
 
 it("redraws visible mood bars when the browser changes its resolved palette", async () => {

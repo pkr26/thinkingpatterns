@@ -168,9 +168,8 @@ async def test_rollback_column_and_blob_caught_by_high_water(client, app):
     )
 
 
-async def test_baseline_recompute_carries_generation_zero(client, app):
-    """Pre-threshold recomputes store nothing: the response's generation is
-    the documented 0, and GET /insights agrees."""
+async def test_first_entry_recompute_carries_generation_one(client, app):
+    """The first analysis stores a snapshot even before a pattern can surface."""
     user = ClientEmulator("seqbase", "pw-seqbase")
     await user.register(client)
     await user.create_entry(client, "one entry only", date.today())
@@ -182,7 +181,7 @@ async def test_baseline_recompute_carries_generation_zero(client, app):
         },
     )
     assert response.status_code == 200
-    assert response.json()["state_seq"] == 0
+    assert response.json()["state_seq"] == 1
     body = (await client.get("/api/insights", headers=user.headers)).json()
-    assert body["blob"] is None
-    assert body["state_seq"] == 0
+    assert body["blob"] is not None
+    assert body["state_seq"] == 1

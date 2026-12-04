@@ -758,7 +758,7 @@ async def test_live_journal_day_progress_survives_entry_write_replace_and_delete
     assert before["active_days"] == 10 and before["blob"] is None
     await patient.create_entry(client, "today", today, "today")
     saved = (await client.get("/api/insights", headers=patient.headers)).json()
-    assert saved["active_days"] == 11 and saved["days_remaining"] == 19
+    assert saved["active_days"] == 11 and saved["days_remaining"] == 0
     await patient.replace_entry(client, "today", "edited today", today)
     assert (await client.get("/api/insights", headers=patient.headers)).json()["active_days"] == 11
     assert (await client.delete("/api/entries/today", headers=patient.headers)).status_code == 204

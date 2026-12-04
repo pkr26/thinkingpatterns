@@ -59,9 +59,9 @@ it.each(["exact origin","unspecified origin","legacy unspecified origin","foreig
  expect(result).toBe(kind==="foreign origin"?null:"owned fallback");expect(peekDraft(USER)).toBe(kind==="foreign origin"?"owned fallback":null);
 });
 it("renders every safe session default and permits its public no-op callbacks outside a provider",async()=>{
- root=await render(<Probe/>);expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:30,erasure:false});
+ root=await render(<Probe/>);expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:1,erasure:false});
  await act(async()=>{session.markLoggedIn();session.setUnlockDays(99);session.touchActivity();await session.refreshActiveDays();expect(await session.beginProgressRead()).toBeNull();session.finishProgressRead({owner:USER,generation:0,request:0,scope:0});session.applyActiveDays(12,{owner:USER,generation:0,request:0,scope:0});await session.signOut();});
- expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:30,erasure:false});
+ expect(state()).toEqual({auth:"loading",unlocked:false,days:0,known:false,loading:false,unlockDays:1,erasure:false});
 });
 it.each([0,0.75,7.9,3650,3651,10000])("renders an authoritative public progress value %s with its bounded integer semantics",async days=>{
  await mount();await act(async()=>{const read=await session.beginProgressRead();expect(read?.owner).toBe(USER);session.applyActiveDays(days,read!);});expect(state()).toMatchObject({days:Math.min(3650,Math.floor(days)),known:true,loading:false});
@@ -179,7 +179,7 @@ it("keeps native credential-read failure behind the logged-out gate during cold 
 it("retires the native deleted-account tuple and reports incomplete native erasure",async()=>{
  await mount();await act(async()=>session.markLoggedIn());stashDraft(USER,"deleted-account plaintext");vi.spyOn(files,"deleteAsync").mockRejectedValue(new Error("native erasure disk unavailable"));responseStatus=410;await act(async()=>session.refreshActiveDays());await vi.waitFor(()=>expect(state()).toMatchObject({auth:"loggedOut",days:0,known:false,loading:false,erasure:true}));expect(peekDraft(USER)).toBeNull();expect(await api.getUserId()).toBeNull();
 });
-it.each([-1,0,0.5,1.5,366,NaN,Infinity,"45",null,undefined,{},[]])("retains the default gate when native metadata supplies an invalid unlock-days value %j (case #%#)",async value=>{serverUnlockDays=value;await mount(30);});
+it.each([-1,0,0.5,1.5,366,NaN,Infinity,"45",null,undefined,{},[]])("retains the default gate when native metadata supplies an invalid unlock-days value %j (case #%#)",async value=>{serverUnlockDays=value;await mount(1);});
 it.each([1,365])("adopts the native metadata gate's inclusive boundary %s",async value=>{serverUnlockDays=value;await mount(value);});
 it.each([-1,0.5,"12",null,undefined,{},[],NaN,Infinity])("retains known progress when an actual native HTTP refresh returns %j (case #%#)",async value=>{
  await mount();serverDays=value;await act(async()=>session.refreshActiveDays());expect(state()).toMatchObject({days:typeof value==="number"&&Number.isFinite(value)&&value>=0?Math.floor(value):5,known:true,loading:false});
@@ -202,7 +202,7 @@ it("reports complete native erasure after the deleted account's physical slots h
  await mount();await act(async()=>session.markLoggedIn());await recordCrisisDialogShown(USER,"2026-10-06");responseStatus=410;await act(async()=>session.refreshActiveDays());await vi.waitFor(()=>expect(state()).toMatchObject({auth:"loggedOut",days:0,known:false,loading:false,erasure:false}));expect(await api.getUserId()).toBeNull();await vi.waitFor(async()=>expect(await crisisDialogShownOn(USER,"2026-10-06")).toBe(false));
 });
 it("blocks native hydration while a persisted erasure checkpoint still owns failed voice cleanup",async()=>{
- const origin=await getBaseUrl();await secureStore.setItem(accountStorageKey.erasure(origin,USER),JSON.stringify({origin,userId:USER,username:"alice"}));files.deleteAsync.mockImplementation(async(uri,options)=>{if(uri.includes("mindpattern-audio/"))throw new Error("native erasure disk unavailable");return nativeDelete(uri,options);});root=await render(<SessionProvider><Probe/></SessionProvider>);await vi.waitFor(()=>expect(state()).toMatchObject({auth:"loggedOut",known:false,loading:false,erasure:true}));await act(async()=>{for(let i=0;i<256;i++)await Promise.resolve();});expect(state().unlockDays).toBe(30);expect(await secureStore.getItem(accountStorageKey.erasure(origin,USER))).not.toBeNull();
+ const origin=await getBaseUrl();await secureStore.setItem(accountStorageKey.erasure(origin,USER),JSON.stringify({origin,userId:USER,username:"alice"}));files.deleteAsync.mockImplementation(async(uri,options)=>{if(uri.includes("mindpattern-audio/"))throw new Error("native erasure disk unavailable");return nativeDelete(uri,options);});root=await render(<SessionProvider><Probe/></SessionProvider>);await vi.waitFor(()=>expect(state()).toMatchObject({auth:"loggedOut",known:false,loading:false,erasure:true}));await act(async()=>{for(let i=0;i<256;i++)await Promise.resolve();});expect(state().unlockDays).toBe(1);expect(await secureStore.getItem(accountStorageKey.erasure(origin,USER))).not.toBeNull();
 });
 it.each(["sign-out","server origin","account deletion"])("never re-adopts a held native owner receipt after login followed by %s",async retirement=>{
  await mount();const read=secureStore.getItem;let first=true,release!:()=>void,ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});vi.spyOn(secureStore,"getItem").mockImplementation(async key=>{const value=await read(key);if(key==="@mindpattern/user_id"&&first){first=false;ready();await new Promise<void>(resolve=>{release=resolve;});}return value;});

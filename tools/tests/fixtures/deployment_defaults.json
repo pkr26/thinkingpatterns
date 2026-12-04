@@ -78,6 +78,5 @@
   "totp_wrap_secret_explicit": "",
   "trust_proxy_headers": false,
   "trusted_proxy_ips": [],
-  "unlock_threshold_days": 30,
   "verifier_failure_limit": 30
 }

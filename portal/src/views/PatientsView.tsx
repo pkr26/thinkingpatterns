@@ -28,7 +28,7 @@ import {
 } from "../crypto";
 import { copyToClipboard, currentOrigin, downloadTextFile, randomBytes, sessionStore, visitAnchorStore } from "../platform";
 import { displayError } from "../errors";
-import { Button, Card, Disclosure, ErrorBanner, Field, Note } from "../ui";
+import { Button, Card, Disclosure, ErrorBanner, Field, Note, SectionJump } from "../ui";
 import { normalizeBaseUrl, passwordPolicyError } from "./LoginView";
 import { verifyInsightsGeneration, localDateISO, type PortalSession } from "./PatientView";
 const TotpQr = lazy(() => import("../TotpQr").then(module => ({default:module.TotpQr})));
@@ -770,13 +770,11 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
    * carry no scan-time timestamp, so precedence is positional (the scan ran this session, after the
    * summary's as-of date), not clock-compared.
    */
-  const sensitiveCount = Array.from(
-    new Set([...Object.keys(summaries), ...Object.keys(scan ?? {})]),
-  ).filter((uid) => {
+  const hasSensitiveCard = (uid: string): boolean => {
     const row = scan?.[uid];
     if (row && row.patterns >= 0) return row.sensitive === true;
     return summaries[uid]?.sensitive === true;
-  }).length;
+  };
 
   const newCode = async () => {
     // A second activation can arrive before React disables the button.
@@ -929,7 +927,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
    */
   const startOrConfirmScan = (): void => {
     if (scanning) return;
-    if (!scanConfirmedForSession && !confirmScan) {
+    if (!scanConfirmedForSession) {
       setConfirmScan(true);
       return;
     }
@@ -939,6 +937,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const activeAll = patients.filter((p) => p.status === "active");
   // Search + sort. Triage ordering (sensitive first, then most-new-since-reviewed, per the freshest
   // scan row) only applies after a scan — otherwise newest share first.
+  const sensitiveCount = activeAll.filter(patient => hasSensitiveCard(patient.user_id)).length;
   const needle = search.trim().toLowerCase();
   const active = activeAll
     .filter((p) => !needle || p.username.toLowerCase().includes(needle))
@@ -959,13 +958,185 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const stopped = patients.filter((p) => p.status !== "active");
 
   return (
-    <main className="portal-main">
+    <main className="portal-main portal-workspace">
       <header className="portal-head">
         <h1>Patients — {props.displayName}</h1>
-        <Button label="Sign out" small onPress={props.onSignOut} />
+        <Button label="Sign out" small variant="ghost" onPress={props.onSignOut} />
       </header>
 
-      <Card title="Connect a new patient">
+      <nav className="workspace-nav" aria-label="Caseload sections">
+        <SectionJump target="pairing-heading">Connect a patient</SectionJump>
+        {stopped.length > 0 && <SectionJump target="stopped-heading">Stopped sharing</SectionJump>}
+        <SectionJump target="history-heading">Access history</SectionJump>
+        <SectionJump target="security-heading">Account security</SectionJump>
+      </nav>
+
+      <ErrorBanner message={error} />
+      {loadFailed && (
+        // Recovery from a failed caseload load used to require a reload or sign-out.
+        <div className="mt-8">
+          <Button label="Retry loading patients" small onPress={refresh} />
+        </div>
+      )}
+
+      <h2 className="workspace-heading">Active patients{loaded && (
+        <span className="workspace-count">{needle ? `${active.length} of ${activeAll.length}` : activeAll.length}</span>
+      )}</h2>
+      {sensitiveCount > 0 && (
+        <div data-testid="sensitive-banner" className="caseload-notice">
+          <Note tone="warn">
+            {sensitiveCount} of your patients {sensitiveCount === 1 ? "has a sensitive card" : "have sensitive cards"} in
+            their current patterns. Opening {sensitiveCount === 1 ? "that chart" : "those charts"} puts the
+            non-quoting card first — the wording itself is never echoed here.
+          </Note>
+        </div>
+      )}
+
+      {activeAll.length > 1 && (
+        <div className="toolbar">
+          {/*
+            * Search + sort for the caseload. The classes carry the design (portal.css .toolbar*);
+            * the select keeps its native arrow suppressed and .select-wrap draws the CSP-safe CSS
+            * chevron in the control's right padding lane.
+            */}
+          <label className="toolbar__search">
+            Search
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="username…"
+              aria-label="Search patients by username"
+              className="input"
+            />
+          </label>
+          <label className="toolbar__sort">
+            Sort
+            <span className="select-wrap">
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as typeof sort)}
+                aria-label="Sort patients"
+                className="select"
+              >
+                <option value="shared">newest share</option>
+                <option value="username">username</option>
+                <option value="triage" disabled={!scan}>triage{scan ? "" : " (scan first)"}</option>
+              </select>
+            </span>
+          </label>
+          <Button label={scanning ? "Scanning caseload…" : "Scan caseload for triage"} small variant="ghost" onPress={startOrConfirmScan} disabled={scanning || confirmScan} />
+        </div>
+      )}
+      {/*
+        * The armed one-time confirmation. The plain-language footprint precedes the first fetch —
+        * every scan is visible to the patient in the server's access log, so the therapist confirms
+        * the N-request/N-audit-row footprint before it exists. "Don't ask again" survives only this
+        * browser session (module state, never storage).
+        */}
+      {confirmScan && !scanning && (
+        <div className="scan-confirm">
+          <Note tone="warn">
+            This scan downloads and decrypts every active patient&apos;s pattern data — one request and one
+            audit entry per patient (their app can see that this portal read their patterns). The decrypted
+            counts are held only for this screen; nothing is stored.
+          </Note>
+          <label className="confirm-label">
+            <input
+              type="checkbox"
+              checked={scanNoAsk}
+              onChange={(e) => setScanNoAsk(e.target.checked)}
+              aria-label="Do not ask again in this browser session"
+            />
+            Don&apos;t ask again in this browser session
+          </label>
+          <div className="row">
+            <Button label="Start the triage scan" small onPress={() => {
+              if (scanNoAsk) scanConfirmedForSession = true;
+              setConfirmScan(false);
+              void scanCaseload();
+            }} />
+            <Button label="Cancel" small variant="ghost" onPress={() => setConfirmScan(false)} />
+          </div>
+        </div>
+      )}
+      {activeAll.length > 1 && (
+        <div className="mb-10">
+          <span className="hint">
+            The triage scan fetches each patient&apos;s decrypted pattern counts sequentially — nothing is stored.
+          </span>
+        </div>
+      )}
+      {/* No empty-state flash before the first fetch. */}
+      {!loaded && !loadFailed && <Note>Loading your caseload…</Note>}
+      {loaded && activeAll.length === 0 && <Note>No patients are sharing with you yet.</Note>}
+      {loaded && activeAll.length > 0 && active.length === 0 && (
+        <Note>No patients match “{search.trim()}”.</Note>
+      )}
+      {active.map((patient) => {
+        const row = scan?.[patient.user_id];
+        const summary = summaries[patient.user_id];
+        return (
+        <Card key={patient.user_id} className="caseload-patient">
+          <div className="row-between">
+            <div>
+              <strong className="patient-name">{patient.username}</strong>
+              <Note>
+                sharing since {dayOf(patient.granted_at)}
+                {/*
+                  * A manual scan row is FRESHER than the server's last-recompute summary, so it
+                  * wins when both exist; the summary count otherwise renders with its as-of date
+                  * (summaryAsOfDate), because "4 patterns" is only interpretable next to the date
+                  * it was true of.
+                  */}
+                {row && row.patterns >= 0 && ` · ${row.patterns} pattern${row.patterns === 1 ? "" : "s"} (scanned just now)`}
+                {(!row || row.patterns < 0) && summary && ` · ${summary.patterns} pattern${summary.patterns === 1 ? "" : "s"} as of ${summaryAsOfDate(summary, patient.summary_updated_at)}`}
+                {row && row.newSinceReviewed > 0 && ` · ${row.newSinceReviewed} new`}
+                {row && row.lastReviewed && ` · reviewed ${row.lastReviewed}`}
+              </Note>
+              {hasSensitiveCard(patient.user_id) && (
+                <Note tone="warn">a sensitive card is present — review ordering puts it first</Note>
+              )}
+              {/*
+                * The patient's share_voice grant — surfaced here so the therapist can see which
+                * patients let them hear the actual recordings before opening the chart. Absent
+                * (older backend or revoked grant) renders nothing: fail closed, like the patient
+                * view's play gate.
+                */}
+              {patient.status === "active" && patient.share_voice === true && (
+                <Note>voice recordings shared</Note>
+              )}
+            </div>
+            <Button label="Open patterns" onPress={() => props.onOpen(patient)} />
+          </div>
+        </Card>
+        );
+      })}
+
+      {stopped.length > 0 && (
+        <>
+          <h2 id="stopped-heading" tabIndex={-1} className="workspace-heading">Stopped sharing<span className="workspace-count">{stopped.length}</span></h2>
+          {stopped.map((patient) => (
+            <Card key={patient.user_id} deep>
+              <div className="row-between">
+                <div>
+                  <strong className="patient-name patient-name--sm">{patient.username}</strong>
+                  <Note>
+                    access ended {patient.revoked_at ? dayOf(patient.revoked_at) : "recently"} — their
+                    entries and patterns are no longer reachable. Your notes about this patient stay.
+                  </Note>
+                </div>
+                {/*
+                  * The copy above promises the notes stay, but nothing could reach them. The chart
+                  * opens in its notes-only mode for stopped consents (the server permits note
+                  * access at any consent status).
+                  */}
+                <Button label="Open my notes" small onPress={() => props.onOpen(patient)} />
+              </div>
+            </Card>
+          ))}
+        </>
+      )}
+      <Card title="Connect a new patient" headingId="pairing-heading">
         <Note>
           Generate a pairing code and read it to your patient. They enter it in their app, see your
           name, and confirm with their password. The code works once and expires in 15 minutes.
@@ -1066,171 +1237,8 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
         <Button label={busy ? "Generating…" : "Generate pairing code"} onPress={newCode} disabled={busy} />
       </Card>
 
-      <ErrorBanner message={error} />
-      {loadFailed && (
-        // Recovery from a failed caseload load used to require a reload or sign-out.
-        <div className="mt-8">
-          <Button label="Retry loading patients" small onPress={refresh} />
-        </div>
-      )}
-
-      {sensitiveCount > 0 && (
-        <div data-testid="sensitive-banner" className="mb-14">
-          <Note tone="warn">
-            {sensitiveCount} of your patients {sensitiveCount === 1 ? "has a sensitive card" : "have sensitive cards"} in
-            their current patterns. Opening {sensitiveCount === 1 ? "that chart" : "those charts"} puts the
-            non-quoting card first — the wording itself is never echoed here.
-          </Note>
-        </div>
-      )}
-
-      <h3 className="section-label section-label--gap">ACTIVE</h3>
-      {activeAll.length > 1 && (
-        <div className="toolbar">
-          <Button label={scanning ? "Scanning caseload…" : "Scan caseload for triage"} small onPress={startOrConfirmScan} disabled={scanning} />
-          {/*
-            * Search + sort for the caseload. The classes carry the design (portal.css .toolbar*);
-            * the select keeps its native arrow suppressed and .select-wrap draws the CSP-safe CSS
-            * chevron in the control's right padding lane.
-            */}
-          <label className="toolbar__search">
-            search{" "}
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="username…"
-              aria-label="Search patients by username"
-              className="input"
-            />
-          </label>
-          <label className="toolbar__sort">
-            sort{" "}
-            <span className="select-wrap">
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as typeof sort)}
-                aria-label="Sort patients"
-                className="select"
-              >
-                <option value="shared">newest share</option>
-                <option value="username">username</option>
-                <option value="triage">triage{scan ? "" : " (scan first)"}</option>
-              </select>
-            </span>
-          </label>
-        </div>
-      )}
-      {/*
-        * The armed one-time confirmation. The plain-language footprint precedes the first fetch —
-        * every scan is visible to the patient in the server's access log, so the therapist confirms
-        * the N-request/N-audit-row footprint before it exists. "Don't ask again" survives only this
-        * browser session (module state, never storage).
-        */}
-      {confirmScan && !scanning && (
-        <div className="scan-confirm">
-          <Note tone="warn">
-            This scan downloads and decrypts every active patient&apos;s pattern data — one request and one
-            audit entry per patient (their app can see that this portal read their patterns). The decrypted
-            counts are held only for this screen; nothing is stored.
-          </Note>
-          <label className="confirm-label">
-            <input
-              type="checkbox"
-              checked={scanNoAsk}
-              onChange={(e) => setScanNoAsk(e.target.checked)}
-              aria-label="Do not ask again in this browser session"
-            />
-            Don&apos;t ask again in this browser session
-          </label>
-          <div className="row">
-            <Button label="Start the triage scan" small onPress={() => {
-              if (scanNoAsk) scanConfirmedForSession = true;
-              setConfirmScan(false);
-              void scanCaseload();
-            }} />
-            <Button label="Cancel" small variant="ghost" onPress={() => setConfirmScan(false)} />
-          </div>
-        </div>
-      )}
-      {activeAll.length > 1 && (
-        <div className="mb-10">
-          <span className="hint">
-            The triage scan fetches each patient&apos;s decrypted pattern counts sequentially — nothing is stored.
-          </span>
-        </div>
-      )}
-      {/* No empty-state flash before the first fetch. */}
-      {!loaded && !loadFailed && <Note>Loading your caseload…</Note>}
-      {loaded && activeAll.length === 0 && <Note>No patients are sharing with you yet.</Note>}
-      {loaded && activeAll.length > 0 && active.length === 0 && (
-        <Note>No patients match “{search.trim()}”.</Note>
-      )}
-      {active.map((patient) => {
-        const row = scan?.[patient.user_id];
-        const summary = summaries[patient.user_id];
-        return (
-        <Card key={patient.user_id}>
-          <div className="row-between">
-            <div>
-              <strong className="patient-name">{patient.username}</strong>
-              <Note>
-                sharing since {dayOf(patient.granted_at)}
-                {/*
-                  * A manual scan row is FRESHER than the server's last-recompute summary, so it
-                  * wins when both exist; the summary count otherwise renders with its as-of date
-                  * (summaryAsOfDate), because "4 patterns" is only interpretable next to the date
-                  * it was true of.
-                  */}
-                {row && row.patterns >= 0 && ` · ${row.patterns} pattern${row.patterns === 1 ? "" : "s"} (scanned just now)`}
-                {(!row || row.patterns < 0) && summary && ` · ${summary.patterns} pattern${summary.patterns === 1 ? "" : "s"} as of ${summaryAsOfDate(summary, patient.summary_updated_at)}`}
-                {row && row.newSinceReviewed > 0 && ` · ${row.newSinceReviewed} new`}
-                {row && row.lastReviewed && ` · reviewed ${row.lastReviewed}`}
-              </Note>
-              {(row?.sensitive || summary?.sensitive) && (
-                <Note tone="warn">a sensitive card is present — review ordering puts it first</Note>
-              )}
-              {/*
-                * The patient's share_voice grant — surfaced here so the therapist can see which
-                * patients let them hear the actual recordings before opening the chart. Absent
-                * (older backend or revoked grant) renders nothing: fail closed, like the patient
-                * view's play gate.
-                */}
-              {patient.status === "active" && patient.share_voice === true && (
-                <Note>voice recordings shared</Note>
-              )}
-            </div>
-            <Button label="Open patterns" onPress={() => props.onOpen(patient)} />
-          </div>
-        </Card>
-        );
-      })}
-
-      {stopped.length > 0 && (
-        <>
-          <h3 className="section-label section-label--gap">STOPPED SHARING</h3>
-          {stopped.map((patient) => (
-            <Card key={patient.user_id} deep>
-              <div className="row-between">
-                <div>
-                  <strong className="patient-name patient-name--sm">{patient.username}</strong>
-                  <Note>
-                    access ended {patient.revoked_at ? dayOf(patient.revoked_at) : "recently"} — their
-                    entries and patterns are no longer reachable. Your notes about this patient stay.
-                  </Note>
-                </div>
-                {/*
-                  * The copy above promises the notes stay, but nothing could reach them. The chart
-                  * opens in its notes-only mode for stopped consents (the server permits note
-                  * access at any consent status).
-                  */}
-                <Button label="Open my notes" small onPress={() => props.onOpen(patient)} />
-              </div>
-            </Card>
-          ))}
-        </>
-      )}
       {/* Show the clinician’s own access history on demand. */}
-      <Card title="My access history" deep>
+      <Card title="My access history" headingId="history-heading" deep>
         {auditRows === null ? (
           <div className="row row--wrap">
             <Button
@@ -1266,7 +1274,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
         * interrupted change, or retire a compromised sharing key. Collapsed by default like the
         * access-history panel: nothing is derived, fetched, or sent until asked for.
         */}
-      <Card title="Account security" deep>
+      <Card title="Account security" headingId="security-heading" deep>
         {!securityOpen ? (
           <div className="row row--wrap">
             <Button label="Show account security" small variant="ghost" onPress={() => setSecurityOpen(true)} />

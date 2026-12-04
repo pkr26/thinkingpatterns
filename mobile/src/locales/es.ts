@@ -226,8 +226,7 @@ export const es: Record<string, string> = {
     "No pudimos verificar su clave de cifrado — el servidor envió una respuesta que esta aplicación no entiende. No se cambió nada; actualizar la aplicación puede ayudar.",
 
   "onboarding.panel1Title": "Escriba cada día",
-  "onboarding.panel1Body":
-    "Después de 30 días de escritura, la app le muestra patrones demasiado lentos para notarlos por su cuenta — cada uno con la evidencia que lo respalda. Nunca consejos, nunca un diagnóstico.",
+  "onboarding.panel1Body": "Puede revisar su ánimo desde la primera entrada. Cuando haya suficientes observaciones, verá patrones con los días que los respaldan. Nunca consejos, nunca un diagnóstico.",
   "onboarding.panel2Title": "Sus palabras siguen siendo suyas",
   "onboarding.panel2Body":
     "Sus entradas se cifran en este dispositivo antes de enviarse. Su contraseña protege la llave de cifrado; el servidor guarda texto cifrado. Para un análisis o una migración de llaves que usted inicia, la llave correspondiente se usa una vez, se mantiene en memoria por un máximo de 5 minutos y luego se destruye. Nunca se guarda.",
@@ -259,12 +258,12 @@ export const es: Record<string, string> = {
     "Eliminar su cuenta quita sus entradas, patrones y cuenta de la base de datos activa. Las copias de seguridad y los registros del servidor caducan según el calendario del propio operador — la eliminación no puede retroceder sobre ellos. La exportación contiene el contenido de su cuenta y el historial de consentimientos y accesos, pero excluye registros operativos y de seguridad.",
   "privacy.footnote": "Esta política vive dentro de la app — leerla no requiere conexión y no deja rastro en ningún lugar.",
 
-  "entry.daysToPatterns": "{active}/{total} días para sus patrones",
+  "entry.writingDay": "{count} día de escritura",
+  "entry.writingDays": "{count} días de escritura",
   "entry.progressLoading": "Consultando sus días de escritura…",
   "entry.progressUnavailable": "El recuento de sus días de escritura no está disponible ahora",
   "entry.progressRetry": "Actualizar días de escritura",
-  "entry.patternsUnlocked": "Patrones desbloqueados",
-  "entry.progressA11y": "Progreso hacia sus patrones: {done} de {total} días",
+
   "entry.wroteToday": "Hoy ya escribió",
   "entry.draftRestored": "Borrador restaurado",
   "entry.deviceDraftNote": "Los borradores escritos se guardan cifrados en este dispositivo. Las grabaciones sin guardar no se incluyen.",
@@ -281,11 +280,10 @@ export const es: Record<string, string> = {
   "entry.ramDraftConflict": "Su texto anterior también está disponible, con sus detalles de registro. Restáurelo o conserve estas nuevas ediciones.",
   "entry.restoreRamDraft": "Restaurar texto anterior",
   "entry.keepRamCurrent": "Conservar estas nuevas ediciones",
-  "entry.readyBody":
-    "{days} días de escritura — sus patrones están listos para una primera mirada. Aún no todo habrá salido a la luz: los patrones se ganan su lugar a medida que se acumula la evidencia, y lo que aparezca llega con los días que lo respaldan.",
-  "entry.seePatterns": "Ver sus patrones",
-  "entry.seePatternsA11y": "Ver sus patrones",
-  "entry.dismissReadyA11y": "Descartar el aviso de patrones listos",
+  "entry.readyBody": "En Patrones puede revisar su ánimo y las observaciones respaldadas por sus entradas.",
+  "entry.seePatterns": "Abrir Patrones",
+  "entry.seePatternsA11y": "Abrir Patrones",
+  "entry.dismissReadyA11y": "Descartar esta sugerencia",
   "entry.startWith": "Empezar con: {chip}",
   "entry.placeholder": "¿Qué hay hoy?",
   "entry.journalA11y": "Entrada del diario",
@@ -422,10 +420,14 @@ export const es: Record<string, string> = {
   "history.discardEditCancel": "Seguir editando",
 
   "insights.tryAgainA11y": "Intentar cargar sus patrones de nuevo",
-  "insights.baselineTitle": "Siga escribiendo — {count} {unit} para sus patrones",
-  "insights.baselineBody":
-    "La espera es deliberada: con menos de {days} días de entradas, cualquier \"idea\" sería una suposición disfrazada de hallazgo. Los patrones reales necesitan historia real.",
+  "insights.baselineTitle": "Su diario",
+  "insights.baselineBody": "Cada entrada que guarde se añade a su historial. Cada patrón necesita suficientes datos que lo respalden.",
   "insights.moodMonthDevice": "Su ánimo, este mes (se queda en este dispositivo):",
+  "insights.startTitle": "Sus observaciones",
+  "insights.startBody": "Puede solicitar un análisis desde la pantalla Pregunta. Los patrones aparecerán cuando sus entradas los respalden.",
+  "insights.openQuestion": "Ir a Pregunta",
+  "insights.spark.single": "Un día registrado. Ánimo: {latest}.",
+  "insights.spark.two": "Dos días registrados. Ánimo más reciente: {latest}.",
   "insights.nothingSolidTitle": "Aún nada firme",
   "insights.allMutedBody": "Todos los patrones actuales están silenciados — reactive uno abajo, o siga escribiendo.",
   "insights.noEvidenceBody": "Ningún patrón recurrente tiene suficiente evidencia. Siga escribiendo.",
@@ -630,8 +632,8 @@ export const es: Record<string, string> = {
   "question.keyShipBody":
     "Para calcular sus patrones, su llave de cifrado se envía al servidor una sola vez — se mantiene en memoria por un máximo de 5 minutos y luego se destruye. Nunca se guarda, y solo se envía cuando usted lo pide desde esta pantalla.",
   "question.today": "Hoy",
-  "question.baselineCaption": "Por ahora, una pregunta al día. Después de {days} días de escritura, sus preguntas empiezan a salir de SUS propios patrones.",
-  "question.dayOf": "Día {active} de {total}",
+  "question.baselineCaption": "Las preguntas personales aparecen cuando sus entradas respaldan un patrón.",
+
   "question.writeAbout": "Escribir sobre esto",
   "question.writeAboutA11y": "Escribir sobre esta pregunta",
   "question.oneADay": "Una pregunta al día. Sin consejos — solo algo para reflexionar.",

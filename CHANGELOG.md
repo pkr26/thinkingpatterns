@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Journals can be analyzed on request after the first synced entry. Web and mobile show device-local mood history from the first check-in, and patterns appear when each has enough evidence. The API upgrade requires the database migration that preserves analysis generations when a journal is emptied.
+- The therapist portal puts the active caseload first and adds direct chart navigation to shared patterns, recorded measures, evidence entries, and private clinician notes.
 - Clinician sessions require proof of MFA for patient access. Pairing codes bind to the clinician's current public key. Note migration preserves the original ciphertext and records the destination key.
 - Mobile sessions bind to their issuing server. Android releases verify the expected signer, and journal unlock uses an enrollment-bound biometric key.
 - Database workloads use separate credentials. Restore rehearsal, offsite replication, and quarantined recovery authenticate the backup and account for post-snapshot deletions.

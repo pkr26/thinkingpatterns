@@ -2757,6 +2757,17 @@
         "default": {
           "value": 0
         },
+        "name": "insight_reset_seq",
+        "nullable": false,
+        "postgresql_type": "BIGINT",
+        "primary_key": false,
+        "server_default": "0",
+        "sqlite_type": "BIGINT"
+      },
+      {
+        "default": {
+          "value": 0
+        },
         "name": "entries_revision",
         "nullable": false,
         "postgresql_type": "BIGINT",

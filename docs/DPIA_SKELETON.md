@@ -71,8 +71,9 @@ the measures column of §3, respectively.
   people; no diagnosis/advice/prediction (product-level constraints).
 - Minimisation already built in: no email/phone; no third-party SDKs; no
   analytics; metadata limited to dates/sizes (plus therapist-note pattern
-  pids — coarse topic ids, no note content); export/deletion paths; the
-  30-day threshold suppresses premature processing.
+  pids — coarse topic ids, no note content); export/deletion paths. Journal
+  analysis requires an explicit request, and each observation has its own
+  evidence requirements.
 - Operator decisions to document include log and backup retention and the
   terms for each enabled voice processor.
 

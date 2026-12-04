@@ -1230,7 +1230,7 @@ def test_load_cli_documented_cwd_runs_real_protocol_without_pythonpath():
             elif self.path.endswith("/insights/recompute"):
                 status, body = (
                     200,
-                    {"phase": "baseline", "analyzer": "none", "active_days": 3},
+                    {"phase": "insight", "analyzer": "brain", "active_days": 3},
                 )
             else:
                 assert self.path == "/api/v1/entries"
@@ -2191,7 +2191,7 @@ def test_load_probe_http_protocol_and_outcomes(monkeypatch):
         assert user.name == "load7"
         assert user.salt == hashlib.sha256(b"mindpattern-loadtest:load7").digest()[:16]
         assert user.token is None and user.user_id is None and user.data_key is None
-        assert user.expect_analysis is False and user.last_recompute_state == "not-run"
+        assert user.last_recompute_state == "not-run"
         assert await user.register() is True
         assert user.token == "access-token" and user.user_id == "uid"
         path, request = client.calls[0]
@@ -2233,7 +2233,6 @@ def test_load_probe_http_protocol_and_outcomes(monkeypatch):
             ("baseline", "none", False),
             ("insight", "none", False),
         ]:
-            user.expect_analysis = True
             client.responses = [
                 Response(201, {"session_token": "processing"}),
                 Response(

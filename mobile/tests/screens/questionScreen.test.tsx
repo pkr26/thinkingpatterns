@@ -85,7 +85,7 @@ describe("QuestionScreen", () => {
     const root = await render(<QuestionScreen />);
     await flush();
     expect(textOf(root)).toContain("What took up most space in your mind today?");
-    expect(textOf(root)).toContain("For now, one question a day.");
+    expect(textOf(root)).toContain("Personal questions appear");
     expect(api.openProcessingSession).not.toHaveBeenCalled();
     // Settled first paint: no spinner, button shows Refresh.
     const { ActivityIndicator } = await import("react-native");
@@ -137,16 +137,15 @@ describe("QuestionScreen", () => {
     expectStyle(root, { color: "#eba49b" }); // error themed
   });
 
-  it("below the threshold shows TODAY'S question from the on-device pool — neutral, no key, no consent", async () => {
+  it("an empty journal shows today's question from the on-device pool without a processing session", async () => {
     await storage.removeItem(CONSENT_KEY); // even with no acknowledgment on record…
-    vi.mocked(api.insights).mockResolvedValue({ phase: "baseline", active_days: 4, days_remaining: 26 } as never);
+    vi.mocked(api.insights).mockResolvedValue({ phase: "baseline", active_days: 0, days_remaining: 1 } as never);
     const root = await render(<QuestionScreen />);
     await flush();
     // Day-one value: a real reflective question, rendered as a normal card.
     expect(textOf(root)).toContain("What took up most space in your mind today?");
-    expect(textOf(root)).toContain("For now, one question a day.");
-    expect(textOf(root)).toContain("your questions start coming from YOUR patterns.");
-    expect(textOf(root)).toContain("Day 4 of 30");
+    expect(textOf(root)).toContain("Personal questions appear");
+    expect(textOf(root)).toContain("when your entries support a pattern.");
     // Neutral: no alert role, no error color anywhere in the tree.
     expect(root.root.findAll((n) => n.props.accessibilityRole === "alert")).toHaveLength(0);
     const { allStyles } = await import("../helpers/rtr");
@@ -173,7 +172,7 @@ describe("QuestionScreen", () => {
     expect(textOf(root)).toContain("Can't reach the server right now");
     // The baseline program copy is NOT shown while the phase is assumed.
     expect(textOf(root)).not.toContain("After 30 days of writing");
-    expect(textOf(root)).not.toContain("nothing leaves this device for it.");
+    expect(textOf(root)).toContain("nothing leaves this device for it.");
     // No error surface at all: no alert role, no error color, no dialog.
     expect(root.root.findAll((n) => n.props.accessibilityRole === "alert")).toHaveLength(0);
     const { allStyles } = await import("../helpers/rtr");
@@ -210,8 +209,8 @@ describe("QuestionScreen", () => {
     await flush();
     expect(textOf(root)).toContain("What took up most space in your mind today?");
     expect(textOf(root)).not.toContain("Day NaN");
-    // Unknown total: the line falls back to the default threshold.
-    expect(textOf(root)).toContain("After 30 days of writing");
+    // An untrusted day count must never become a prediction.
+    expect(textOf(root)).toContain("Personal questions appear");
   });
 
   it("'Write about this' bridges the day-one question into the journal draft", async () => {
@@ -300,8 +299,8 @@ describe("QuestionScreen", () => {
     expect(await storage.getItem("@mindpattern/question_feedback.user-1")).toBeNull();
   });
 
-  it("on 404, opens the key-bearing session once and only on consent", async () => {
-    vi.mocked(api.insights).mockResolvedValue({ phase: "insight", active_days: 31, days_remaining: 0 } as never);
+  it("with one writing day, offers a local prompt before explicitly requested analysis", async () => {
+    vi.mocked(api.insights).mockResolvedValue({ phase: "insight", active_days: 1, days_remaining: 0 } as never);
     // 404 twice: the mount auto-load consumes the first (and stops at the
     // key-bearing step); the explicit press consumes the second before its
     // recompute path re-reads the stored question.
@@ -313,6 +312,7 @@ describe("QuestionScreen", () => {
 
     const root = await render(<QuestionScreen />);
     await flush();
+    expect(textOf(root)).toContain("Today's question comes from a small built-in set");
     expect(api.openProcessingSession).not.toHaveBeenCalled(); // the mount never ships the key
     await pressLabel(root, "Show today's question");
     await flush();

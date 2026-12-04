@@ -538,7 +538,7 @@ it.each(["2026-09-29", "2026-09-30", "2026-10-01", undefined])("compares first-s
   provider.decryptInsights.mockResolvedValueOnce({ state_seq: 7, stats: { patterns: [pattern("temporal", { first_seen: first })] } });
   const root = await chart();
   output(root, "review-date clinical delta and print provenance");
-  await press(root, "Mark reviewed (update the delta anchor)");
+  await press(root, "Mark reviewed");
   expect(window.sessionStorage.getItem(anchor)).toBe("2026-10-04");
   output(root, "clinician explicitly advances reviewed anchor");
 });
@@ -647,7 +647,7 @@ it.each(["ephemeral_pub","wrapped_key"] as const)("shows the authored missing-ke
 });
 
 it("does not decrypt a retained blob that the response identifies as outside the insight phase",async()=>{
- vi.mocked(api.patientInsights).mockResolvedValueOnce({...summary,phase:"baseline",days_remaining:12});const root=await chart();expect(textOf(root)).toContain("Still in the baseline phase — 12 active day(s) until patterns surface.");expect(textOf(root)).not.toContain("'work' concentrates");expect(provider.decryptInsights).not.toHaveBeenCalled();
+ vi.mocked(api.patientInsights).mockResolvedValueOnce({...summary,phase:"baseline",active_days:0,days_remaining:1});const root=await chart();expect(textOf(root)).toContain("No journal entries yet.");expect(textOf(root)).not.toContain("'work' concentrates");expect(provider.decryptInsights).not.toHaveBeenCalled();
 });
 
 it("does not retry a non-conflict HTTP status merely because its error code mentions a collection conflict",async()=>{
