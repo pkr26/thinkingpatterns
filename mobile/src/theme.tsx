@@ -1,47 +1,38 @@
 /**
- * The Fathom design system: one palette (dark is the default, light
- * follows the OS), plus the spacing / typography / radius scales every
- * screen is built from. No screen may hardcode a hex literal — if a color
- * is needed, it belongs here with its contrast checked.
+ * The Fathom design system: one palette (dark is the default, light follows the OS), plus the
+ * spacing / typography / radius scales every screen is built from. No screen may hardcode a hex
+ * literal — if a color is needed, it belongs here with its contrast checked.
  *
- * 2026-10-02 palette wave: both variants are the patient web app's tokens
- * ported verbatim (web/public/app.css) — warm charcoal + sage dark, warm
- * paper + sage light — so the phone, the web client, and the therapist
+ * Both variants are the patient web app's tokens ported verbatim (web/public/app.css) — warm
+ * charcoal + sage dark, warm paper + sage light — so the phone, the web client, and the therapist
  * portal speak one visual language.
  *
- * Contrast commitments (WCAG AA, 4.5:1 for normal text; computed with the
- * sRGB relative-luminance formula and pinned by tests/theme.test.tsx —
- * every ratio below was recomputed for this palette):
+ * Contrast commitments (WCAG AA, 4.5:1 for normal text; computed with the sRGB relative-luminance
+ * formula and pinned by tests/theme.test.tsx — every ratio below was recomputed for this palette):
  *
- *  dark.muted   #a29a8c — 5.96:1 on bg #211e1a, 5.40:1 on card #2a2620,
- *               5.83:1 on cardDeep #232019
- *  dark.onPrimary #1e1c17 on primary #a9cba4 — 9.54:1; on danger
- *               #d98a80 — 6.40:1 (the dark theme INVERTS: light sage and
- *               coral fills carry a near-black label, the web dark
- *               pattern; the light theme keeps white on dark fills)
- *  dark.accent  #b6a9e3 — 7.72:1 on bg, 7.00:1 on card, 7.56:1 on helpBg
- *               #1c1915 (the web app's lavender quiet-cue family)
- *  dark.body    #cfc7ba — 9.90:1 on bg, 8.97:1 on card
- *  dark.error   #eba49b — 8.15:1 on bg
- *  light.muted  #6f675c — 5.52:1 on card, 5.12:1 on bg #f8f5ef
- *  light.onPrimary #ffffff on primary #5a7d5e — 4.64:1; on danger
- *               #b3554e — 4.85:1
- *  light.accent #5d4f9e — 6.77:1 on card, 6.27:1 on bg, 6.00:1 on
- *               helpBg #f3eee4 (the web light theme's accent-STRONG —
- *               the text-grade form; the base #7465b7 misses AA on the
- *               help surface at 4.31:1)
+ * dark.muted #a29a8c — 5.96:1 on bg #211e1a, 5.40:1 on card #2a2620, 5.83:1 on cardDeep #232019
+ * dark.onPrimary #1e1c17 on primary #a9cba4 — 9.54:1; on danger #d98a80 — 6.40:1 (the dark theme
+ * INVERTS: light sage and coral fills carry a near-black label, the web dark pattern; the light
+ * theme keeps white on dark fills) dark.accent #b6a9e3 — 7.72:1 on bg, 7.00:1 on card, 7.56:1 on
+ * helpBg #1c1915 (the web app's lavender quiet-cue family) dark.body #cfc7ba — 9.90:1 on bg, 8.97:1
+ * on card dark.error #eba49b — 8.15:1 on bg light.muted #6f675c — 5.52:1 on card, 5.12:1 on bg
+ * #f8f5ef light.onPrimary #ffffff on primary #5a7d5e — 4.64:1; on danger #b3554e — 4.85:1
+ * light.accent #5d4f9e — 6.77:1 on card, 6.27:1 on bg, 6.00:1 on helpBg #f3eee4 (the web light
+ * theme's accent-STRONG — the text-grade form; the base #7465b7 misses AA on the help surface at
+ * 4.31:1)
  *
- * Tone: the palette stays flat and calm on purpose — no gradients, no
- * celebration colors; the one loud accent is reserved for crisis help.
+ * Tone: the palette stays flat and calm on purpose — no gradients, no celebration colors; the one
+ * loud accent is reserved for crisis help.
  */
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useColorScheme } from "react-native";
 import { useLocale } from "./strings";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-/** User theme preference (2026-09-17): "system" follows the OS, "dark" and
- *  "light" pin the palette. Persisted per device (non-sensitive), loaded
- *  once by the provider in App.tsx. */
+/**
+ * User theme preference: "system" follows the OS, "dark" and "light" pin the palette. Persisted per
+ * device (non-sensitive), loaded once by the provider in App.tsx.
+ */
 export type ThemeMode = "system" | "dark" | "light";
 
 const THEME_STORAGE_KEY = "@mindpattern/theme.mode";

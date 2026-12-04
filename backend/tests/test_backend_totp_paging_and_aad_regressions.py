@@ -92,14 +92,8 @@ def _note_aad(therapist: TherapistEmulator, patient: ClientEmulator) -> bytes:
     return crypto.build_aad("note", therapist.user_id or "", patient.user_id or "", "r4pin-n1")
 
 
-# ===========================================================================
-# U. TOTP second factor — the two replay fences the lifecycle ladder missed
-# ===========================================================================
-
-
 async def test_totp_enable_consumes_its_timestep(client, monkeypatch):
-    """U7: confirming enrollment presents a code to the server; that exact
-    code must not immediately log in (the enable consumes the timestep)."""
+    """Reject the enrollment confirmation code if it is immediately reused for login."""
     th = TherapistEmulator("r4-u7-dr", "deep-password", auto_enroll_mfa=False)
     await th.register(client)
     secret = await _totp_setup(client, th)
@@ -132,8 +126,7 @@ async def test_totp_enable_consumes_its_timestep(client, monkeypatch):
 
 
 async def test_totp_disable_refuses_the_code_that_just_logged_in(client, monkeypatch):
-    """U8: the disable fence is strictly-greater too — the code that just
-    authenticated a login must not also strip the factor."""
+    """A code consumed by login cannot also disable TOTP."""
     th = TherapistEmulator("r4-u8-dr", "deep-password", auto_enroll_mfa=False)
     await th.register(client)
     secret = await _totp_setup(client, th)
@@ -177,14 +170,8 @@ async def test_totp_disable_refuses_the_code_that_just_logged_in(client, monkeyp
     assert disable.status_code == 204, disable.text
 
 
-# ===========================================================================
-# V. measures — quota, fail-closed guards, and the two drift fences
-# ===========================================================================
-
-
 async def test_measure_quota_is_enforced_at_the_boundary(client, monkeypatch):
-    """V1: the per-account measure count cap must 413 (constant shrunk so
-    the boundary is reachable without two thousand inserts)."""
+    """Exercise the per-account measure limit using a smaller fixture cap."""
     monkeypatch.setattr(measures_api, "MAX_MEASURES_PER_USER", 2)
     emu = ClientEmulator("r4-v1", "deep-password")
     await emu.register(client)
@@ -208,8 +195,7 @@ async def test_measure_quota_is_enforced_at_the_boundary(client, monkeypatch):
 
 
 async def test_measure_create_fails_closed_when_revision_cannot_advance(client, app):
-    """V8: a create whose marker UPDATE hits 0 rows must 503 and store
-    nothing — an unmarked mutation would drift every continuation."""
+    """Roll back the new measure when its revision update affects no rows."""
     emu = ClientEmulator("r4-v8", "deep-password")
     await emu.register(client)
     await emu.backdate_account(client, days=10)
@@ -233,8 +219,7 @@ async def test_measure_create_fails_closed_when_revision_cannot_advance(client, 
 
 
 async def test_measure_page_fails_closed_when_the_collection_moves_mid_read(client, monkeypatch):
-    """V9: the FINAL revision re-read must turn a mid-read create into 409
-    collection_changed, never a silently shifted page."""
+    """Detect a concurrent create during a read by checking the revision before returning."""
     emu = ClientEmulator("r4-v9", "deep-password")
     await emu.register(client)
     await emu.backdate_account(client, days=10)
@@ -258,7 +243,7 @@ async def test_measure_page_fails_closed_when_the_collection_moves_mid_read(clie
 
 
 async def test_therapist_measure_mirror_fails_closed_when_the_collection_moves(client, monkeypatch):
-    """V11: the therapist mirror carries the same final-drift fence."""
+    """Apply the final revision check to the therapist's view."""
     from app.api import therapist as therapist_api
 
     patient = ClientEmulator("r4-v11-p", "deep-password")
@@ -288,8 +273,7 @@ async def test_therapist_measure_mirror_fails_closed_when_the_collection_moves(c
 async def test_therapist_measure_mirror_enforces_the_byte_budget_post_fetch(
     client, app, monkeypatch
 ):
-    """V12: the post-fetch byte sanity is the defense against metadata and
-    ORM blob sizes disagreeing (dialect drift, mid-read divergence)."""
+    """Compare loaded ciphertext sizes with the page budget after the metadata read."""
     from app.api import therapist as therapist_api
 
     patient = ClientEmulator("r4-v12-p", "deep-password")
@@ -323,15 +307,8 @@ async def test_therapist_measure_mirror_enforces_the_byte_budget_post_fetch(
     assert served.json()["code"] == "collection_changed"
 
 
-# ===========================================================================
-# W. note history — scoping, order, and the page ceiling
-# ===========================================================================
-
-
 async def test_note_revisions_read_is_therapist_scoped(client, app):
-    """W7: a revision row bearing a foreign therapist_id (impossible via
-    the API — written from the note owner's session — but seeded here as
-    defense-in-depth) must not surface in another therapist's read."""
+    """Reject note revisions that belong to another therapist."""
     therapist, patient, note = await _shared_note(client, "v1 text")
     updated = await client.patch(
         f"/api/therapist/notes/{note['id']}",
@@ -367,8 +344,7 @@ async def test_note_revisions_read_is_therapist_scoped(client, app):
 
 
 async def test_note_revisions_arrive_newest_first(client):
-    """W8: after two edits the history is [v2, v1] — the most recently
-    superseded text leads the timeline."""
+    """Return the most recently superseded note first."""
     therapist, patient, note = await _shared_note(client, "v1 text")
     # Item 15: sequential edits ride the version the previous response
     # returned (1 -> 2 -> 3).
@@ -399,7 +375,7 @@ async def test_note_revisions_arrive_newest_first(client):
 
 
 async def test_note_revisions_page_ceiling_is_two_hundred(client):
-    """W9: the history read is count-bounded — limit=201 is a 422."""
+    """Reject history page limits above 200."""
     therapist, _patient, note = await _shared_note(client, "ceiling text")
     refused = await client.get(
         f"/api/therapist/notes/{note['id']}/revisions",
@@ -415,15 +391,8 @@ async def test_note_revisions_page_ceiling_is_two_hundred(client):
     assert ok.status_code == 200, ok.text
 
 
-# ===========================================================================
-# X. entry content versioning — the AAD byte contract
-# ===========================================================================
-
-
 def test_entry_aad_v2_binds_the_content_version():
-    """X4: the v2 AAD is build_aad(entry, user, id, str(version)) — the
-    cross-platform byte contract, constructed independently here the way
-    mobile and the portal construct it."""
+    """Bind v2 entry ciphertext to the string form of the content version."""
     user_id, client_entry_id = "r4-x4-user", "r4-x4-entry"
     key = bytearray(os.urandom(32))
     plain = b'{"text": "v2 payload"}'
@@ -437,16 +406,14 @@ def test_entry_aad_v2_binds_the_content_version():
 
 
 def test_rekey_re_encrypts_under_the_v2_aad():
-    """X5: rekey must UPGRADE the generation — the output authenticates
-    only under the v2 AAD of the row's content_version, never v1."""
+    """Require the rekeyed ciphertext to authenticate with its new v2 associated data."""
     user_id, client_entry_id = "r4-x5-user", "r4-x5-entry"
     old_key = bytearray(os.urandom(32))
     new_key = bytearray(os.urandom(32))
     plain = b'{"text": "rekey me"}'
 
     v2_blob = crypto.encrypt(old_key, plain, crypto.entry_aad_v2(user_id, client_entry_id, 2))
-    # 2026-09-26 audit item 11: the batch worker now returns
-    # (rows-to-rewrite, already-new-key count) for the resumable journal.
+    # The worker returns both the rows to rewrite and the count already using the new key.
     out, already = insights_api._rekey_entry_batch(
         old_key, new_key, [("r4-x5-row", client_entry_id, 2, v2_blob)], user_id
     )
@@ -476,35 +443,24 @@ def test_rekey_re_encrypts_under_the_v2_aad():
     assert (out, already) == ([], 1)
 
 
-# ===========================================================================
-# Y. time-of-day evidence bars and the language floor
-# ===========================================================================
-
-
 def test_temporal_narrowing_needs_three_tod_entries():
-    """Y2: two tod-bearing entries on the weekday do not license "Sunday
-    evening" — the N>=3 evidence bar holds."""
+    """Two observations on a weekday cannot satisfy the three-observation time-of-day
+    threshold.
+    """
     cards = tod_surfaced(["evening", "evening"] + [None] * 7)
     assert cards, "the weekday temporal card must still surface"
     assert "time_of_day" not in cards[0].detail
 
 
 def test_temporal_narrowing_includes_the_exact_dominance_bar():
-    """Y4: 7-of-10 evening (exactly 0.7) narrows — the comparison is
-    inclusive at the bar."""
+    """Treat seven evening observations out of ten as meeting the 70% threshold."""
     cards = tod_surfaced(["evening"] * 7 + ["morning"] * 2)
     assert cards, "the weekday temporal card must still surface"
     assert cards[0].detail["time_of_day"] == "evening"
 
 
 def test_short_corpora_use_the_detection_share_rule():
-    """Y8 (recalibrated 2026-09-26, statistical-review item 9): short
-    windows no longer default to English — they apply the SAME detection
-    share rule as full windows. A genuine Spanish corpus, even four
-    sentences below the historical token floor, reads honestly as 'es'
-    (the Spanish theme lexicon is the correct engine for it); Latin-script
-    text that clears NEITHER detection floor reads 'other' and keeps the
-    historical suppressions (no English-lexicon scoring from noise)."""
+    """Apply the recognized-token share rule to short windows."""
     entries = [JournalEntry(WORK_ES, day) for day in es_consecutive(date(2026, 9, 1), 4)]
     result = brain.update(brain.load_state(None), entries, date(2026, 9, 5))
     assert result.stats["language"] == "es"
@@ -527,14 +483,8 @@ def test_short_corpora_use_the_detection_share_rule():
     assert verdict.stats["language"] == "other"
 
 
-# ===========================================================================
-# Z. audit trail pagination/scoping and the rotation lifecycle recheck
-# ===========================================================================
-
-
 async def test_access_log_cursor_tiebreaks_on_id_within_one_timestamp(client, app):
-    """Z3: rows sharing one timestamp are ordered by id — the cursor must
-    hand back the tie row, not skip past it."""
+    """Use the row ID to page deterministically across equal timestamps."""
     emu = ClientEmulator("r4-z3", "deep-password")
     await emu.register(client)
     # Registration now emits the durable ``account_created`` genesis event.
@@ -542,10 +492,8 @@ async def test_access_log_cursor_tiebreaks_on_id_within_one_timestamp(client, ap
     # lands between the two rows whose id tiebreak behavior this pin exercises.
     at = datetime.now(timezone.utc) + timedelta(seconds=1)
     async with app.state.sessionmaker() as session:
-        # 2026-09-26 audit item 16: seed through the chained append (raw
-        # AccessLog inserts can no longer satisfy the per-patient unique
-        # chain_seq). 32-hex ids keep the tie-break deterministic — a lower
-        # id first within one timestamp.
+        # Use the chained append so the fixture includes valid sequence and integrity
+        # fields.
         from app.api._audit import append_access_log
 
         await append_access_log(
@@ -584,8 +532,7 @@ async def test_access_log_cursor_tiebreaks_on_id_within_one_timestamp(client, ap
 
 
 async def test_therapist_access_log_is_actor_scoped(client, app):
-    """Z4: one therapist's action history contains only their own actions
-    — another therapist's audited read must not leak into the page."""
+    """Return only actions performed by the requesting therapist."""
     patient_a = ClientEmulator("r4-z4-pa", "deep-password")
     patient_b = ClientEmulator("r4-z4-pb", "deep-password")
     await patient_a.register(client)
@@ -627,9 +574,7 @@ async def test_therapist_access_log_is_actor_scoped(client, app):
 
 
 async def test_wrap_key_rotation_refuses_deactivated_accounts(client, app):
-    """Z6: the under-lock recheck is defense-in-depth — require_user 401s
-    deactivated accounts at the door, so this drives the handler directly
-    with a deactivated user object (the round-3 O2 pattern)."""
+    """Re-check account status under the wrap-key lock."""
     from fastapi import HTTPException
 
     emu = TherapistEmulator("r4-z6-dr", "deep-password")

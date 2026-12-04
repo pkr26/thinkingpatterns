@@ -1,24 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Interaction-layer regression tests (hardening 2026-09-26 ii). The
- * redesign shipped Dialog/MoreMenu/SegmentedControl/scales/toasts with
- * no behavioral pins — this suite holds the exact contracts the audit
- * found breakable, under a REAL DOM where focus and key events behave
- * like the browser (react-test-renderer cannot express them):
- *
- *  - Dialog: focus moves in, Tab wraps both ways, Escape closes, focus
- *    RESTORES to the trigger — including when the parent re-renders with
- *    a new inline onClose identity (the exact regression that used to
- *    tear the trap down mid-dialog).
- *  - MoreMenu: opening focuses the first item, arrows roam, Escape
- *    returns focus to the trigger.
- *  - SegmentedControl: roving tabindex + ArrowRight/Left selection
- *    (what role=radiogroup promises).
- *  - DotScale/BarScale/MoodScale: accessible names and selection
- *    feedback (check badge) — never color-only.
- *  - ToastHost: the live region stays mounted when empty.
- *  - Crisis SMS link: `?body=` everywhere except legacy iOS (`&body=`).
- */
 import { act, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -66,7 +46,7 @@ const options5 = [
   { value: 1, labelKey: "entry.moodLight" },
 ] as const;
 
-/* ------------------------------------------------------------------ dialog */
+/* dialog */
 
 describe("Dialog focus management", () => {
   it("closes safely when the previous focused element belongs to SVG", () => {
@@ -234,7 +214,7 @@ describe("Dialog focus management", () => {
   });
 });
 
-/* --------------------------------------------------------------- more menu */
+/* more menu */
 
 describe("MoreMenu keyboard pattern", () => {
   const items = [
@@ -327,7 +307,7 @@ describe("MoreMenu keyboard pattern", () => {
   });
 });
 
-/* -------------------------------------------------------- segmented control */
+/* segmented control */
 
 describe("SegmentedControl radio keyboard pattern", () => {
   const options = [
@@ -376,7 +356,7 @@ describe("SegmentedControl radio keyboard pattern", () => {
   });
 });
 
-/* ------------------------------------------------------------ check-in scales */
+/* check-in scales */
 
 describe("check-in scales", () => {
   it("DotScale announces '{n} — {label}', not concatenated spans", () => {
@@ -415,7 +395,7 @@ describe("check-in scales", () => {
   });
 });
 
-/* ------------------------------------------------------------------ toasts */
+/* toasts */
 
 describe("ToastHost live region", () => {
   it("stays mounted (announceable) when there are no toasts", () => {
@@ -432,7 +412,7 @@ describe("ToastHost live region", () => {
   });
 });
 
-/* -------------------------------------------------------------- crisis SMS */
+/* crisis SMS */
 
 describe("crisisSmsLink platform dialect", () => {
   it("uses RFC 5724 ?body= by default", () => {

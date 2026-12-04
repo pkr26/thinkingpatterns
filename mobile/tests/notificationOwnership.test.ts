@@ -1,5 +1,5 @@
 import { runTestControl } from "./helpers/testControl";
-/** MOB-02: real reconciliation/native adapter with controlled native completion order. */
+/** Control native completion order while using the notification reconciliation adapter. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 import {

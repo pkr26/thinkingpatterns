@@ -30,8 +30,8 @@ vi.mock("../src/api", async (importOriginal) => {
       patients: vi.fn(async () => []),
       patientInsights: vi.fn(async () => ({
         phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "BLOB==",
-        // 2026-09-26 audit L: the echoed generation now travels with every
-        // insights summary; the default payload below decrypts to seq 7.
+        // The echoed generation now travels with every insights summary; the default payload below
+        // decrypts to seq 7.
         state_seq: 7,
       })),
       patientEntries: vi.fn(async () => ({ entries: [], nextOffset: null })),
@@ -55,8 +55,8 @@ vi.mock("../src/crypto", async (importOriginal) => {
   return {
     ...actual,
     deriveMasterKey: vi.fn(async () => new Uint8Array(32)),
-    // Audit fix P-1 (2026-09-20): the verifier is raw bytes (base64 derived
-    // only at the send); key generation returns the sealed blob directly.
+    // The verifier is raw bytes (base64 derived only at the send); key generation returns the
+    // sealed blob directly.
     derivePortalKeys: vi.fn(async () => ({
       authKey: new Uint8Array(32),
       wrapKek: new Uint8Array(32),
@@ -76,7 +76,7 @@ vi.mock("../src/crypto", async (importOriginal) => {
     decryptCaseloadSummary: vi.fn(async () => null),
     decryptMeasure: vi.fn(async () => null),
     decryptInsights: vi.fn(async () => ({
-      // 2026-09-26 audit L: matches the default patientInsights echo above.
+      // Matches the default patientInsights echo above.
       state_seq: 7,
       stats: {
         patterns: [

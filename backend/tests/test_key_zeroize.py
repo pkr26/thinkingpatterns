@@ -1,12 +1,4 @@
-"""Data-key upload zeroization pins (2026-09-19 remediation).
-
-The audit finding: POST /processing/sessions held the uploaded data key as
-immutable ``bytes`` for the whole request — the one holder of key material
-outside the enclave's scrubbed-buffer discipline, lingering until GC where
-a crash dump could recover the raw journal key. The endpoint now holds a
-bytearray and scrubs it on every exit path. These tests pin that contract
-by capturing the very buffer the endpoint passes into the keystore.
-"""
+"""Check when uploaded data-key buffers are cleared."""
 
 from __future__ import annotations
 

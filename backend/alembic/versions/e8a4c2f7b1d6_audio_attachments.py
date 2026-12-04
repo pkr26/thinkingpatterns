@@ -1,18 +1,5 @@
-"""Voice attachments (docs/plans/voice-plan.md P2, 2026-09-29): audio_attachments
-table + consents.share_voice.
-
-audio_attachments stores OPAQUE client-side ciphertext for kept voice
-recordings in object storage (S3 / dev local-dir); the server holds only
-metadata. One attachment per (user, client_entry_id); expires_at carries
-the 30-day retention (swept periodically, checked lazily per fetch).
-
-consents.share_voice is the patient-toggled, default-false grant letting
-the therapist fetch those recordings; the audio route hard-enforces it
-and audit-logs every access.
-
-Schema parity with app.models (the L-33 rule): server_defaults mirror the
-model columns so a fresh create_all schema and an upgraded one define the
-same tables.
+"""Track encrypted recording objects and the per-grant permission to share them. Existing
+grants begin with voice sharing disabled.
 
 Revision ID: e8a4c2f7b1d6
 Revises: c3e7f1a9d2b4

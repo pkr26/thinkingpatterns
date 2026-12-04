@@ -1,18 +1,4 @@
-"""2026-09-26 audit remediation pins (the items this round introduced).
-
-Covers the NEW branches end to end: the /metrics limiter, the sliding
-window's no-2x-burst contract at the HTTP layer (already unit-pinned in
-test_hardening — here via the live middleware path), socketless-identity
-refusal, the live middleware settings accessor, Vary: Origin on mirrored
-responses, the body-buffer memory budget, sharded overflow locks, the
-TOTP atomic fence under concurrency, note optimistic concurrency
-(version_required / version_conflict / version advance), the access-log
-hash chain (tamper detection, pruned prefix, survival past account
-deletion), hard-deletion terminal audit rows, access-log cursor
-validation, revoked-history audit durability, the deactivated-patient
-gate, the verifier-gated measure correction delete, and the DELETE
-revision-echo headers.
-"""
+"""Test request limits, audit-chain integrity, credential checks and deployment configuration."""
 
 from __future__ import annotations
 
@@ -37,9 +23,6 @@ from app.models import AccessLog, AuditChainState, User, utcnow
 from tests.helpers import ClientEmulator, TherapistEmulator
 
 TODAY = date.today()
-
-
-# --- helpers ---------------------------------------------------------------------------
 
 
 async def _measure(client, emu: ClientEmulator, mid: str) -> dict:
@@ -75,9 +58,6 @@ async def _shared_pair(client, label: str) -> tuple[TherapistEmulator, ClientEmu
     return therapist, patient
 
 
-# --- item 1: /metrics joins the ops limiter --------------------------------------------
-
-
 async def test_metrics_endpoint_is_rate_limited(client, settings):
     settings.ops_rate_limit = 3
     settings.environment = "development"  # /metrics exists without a token
@@ -86,9 +66,6 @@ async def test_metrics_endpoint_is_rate_limited(client, settings):
     # bounds a flood: the first three pass, everything after 429s.
     assert statuses[:3] == [200, 200, 200]
     assert statuses[3:] == [429, 429]
-
-
-# --- item 4: garbage bool env values refuse to boot (both parsers) ---------------------
 
 
 def test_optional_bool_env_rejects_garbage(monkeypatch):
@@ -103,9 +80,6 @@ def test_optional_bool_env_rejects_garbage(monkeypatch):
     monkeypatch.setenv("MINDPATTERN_REM_OPT_BOOL", "ture")
     with pytest.raises(ValueError, match="is not a boolean"):
         _optional_bool_env("MINDPATTERN_REM_OPT_BOOL")
-
-
-# --- infra wave (2026-09-26): secrets resolve from mounted files -----------------------
 
 
 def test_secret_env_prefers_the_env_var_then_the_file(monkeypatch, tmp_path):
@@ -157,9 +131,6 @@ def test_settings_token_secret_reads_the_file_form(monkeypatch, tmp_path):
     assert settings.token_secret == "x" * 48
 
 
-# --- item 5: a peer-less transport is refused, never bucketed together -----------------
-
-
 async def test_rate_limit_check_refuses_requests_without_a_client_identity(settings):
     from types import SimpleNamespace
 
@@ -192,9 +163,6 @@ async def test_scope_without_peer_has_no_identity():
     assert client_key_from_scope({"type": "http", "path": "/", "client": ("10.0.0.9", 1)}) == (
         "10.0.0.9"
     )
-
-
-# --- item 6: the middleware's limits follow live settings swaps ------------------------
 
 
 async def test_middleware_body_cap_follows_a_runtime_settings_swap(settings):
@@ -246,9 +214,6 @@ async def test_middleware_rate_limits_follow_a_runtime_settings_swap(settings):
             assert second.json()["code"] == "rate_limited"
 
 
-# --- item 8: Vary: Origin on the mirrored short-circuit responses ----------------------
-
-
 async def test_mirrored_cors_responses_carry_vary_origin(settings):
     settings.cors_origins = ["https://portal.example"]
     application = create_app(settings)
@@ -278,14 +243,9 @@ async def test_mirrored_cors_responses_carry_vary_origin(settings):
             assert "Origin" in foreign.headers.get("vary", "")
 
 
-# --- item 9: the edge body-buffer memory budget is validated at boot --------------------
-
-
 def test_body_buffer_budget_refuses_oversized_combinations():
-    # 64 MiB x 100 concurrent = 6.4 GiB of edge buffers — far past the
-    # documented 512 MiB budget; boot must refuse with the arithmetic.
-    # VOICE_PLAN (2026-09-29): the budget is judged on the LARGER of the
-    # ordinary and audio route caps, so the message names the max().
+    # The body-buffer budget must accommodate the larger of the voice and standard request
+    # limits across all concurrent requests.
     with pytest.raises(
         RuntimeError,
         match=r"max\(max_body_bytes, audio_max_body_bytes\) \* body_buffer_concurrency",
@@ -294,7 +254,7 @@ def test_body_buffer_budget_refuses_oversized_combinations():
             environment="development",
             token_secret="test-secret-not-for-production",
             max_body_bytes=64 * 1024 * 1024,
-            analysis_blob_budget=64 * 1024 * 1024,  # satisfy the A-8 floor first
+            analysis_blob_budget=64 * 1024 * 1024,  # Satisfy the minimum configuration first.
             body_buffer_concurrency=100,
         )
     with pytest.raises(RuntimeError, match="body_buffer_concurrency must be"):
@@ -308,9 +268,6 @@ def test_body_buffer_budget_refuses_oversized_combinations():
     ok = Settings(environment="development", token_secret="test-secret-not-for-production")
     assert ok.body_buffer_concurrency == 100
     assert ok.max_body_bytes * ok.body_buffer_concurrency <= 512 * 1024 * 1024
-
-
-# --- item 7: overflow shards remove the global serialization cliff ---------------------
 
 
 async def test_overflow_keys_in_different_shards_do_not_serialize():
@@ -356,16 +313,10 @@ async def test_overflow_keys_in_different_shards_do_not_serialize():
     assert locks.total_overflow_refs() == 0
 
 
-# --- item 10: the atomic TOTP fence under concurrent same-code logins -------------------
-
-
 async def test_concurrent_totp_logins_resolve_to_exactly_one_winner(client, monkeypatch):
     from tests.helpers import install_totp_clock
 
-    # Fake totp clock (2026-09-26 test-infrastructure audit, item 1): the
-    # endpoint ladder reads time through app.security.totp's module-global
-    # ``time``, so timestep crossings are deterministic advances — the old
-    # cross-module helper slept a real ~30s boundary.
+    # Freeze the verifier clock so concurrent requests use the same TOTP window.
     clock = install_totp_clock(monkeypatch)
     therapist = TherapistEmulator("fence-th", "deep-password")
     await therapist.register(client)
@@ -392,9 +343,6 @@ async def test_concurrent_totp_logins_resolve_to_exactly_one_winner(client, monk
     assert outcomes == [200, 401]
     loser = second if second.status_code == 401 else first
     assert loser.json()["code"] in ("totp_code_invalid", "rate_limited")
-
-
-# --- item 15: note optimistic concurrency ----------------------------------------------
 
 
 async def test_note_patch_without_base_version_is_rejected(client):
@@ -531,9 +479,6 @@ async def test_note_patch_re_fetch_under_the_chart_lock_sees_the_committed_versi
     )
     assert stale.status_code == 409
     assert stale.json()["code"] == "version_conflict"
-
-
-# --- item 16: the access-log forward hash chain -----------------------------------------
 
 
 async def test_access_log_chain_verifies_and_detects_tampering(client, app):
@@ -688,9 +633,6 @@ async def _shared_pair_therapist_only(
     return await _shared_pair(client, label)
 
 
-# --- item 17: terminal account_deleted audit rows survive the cascade --------------------
-
-
 async def test_patient_hard_deletion_writes_a_surviving_terminal_audit_row(client, app):
     patient = ClientEmulator("del-audit", "deep-password")
     await patient.register(client)
@@ -733,9 +675,6 @@ async def test_therapist_deletion_writes_the_same_terminal_row(client, app):
     assert "account_deleted" in actions
 
 
-# --- item 18: access-log cursors must be tz-aware ISO + 32-hex ---------------------------
-
-
 @pytest.mark.parametrize(
     "bad_cursor",
     [
@@ -766,9 +705,6 @@ async def test_therapist_access_log_rejects_a_naive_cursor(client):
     )
     assert response.status_code == 422
     assert response.json()["code"] == "validation_error"
-
-
-# --- item 19: revoked-history audit rows survive a failure in the active pass -------------
 
 
 async def test_revoked_history_audit_rows_survive_a_later_exception(client, app, monkeypatch):
@@ -834,9 +770,6 @@ async def _consent_id(client, therapist: TherapistEmulator, patient: ClientEmula
     raise AssertionError("consent row not found")
 
 
-# --- item 20: a deactivated patient account loses therapist access -----------------------
-
-
 async def test_deactivated_patient_is_invisible_to_therapist_reads(client, app):
     therapist, patient = await _shared_pair(client, "inactive")
     async with app.state.sessionmaker() as session:
@@ -857,9 +790,6 @@ async def test_deactivated_patient_is_invisible_to_therapist_reads(client, app):
     listed = await client.get("/api/therapist/patients", headers=therapist.headers)
     assert listed.status_code == 409
     assert listed.json()["code"] == "collection_changed"
-
-
-# --- item 21: the verifier-gated measure correction delete ------------------------------
 
 
 async def test_measure_delete_full_ladder(client, app):
@@ -931,9 +861,6 @@ async def test_measure_delete_full_ladder(client, app):
     assert rows[0].entry_hash is not None
 
 
-# --- item 23: DELETE echoes the collection revision --------------------------------------
-
-
 async def test_entry_delete_echoes_the_new_entries_revision(client):
     patient = ClientEmulator("edel", "deep-password")
     await patient.register(client)
@@ -946,9 +873,6 @@ async def test_entry_delete_echoes_the_new_entries_revision(client):
     # The 204 carries the post-delete snapshot marker: a paged-sync client
     # resumes from this response alone, without an extra GET.
     assert int(gone.headers["X-Entries-Revision"]) == before + 1
-
-
-# --- item 13: local-recompute reports the threshold honestly -----------------------------
 
 
 async def test_local_recompute_reports_the_real_phase_and_counts(client):

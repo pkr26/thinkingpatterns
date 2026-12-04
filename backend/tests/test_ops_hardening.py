@@ -1,10 +1,4 @@
-"""Ops hardening regression pins (metrics, byte budget, retention, guards).
-
-Pins from the 2026-09-17 ops hardening wave and its round-B follow-up
-(live metrics token, constant-time compare, retention sweep), plus the
-cross-host boot guard. If one starts failing, an operational safety fix
-regressed -- treat it as a release blocker.
-"""
+"""Test metrics authentication, request byte budgets, retention and deployment checks."""
 
 from __future__ import annotations
 
@@ -27,19 +21,9 @@ from app.models import AccessLog, AuditChainState, Entry, new_id, utcnow
 from app.security import crypto
 from tests.helpers import ClientEmulator, TherapistEmulator
 
-# ---------------------------------------------------------------------------
-# Pins from test_ops_hardening_2026_09_17.py (renamed in the 2026-09-20 production
-# cleanup; see git history for the original file).
-# ---------------------------------------------------------------------------
-# Clock-anchored (independent audit 2026-09-27): the entry API validates
-# against the server's UTC today minus a 1-day grace; a fixed date ages
-# out at UTC midnight. Engine math here is date-agnostic.
+# Set fixture dates relative to the server's UTC date so backdating checks remain
+# meaningful.
 TODAY = datetime.now(timezone.utc).date()
-
-
-# ---------------------------------------------------------------------------
-# 1. Metrics registry + endpoint
-# ---------------------------------------------------------------------------
 
 
 class TestMetricsRegistry:
@@ -146,11 +130,6 @@ async def test_recompute_records_duration_and_429s_are_visible(client, settings)
     assert _family(text2, "4xx") > _family(text, "4xx"), "429s must be visible in metrics"
 
 
-# ---------------------------------------------------------------------------
-# 2. Analysis blob budget
-# ---------------------------------------------------------------------------
-
-
 async def test_load_rows_respects_the_byte_budget(client, app, settings):
     emu = ClientEmulator("budgetuser", "p")
     await emu.register(client)
@@ -200,11 +179,6 @@ async def test_tiny_budget_still_recomputes(client, settings, monkeypatch):
     body = await emu.recompute(client)
     assert body["phase"] in ("baseline", "insight")
     assert body["analyzer"] == "brain"
-
-
-# ---------------------------------------------------------------------------
-# 3. Cross-host boot guard
-# ---------------------------------------------------------------------------
 
 
 async def test_cross_host_guard_skips_non_postgres():
@@ -282,23 +256,8 @@ async def test_cross_host_guard_refuses_when_lock_taken():
         await _acquire_cross_host_guard(TakenEngine())
 
 
-# ---------------------------------------------------------------------------
-# Pins from test_ops_fixes_2026_09_17b.py (renamed in the 2026-09-20 production
-# cleanup; see git history for the original file).
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# 1-2. /metrics token: live settings + constant-time compare
-# ---------------------------------------------------------------------------
-
-
 def test_edge_rate_table_covers_all_three_ops_routes(app):
-    """Re-audit (2026-09-27): _rate_limit_rules(app) is evaluated EAGERLY at
-    HardeningMiddleware registration, so every route whose bucket the edge
-    malformed-body counter must mirror has to exist BEFORE that call. The
-    three ops routes used to be registered after it and were silently
-    missing from the edge table. Pin the built table's contents, not the
-    registration order: each ops path must appear with its ops-health
-    bucket check attached."""
+    """Build the edge rate-limit table when middleware is initialized."""
     hardening = next(m for m in app.user_middleware if m.cls.__name__ == "HardeningMiddleware")
     rules = hardening.kwargs["rate_limit_rules"]
     covered: set[str] = set()
@@ -358,11 +317,6 @@ async def test_metrics_token_comparison_is_constant_time(monkeypatch):
         pair for pair in seen if isinstance(pair[0], bytes) and isinstance(pair[1], bytes)
     ]
     assert byte_pairs, "the /metrics token check must call hmac.compare_digest on bytes"
-
-
-# ---------------------------------------------------------------------------
-# 3. access_log retention sweep
-# ---------------------------------------------------------------------------
 
 
 async def test_sweep_task_is_created_and_cancelled_with_the_lifespan(settings):

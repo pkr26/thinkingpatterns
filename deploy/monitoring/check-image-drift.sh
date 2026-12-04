@@ -1,43 +1,7 @@
 #!/usr/bin/env bash
-# Digest-drift gate for every pinned image in the compose contracts, the
-# CI workflows, the Dockerfiles, and the shell scripts.
-#
-# WHY (2026-09-26 infra audit): dependabot covers pip/npm/actions/docker
-# ecosystems but NOT compose-service images, so a pinned base can silently
-# age while its tag moves on — exactly how the 2026-09-07 postgres pin
-# ended up ~6 weeks stale behind a Trivy-failing rebuild. This script is
-# the compose-side replacement: for every repo:tag@sha256 reference in the
-# production compose + both overlays + the monitoring stack (re-audit
-# 2026-09-27: also every repo:tag@sha256 image pin in .github/workflows/),
-# it asks the registry what the TAG currently resolves to and compares.
-#
-# Independent audit 2026-09-27 — the gate used to be fail-open in three
-# ways, all closed here:
-#   1. a registry lookup failure (network blip, auth hiccup) was a note;
-#      a DELETED tag was indistinguishable from a network blip because the
-#      fetch was `curl || true`. Lookups now distinguish HTTP 404
-#      (tag gone -> FAIL) from transport errors (one retry, then FAIL),
-#      so the gate cannot be silenced by connectivity.
-#   2. a pin whose digest was absent from the deploy/README inventory
-#      only produced a note — forgetting the README row permanently
-#      exempted the pin from the 90-day rule. Unknown age -> FAIL.
-#   3. the scan covered compose `image:` lines and workflows only; the
-#      stale superseded postgres digest in backend/scripts
-#      /rehearse_restore.sh:120 was invisible to both the gate and the
-#      inventory. Dockerfiles and shell scripts are now scanned too.
-#
-# FAILURE POLICY:
-#   * tag no longer resolves at the registry (HTTP 404)    -> FAIL
-#   * registry unreachable / auth failed after one retry   -> FAIL
-#   * registry digest != pinned digest, pin age unknown    -> FAIL
-#     (deploy/README.md inventory row missing or unparseable)
-#   * registry digest != pinned digest, pin date >90d      -> FAIL
-#   * registry digest != pinned digest, pin <=90d old      -> note only
-#     (normal tag motion inside the refresh window)
-#
-# Runs in CI (monitoring-verify job: --selftest first, then the live
-# registry walk) and standalone:
-#   bash deploy/monitoring/check-image-drift.sh [--selftest]
+# Compare pinned image digests with their upstream tags. When a tag moves, use the pin date in
+# deploy/README.md to enforce the refresh window. Use --selftest to exercise the lookup and age
+# checks offline.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
@@ -48,12 +12,8 @@ status=0
 note() { printf 'drift: %s\n' "$*"; }
 fail() { printf 'drift: FAIL: %s\n' "$*" >&2; status=1; }
 
-# Pin dates from the deploy README's inventory table rows like:
-#   | `postgres:16-alpine@sha256:721873c3…` | where | 2026-09-26 (...) | ... |
-# Scoped to TABLE rows (lines starting with "|") and parsed cell-wise: the
-# PINNED ON cell is the first cell whose trimmed content begins with a
-# date, so prose dates elsewhere in a row ("previous pin 2026-09-07...")
-# can never mis-age the pin.
+# Find the pin date in the inventory row for this digest. Other dates in the row can describe
+# later reviews.
 pin_age_days() {
   local digest="${1#sha256:}"   # caller passes the full sha256:<hex> form
   local prefix="${digest:0:12}"
@@ -65,8 +25,7 @@ pin_age_days() {
     return
   fi
   local pinned
-  # Cell-wise: split the row on "|", trim each cell, take the FIRST cell
-  # that starts with a calendar date, and take the FIRST date in it.
+  # Read the leading date from the first date cell.
   pinned=$(printf '%s\n' "$row" | awk -F'|' '{
     for (i = 1; i <= NF; i++) {
       cell = $i
@@ -83,7 +42,7 @@ pin_age_days() {
     printf '%s\n' "unknown"
     return
   fi
-  # BSD + GNU portable day arithmetic via epoch seconds / 86400.
+  # Use epoch seconds for portable date arithmetic on BSD and GNU systems.
   local now_epoch pinned_epoch
   now_epoch=$(date +%s)
   pinned_epoch=$(date -j -f '%Y-%m-%d' "$pinned" +%s 2>/dev/null \
@@ -96,17 +55,12 @@ pin_age_days() {
 }
 
 registry_digest() {
-  # Resolve what repo:tag currently points at (manifest-list or manifest).
-  # Prints exactly one of:
-  #   sha256:<hex>   the tag resolves to this digest
-  #   NOTFOUND       the registry ANSWERED: tag does not exist (404/405)
-  #   LOOKUP-FAIL    transport/auth failure after the one retry
+  # Return a digest, NOTFOUND for a missing tag, or LOOKUP-FAIL for a registry error.
   local image="$1"  # repo:tag form
   local repo="${image%%:*}"
   local tag="${image##*:}"
   local registry auth_url service
-  # Official images live under library/ on the registry: a bare "postgres"
-  # scope queries a nonexistent repo and 401s.
+  # Docker Hub stores unqualified official images under library/.
   case "$repo" in
     cgr.dev/*)
       repo="${repo#cgr.dev/}"
@@ -156,9 +110,7 @@ registry_digest() {
         fi
         ;;
       404|405)
-        # The registry ANSWERED and the tag does not exist: the stale-tag
-        # case the gate exists to catch. Never treat this as a network
-        # blip.
+        # Distinguish a deleted tag from a temporary registry failure.
         printf '%s\n' "NOTFOUND"
         return
         ;;
@@ -168,11 +120,8 @@ registry_digest() {
   printf '%s\n' "LOOKUP-FAIL"
 }
 
-# Collect every pinned ref into one file, deduplicated below, so a pin used
-# in several places (e.g. the postgres digest in compose + workflows +
-# restore scripts) is resolved against the registry exactly once.
+# Collect references from each deployment source before deduplicating registry lookups.
 collect_pins() {
-  # $1 = output file
   local out="$1"
   local compose_file wf_file other_file
   : > "$out"
@@ -184,8 +133,7 @@ collect_pins() {
       image_ref="${image_line#*: }"
       image_ref="${image_ref%%#*}"
       image_ref="${image_ref//[[:space:]]/}"
-      # Skip required-env placeholders and unpinned refs (--production in
-      # verify.sh already fails those; drift here needs a concrete pin).
+      # Required environment references are checked separately by verify.sh.
       case "$image_ref" in
         *'$'*|*'@sha256:'*) ;;
         *) continue ;;
@@ -197,27 +145,16 @@ collect_pins() {
     done < <(grep -E '^[[:space:]]*(image|source):[[:space:]]+[^[:space:]]' "$compose_file" || true)
   done
 
-  # Workflow-side pins (re-audit 2026-09-27): every repo:tag@sha256:<64hex>
-  # image reference anywhere in .github/workflows/*.yml — service containers
-  # (postgres), throwaway restore containers, and digest-pinned scanner
-  # images (trivy, promtool's prom/prometheus). Same repo:tag@sha256 rule
-  # as the compose files; tagless repo@sha256 release references are not
-  # pins and do not match the pattern.
+  # Collect tagged image pins from workflow services and commands.
   for wf_file in "$REPO_ROOT"/.github/workflows/*.yml "$REPO_ROOT"/.github/workflows/*.yaml; do
     [ -f "$wf_file" ] || continue
     grep -Eo '[a-zA-Z0-9][a-zA-Z0-9._/-]*:[a-zA-Z0-9][a-zA-Z0-9._-]*@sha256:[a-f0-9]{64}' \
       "$wf_file" >> "$out" || true
   done
 
-  # Independent audit 2026-09-27: Dockerfiles and shell scripts carry pins
-  # too (FROM ... @sha256 in backend/Dockerfile and
-  # deploy/backup-offsite/Dockerfile; POSTGRES_IMAGE="...@sha256:..." in
-  # backend/scripts/rehearse_restore.sh) — the stale restore-script digest
-  # lived precisely in this blind spot.
+  # Include image references in build and restore scripts.
   while IFS= read -r -d '' other_file; do
-    # Skip THIS script: its --selftest block embeds fixture pins that must
-    # never enter the live scan (they exist only under the selftest's
-    # throwaway repo root).
+    # Exclude the synthetic image pins embedded in this script’s self-test.
     [ "$other_file" = "$SCRIPT_DIR/check-image-drift.sh" ] && continue
     grep -Eo '([a-zA-Z0-9][a-zA-Z0-9._/-]*:[a-zA-Z0-9][a-zA-Z0-9._-]*)?@sha256:[a-f0-9]{64}' \
       "$other_file" | sed 's/^@//' >> "$out" || true
@@ -228,8 +165,6 @@ collect_pins() {
   sort -u -o "$out" "$out"
 }
 
-# One pin's comparison; factored so --selftest can run the exact same
-# logic against a stubbed registry_digest.
 check_pin() {
   local image_ref="$1"
   repo_tag="${image_ref%@sha256:*}"
@@ -238,10 +173,7 @@ check_pin() {
   short="${repo_tag}@sha256:${pinned:0:12}"
   case "$current" in
     LOOKUP-FAIL|"")
-      # DRIFT_ALLOW_NETWORK_FAIL=1 is the CONSCIOUS escape hatch for an
-      # operator with no registry egress — the gate never fail-opens
-      # silently (independent audit 2026-09-27: the old code silently
-      # treated every lookup failure as a note).
+      # Allow an offline run to skip transport failures only when explicitly requested.
       if [ "${DRIFT_ALLOW_NETWORK_FAIL:-0}" = "1" ]; then
         note "$short: registry unreachable (network fail allowed via DRIFT_ALLOW_NETWORK_FAIL=1) — skipped"
       else
@@ -271,18 +203,12 @@ check_pin() {
 }
 
 if [ "${1:-}" = "--selftest" ]; then
-  # Prove the gate's failure modes actually fail, without touching the
-  # network. Runs the REAL pin-collection + comparison logic against a
-  # stubbed registry_digest and a fixture repo skeleton (temp REPO_ROOT
-  # with an inventory README, a compose file, a Dockerfile, and a .sh).
+  # Use a temporary inventory and a registry stub to exercise each failure case offline.
   selftest_root=$(mktemp -d)
   trap 'rm -rf "$selftest_root"' EXIT
-  # Yesterday, portably (BSD/GNU): the fresh-pin fixture must be inside
-  # the 90d window no matter when the selftest runs.
+  # Keep the fresh-pin fixture within the age window on BSD and GNU systems.
   selftest_yesterday=$(date -j -v-1d +%Y-%m-%d 2>/dev/null || date -d '1 day ago' +%Y-%m-%d)
-  # One year OUT (portably): the future-dated-row fixture must postdate
-  # the run no matter when the selftest runs (and must stay inside the
-  # README parser's 20xx date grammar — 2100-style years do not match it).
+  # Keep the invalid inventory date in the future regardless of when the suite runs.
   selftest_next_year=$(date -j -v+1y +%Y-%m-%d 2>/dev/null || date -d '+1 year' +%Y-%m-%d)
   mkdir -p "$selftest_root/deploy"
   cat > "$selftest_root/deploy/README.md" <<'EOF'
@@ -306,18 +232,14 @@ services:
   unknown:
     image: unknown:1@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 EOF
-  # Quoted heredocs above can't expand the date: patch the fresh row here
-  # so the fresh-pin fixture sits inside the 90d window whenever this runs.
+  # Substitute the current test date into the literal heredoc.
   sed -i '' "s/FRESH_DATE_PLACEHOLDER/${selftest_yesterday}/" "$selftest_root/deploy/README.md" 2>/dev/null \
     || sed -i "s/FRESH_DATE_PLACEHOLDER/${selftest_yesterday}/" "$selftest_root/deploy/README.md"
-  # Under deploy/ on purpose: the Dockerfile scan walks REPO_ROOT/deploy.
+  # Place the fixture where the production Dockerfile search will find it.
   cat > "$selftest_root/deploy/Dockerfile" <<'EOF'
 FROM gone:1@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 EOF
-  # 2026-09-28 audit L-5: the future-dated-inventory fixture — a README
-  # row whose PINNED ON date is in the future is bad data, not a window,
-  # and must fail loudly. Quoted heredocs can't expand the date: patched
-  # below like the fresh-row fixture.
+  # A future inventory date must fail even when the tag has only recently moved.
   cat >> "$selftest_root/docker-compose.yml" <<'EOF'
   future:
     image: future:1@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
@@ -327,9 +249,7 @@ EOF
 EOF
   sed -i '' "s/FUTURE_DATE_PLACEHOLDER/${selftest_next_year}/" "$selftest_root/deploy/README.md" 2>/dev/null \
     || sed -i "s/FUTURE_DATE_PLACEHOLDER/${selftest_next_year}/" "$selftest_root/deploy/README.md"
-  # The fixture repo IS the script's REPO_ROOT for this run: re-exec the
-  # collection + comparison against the stub by sourcing this same file
-  # with REPO_ROOT pointed there.
+  # Use the fixture repository as the root for pin collection.
   REPO_ROOT="$selftest_root" SCRIPT_DIR="$selftest_root/deploy"
   registry_digest() {
     case "$1" in
@@ -341,11 +261,7 @@ EOF
       future:1) printf '%s\n' "sha256:4444444444444444444444444444444444444444444444444444444444444444" ;; # moved + future-dated row
     esac
   }
-  # 2026-09-28 audit L-5: prove EVERY failure mode fires INDIVIDUALLY.
-  # The old selftest asserted only "at least one mode failed" — a
-  # regression that silenced any single mode kept the selftest green
-  # while claiming all modes were proven. Each case resets status and
-  # asserts the expected outcome for that mode alone.
+  # Check each failure independently so one rejected pin cannot hide an accepted invalid pin.
   selftest_case() {
     # selftest_case <expect: fail|pass> <description> <image_ref...>
     local expect="$1"; shift
@@ -373,8 +289,7 @@ EOF
     "netfail:1@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
   selftest_case fail "future-dated inventory row" \
     "future:1@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-  # Collection must also see the fixture files: the Dockerfile and shell
-  # scan is part of what the selftest exercises.
+  # Assert that the collector found both the Dockerfile and shell-script fixtures.
   pins_file=$(mktemp)
   collect_pins "$pins_file"
   if ! grep -q '^gone:1@' "$pins_file"; then
@@ -390,10 +305,7 @@ EOF
   exit 0
 fi
 
-# 2026-09-28 audit L-5: the live walk must never pass on an EMPTY or
-# shrunken pin set (a glob or find regression collecting zero pins would
-# otherwise print ALL CHECKS PASSED over nothing). The expected count
-# lives with the pin inventory; bump it WITH the pin, in the same commit.
+# Keep the minimum in sync with the pin inventory so an empty or partial scan fails.
 MIN_PINS_EXPECTED=9
 
 pins_file=$(mktemp)

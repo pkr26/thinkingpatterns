@@ -1,8 +1,9 @@
-/** Node-test mock of expo-file-system/legacy (VOICE_PLAN 2026-09-29).
- *  The production import shape is `import * as FileSystem from
- *  "expo-file-system/legacy"` — the legacy entry re-exports the module
- *  surface, so readAsStringAsync/writeAsStringAsync/deleteAsync and
- *  EncodingType must live on the NAMESPACE, not only the default export. */
+/**
+ * Node-test mock of expo-file-system/legacy. The production import shape is `import * as FileSystem
+ * from "expo-file-system/legacy"` — the legacy entry re-exports the module surface, so
+ * readAsStringAsync/writeAsStringAsync/deleteAsync and EncodingType must live on the NAMESPACE, not
+ * only the default export.
+ */
 import { vi } from "vitest";
 
 const files = new Map<string, string>();

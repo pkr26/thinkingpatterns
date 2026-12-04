@@ -1,9 +1,4 @@
-"""Regression tests for the 2026-09-21 audit Phase 2, DB hardening
-(B-3/B-5/B-6/B-7): server-side pool timeouts, batched rekey updates
-(covered end-to-end by the rotation pin suite), active-only consent caps,
-the dropped prefix notes index, and the steady-state pairing-code sweep.
-Round 2 (2026-09-21) F-9: the consent LIST cap counts ACTIVE rows only.
-"""
+"""Test connection pool timeouts, batching and consent lifecycle limits."""
 
 from __future__ import annotations
 
@@ -36,9 +31,6 @@ def _dev_settings(**overrides) -> Settings:
     return Settings(**values)
 
 
-# --- B-3: pool timeout knobs are validated ------------------------------------------
-
-
 def test_db_timeout_settings_have_bounds():
     for name in ("db_statement_timeout_ms", "db_idle_in_transaction_timeout_ms"):
         with pytest.raises(RuntimeError, match=name):
@@ -49,17 +41,12 @@ def test_db_timeout_settings_have_bounds():
         _dev_settings(**{name: 600_000})  # mid-range boots
 
 
-# --- B-5: revoked history no longer consumes grant capacity --------------------------
-
-
 async def test_revoked_consents_do_not_consume_the_patient_cap(client, app, monkeypatch):
     # The real cap is 100; the pin is the counting rule, not the number.
     monkeypatch.setattr(consents_module, "MAX_CONSENTS_PER_PATIENT", 2)
     patient = ClientEmulator("cap-p", "deep-password")
     await patient.register(client)
-    # Two REVOKED relationships used to consume the patient's entire grant
-    # capacity forever (audit B-5). consents are unique per
-    # (patient, therapist), so the history needs distinct therapists.
+    # Revoked relationships leave space in the active caseload.
     former = []
     for i in range(2):
         emu = TherapistEmulator(f"cap-ther-former-{i}", "deep-password")
@@ -124,18 +111,8 @@ async def test_revoked_consents_do_not_consume_the_therapist_cap(client, app, mo
     assert granted["status"] == 201, granted
 
 
-# --- Round 2 F-9: the LIST cap counts ACTIVE consents only ---------------------------
-
-
 async def test_revoked_history_does_not_trip_the_list_cap(client, app, monkeypatch):
-    """Audit round 2 (2026-09-21) F-9.
-
-    GET /consents used to count ALL rows toward MAX_CONSENTS_PER_PATIENT,
-    so a patient with 100 revoked former therapists got a 413 load failure
-    on the share screen even with one live share — the read side had not
-    followed B-5's ACTIVE-only counting rule. The real cap (100) is used
-    un-monkeypatched: 101 total rows is exactly the shape that used to 413.
-    """
+    """Exclude revoked history when enforcing the active consent limit."""
     patient = ClientEmulator("listcap-p", "deep-password")
     await patient.register(client)
     from app.api import consents as consents_api
@@ -198,9 +175,6 @@ async def test_revoked_history_does_not_trip_the_list_cap(client, app, monkeypat
     assert active[0]["therapist_id"] == clinician.user_id
     assert len(rows) == 100
     assert listed.headers["X-Next-Offset"] == "100"
-
-
-# --- B-7: dead pairing codes are swept even with an idle therapist --------------------
 
 
 async def test_daily_sweep_prunes_dead_pairing_codes(client, app):

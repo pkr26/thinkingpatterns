@@ -6,16 +6,8 @@ cd "$(dirname "$0")" || exit 1
 PY=../.venv/bin/python
 NODEBIN=../.tools/node/bin
 
-# 2026-09-28 audit: stale results poisoned the summary — a campaign that
-# crashed before writing its file left LAST run's verdicts standing, and
-# the summary happily counted them as this run's. Clear the slate first.
 rm -f results/*.json
 
-# Each harness's exit code is surfaced loudly (2026-09-28 audit): the old
-# runner printed the summary even when a campaign had just died, and a
-# non-zero exit vanished into the scroll. `run`-style harnesses write an
-# ERROR verdict on internal failure, but an import/collection crash never
-# gets that far. Retain every exit status and reject incomplete results.
 declare -a FAILED=()
 run_campaign() {
   if ! "$@"; then

@@ -1,7 +1,3 @@
-/** The ciphertext-only offline queue: scope partitioning, caps, backoff
- *  classification, the M-5 duplicate verification, the 401 keep-everything
- *  path, the generation fence, quarantine, and recovery. Uses the
- *  injectable kv backend + fetch stubs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortInFlightFlush,
@@ -654,11 +650,11 @@ describe("audit 2026-09-25 hardening", () => {
   });
 });
 
-/** independent audit 2026-09-27 (P2): the READ APIs self-heal (readItems
- *  quarantines + rewrites), so they used to run unlocked — a locked
- *  enqueue in another tab could interleave and be dropped by the read's
- *  rewrite. Both now serialize through the SAME queue-flush Web Lock as
- *  every mutation. */
+/**
+ * The READ APIs self-heal (readItems quarantines + rewrites), so they used to run unlocked — a
+ * locked enqueue in another tab could interleave and be dropped by the read's rewrite. Both now
+ * serialize through the SAME queue-flush Web Lock as every mutation.
+ */
 describe("read APIs under the queue Web Lock (audit 2026-09-27)", () => {
   it("queueLength and rejectedEntries wait behind a held enqueue — a read cannot interleave with a mutation", async () => {
     const started: string[] = [];
@@ -715,10 +711,11 @@ describe("read APIs under the queue Web Lock (audit 2026-09-27)", () => {
   });
 });
 
-/** independent audit 2026-09-27 (P1): the v1 rotation's rewrap family never
- *  covered the offline queue — blobs sealed under the OLD data key uploaded
- *  after the rekey and became permanently undecryptable. rewrapQueue is the
- *  post-rotation half. */
+/**
+ * The v1 rotation's rewrap family never covered the offline queue — blobs sealed under the OLD data
+ * key uploaded after the rekey and became permanently undecryptable. rewrapQueue is the
+ * post-rotation half.
+ */
 describe("rewrapQueue (rotation custody, audit 2026-09-27)", () => {
   const OLD_KEY = new Uint8Array(new ArrayBuffer(32)).fill(7);
   const NEW_KEY = new Uint8Array(new ArrayBuffer(32)).fill(8);
@@ -736,9 +733,8 @@ describe("rewrapQueue (rotation custody, audit 2026-09-27)", () => {
         map.delete(k);
       },
     });
-    // One version-bound blob (today's shape) and one legacy three-part-AAD
-    // blob (pre-2026-09-20) — the rewrap must preserve whichever binding
-    // each blob was sealed under.
+    // One version-bound blob (today's shape) and one legacy three-part-AAD blob — the rewrap must
+    // preserve whichever binding each blob was sealed under.
     const { blobB64: boundBlob } = await encryptEntry(OLD_KEY, "user-1", "e-2026-09-25-1", "queued honesty", "2026-09-25T10:00:00Z", 0.5, undefined, 1);
     const { blobB64: legacyBlob } = await encryptEntry(OLD_KEY, "user-1", "e-2026-09-25-2", "legacy-bound honesty", "2026-09-25T11:00:00Z", null);
     const { blobB64: rejectedBlob } = await encryptEntry(OLD_KEY, "user-1", "e-2026-09-25-3", "rejected honesty", "2026-09-25T12:00:00Z", null, undefined, 1);

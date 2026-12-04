@@ -1,39 +1,5 @@
-"""Hardening middleware (pure ASGI, outermost of the user middleware stack).
-
-Responsibilities, in order:
- 1. Reject oversized request bodies (413) *before* the JSON is read — the
-    schema-level caps only bound what is stored, not what is buffered.
- 2. Stamp the security headers (nosniff / DENY / no-referrer / no-store /
-    HSTS) on EVERY response — including 500s and the 413/400s this middleware
-    itself produces. (A BaseHTTPMiddleware or exception-handler approach
-    cannot cover unhandled exceptions; sitting as raw ASGI can.)
- 3. Convert unhandled exceptions into a logged, header-stamped 500 with no
-    internals leaked; deeply-nested JSON (RecursionError) becomes a 400.
- 4. Warn once at first sight of X-Forwarded-For while trust_proxy_headers is
-    off — the usual symptom of a proxy deployment that forgot to opt in, in
-    which case rate limiting keys on the proxy's address for every client.
- 5. Admit-or-refuse every request at the rate gate BEFORE its body is
-    buffered (M-1, 2026-09-20; pentest BE-2 2026-09-29). FastAPI parses the
-    body before any route dependency runs, so a flood of garbage JSON used
-    to draw unlimited 422s that no limiter ever saw — and the gate itself
-    used to run after the complete body drain, so an over-limit client
-    still cost a full max-body buffer per refused request. The validation
-    handler in main.py marks body-parse failures in scope state; this layer
-    then (a) counts the failed parse into the same bucket the route's
-    limiter dependency would have used, and (b) short-circuits with a 429
-    once the bucket is full — before the body is handed to FastAPI at all.
- 6. Catch-all edge bucket for requests no limiter-bearing route resolves
-    to — unknown paths (framework 404s), CORS preflights, and the dev-only
-    docs routes (pentest BE-3, 2026-09-29). These used to draw unlimited
-    cheap responses through the full stack outside every bucket; they now
-    share one generous per-identity bucket sized to the read budget.
- 7. Mirror the CORS allow-list onto this middleware's own short-circuit
-    responses (400/408/413/429/500). CORSMiddleware sits INSIDE this layer,
-    so its headers never reach responses generated here — a browser client
-    saw only opaque failures for oversized bodies (L-4, 2026-09-20).
-
-Error bodies here carry the same {"detail", "code"} envelope the app's
-exception handlers emit (they bypass those handlers by design, see 2).
+"""Enforce request limits and apply shared security headers at the ASGI boundary.
+Bounded body replay protects handlers that do not consume the request stream.
 """
 
 from __future__ import annotations
@@ -185,21 +151,11 @@ class HardeningMiddleware:
         self.trust_proxy_headers = trust_proxy_headers and bool(self.trusted_proxy_networks)
         self._xff_warned = False
         self._no_untrusted_xff_warned = False
-        # Malformed-body rate counting (M-1). All three pieces must be
-        # present; any direct consumer that omits them keeps the historical
-        # behavior (no edge counting, no pre-dispatch 429s).
+        # Pre-dispatch rate limiting requires the store, route rules and settings.
         self._rate_rules = rate_limit_rules
         self._rate_counter = rate_counter
         self._rate_limit_settings = rate_limit_settings
-        # 2026-09-26 audit item 6: optional LIVE accessor for the app's
-        # settings object. When wired (create_app passes
-        # ``lambda: app.state.settings``), this layer resolves max_body_bytes
-        # and the rate-limit attributes per request instead of trusting the
-        # constructor's snapshot — the dependencies read app.state.settings
-        # at request time, and tests swap that object at runtime, so a stale
-        # snapshot here made the edge gate and the dependencies disagree
-        # after any swap. Direct constructions without a provider keep the
-        # historical static behavior.
+        # Resolve limits per request when the app provides live settings.
         self._settings_provider = settings_provider
         # Exact-match CORS allow-list + the expose list, mirroring what
         # CORSMiddleware (which sits INSIDE this layer) would put on a
@@ -207,12 +163,7 @@ class HardeningMiddleware:
         # mobile app is a native client) disables the mirroring entirely.
         self._cors_origins = frozenset(cors_origins)
         self._cors_expose_value = b", ".join(h.encode("ascii") for h in cors_expose_headers)
-        # Optional tap for responses this layer synthesizes that the inner
-        # MetricsMiddleware can never see (M-26): the last-ditch 500 and the
-        # recursion 400 are produced from exceptions that blow straight
-        # through the metrics layer, and the pre-dispatch 429 replaces an
-        # app response that was never produced. Pre-parse rejections
-        # (413/408/framing 400s) stay unobserved — the documented exclusion.
+        # The inner metrics middleware cannot see errors produced by this outer layer.
         self._status_observer = status_observer
 
     def _direct_peer_is_trusted(self, scope) -> bool:
@@ -227,25 +178,14 @@ class HardeningMiddleware:
         return any(peer in network for network in self.trusted_proxy_networks)
 
     def _live_settings(self) -> Settings | None:
-        """The app's CURRENT settings object, or None when not wired.
-
-        Audit item 6: callers fall back to the constructor snapshot only for
-        direct (non-app) constructions.
-        """
+        """Return the live settings when the middleware has a settings provider."""
         if self._settings_provider is None:
             return None
         return self._settings_provider()
 
     def _effective_max_body_bytes(self, path: str | None = None) -> int:
-        """The body cap for THIS request's path.
-
-        Live settings win over the constructor snapshot (audit item 6).
-        VOICE_PLAN (2026-09-29): /audio routes carry their own larger cap
-        (settings.audio_max_body_bytes) because a 5-minute compressed
-        recording is ~1.2 MB of base64 and needs headroom past the generic
-        2 MiB; every other path keeps the ordinary cap. Direct middleware
-        constructions without a settings provider (or without the audio
-        attribute) keep the historical single-cap behavior.
+        """Select the request-body limit for this path from the current settings when
+        available.
         """
         if path in {"/api/account/export-download", "/api/v1/account/export-download"}:
             return 128
@@ -262,19 +202,9 @@ class HardeningMiddleware:
     def _cors_extra_headers(
         self, raw_headers: list[tuple[bytes, bytes]]
     ) -> list[tuple[bytes, bytes]]:
-        """CORS headers to mirror onto a short-circuit response (L-4).
-
-        CORSMiddleware sits INSIDE this layer, so responses generated here
-        would otherwise carry no CORS headers at all and a browser client
-        sees only an opaque failure (it cannot even read the {"detail",
-        "code"} envelope). Mirroring only what the inner middleware would
-        add to a simple (non-preflight) cross-origin response keeps the
-        surface identical: the exact allowed origin when the request's
-        Origin is allow-listed, plus the configured expose list. A
-        non-allowed or absent Origin adds nothing — matching CORSMiddleware,
-        which leaves such responses untouched. Preflight handling stays
-        with the inner CORS middleware: a preflight carries no body and
-        passes through this layer's body checks untouched.
+        """Apply the configured origin and exposed headers to responses generated
+        outside the inner CORS middleware. An origin-dependent response also varies
+        by Origin for shared caches.
         """
         if not self._cors_origins:
             return []
@@ -285,12 +215,7 @@ class HardeningMiddleware:
                 break
         if origin is None:
             return []
-        # 2026-09-26 audit item 8: every response that varied on the request
-        # Origin must say so, even when the origin was NOT allow-listed and
-        # no CORS headers were added — a shared cache (or an intermediary
-        # that ignores no-store) could otherwise serve an allow-listed
-        # client a cached non-CORS copy, or vice versa. Defense in depth on
-        # top of the no-store these responses already carry.
+        # Shared caches need Vary: Origin even when this origin receives no CORS headers.
         vary = [(b"vary", b"Origin")]
         if origin not in self._cors_origins:
             return vary
@@ -387,17 +312,10 @@ class HardeningMiddleware:
 
         # --- 1. Cheap content-length rejection, before anything is read ----
         raw_headers = scope.get("headers", [])
-        # 2026-09-22 audit round 3 (A-8 wording): middleware-SYNTHESIZED
-        # responses (429/413/400/408/500 below) carry the same legacy-mount
-        # Deprecation header the app-path injection adds, so "every response
-        # the deprecated /api mount serves" is true without qualification.
+        # Mark legacy API responses even when middleware returns before routing.
         legacy_api = _is_legacy_api_path(scope.get("path", ""))
         headers = {k.lower(): v for k, v in raw_headers}
-        # Audit item 6: per-request body cap from the LIVE settings when a
-        # provider is wired (create_app always wires one) — a runtime swap
-        # of app.state.settings now moves this layer with the dependencies.
-        # VOICE_PLAN: the path rides along so /audio requests draw the
-        # route-scoped audio cap instead (see _effective_max_body_bytes).
+        # Use the path to select the appropriate live request-body limit.
         max_body_bytes = self._effective_max_body_bytes(scope.get("path"))
         direct_peer_is_trusted = self._direct_peer_is_trusted(scope)
         trusted_forwarding = self.trust_proxy_headers and direct_peer_is_trusted
@@ -413,12 +331,8 @@ class HardeningMiddleware:
                 state["mindpattern_forwarded_client"] = forwarded
             else:
                 state.pop("mindpattern_forwarded_client", None)
-                # Every chain entry was inside the trusted networks: the
-                # request's rate-limit identity silently degrades to the
-                # proxy's own address (all clients share ONE bucket). A
-                # well-formed deployment never does this — the rightmost
-                # entry is the client the proxy actually observed — so say
-                # so once instead of failing quietly (2026-09-19 round).
+                # If every forwarded address is trusted, the proxy address becomes the
+                # rate-limit identity.
                 if not self._no_untrusted_xff_warned:
                     self._no_untrusted_xff_warned = True
                     logger.warning(
@@ -502,43 +416,10 @@ class HardeningMiddleware:
                 )
                 return
 
-        # --- 2. Pre-dispatch rate gate (M-1, 2026-09-20; BE-2/BE-3 2026-09-29) -
-        #
-        # FastAPI parses the body BEFORE route dependencies run, so a request
-        # whose JSON never parses draws a 422 that no limiter ever counted:
-        # an unauthenticated flood used to get unlimited 422s, each costing a
-        # full body buffer + parse. Two moves close it, both keyed to the
-        # SAME bucket (and client identity) the route's limiter dependency
-        # uses — the rules were built from the live router in main.py:
-        #   * pre-dispatch (here): a client already at its bucket's limit is
-        #     refused before the request body is buffered or FastAPI spends
-        #     anything on the request at all (pentest BE-2, 2026-09-29: this
-        #     gate used to run AFTER the complete body drain, so an
-        #     over-limit client still cost a full max-body buffer per
-        #     refused request during a flood);
-        #   * post-response (in send_with_headers below): a 422 the
-        #     validation handler marked as a body-parse failure is counted
-        #     into the bucket — the dependency never ran for that request,
-        #     so this is the ONE count, never a double.
-        # Boundary parity with the dependency: dependencies 429 once the
-        # post-hit count EXCEEDS the limit, which is exactly a pre-hit
-        # check() count >= limit — a valid request sees the same admission
-        # decision it always had, one layer earlier and without the parse.
-        #
-        # Catch-all (pentest BE-3, 2026-09-29): requests that resolve to NO
-        # limiter-bearing route — unknown paths (framework 404s), CORS
-        # preflights (answered by the inner CORSMiddleware before any route
-        # dependency), and the dev-only docs routes — used to draw unlimited
-        # cheap responses through this full stack, outside every bucket.
-        # They now share one generous per-identity bucket sized to the read
-        # budget: ordinary browser traffic is ~one preflight per API request
-        # (the same rate the read bucket already admits), while a 404 or
-        # preflight flood is bounded. No dependency will ever count these
-        # requests, so this layer records the hit itself.
+        # FastAPI can reject malformed JSON before route dependencies run. Apply matched
+        # limits at the edge and coordinate successful dispatch with the route limiter to
+        # avoid double counting.
         rate_counter = self._rate_counter
-        # Audit item 6: the live settings object wins when a provider is
-        # wired; the constructor snapshot stays as the direct-construction
-        # fallback only.
         rate_settings = self._live_settings() or self._rate_limit_settings
         matched_checks: tuple[RateLimitCheck, ...] = ()
         rate_key: str | None = None
@@ -546,11 +427,8 @@ class HardeningMiddleware:
             matched_checks = self._matched_rate_checks(scope)
             rate_key = client_key_from_scope(scope, self.trust_proxy_headers)
             if rate_key is None:
-                # Audit item 5 (cache.py): no socket peer means no
-                # rate-limit identity. One shared bucket let a single
-                # client 429 the whole socketless surface; a fresh
-                # per-request key would disable limiting entirely.
-                # Fail closed: refuse before the app spends anything.
+                # Refuse requests without a rate-limit identity. A shared fallback bucket
+                # would let one client exhaust it for everyone.
                 if self._status_observer is not None:
                     self._status_observer(429)
                 await self._send_simple(
@@ -664,18 +542,11 @@ class HardeningMiddleware:
                 existing = {name.lower() for name, _ in message.get("headers", [])}
                 extra = [h for h in SECURITY_HEADERS if h[0] not in existing]
                 message.setdefault("headers", []).extend(extra)
-                # 2026-09-21 audit A-8: every response the deprecated
-                # unversioned /api mount serves carries the standard
-                # Deprecation header, so a client can notice
-                # programmatically (alongside /api/meta's api_version,
-                # which points at the canonical /api/v1 base).
+                # Add the deprecation header to responses served under the legacy API
+                # mount.
                 if b"deprecation" not in existing and _is_legacy_api_path(scope.get("path", "")):
                     message["headers"].append((b"deprecation", b"true"))
-                # M-1: the validation handler flagged this 422 as a BODY-PARSE
-                # failure (error type json_invalid — schema failures flow
-                # through the route dependencies and are counted there).
-                # scope["state"] is the same dict the handler wrote to; the
-                # response-start message fires exactly once per response.
+                # Count a JSON parsing failure that bypassed the route dependencies.
                 if (
                     matched_checks
                     and rate_key is not None
@@ -713,11 +584,7 @@ class HardeningMiddleware:
             # application data.
             logger.error("unhandled request failure")
             if not response_started:
-                # M-26 (2026-09-20): a crash-class 500 used to be invisible
-                # to mindpattern_requests_total — the metrics layer sits
-                # INSIDE this one and never saw a response. Observing the
-                # synthesized 500 here keeps an operator's status="5xx"
-                # signal alive during exactly the crash loops that matter.
+                # Count failures synthesized outside the inner metrics middleware.
                 if self._status_observer is not None:
                     self._status_observer(500)
                 await self._send_simple(
@@ -736,14 +603,12 @@ class HardeningMiddleware:
     ) -> None:
         headers = [(b"content-type", b"application/json"), *SECURITY_HEADERS]
         if raw_headers is not None:
-            # L-4: mirror the CORS allow-list so browser clients can read
-            # these envelope bodies instead of seeing opaque failures.
+            # Apply the configured CORS headers to synthesized responses so eligible
+            # browsers can read them.
             headers.extend(self._cors_extra_headers(raw_headers))
         if extra_headers:
             headers.extend(extra_headers)
         if legacy:
-            # A-8/round-3: synthesized envelopes on the deprecated unversioned
-            # /api mount carry the same Deprecation header app responses do.
             headers.append((b"deprecation", b"true"))
         await send(
             {

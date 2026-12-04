@@ -110,10 +110,7 @@ async def test_processing_sessions_rate_limited(client, settings):
 
 
 async def test_entries_create_rate_limit_429s(client, monkeypatch):
-    """2026-09-28 deep audit (test-quality LOW): the entries-create bucket
-    was never 429-tested at ANY limit (conftest raises it to 1000 suite
-    wide); a units error specific to this bucket's window/limit would have
-    shipped silently while every other bucket had an exact 429 pin."""
+    """Exhaust the entry creation bucket through the HTTP route."""
     settings = client._transport.app.state.settings  # noqa: SLF001
     monkeypatch.setattr(settings, "entries_rate_limit", 3, raising=False)
     monkeypatch.setattr(settings, "entries_rate_window", 60, raising=False)

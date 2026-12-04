@@ -17,9 +17,10 @@ function weekdayInitials(): string[] {
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2024, 0, 1 + i))));
 }
 
-/** E-10 (2026-09-21): VoiceOver used to read the raw ISO date ("twenty
- *  twenty-six dash zero nine…"). Speak it the way the app renders dates
- *  everywhere else; a garbage cell falls back to the raw string. */
+/**
+ * VoiceOver used to read the raw ISO date ("twenty twenty-six dash zero nine…"). Speak it the way
+ * the app renders dates everywhere else; a garbage cell falls back to the raw string.
+ */
 function spokenDate(iso: string): string {
   const parsed = new Date(`${iso}T00:00:00`);
   return Number.isNaN(parsed.getTime())
@@ -40,9 +41,10 @@ export function MoodCalendar({
   journaledDays: Set<string>;
   selectedDay: string | null;
   onSelectDay: (iso: string | null) => void;
-  /** 2026-09-30 wave 1 (history date-jump): the visible month changed —
-   *  the History screen fetches that month's window on demand, which is
-   *  how journals older than the newest-500 window become reachable. */
+  /**
+   * The visible month changed — the History screen fetches that month's window on demand, which is
+   * how journals older than the newest-500 window become reachable.
+   */
   onViewChange?: (year: number, month: number) => void;
 }): React.JSX.Element {
   const t = useTheme();

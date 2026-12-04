@@ -1,4 +1,4 @@
-"""V12: a therapist page refuses ciphertext that grew after metadata sizing."""
+"""Reject a therapist page if its ciphertext grows after the metadata read."""
 
 from __future__ import annotations
 

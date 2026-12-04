@@ -25,8 +25,8 @@ vi.mock("../../src/api/client", async (importOriginal) => {
 const touchActivity = vi.fn();
 vi.mock("../../src/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/store")>();
-  // Audit 2026-09-28: unlockDays mirrors the REAL store's sanitized default
-  // (30) — the baseline caption's fallback reads it instead of a hardcoded 30.
+  // unlockDays mirrors the REAL store's sanitized default (30) — the baseline caption's fallback
+  // reads it instead of a hardcoded 30.
   return { ...actual, useSession: () => ({ touchActivity, unlockDays: 30 }) };
 });
 
@@ -167,9 +167,8 @@ describe("QuestionScreen pins: card presence guards", () => {
     expect(textOf(root)).toContain("Day 4 of 30");
     await pressLabel(root, "Refresh");
     await flush();
-    // Offline the day counter is unknowable AND the phase is only assumed
-    // (audit L-57): the counter from the previous load is gone and the
-    // honest "can't reach the server" caption replaces the baseline
+    // Offline the day counter is unknowable AND the phase is only assumed: the counter from the
+    // previous load is gone and the honest "can't reach the server" caption replaces the baseline
     // program copy entirely.
     expect(textOf(root)).not.toContain("Day 4 of");
     expect(textOf(root)).not.toContain("After 30 days of writing");

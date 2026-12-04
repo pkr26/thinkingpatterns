@@ -33,8 +33,7 @@ export async function clearOnboardingSeen(userId: string): Promise<void> {
   await kv.removeItem(onboardingKey(userId));
 }
 
-/** M-W5 (audit 2026-09-26): panel copy resolves through the t() catalog —
- *  catalog KEYS here, never inline English. */
+/** M-W5: panel copy resolves through the t() catalog — catalog KEYS here, never inline English. */
 const PANEL_KEYS: { titleKey: string; bodyKey: string }[] = [
   { titleKey: "onboarding.webPanel1Title", bodyKey: "onboarding.webPanel1Body" },
   { titleKey: "onboarding.webPanel2Title", bodyKey: "onboarding.webPanel2Body" },
@@ -54,9 +53,10 @@ export function Onboarding(props: { onDone: () => void }): React.JSX.Element {
           <Icon name={step === 0 ? "shield" : step === 1 ? "book" : "heart"} size={44} />
         </div>
         <Note tone="lead">{t(panel.bodyKey)}</Note>
-        {/* One progress line: the step count and the dots travel together
-            (the split row read as two unrelated indicators — audit
-            2026-09-26 fix). The dots carry the same aria-label. */}
+        {/*
+          * One progress line: the step count and the dots travel together. The dots carry the same
+          * aria-label.
+          */}
         <div className="row row--wrap" style={{ gap: 10 }}>
           <ProgressDots total={PANEL_KEYS.length} current={step} label={stepLabel} />
           <span className="note note--muted">{stepLabel}</span>

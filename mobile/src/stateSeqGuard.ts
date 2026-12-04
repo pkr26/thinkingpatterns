@@ -106,9 +106,8 @@ async function loadHighWater(userId: string, permit: LocalWritePermit, assertCur
   const highWater = Math.max(mirrored ?? 0, stored);
   if (highWater > 0) {
     memoryMirror.set(userId, highWater);
-    // Self-heal (M-1): a persisted mark that reads BELOW the session's
-    // mirror was tampered with or restored from a stale backup — rewrite
-    // it so the defense survives the next process start too.
+    // Self-heal: a persisted mark that reads BELOW the session's mirror was tampered with or
+    // restored from a stale backup — rewrite it so the defense survives the next process start too.
     if (readable && stored < highWater) {
       await persistMark(userId, highWater, permit, assertCurrent);
       assertCurrent();
@@ -151,10 +150,9 @@ async function checkGeneration(userId: string, payloadSeq: number | undefined, e
   const highWater = await loadHighWater(userId, permit, assertCurrent);
   assertCurrent();
   if (!Number.isFinite(payloadSeq) || !Number.isFinite(echoedSeq)) {
-    // Fail closed once ANY mark exists (M-1): a server that previously
-    // served numbered generations cannot legitimately go back to unnumbered
-    // ones. No mark yet — old server, baseline account, fresh install —
-    // still passes: there is nothing to compare against.
+    // Fail closed once ANY mark exists: a server that previously served numbered generations cannot
+    // legitimately go back to unnumbered ones. No mark yet — old server, baseline account, fresh
+    // install — still passes: there is nothing to compare against.
     if (highWater > 0) {
       throw new Error(FRESHNESS_ERROR);
     }

@@ -362,9 +362,7 @@ class SpeechToText:
             files={"file": (f"recording{extension}", audio, normalized)},
             data={"model": self.model, "response_format": response_format},
         )
-        # 2026-09-29 deep audit (LOW): a hostile provider could return a
-        # ~1 MiB "language" string (only the response cap bounded it);
-        # every sibling output is capped — this one now too.
+        # Bound the provider's language label before returning it to a client.
         language_raw = str(body.get("language") or "").strip().lower()[:64]
         return TranscriptionResult(
             text=_clean_transcript(body.get("text")),

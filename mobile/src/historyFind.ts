@@ -1,13 +1,12 @@
 /**
- * History search + calendar helpers (2026-09-17).
+ * History search + calendar helpers.
  *
- * Pure functions: the search box and the mood calendar filter the
- * DECRYPTED, on-device list — no query ever leaves the phone.
+ * Pure functions: the search box and the mood calendar filter the DECRYPTED, on-device list — no
+ * query ever leaves the phone.
  *
- * monthLabel formats through Intl with the app locale's tag (2026-09-19
- * i18n wave) — the old pinned English MONTH_NAMES table is gone; a
- * garbage month still degrades to the raw number-shaped output rather
- * than throwing.
+ * monthLabel formats through Intl with the app locale's tag — the old pinned English MONTH_NAMES
+ * table is gone; a garbage month still degrades to the raw number-shaped output rather than
+ * throwing.
  */
 import { dateLocaleTag } from "./strings";
 
@@ -25,10 +24,10 @@ function foldForSearch(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Case- and diacritic-insensitive substring over the entry text (Unicode
- *  normalization applied to BOTH sides — L-53: an NFD paste from another
- *  app must match NFC-typed text and vice versa), or an exact date match
- *  (so "2026-07" filters to July, "2026-07-14" to the day). */
+/**
+ * Normalize both the query and entry to match across case differences, accents, and equivalent
+ * Unicode forms.
+ */
 export function filterEntries<T extends SearchableEntry>(entries: T[], query: string): T[] {
   const q = foldForSearch(query.trim());
   if (!q) return entries;

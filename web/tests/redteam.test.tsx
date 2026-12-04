@@ -1,12 +1,4 @@
-/**
- * Red-team harnesses for the web client (WEB_PLAN P9.4) — the vitest-runnable
- * set. The XSS corpus runs decrypted hostile journal text through the REAL
- * view pipeline (react-test-renderer: element types, props, text children);
- * the actual DOM serialization of hostile text is covered by the jsdom
- * hostile-render test in a11y.test.tsx. The storage-scrape sweeps every web
- * storage after each flow; the replay/stale set drives dead tokens, queue
- * replays, and processing-token reuse.
- */
+/** Exercise the web views with synthetic journal data and inspect the resulting React elements. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntryView } from "../src/views/Entry";
 import { HistoryView } from "../src/views/History";
@@ -114,9 +106,8 @@ describe("storage-scrape after every flow (P9.4)", () => {
       const k = win!.sessionStorage!.key(i)!;
       parts.push(`${k}=${win!.sessionStorage!.getItem(k)}`);
     }
-    // LOW d (audit 2026-09-26): the kv sweep used to be a no-op spread of
-    // an empty array — the seam now enumerates keys for real, so the
-    // scrape covers IndexedDB-backed storage too.
+    // LOW d: the kv sweep used to be a no-op spread of an empty array — the seam now enumerates
+    // keys for real, so the scrape covers IndexedDB-backed storage too.
     for (const k of await kv.keys()) {
       parts.push(`${k}=${await kv.getItem(k)}`);
     }

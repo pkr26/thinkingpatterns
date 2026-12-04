@@ -1,17 +1,4 @@
-/**
- * Root ErrorBoundary (2026-10-01 audit L-4): a render-time throw must
- * never white-screen the app — the fallback stays usable (calm copy,
- * retry) and carries a crisis-resources escape hatch that renders
- * independent of the crashed tree. The audit commit shipped the boundary
- * with zero tests while CI was quota-blocked; this suite is the coverage
- * that should have landed with it.
- *
- * The crash is detonated by a discrete state update, never on first mount:
- * React 19 recovers a concurrent-mount throw by re-rendering synchronously
- * (and reports the unwind as a recoverable error), which both muddies the
- * assertion and surfaces as an unhandled error in vitest. A throw from an
- * event-driven update is caught by the boundary in one synchronous pass.
- */
+/** Exercise the root error fallback, including retry and access to crisis resources. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { useEffect, useState } from "react";
 import { Linking, Text, View, Pressable } from "react-native";

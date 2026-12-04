@@ -34,17 +34,8 @@ CROSS_HOST_ADVISORY_LOCK_ID = 727273
 
 
 async def _acquire_cross_host_guard(engine) -> AsyncConnection | None:
-    """Postgres-only: hold a session-scoped advisory lock for the app
-    lifetime so a SECOND HOST on the same database refuses to boot.
-
-    The 2026-09-16 single-process guard is an flock — per-HOST. A second
-    host booted cleanly and silently fragmented every in-process
-    guarantee (single-use sessions, rate limits, quota locks), returning
-    without an error. The advisory lock makes the multi-host topology
-    fail loudly at boot instead. SQLite (dev/test) has no advisory locks
-    and no such topology: returns None. The held connection deliberately
-    stays out of the pool for the app's lifetime (pool sizing accounts
-    for one connection).
+    """Hold a PostgreSQL session advisory lock for the app lifetime so hosts sharing the
+    database cannot open independent in-memory stores.
     """
     # getattr: test doubles may not carry a dialect; no dialect, no guard.
     dialect = getattr(engine, "dialect", None)
@@ -368,14 +359,9 @@ async def _prune_access_log_once_with_evidence(
     current_mac_key_version: int,
     journal_evidence,
 ) -> bool:
-    """One daily housekeeping pass: authenticated, bounded access-log
-    retention plus dead pairing codes (2026-09-21 audit B-7: codes were
-    pruned only opportunistically inside create_pairing_code — an idle
-    therapist meant dead rows accumulated forever), expired token
-    revocations (independent audit 2026-09-27), and the audit-chain
-    verification sweep for every durable chain owner by round-robin — the runtime caller
-    that makes the chain's tamper evidence load-bearing instead of a
-    test-only helper."""
+    """Prune expired access records and pairing codes in bounded batches using verified
+    retention evidence.
+    """
     from datetime import datetime, timedelta
 
     from sqlalchemy import select
@@ -801,7 +787,7 @@ async def _account_deletion_sweep(app: FastAPI) -> None:
 
 
 async def _audio_retention_sweep(app: FastAPI) -> None:
-    """Recurring 30-day audio-attachment retention pass (docs/plans/voice-plan.md).
+    """Remove expired audio attachments on the configured retention schedule.
 
     Deletes expired attachments' objects then rows, one bounded batch per
     cycle; a store outage logs and retries next cycle (a failed pass must
@@ -908,16 +894,8 @@ def _resolve_api_routes(routes):
 
 
 def _rate_limit_rules(app: FastAPI) -> tuple[RateLimitRule, ...]:
-    """(methods, compiled path, limiter checks) for every rate-limited route.
-
-    M-1 (2026-09-20): HardeningMiddleware counts malformed-JSON 422s into
-    the SAME buckets the route dependencies use, so it needs the exact
-    route→bucket mapping. Walking the LIVE router (after both mounts are
-    included) instead of a hand-maintained table means the edge counter and
-    the dependencies can never disagree about which bucket a path belongs
-    to — a new route with a limiter is covered the moment it is registered.
-    Buckets are de-duplicated per route so a request that matched several
-    rules carrying the same bucket name still counts exactly once.
+    """Resolve HTTP methods, path patterns and rate-limit dependencies from the
+    registered routes.
     """
     rules: list[RateLimitRule] = []
     for route in _resolve_api_routes(app.routes):
@@ -945,11 +923,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # The deployment contract is ONE process per instance: rate limits,
-        # per-user locks, and the processing-session keystore are all
-        # in-process. A second worker used to boot silently and fragment
-        # every one of those guarantees (2026-09-16 red-team finding C1) —
-        # now it refuses to start. Re-entrant within a process (tests).
+        # Rate limits, account locks and processing keys live in this process. Hold the
+        # deployment guard for the application lifetime.
         with singleprocess.single_process_guard(settings.token_secret, settings.database_url):
             if settings.trust_proxy_headers:
                 config.logger.warning(
@@ -961,8 +936,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                     "needs the raw peer to verify the boundary.",
                     ",".join(settings.trusted_proxy_ips),
                 )
-            # Cross-host guard (2026-09-17): the flock above is per-host;
-            # on Postgres a session advisory lock closes the multi-HOST hole.
+            # Use a database session lock to enforce the same single-owner rule across
+            # hosts.
             boot_guard_conn = await _acquire_cross_host_guard(app.state.engine)
             app.state.guard_connection = boot_guard_conn
             app.state.guard_healthy = True
@@ -988,13 +963,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                 # conflicts.
                 if is_development:
                     await init_models(app.state.engine)
-                # Independent audit 2026-09-27: revive every durable logout
-                # revocation into the in-memory cache — a restart must not
-                # resurrect logged-out bearers. Tolerant of a schema-less
-                # database (the no-create_all boot contract): the table
-                # missing means the whole instance is non-functional anyway,
-                # so boot proceeds with an empty cache and the sweep logs
-                # loudly rather than refusing to start.
+                # Restore durable token revocations at startup so logout remains effective
+                # across restarts.
                 try:
                     async with app.state.sessionmaker() as session:
                         await app.state.token_revocations.hydrate(session)
@@ -1019,9 +989,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                 app.state.access_log_sweep_task = sweep_task
                 key_sweep_task = asyncio.create_task(_processing_key_sweep(app))
                 app.state.processing_key_sweep_task = key_sweep_task
-                # VOICE_PLAN (2026-09-29): attachment retention. The task
-                # itself reads the flag live each cycle, so a runtime flag
-                # flip needs no restart.
+                # The retention worker reads the audio feature flag on each sweep.
                 audio_sweep_task = asyncio.create_task(_audio_retention_sweep(app))
                 app.state.audio_sweep_task = audio_sweep_task
                 # Wake once at every boot: a crash can leave durable purge
@@ -1091,9 +1059,6 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app.state.sessionmaker = build_sessionmaker(app.state.engine)
     app.state.key_store = InMemoryKeyStore()
     app.state.rate_counter = SlidingWindowCounter()
-    # Single-token logout (2026-09-26): jti -> expiry map checked in
-    # deps.require_user. In-process on the same standing as the rate
-    # counter and the keystore (one host per database, enforced at boot).
     app.state.token_revocations = TokenRevocationStore()
     app.state.step_up_store = StepUpProofStore()
     app.state.export_tickets = ExportTicketStore()
@@ -1109,9 +1074,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app.state.account_deletion_retry_delay_seconds = ACCOUNT_DELETION_IDLE_SECONDS
     app.state.account_deletion_failure_streak = 0
     app.state.account_deletion_wakeup = asyncio.Event()
-    # Independent audit 2026-09-27: seal every runtime audit append with
-    # the keyed MAC (secret resolved from the env/file or derived from the
-    # token secret — never stored in the database).
+    # Configure the independent key used to authenticate access-log appends.
     from .api._audit import configure_audit_mac_key
 
     audit_keys = settings.audit_mac_keyring
@@ -1144,16 +1107,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         max(1, min(2, settings.db_pool_size + settings.db_max_overflow - 1))
     )
 
-    # Offset-paginated clients must read both the opaque next-page cursor
-    # and the collection snapshot marker that makes a continuation safe
-    # across independent requests. Hoisted so HardeningMiddleware can
-    # mirror the same expose list onto its own short-circuit responses
-    # (L-4) — one list, no drift between the two CORS surfaces.
-    # 2026-09-26 audit (LOW, batch item a): the measures snapshot marker
-    # (X-Measures-Revision, set at measures.py) and the access-log
-    # continuation cursor (X-Next-Cursor, set by the patient/therapist
-    # access-log reads) joined the expose list — without them a browser
-    # client could paginate entries/notes but not measures or audit trails.
+    # Expose pagination and revision headers on both application and middleware-generated
+    # responses.
     cors_expose_headers = [
         "X-Next-Offset",
         "X-Entries-Revision",
@@ -1168,13 +1123,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         # allowlist. Credentials stay off.
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        # X-Processing-Token drives recomputes; X-Account-Verifier is the
-        # preferred DELETE /account re-auth transport — a browser client
-        # could not send either in a cross-origin request without this.
-        # X-New-Processing-Token rides POST /processing/rekey (2026-09-26
-        # pentest D-1): omitting it made the data-key rotation unpreflightable
-        # for allow-listed browser clients, functionally pushing users to
-        # SKIP the remedy after a suspected compromise.
+        # Allow browser clients to send the proof and paging headers used by authenticated
+        # routes.
         allow_headers=[
             "Authorization",
             "Content-Type",
@@ -1183,11 +1133,6 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             "X-Account-Verifier",
             "X-Step-Up-Proof",
             "X-Therapist-Enrollment-Token",
-            # X-Pairing-Code rides GET /therapist/pairing/sas (deep audit
-            # 2026-09-28): the portal is a browser client, and a header not
-            # in this list fails preflight — the SAS comparison flow was
-            # unusable from exactly the allow-listed origins this serves.
-            # Same omission class as the X-New-Processing-Token fix above.
             "X-Pairing-Code",
         ],
         expose_headers=cors_expose_headers,
@@ -1210,17 +1155,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_no_echo(request: Request, exc: RequestValidationError):
-        # FastAPI's default 422 echoes the offending `input` — for an
-        # oversized blob field that is a 2x-bandwidth amplification vector.
-        # Report only WHICH fields failed and why (locations + pydantic's
-        # messages carry no user input), as one human string.
-        # M-1 (2026-09-20): a body the JSON parser could not read fails
-        # HERE, before any route dependency — including the rate limiters —
-        # has run. Mark such requests so HardeningMiddleware (the one layer
-        # positioned both before the app and around this handler) can count
-        # the failure into the route's own bucket. Strictly json_invalid:
-        # schema failures mean the body parsed and the route's dependencies
-        # already counted the request themselves.
+        # Omit rejected input values from validation responses. Report the field location
+        # and error type.
         if any(e.get("type") == "json_invalid" for e in exc.errors()):
             request.scope.setdefault("state", {})["mindpattern_body_parse_failed"] = True
         parts = []
@@ -1243,9 +1179,6 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     @app.get(
         "/healthz",
         tags=["ops"],
-        # L-2 (2026-09-20): one shared generous bucket for the ops pair —
-        # unthrottled, /healthz+/readyz were the only DB-touching endpoints
-        # with no limiter, a free pool-pressure flood for anyone unauthenticated.
         dependencies=[
             Depends(make_rate_limiter("ops-health", "ops_rate_limit", "ops_rate_window"))
         ],
@@ -1258,13 +1191,6 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     @app.get(
         "/metrics",
         tags=["ops"],
-        # 2026-09-26 audit item 1: /metrics was the only route besides
-        # CORS preflights with no limiter at all. It renders the registry
-        # (cheap), but an unauthenticated flood could still draw unlimited
-        # 200s — and unlimited hardening-layer body-buffer work — outside
-        # every API bucket. It joins /healthz + /readyz in the one shared,
-        # generous ops bucket: load-balancer and Prometheus scrapers stay
-        # comfortable while the flood is bounded.
         dependencies=[
             Depends(make_rate_limiter("ops-health", "ops_rate_limit", "ops_rate_window"))
         ],
@@ -1350,16 +1276,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             )
         return {"status": "ready", "version": APP_VERSION}
 
-    # Outermost: body-size cap + security headers on EVERY response (413s,
-    # 500s included) + last-ditch exception handling. Registered AFTER every
-    # route exists — both router mounts AND the three ops routes above —
-    # because its malformed-body rate rules are built from the final route
-    # table by _rate_limit_rules(app) RIGHT HERE: the argument is evaluated
-    # eagerly at registration, so a route added after this call would be
-    # invisible to the edge counter (the re-audit caught exactly that for
-    # /healthz, /metrics, /readyz). add_middleware still stacks this as the
-    # outermost user middleware (each call prepends), and nothing is added
-    # after it, so registering last changes nothing about the stack order.
+    # Install the body and security-header middleware after registering routes so the
+    # pre-dispatch limiter can inspect their dependencies.
     app.add_middleware(
         HardeningMiddleware,
         max_body_bytes=settings.max_body_bytes,
@@ -1372,21 +1290,12 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         rate_limit_rules=_rate_limit_rules(app),
         rate_counter=app.state.rate_counter,
         rate_limit_settings=settings,
-        # 2026-09-26 audit item 6: route this layer's LIMITS through a live
-        # accessor of app.state.settings. The constructor's copies went stale
-        # the moment tests (or a future operator surface) swapped
-        # app.state.settings at runtime, while every route dependency read
-        # the live object — the edge pre-dispatch gate and the dependencies
-        # could then disagree about both the body cap and the bucket limits.
-        # The provider keeps direct constructions (which pass a Settings
-        # object only) on the historical static behavior.
+        # Resolve current settings on each request so middleware and route limits remain
+        # consistent.
         settings_provider=lambda: app.state.settings,
         cors_origins=tuple(settings.cors_origins),
         cors_expose_headers=tuple(cors_expose_headers),
-        # M-26: responses this outer layer synthesizes from exceptions the
-        # app raised (last-ditch 500, deep-nesting 400) and its pre-dispatch
-        # flood 429s never pass the inner MetricsMiddleware — tap them into
-        # the same registry so status families stay complete.
+        # Count responses generated outside the metrics middleware.
         status_observer=app.state.metrics.observe_request,
     )
 

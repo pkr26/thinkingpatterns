@@ -1,16 +1,4 @@
-"""2026-09-20 audit remediation, second wave (post-audit fixes).
-
-Covers the fixes from the 2026-09-20 fourth-pass audit:
-  * M-2  — entry content_version binding (v2 AAD, version enforcement on
-           create/replace, mixed-generation recompute, single-entry GET)
-  * H-1/M-3 — the rotation machinery: POST /processing/rekey (server-side
-           data-key rotation), PUT /account/credential (login-credential
-           rotation, the recovery path for a phished verifier), and
-           PUT /consents/{id}/rewrap (re-wrap of live grants)
-  * L-1  — UTC calendar consistency in the question/threshold paths
-  * L-2  — the shared ops rate bucket for /healthz + /readyz
-  * I-1  — the rate counter's monotonic clock
-"""
+"""Test version-bound entry encryption and credential rotation."""
 
 from __future__ import annotations
 
@@ -34,11 +22,6 @@ from tests.helpers import ClientEmulator, TherapistEmulator
 TODAY = date.today()
 
 
-# ---------------------------------------------------------------------------
-# App fixture with a 1-day threshold so insight-phase flows are cheap to seed
-# ---------------------------------------------------------------------------
-
-
 async def _make_client(unlock_days: int = 1, ops_rate_limit: int = 240) -> AsyncClient:
     from httpx import ASGITransport
 
@@ -59,11 +42,6 @@ async def _make_client(unlock_days: int = 1, ops_rate_limit: int = 240) -> Async
             await lifespan_cm.__aexit__(None, None, None)
 
     return _Wrapped(transport=transport, base_url="http://testserver")
-
-
-# ---------------------------------------------------------------------------
-# M-2: entry content_version binding
-# ---------------------------------------------------------------------------
 
 
 async def test_create_stores_version_one_and_v2_aad_decrypts(client: AsyncClient):
@@ -182,11 +160,6 @@ async def test_recompute_accepts_mixed_aad_generations():
         await http.aclose()
 
 
-# ---------------------------------------------------------------------------
-# H-1 / M-3: rotation machinery
-# ---------------------------------------------------------------------------
-
-
 async def _seed_rotation_fixture(http: AsyncClient):
     """A realistic account: mixed-generation entries, a recomputed insight
     set (brain + patterns + question), a measure, and a live therapist grant."""
@@ -241,7 +214,6 @@ async def test_full_rotation_flow_recovers_every_collection():
     try:
         emu, old_key, old_auth_b64, therapist, consent = await _seed_rotation_fixture(http)
 
-        # --- rekey: old generation -> new generation ---------------------
         original_headers = dict(emu.headers)
         emu.derive_new_generation("pw-new-rotating-1")
         # Rekey/rewrap are proven with the OLD password: the credential itself is
@@ -285,7 +257,6 @@ async def test_full_rotation_flow_recovers_every_collection():
         again = await emu.recompute(http)
         assert again["phase"] == "insight"
 
-        # --- rewrap the live grant to the new key ------------------------
         listed = await emu.list_consents(http)
         assert listed[0]["therapist_wrap_pub_key"] == therapist.wrap_pub_key
         rewrap = await emu.rewrap_consent(
@@ -312,7 +283,6 @@ async def test_full_rotation_flow_recovers_every_collection():
         ).json()
         assert entry_page, "therapist must still read entries after rotation"
 
-        # --- rotate the login credential ---------------------------------
         status = await emu.rotate_credential(http, old_auth_b64, emu.salt, emu.auth_key_b64)
         assert status == 409  # credential was already committed atomically
 
@@ -508,11 +478,6 @@ async def test_rewrap_scoping_and_revoked_consents():
         assert rewrap["status"] == 404
     finally:
         await http.aclose()
-
-
-# ---------------------------------------------------------------------------
-# L-1 / L-2 / I-1
-# ---------------------------------------------------------------------------
 
 
 async def test_utc_today_is_the_shared_calendar_anchor():

@@ -65,9 +65,6 @@ from tests.helpers import (
 
 TODAY = date.today()
 
-# ---------------------------------------------------------------------------
-# Configuration: defaults, env wiring, parsing, production validation
-# ---------------------------------------------------------------------------
 
 ALL_MINDPATTERN_ENV_VARS = [
     "MINDPATTERN_ENV",
@@ -134,14 +131,11 @@ def test_settings_defaults_are_pinned(clean_env):
         "environment": "development",
         "database_url": "sqlite+aiosqlite:///./mindpattern.db",
         "token_secret": "dev-insecure-secret-change-me",
-        # 2026-09-26 purpose-split secrets: the *_explicit fields carry only
-        # operator-provided overrides; the resolved values are live
-        # properties (specific var, else the legacy token secret).
+        # These fields contain only explicit secret overrides.
         "auth_token_secret_explicit": "",
         "totp_wrap_secret_explicit": "",
         "totp_wrap_previous_secret": "",
         "pairing_secret_explicit": "",
-        # 2026-09-26 (LOW c): server-side scrypt work-factor default.
         "scrypt_n": 2**17,
         "scrypt_legacy_n": 2**17,
         "scrypt_previous_ns": [],
@@ -151,11 +145,9 @@ def test_settings_defaults_are_pinned(clean_env):
         "unlock_threshold_days": 30,
         "auth_rate_limit": 10,
         "auth_rate_window": 60,
-        # Added 2026-09-26 (pentest D-4): per-username second-factor failure
-        # budget, independent of the per-IP auth bucket.
+        # Limit second-factor failures per username across source addresses.
         "totp_failure_limit": 10,
-        # Added 2026-09-29 (pentest I-2): aggregate per-username
-        # wrong-verifier budget across all verifier-gated endpoints.
+        # Share the wrong-verifier budget across verifier-protected actions.
         "verifier_failure_limit": 30,
         "entries_rate_limit": 120,
         "entries_rate_window": 60,
@@ -165,25 +157,23 @@ def test_settings_defaults_are_pinned(clean_env):
         "read_rate_window": 60,
         "body_read_timeout_seconds": 30,
         "max_body_bytes": 2 * 1024 * 1024,
-        # 2026-09-26 audit item 9: the edge body-buffer concurrency budget
-        # (matches the Docker entrypoint's uvicorn --limit-concurrency 100).
+        # Match the body-buffer concurrency budget to the entrypoint's Uvicorn concurrency
+        # limit.
         "body_buffer_concurrency": 100,
         "max_entries_per_user": 10_000,
         "max_user_blob_bytes": 256 * 1024 * 1024,
         "recompute_entry_limit": 2_000,
         "analysis_blob_budget": 8 * 1024 * 1024,
         "metrics_token": "",
-        # Added 2026-09-07: dedicated export bucket + env-sized PG pool.
         "export_rate_limit": 5,
         "export_rate_window": 60,
-        # Added 2026-09-20 (L-2): the shared ops bucket for /healthz+/readyz.
+        # Health and readiness checks share a rate-limit bucket.
         "ops_rate_limit": 240,
         "ops_rate_window": 60,
         "access_log_retention_days": 730,
         "db_pool_size": 5,
         "db_max_overflow": 10,
         "db_pool_timeout": 30,
-        # Phase 2 (2026-09-21, B-3): asyncpg server-side timeouts.
         "db_statement_timeout_ms": 30_000,
         "db_idle_in_transaction_timeout_ms": 300_000,
         "llm_url": "",
@@ -197,22 +187,16 @@ def test_settings_defaults_are_pinned(clean_env):
         "cors_origins": [],
         "trust_proxy_headers": False,
         "trusted_proxy_ips": [],
-        # Independent audit 2026-09-27: the audit-chain MAC override
-        # (default derives from the token secret) and the optional
-        # out-of-DB journal path (default off).
+        # Derive the audit MAC key from the token secret unless the operator supplies a
+        # separate key.
         "audit_mac_secret_explicit": "",
         "audit_mac_key_version": 1,
         "audit_mac_previous_secrets_explicit": "",
         "audit_journal_path": "",
-        # Voice journaling (2026-09-29, docs/plans/voice-plan.md): dev-defaults-on
-        # like therapist sharing; every other default documented in the
-        # plan's config table.
         "audio_enabled": True,
         "stt_url": "",
         "stt_api_key": "",
         "stt_model": "whisper-1",
-        # M8 remediation (audit 2026-09-29): operator-tunable upstream
-        # transcription budget, validated 1..600s at boot.
         "stt_timeout_seconds": 120.0,
         "stt_provider_name": "",
         "stt_data_retention": "",
@@ -228,8 +212,6 @@ def test_settings_defaults_are_pinned(clean_env):
         "audio_max_user_bytes": 64 * 1024 * 1024,
         "audio_bucket": "",
         "audio_bucket_region": "",
-        # M4 remediation (audit 2026-09-29): S3-compatible endpoint
-        # override for dev MinIO parity (path-style when set).
         "audio_s3_endpoint": "",
         "audio_aws_access_key_id": "",
         "audio_aws_secret_access_key": "",
@@ -337,9 +319,7 @@ def test_bool_env_accepts_every_spelling(monkeypatch):
     for falsy in ("0", "false", "no", "off", "FALSE", "Off"):
         monkeypatch.setenv("MINDPATTERN_TEST_BOOL", falsy)
         assert _bool_env("MINDPATTERN_TEST_BOOL") is False
-    # 2026-09-26 audit item 4: unrecognized values refuse to boot — a typo
-    # like "ture" used to silently mean OFF, flipping a security-relevant
-    # flag (proxy trust) without the operator ever noticing.
+    # Refuse an unrecognized boolean at startup to catch configuration typos.
     for garbage in ("anything-else", "ture", "y", "2"):
         monkeypatch.setenv("MINDPATTERN_TEST_BOOL", garbage)
         with pytest.raises(ValueError, match="is not a boolean"):
@@ -404,21 +384,13 @@ def test_development_env_allows_the_dev_secret(clean_env, monkeypatch):
     assert Settings.from_env().token_secret == DEFAULT_INSECURE_SECRET
 
 
-# ---------------------------------------------------------------------------
-# Route wiring: prefixes, tags, methods, rate-limiter buckets
-# ---------------------------------------------------------------------------
-
 EXPECTED_ROUTES = {
-    # (module router, path, method): (tags, limiter bucket or None)
-    # 2026-09-26 audit (LOW, batch item d): /meta joined the shared ops
-    # bucket (the L-2 healthz/readyz pattern) — no unthrottled
-    # unauthenticated endpoint remains.
+    # Map each route and method to its expected tags and rate-limit bucket.
     (meta_api, "/meta", "GET"): ({"meta"}, "ops-health"),
     (auth_api, "/auth/register", "POST"): ({"auth"}, "auth-register"),
     (auth_api, "/auth/salt", "POST"): ({"auth"}, "auth-salt"),
     (auth_api, "/auth/login", "POST"): ({"auth"}, "auth-login"),
     (auth_api, "/auth/logout", "POST"): ({"auth"}, "auth-logout"),
-    # 2026-09-26 key-envelope wave: the v2 unlock material read.
     (auth_api, "/auth/key-envelope", "GET"): ({"auth"}, "auth-envelope"),
     (entries_api, "/entries", "POST"): ({"entries"}, "entries-create"),
     (entries_api, "/entries", "GET"): ({"entries"}, "entries-read"),
@@ -429,28 +401,18 @@ EXPECTED_ROUTES = {
     (insights_api, "/insights/local-recompute", "POST"): ({"insights"}, "local-recompute"),
     (insights_api, "/insights", "GET"): ({"insights"}, "insights-read"),
     (insights_api, "/questions/today", "GET"): ({"insights"}, "questions-read"),
-    # Dedicated export bucket since 2026-09-07 (was "account-read"): one
-    # export streams up to the whole blob quota.
+    # A single export can stream the entire account.
     (account_api, "/account/export", "GET"): ({"account"}, "account-export"),
     (account_api, "/account/llm-consent", "GET"): ({"account"}, "account-consent-read"),
     (account_api, "/account/llm-consent", "PUT"): ({"account"}, "account-consent"),
     (account_api, "/account", "DELETE"): ({"account"}, "account-delete"),
-    # 2026-09-26 key-envelope wave: the O(1) v2 password change and the
-    # v1->v2 self-upgrade.
     (account_api, "/account/password", "PUT"): ({"account"}, "account-password"),
     (account_api, "/account/key-envelope/upgrade", "POST"): ({"account"}, "account-envelope"),
 }
 
 
 def _limiter_bucket(route: APIRoute) -> str | None:
-    """The bucket name of a make_rate_limiter dependency.
-
-    Pin updated 2026-09-20 (M-1): make_rate_limiter now returns a
-    RateLimitCheck callable OBJECT carrying (bucket, limit_attr,
-    window_attr) as attributes — the introspection HardeningMiddleware's
-    malformed-body edge counting is built on — instead of a closure named
-    ``check`` with cells. Same pinned fact, readable surface.
-    """
+    """Return the rate-limiter dependency's bucket name for route inspection."""
     for depends in route.dependencies:
         if isinstance(depends.dependency, RateLimitCheck):
             return depends.dependency.bucket
@@ -480,11 +442,7 @@ def test_route_wiring_prefixes_tags_and_limiter_buckets():
 
 
 def test_limiter_composite_key_shape():
-    """The counter key is bucket:client — pinned so buckets never collide.
-
-    Pin updated 2026-09-20 (M-1): the spec rides the RateLimitCheck
-    attributes instead of closure cells (see _limiter_bucket above).
-    """
+    """Combine bucket and client identity so independent limits stay independent."""
     route = next(
         r
         for r in entries_api.router.routes
@@ -497,15 +455,7 @@ def test_limiter_composite_key_shape():
     assert (check.limit_attr, check.window_attr) == ("entries_rate_limit", "entries_rate_window")
 
 
-# ---------------------------------------------------------------------------
-# Constants that are cost/deployment contracts
-# ---------------------------------------------------------------------------
-
-
 def test_crypto_and_auth_constants_are_pinned():
-    # 2026-09-26 remediation (LOW c): server-side scrypt raised 2^16 -> 2^17
-    # (config default MINDPATTERN_SCRYPT_N; see app/api/auth.py's latency-
-    # budget rationale). maxmem covers the doubled per-hash footprint.
     assert auth_api.SCRYPT_N == 2**17
     assert auth_api.SCRYPT_R == 8
     assert auth_api.SCRYPT_P == 1
@@ -560,12 +510,8 @@ def test_counter_window_boundary_semantics():
 
 def test_counter_evicts_at_the_exact_cap_by_count_then_last_activity():
     counter = SlidingWindowCounter()
-    # Fill exactly MAX keys with DIFFERENT window sizes: eviction ranks
-    # active victims by (total, last_activity) — count first, then how long
-    # the key has been idle — never by window size (audit item 3).
-    # Windows larger than the whole timeline keep every key ACTIVE (the
-    # stale sweep must reclaim nothing here — the ranking pass is under
-    # test, not idleness).
+    # Fill the store with different window sizes so eviction order depends on hit count
+    # and last activity.
     for i in range(MAX_TRACKED_KEYS):
         counter.hit(f"k{i}", window_seconds=100_000 + i, now=1_000.0 + i)
     assert len(counter._hits) == MAX_TRACKED_KEYS
@@ -620,12 +566,7 @@ def test_client_key_uses_only_middleware_authorized_forwarding_state():
 
 
 async def test_unlimited_endpoints_create_no_rate_buckets(settings):
-    """key=None style mutants would collapse every client into one bucket.
-
-    (This test and test_rate_limiter_buckets_clients_independently below
-    accidentally shared one name for years — the first definition was
-    shadowed and never ran until the 2026-09-17 audit un-shadowed it.)
-    """
+    """Requests to unlimited endpoints must leave the counter store empty."""
     settings.auth_rate_limit = 1
     settings.auth_rate_window = 60
     application = create_app(settings)
@@ -637,11 +578,7 @@ async def test_unlimited_endpoints_create_no_rate_buckets(settings):
                 r1 = await c.get("/healthz")
                 r2 = await c.get("/healthz")
                 sent.append((r1.status_code, r2.status_code))
-        # L-2 (2026-09-20) reversed the old contract: /healthz and /readyz
-        # now share ONE generous ops bucket ("ops-health") — they used to be
-        # the only DB-touching endpoints with no limiter at all. The limiter
-        # shape is still asserted via the counter: exactly that one bucket,
-        # per-client keys, nothing else.
+        # Both health endpoints charge the same operations bucket.
         counter: SlidingWindowCounter = application.state.rate_counter
         assert sent == [(200, 200)] * 2
         buckets = {k.split(":", 1)[0] for k in counter._hits}
@@ -684,11 +621,6 @@ async def test_rate_limiter_buckets_clients_independently(settings):
     assert firsts == [200, 200]
 
 
-# ---------------------------------------------------------------------------
-# main.py: app metadata, CORS wiring, healthz, module-level app
-# ---------------------------------------------------------------------------
-
-
 async def test_app_metadata_and_healthz(app, client):
     assert app.title == "Fathom API"
     assert app.version == "1.0.0"
@@ -714,12 +646,7 @@ async def test_cors_middleware_contract(settings):
         "DELETE",
         "OPTIONS",
     ]
-    # Pin updated 2026-09-08: X-Account-Verifier joined the list — it is the
-    # preferred DELETE /account re-auth transport and a browser client must
-    # be allowed to send it cross-origin (origins themselves stay opt-in).
-    # Pin updated 2026-09-26 (pentest D-1): X-New-Processing-Token joined —
-    # POST /processing/rekey consumes it, and its omission made data-key
-    # rotation unpreflightable for allow-listed browser clients.
+    # Allow browser clients to send the account verifier in the request header.
     assert cors.kwargs["allow_headers"] == [
         "Authorization",
         "Content-Type",
@@ -728,12 +655,9 @@ async def test_cors_middleware_contract(settings):
         "X-Account-Verifier",
         "X-Step-Up-Proof",
         "X-Therapist-Enrollment-Token",
-        "X-Pairing-Code",  # 2026-09-28: SAS preflight for browser clients
+        "X-Pairing-Code",  # Allow the browser's SAS verification preflight.
     ]
-    # 2026-09-26 audit (LOW, batch item a): the measures snapshot marker
-    # and the access-log continuation cursor joined the expose list — a
-    # browser client paginating measures or audit trails could not read
-    # them from JS without it.
+    # Expose the measures revision and access-log continuation headers to browser clients.
     assert cors.kwargs["expose_headers"] == [
         "X-Next-Offset",
         "X-Entries-Revision",
@@ -745,9 +669,7 @@ async def test_cors_middleware_contract(settings):
 
 
 async def test_validation_errors_expose_only_loc_and_msg(app, client):
-    # Envelope unification (2026-09-07): detail is now ONE human string that
-    # names the failed fields and pydantic's reasons — never the input, never
-    # the old list-of-dicts shape (mobile parses detail as a string).
+    # Report failed fields in a single human-readable detail string.
     response = await client.post("/api/auth/register", json={})
     assert response.status_code == 422
     body = response.json()
@@ -773,10 +695,6 @@ async def test_lifespan_context_is_an_async_context_manager(settings):
         assert application.state.sessionmaker is not None
         assert application.state.rate_counter is not None
 
-
-# ---------------------------------------------------------------------------
-# Base64 strictness: whitespace must be rejected, not silently stripped
-# ---------------------------------------------------------------------------
 
 SPACEY_SALT = base64.b64encode(b"x" * 16).decode() + " "
 
@@ -883,11 +801,6 @@ async def test_processing_session_rejects_wrongly_sized_key(client):
     assert response.json()["detail"] == "data_key must be 32 bytes"
 
 
-# ---------------------------------------------------------------------------
-# Exact user-facing error details
-# ---------------------------------------------------------------------------
-
-
 async def test_entry_validation_details_are_exact(client):
     emu = ClientEmulator("details", "pw-details")
     await emu.register(client)
@@ -910,9 +823,7 @@ async def test_entry_validation_details_are_exact(client):
         json={
             "client_entry_id": "e-future",
             "blob": base64.b64encode(b"x" * 40).decode(),
-            # Two days out: one day of FORWARD grace absorbs device-local
-            # dates east of UTC (added 2026-09-07), so the rejection pin
-            # moved past the grace window.
+            # Allow a one-day forward margin for devices east of UTC.
             "entry_date": (TODAY + timedelta(days=2)).isoformat(),
         },
     )
@@ -1191,11 +1102,6 @@ async def test_stale_insight_rows_are_replaced_for_the_same_kind_only(client, ap
     assert ("patterns", TODAY - timedelta(days=9)) not in kinds
 
 
-# ---------------------------------------------------------------------------
-# auth: server salt size, decoy determinism, register 409 detail
-# ---------------------------------------------------------------------------
-
-
 async def test_register_stores_a_16_byte_server_scrypt_salt(client, app):
     from app.models import User
 
@@ -1260,11 +1166,6 @@ async def test_unknown_user_login_burns_cpu_and_fails_flat(client):
     assert response.json()["detail"] == "invalid credentials"
 
 
-# ---------------------------------------------------------------------------
-# tokens: missing-field payloads and error messages
-# ---------------------------------------------------------------------------
-
-
 def _signed_token(payload: dict, secret: str) -> str:
     body = tokens_module._b64url_encode(json.dumps(payload).encode("utf-8"))
     signature = tokens_module._b64url_encode(
@@ -1307,11 +1208,6 @@ async def test_token_without_epoch_claim_is_accepted_for_epoch_one(client, app):
     assert response.status_code == 200
 
 
-# ---------------------------------------------------------------------------
-# account export: exact bundle header and streaming shape
-# ---------------------------------------------------------------------------
-
-
 async def test_export_bundle_header_is_exact(client):
     emu = ClientEmulator("exportpin", "pw-export-pin")
     await emu.register(client)
@@ -1324,16 +1220,10 @@ async def test_export_bundle_header_is_exact(client):
     head = json.loads(lines[0])
     assert head["version"] == 3
     assert head["llm_consent"] is False
-    # 2026-09-16 (finding H2): no cleartext username in the export bundle.
     assert head["username"] == emu.username
     parsed_at = datetime.fromisoformat(head["exported_at"])
     assert parsed_at.tzinfo is not None
     assert abs((datetime.now(timezone.utc) - parsed_at).total_seconds()) < 300
-
-
-# ---------------------------------------------------------------------------
-# middleware: exact boundaries and header semantics
-# ---------------------------------------------------------------------------
 
 
 def _http_scope(headers=None, method="POST"):
@@ -1511,11 +1401,6 @@ async def test_unhandled_exceptions_are_logged_on_the_mindpattern_logger(caplog)
     assert matching[0].exc_info is None
 
 
-# ---------------------------------------------------------------------------
-# llm: prompt, payload shape, boundaries, analyzer selection
-# ---------------------------------------------------------------------------
-
-
 def test_llm_constants_are_cost_contracts():
     from app.services.llm import MAX_LABEL_CHARS, MAX_OCCURRENCES
 
@@ -1591,25 +1476,17 @@ def test_llm_prompt_and_payload_shape_are_pinned():
     analyzer.extract_patterns([_entry(0, "a work day", sentiment=-0.25)], findings=findings)
 
     payload = posted[0]
-    # 2026-09-16 remediation (D2): generation is bounded.
     assert set(payload) == {"model", "max_tokens", "temperature", "messages"}
     assert payload["max_tokens"] == 512
     assert payload["temperature"] == 0.0
     assert payload["model"] == "mini"
     system, user = payload["messages"]
     assert system["role"] == "system"
-    # Tracks the engine round's llm.py: the kind list grew "mood_shift"
-    # (2026-09-08, engine agent's _ALLOWED_KINDS). The pin stays an exact
-    # string so a prompt mutation still kills a mutant.
-    # 2026-09-17 inversion: the prompt now forbids discovery (label-
-    # restricted narration of the brain's findings only).
     assert system["content"].startswith("You REFINE deterministic statistical findings")
     assert "never discover new ones" in system["content"]
     assert user["role"] == "user"
     wire = json.loads(user["content"])
-    # 2026-09-28: the dispatch gate sends exactly the NARRATABLE findings
-    # it was handed (an empty summary used to ride a pointless plaintext
-    # round-trip when nothing was narratable).
+    # An empty summary must send no findings for narration.
     assert wire["findings"] == [{"kind": "temporal", "label": "work"}]
     assert wire["recent_entries"] == [
         {"date": "2026-07-01", "sentiment": -0.25, "text": "a work day"}
@@ -1657,11 +1534,6 @@ def test_llm_sends_the_last_entries_within_the_slice_and_budget():
     assert sent_entries[0]["text"].startswith("entry 50 ")
 
 
-# ---------------------------------------------------------------------------
-# patterns: sentence-scan ordering; questions: pool dedup
-# ---------------------------------------------------------------------------
-
-
 def test_recurring_phrase_detection_survives_earlier_short_sentences():
     """The sentence scanner must SKIP sub-minimum sentences and keep scanning,
     not abandon the entry (continue vs break)."""
@@ -1693,15 +1565,6 @@ def test_question_pool_dedups_duplicates():
     # A pattern kind with no templates contributes nothing; generics fill in.
     unknown = Pattern(kind="mystery", label="x", occurrences=1, confidence=0.1, detail={})
     assert questions_module.build_pool([unknown]) == list(questions_module.GENERIC_QUESTIONS)
-
-
-# ---------------------------------------------------------------------------
-# Schema validation boundaries (schemas.py). Since the 2026-09-07 error
-# envelope unification, EVERY error detail is a string with a machine code;
-# the pydantic-vs-handler layer distinction is now carried by the message
-# text, which the exact-string pins below still assert (a min_length mutant
-# still changes which message answers).
-# ---------------------------------------------------------------------------
 
 
 def _is_validation_shaped(detail) -> bool:
@@ -1899,9 +1762,7 @@ async def test_entry_schema_boundaries(client):
 
 
 async def test_single_character_fields_reach_the_handlers(client):
-    """A 1-char field passes pydantic (min_length=1) everywhere; the handler
-    then answers with its own STRING detail — under min_length=2 mutants the
-    answer becomes a pydantic LIST instead."""
+    """A one-character field passes schema validation and reaches the handler."""
     from tests.test_insights_api import seed_corpus  # noqa: F401  (ordering)
 
     # Register: salt and verifier.
@@ -1931,9 +1792,7 @@ async def test_single_character_fields_reach_the_handlers(client):
     assert r2.status_code == 422
     assert r2.json()["detail"] == "salt and verifier must be base64"
 
-    # Login verifier: the handler deliberately swallows the decode error and
-    # burns CPU -> flat 401 (never 422; a shape change betrays a min_length
-    # mutant).
+    # An invalid login verifier follows the same credential-check path and returns 401.
     r3 = await client.post(
         "/api/auth/login",
         json={
@@ -1944,8 +1803,7 @@ async def test_single_character_fields_reach_the_handlers(client):
     assert r3.status_code == 401
     assert r3.json()["detail"] == "invalid credentials"
 
-    # Account deletion and LLM consent verifiers: authenticated requests with
-    # a bad proof are 403 (since 2026-09-07; 401 means "session expired").
+    # An authenticated caller presenting a bad password proof receives 403.
     r4 = await client.request(
         "DELETE",
         "/api/account",
@@ -2030,8 +1888,7 @@ async def test_processing_key_schema_boundaries(client):
     assert one_char.status_code == 422
     assert one_char.json()["detail"] == "data_key must be base64"
 
-    # 65-char data key: the pydantic cap (exactly 44 since 2026-09-07 —
-    # b64(32 bytes)) fires before the size handler.
+    # A 32-byte data key has a 44-character base64 encoding.
     k48 = base64.b64encode(b"k" * 48).decode()
     assert len(k48) == 64
     over = await client.post(
@@ -2057,11 +1914,6 @@ def test_insights_response_default_blob_is_none():
 
     payload = InsightsResponse(phase="baseline", active_days=1, streak=0, days_remaining=29)
     assert payload.blob is None
-
-
-# ---------------------------------------------------------------------------
-# Rate limiter internals: bucket names and the Retry-After floor
-# ---------------------------------------------------------------------------
 
 
 async def test_keyed_limit_buckets_use_the_username_namespaced_keys(client, app):
@@ -2117,11 +1969,6 @@ def test_retry_after_header_floors_at_exactly_one_second():
 
     assert _limit_response(1).headers["Retry-After"] == "1"
     assert _limit_response(7).headers["Retry-After"] == "7"
-
-
-# ---------------------------------------------------------------------------
-# Baseline storage isolation: nothing is persisted pre-threshold
-# ---------------------------------------------------------------------------
 
 
 async def test_baseline_recompute_writes_no_insight_rows(client, app):
@@ -2195,11 +2042,6 @@ async def test_old_question_rows_survive_a_new_recompute(client, app):
     assert ("question", TODAY) in dates
 
 
-# ---------------------------------------------------------------------------
-# LLM budget boundary: exactly one char of budget left
-# ---------------------------------------------------------------------------
-
-
 def test_llm_budget_exhausts_mid_entry_with_one_char_left():
     analyzer = LLMAnalyzer("https://llm.example.com/v1", "key")
     posted = []
@@ -2224,11 +2066,6 @@ def test_llm_budget_exhausts_mid_entry_with_one_char_left():
     assert len(sent[0]["text"]) == 74980  # newest entries consume the budget first
 
 
-# ---------------------------------------------------------------------------
-# Tokens, enclave, account, meta, questions: final message pins
-# ---------------------------------------------------------------------------
-
-
 def test_non_ascii_token_body_is_malformed():
     with pytest.raises(TokenError, match=r"^malformed token$"):
         verify_token("césar.sig", "secret")
@@ -2241,8 +2078,7 @@ async def test_delete_account_with_wrong_but_valid_verifier_detail(client):
     response = await client.request(
         "DELETE", "/api/account", headers=emu.headers, json={"verifier": wrong}
     )
-    # 403 verification_failed since 2026-09-07: the session is valid, the
-    # password proof is not — 401 means "session expired" to clients.
+    # The bearer is valid but the password proof failed.
     assert response.status_code == 403
     assert response.json()["detail"] == "invalid credentials"
 
@@ -2251,7 +2087,6 @@ async def test_meta_payload_is_exact(client):
     response = await client.get("/api/meta")
     assert response.status_code == 200
     assert response.json() == {
-        # api_version added with the /api/v1 mount (2026-09-07).
         "version": "1.0.0",
         "api_version": "v1",
         "unlock_days": 30,
@@ -2261,13 +2096,10 @@ async def test_meta_payload_is_exact(client):
         "llm_disclosure_version": None,
         "llm_policy_fingerprint": None,
         "sharing_available": True,
-        # v3 (2026-10-04, PRIV-003): the copy names the broadened measure
-        # set, voice metadata, and caseload summaries.
+        # The disclosure names the shared measures, voice metadata and caseload summaries.
         "sharing_disclosure_version": "v3",
         "sharing_access_log_retention_days": 730,
-        # Voice journaling (2026-09-29): dev default has the flag on but no
-        # STT endpoint, so availability is honest-false and every stt_*
-        # declaration is None (the L-31 discipline).
+        # Voice availability also requires a configured transcription endpoint.
         "audio_available": False,
         "stt_provider_name": None,
         "stt_data_retention": None,
@@ -2300,10 +2132,8 @@ def test_question_pool_dedups_identically_rendered_patterns():
     assert pool == single  # the duplicate contributed nothing
 
 
-# ---------------------------------------------------------------------------
 # Middleware: body-count boundaries observed through a SILENT app (a
 # responding app masks the 413 — its answer wins).
-# ---------------------------------------------------------------------------
 
 
 async def _silent_call(max_body: int, incoming) -> list:
@@ -2336,11 +2166,6 @@ async def test_bodyless_chunks_count_zero_bytes():
 async def test_streamed_body_one_over_cap_is_rejected():
     sent = await _silent_call(10, [{"type": "http.request", "body": b"0" * 11, "more_body": False}])
     assert sent and sent[0]["status"] == 413
-
-
-# ---------------------------------------------------------------------------
-# Patterns: skip-but-keep-scanning (continue, not break)
-# ---------------------------------------------------------------------------
 
 
 def test_phrase_scan_skips_rare_sentences_and_finds_later_ones():
@@ -2379,23 +2204,14 @@ def test_theme_scan_skips_rare_themes_and_finds_later_ones():
     assert any(p.label == "work" for p in temporal)
 
 
-# ---------------------------------------------------------------------------
-# Pattern confidence, suppression, and question safety
-# ---------------------------------------------------------------------------
 CALM = "felt calm and grateful today"
 T0_R1 = date(2026, 9, 4)
 
 
 def _trivial_effect_corpus() -> tuple[list[JournalEntry], list[JournalEntry]]:
-    """Every third day carries 'work' with a tight, low mood tag; every
-    other day is calm text with a wide, noisy tag. The theme placement is
-    WEEKDAY-INDEPENDENT (recalibrated 2026-09-26 item 1: the old
-    Sunday-locked corpus was absorbed whole by the within-person weekday
-    deconfounding — its entire contrast WAS the weekly cycle). Result
-    (measured, deterministic seed): reported mood_delta ≈ 0.26 (clears
-    MOOD_MIN_DELTA) while |d| ≈ 0.43 (under the 0.5 floor) — a
-    statistically detectable but practically trivial separation that ONLY
-    the effect-size gate refuses."""
+    """Put work entries on every third day to distribute the theme across weekdays. Work days
+    have a tightly clustered low mood, while other days have a wider spread.
+    """
     rng = random.Random(5)
     days = [T0_R1 - timedelta(days=279 - i) for i in range(280)]
 
@@ -2419,10 +2235,7 @@ def _trivial_effect_corpus() -> tuple[list[JournalEntry], list[JournalEntry]]:
 def _surface_after_two_qualification_days(
     entries: list[JournalEntry], extras: list[JournalEntry]
 ) -> list[Pattern]:
-    """Two fresh evidence days (2026-09-26 item 5: a single new clustered
-    mention is not replication) and a recompute two calendar days past the
-    first qualification, so both the evidence-date and window-stat
-    replication branches are honestly satisfied."""
+    """Add two new evidence days before recomputing after the first qualification."""
     first = brain.update(brain.load_state(None), entries, T0_R1)
     second = brain.update(
         brain.load_state(brain.dump_state(first.new_state)),
@@ -2434,20 +2247,15 @@ def _surface_after_two_qualification_days(
 
 class TestEffectSizeFloor:
     def test_trivial_standardized_effect_never_surfaces(self):
-        """A5: MOOD_MIN_EFFECT = 0.0 survived the ENTIRE suite. The only
-        prior pin (test_effect_and_significance_gates) asserts the card's
-        detail against the constant itself — true for any constant. This
-        corpus clears the delta gate with a |d| well under the floor and
-        must earn no mood_correlation card, even after a second,
-        independently-qualifying day."""
+        """Keep statistically significant but practically small effects below the surfacing
+        threshold.
+        """
         entries, extras = _trivial_effect_corpus()
         surfaced = _surface_after_two_qualification_days(entries, extras)
         assert all(not (p.kind == "mood_correlation" and p.label == "work") for p in surfaced)
 
     def test_trivial_effect_corpus_canary(self):
-        """Same corpus with the floor relaxed to 0.0 MUST surface the card —
-        this is what proves the corpus still discriminates (and what the
-        A5 mutant does to production code)."""
+        """Relax the effect-size floor as a positive control for this corpus."""
         entries, extras = _trivial_effect_corpus()
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(brain, "MOOD_MIN_EFFECT", 0.0)
@@ -2458,27 +2266,26 @@ class TestEffectSizeFloor:
         assert abs(work[0].detail["cohens_d"]) < 0.5
 
     def test_floor_value_is_pinned(self):
-        """The 0.5 Cohen's d floor is a product decision (docs/research.md):
-        smaller effects are honest noise at journal scale. Changes must be
-        deliberate, not a silent constant edit — which is exactly mutant A5."""
+        """The minimum effect size is a product threshold independent of statistical
+        significance.
+        """
         assert brain.MOOD_MIN_EFFECT == 0.5
 
 
 class TestNarrativeClinicalBoundary:
     def test_narrative_rejects_diagnosis_language(self):
-        """D1: deleting the diagnosis words from _CLINICAL_TERMS survived —
-        every existing narrative input overlapped another rule
-        ('medication', domains, phones). These inputs trip ONLY the
-        clinical-term check: no digits, no contacts, no crisis echo."""
+        """Supply a diagnosis without another rejection trigger to isolate the clinical-term
+        check.
+        """
         clean = llm._clean_narrative
         assert clean("a doctor would diagnose this pattern quickly") is None
         assert clean("you are clearly diagnosed with something common") is None
         assert clean("this reads like a textbook diagnosis of low mood") is None
 
     def test_narrative_rejects_digits_alone(self):
-        """D2: the digit ban was only exercised through inputs that also
-        contained phones/domains/medication wording. A bare minted statistic
-        must die on the digit rule alone."""
+        """Use digits without phone, domain or markup syntax to isolate the numeric-content
+        check.
+        """
         clean = llm._clean_narrative
         assert clean("your darker Saturdays came to 87 percent of them") is None
         assert clean("mood dipped for 14 of the last 30 days") is None
@@ -2486,13 +2293,7 @@ class TestNarrativeClinicalBoundary:
 
 class TestQuestionInterlockLayers:
     def test_label_tripwire_fires_without_the_sensitive_flag(self):
-        """E3: disabling the label tripwire of pattern_is_sensitive survived
-        the full suite — the composite outcome stayed safe through the
-        'sensitive' flag (brain-side) and the belt-and-braces filter on
-        rendered questions. But the label tripwire is the layer that covers
-        patterns arriving WITHOUT the flag (LLM extras, legacy payloads);
-        it earns its own pin. Defense in depth only counts if every layer
-        is individually testable."""
+        """Mark a pattern sensitive when only its label contains suppressible content."""
         unflagged = Pattern("recurring_phrase", "want to disappear", 4, 0.4, {})
         assert questions.pattern_is_sensitive(unflagged) is True
 
@@ -2504,19 +2305,11 @@ class TestQuestionInterlockLayers:
         assert all("disappear" not in q for q in pool)
 
 
-# ---------------------------------------------------------------------------
-# Longitudinal analysis and pattern detection
-# ---------------------------------------------------------------------------
 T0_R2 = date(2026, 6, 1)
 
 
 def _days(n: int, start: date = T0_R2) -> list[date]:
     return [start + timedelta(days=i) for i in range(n)]
-
-
-# ---------------------------------------------------------------------------
-# G4/G5: the EWMA control chart's honesty parameters
-# ---------------------------------------------------------------------------
 
 
 class TestEwmaChartPins:
@@ -2537,16 +2330,7 @@ class TestEwmaChartPins:
         return res2
 
     def test_autocorrelated_stationary_series_does_not_fire(self):
-        """G4 pin: a stationary AR-like series with strong carryover must not
-        fire the chart — the limits are inflated by (1+phi)/(1-phi) precisely
-        so ordinary autocorrelated mood is not a 'shift'.
-
-        Corpus (tuned and verified discriminating): a single smooth hump
-        baseline (lag-1 phi ~= 0.81, well above the 0.35 inflation trigger,
-        sigma ~= 0.26), a quiet continuation, then a moderate elevated run
-        (+0.5, ~1.6 sigma). Without the inflation the run clears the limits
-        at p ~= 1e-6 and surfaces; the honest chart must stay silent.
-        """
+        """A stationary series with strong carryover should stay below the alarm threshold."""
         hump = [0.10, 0.25, 0.40, 0.30, 0.15, -0.05, -0.25, -0.40, -0.25, -0.05]
         continuation = [0.05, 0.20, 0.05, -0.15, 0.05]
         elevated = [0.5] * 8
@@ -2555,14 +2339,7 @@ class TestEwmaChartPins:
         assert shifts == [], [s.detail for s in shifts]
 
     def test_single_beyond_limit_spike_is_not_a_shift(self):
-        """G5 pin: MOOD_SHIFT_RUN is 3 — one beyond-limit point in the recent
-        tail (a transient spike at the very end) must not surface a card.
-
-        Corpus: flat baseline (sigma from mild variation), quiet run, one
-        large spike on the final day. The spike's EWMA crosses the limit for
-        exactly one point; the spike is repeated on the replication days so
-        the second qualification is not what silences it — the run rule is.
-        """
+        """One isolated excursion cannot satisfy the three-observation run rule."""
         baseline = [
             0.1,
             -0.1,
@@ -2583,11 +2360,6 @@ class TestEwmaChartPins:
         result = self._update_twice(baseline + [2.5])
         shifts = [p for p in result.surfaced if p.kind == "mood_shift"]
         assert shifts == [], [s.detail for s in shifts]
-
-
-# ---------------------------------------------------------------------------
-# G14/G15: lifecycle boundaries are exact
-# ---------------------------------------------------------------------------
 
 
 def _store_with_pattern(last_qualified: str, state_name: str) -> dict:
@@ -2615,8 +2387,7 @@ def _store_with_pattern(last_qualified: str, state_name: str) -> dict:
 
 class TestLifecycleBoundaries:
     def test_active_pattern_survives_exactly_seven_stale_days(self):
-        """G14 pin: GRACE_DAYS is 7 — at exactly 7 stale days the pattern is
-        still active; fading starts only past 7 (a ->6 mutant fades early)."""
+        """A pattern remains active on its seventh stale day."""
         last = "2026-08-01"
         for stale, expect_fading in ((7, False), (8, True)):
             store = _store_with_pattern(last, "confirmed")
@@ -2626,9 +2397,7 @@ class TestLifecycleBoundaries:
             ), f"stale={stale}"
 
     def test_fading_pattern_archives_only_past_forty_five_days(self):
-        """G15 pin: ARCHIVE_DAYS is 45 — at exactly 45 stale days the pattern
-        is still fading; archival starts only past 45 (a ->44 mutant
-        archives a day early)."""
+        """A pattern remains fading through its forty-fifth stale day."""
         last = "2026-08-01"
         for stale, expect_archived in ((45, False), (46, True)):
             store = _store_with_pattern(last, "fading")
@@ -2638,16 +2407,9 @@ class TestLifecycleBoundaries:
             ), f"stale={stale}"
 
 
-# ---------------------------------------------------------------------------
-# J2: crisis-adjacent surfaced cards carry detail.sensitive
-# ---------------------------------------------------------------------------
-
-
 class TestSensitiveFlagPin:
     def test_suppress_tier_rumination_surfaces_non_quoting(self):
-        """J2 pin: a recurring negative cluster whose label is suppress-tier
-        crisis language must surface with detail.sensitive — the mobile app
-        and portal render the non-quoting card keyed off this flag."""
+        """A sensitive label must suppress quotations from a recurring negative cluster."""
         phrase = "i can't go on anymore"  # dialog tier (therefore suppress tier)
         assert crisis.matches_suppress(phrase)
         days = _days(12)  # direct-measurement kinds surface at STRONG_EVIDENCE=10 occurrences
@@ -2666,12 +2428,7 @@ class TestSensitiveFlagPin:
         assert flagged, [(p.kind, p.label, p.detail.get("sensitive")) for p in surfaced]
 
     def test_label_branch_of_sensitivity_flag(self):
-        """J2 pin (the label branch): a record whose LABEL is suppress-tier
-        is sensitive even when the stored variant list cannot catch it —
-        the representative must not be the only unchecked copy. The variants
-        check subsumes the label check whenever the representative survives
-        the variants[:3] cap; this is the record shape where only the label
-        branch sees it."""
+        """A sensitive label suffices even when the rest of the record contains ordinary text."""
         record = StoredPattern(
             pid="rumination:x",
             kind="rumination",
@@ -2693,19 +2450,9 @@ class TestSensitiveFlagPin:
         assert brain._record_is_sensitive(record) is True
 
 
-# ---------------------------------------------------------------------------
-# K1/K4: fail-closed boot gates
-# ---------------------------------------------------------------------------
-
-
 class TestBootGates:
     def test_uppercase_environment_hits_production_gates(self):
-        """K1 pin: environment values normalize before any comparison. The
-        security direction is the DEV side — 'DEVELOPMENT'/' Development '
-        are the developer's OPT-IN to dev gates; without normalization a
-        case typo silently hits the production gates instead (fail-closed,
-        but it means normalization is dead code and the next check built on
-        the comparison inherits the typo)."""
+        """Normalize the deployment environment before evaluating its security settings."""
         for env in ("DEVELOPMENT", " Development ", "development"):
             s = Settings(environment=env)  # dev secret allowed exactly here
             assert s.environment == "development", env
@@ -2715,9 +2462,7 @@ class TestBootGates:
                 Settings(environment=env)
 
     def test_production_app_mounts_no_docs(self):
-        """K4 pin: /docs and /openapi.json exist only in development. The
-        FastAPI attributes are set at construction, before any lifespan
-        work, so construction alone is the honest pin."""
+        """The interactive docs and OpenAPI schema are available only in development."""
         settings = Settings(
             environment="production",
             token_secret="x" * 48,
@@ -2729,17 +2474,9 @@ class TestBootGates:
         assert app.openapi_url is None
 
 
-# ---------------------------------------------------------------------------
-# L2: the poor-sleep split is against the user's OWN median
-# ---------------------------------------------------------------------------
-
-
 class TestOwnMedianSleepSplit:
     def test_split_is_strictly_below_the_users_own_median(self):
-        """L2 pin: a user rating every night 1 or 2 (median 1.5) has poor
-        nights ONLY on the 1s. A fixed 3.0 population norm would mark every
-        night poor — the within-person promise, pinned at the theme-day set
-        (the candidate mood-correlation record's evidence dates)."""
+        """With a personal median of 1.5, only nights rated 1 count as poor."""
         days = _days(20)  # the mood tie needs >=8 entries per side (poor vs not)
         entries = []
         for i, d in enumerate(days):
@@ -2761,16 +2498,8 @@ class TestOwnMedianSleepSplit:
         )
 
 
-# ---------------------------------------------------------------------------
-# Account and API safeguards
-# ---------------------------------------------------------------------------
-# --- O2: suspended account must be refused on routes without a fresh re-check
-
-
 async def test_suspended_account_is_refused_on_insights_reads(client, app):
-    """The /entries routes re-check is_active under their lifecycle fence;
-    GET /insights has no such re-check — require_user itself must refuse a
-    deactivated account there. (Kills mutant O2.)"""
+    """Suspend the account between authentication and the insight read."""
     from sqlalchemy import update
 
     from app.models import User
@@ -2788,13 +2517,8 @@ async def test_suspended_account_is_refused_on_insights_reads(client, app):
     assert response.json()["code"] == "unauthorized"
 
 
-# --- O10: therapist registration honors the enrollment-token gate
-
-
 async def test_therapist_registration_requires_the_enrollment_token(client, settings):
-    """When an enrollment token is configured, a wrong or absent
-    X-Therapist-Enrollment-Token must answer a flat 404; the right one
-    registers. (Kills mutant O10.)"""
+    """Require the configured enrollment token on therapist registration."""
     settings.therapist_sharing_enabled = True
     settings.therapist_enrollment_token = "t" * 32
 
@@ -2830,15 +2554,8 @@ async def test_therapist_registration_requires_the_enrollment_token(client, sett
     assert accepted.status_code == 201, accepted.text
 
 
-# --- P5: paginated entry order must be fully deterministic
-
-
 async def test_entry_page_ordering_carries_the_id_tiebreak(client, app):
-    """The page METADATA query (the one that sizes rows with LENGTH and
-    paginates) must order by (entry_date, received_at, id): without the id
-    tiebreak, rows sharing date+receipt time can swap across pages. The
-    later blob-fetch query keeps its own full ordering, so only the
-    metadata query distinguishes the mutant. (Kills mutant P5.)"""
+    """Break equal entry dates by ID before slicing a metadata page."""
     emu = ClientEmulator("pins-p5", "pw-pins-p5")
     await emu.register(client)
     await emu.create_entry(client, "one", TODAY, client_entry_id="pins-p5-a")
@@ -2863,19 +2580,10 @@ async def test_entry_page_ordering_carries_the_id_tiebreak(client, app):
         assert "entry_date" in ordering and "received_at" in ordering and "id" in ordering, query
 
 
-# --- P6 (REPURPOSED 2026-09-20, audit H-12): a same-day recompute must
-# NOT rewrite the stored question blob. The old pin asserted the opposite
-# (fresh ciphertext on every same-day recompute) and the audit proved that
-# behavior breaks "one question per day, stable within the day" — a
-# recompute after an evening entry served a different question than the one
-# the user may already have answered. The day's question is now pinned on
-# first write; the pin asserts byte-identical stability.
-
-
 async def test_same_day_recompute_preserves_the_question_blob(client):
-    """Audit H-12: recompute with an extra pattern -> SAME question for the
-    same day. The rotation pool changing underneath must never change an
-    already-served (possibly already-answered) question."""
+    """Recomputing with an additional pattern must preserve the first stored question for the
+    day.
+    """
     from tests.test_insights_api import seed_corpus
 
     emu = ClientEmulator("pins-p6", "pw-pins-p6")
@@ -2894,15 +2602,8 @@ async def test_same_day_recompute_preserves_the_question_blob(client):
     assert second == first, "same-day recompute changed the pinned daily question"
 
 
-# --- Q1: the legacy entry-page byte budget is exactly 2 MiB (independent of
-#     the code under test — the existing test imported the constant, so the
-#     mutant scaled the test along with the budget).
-
-
 async def test_legacy_entry_page_budget_is_two_mebibytes(client, app):
-    """2 x ~1.05 MiB entries exceed the 2 MiB legacy response budget: an
-    unpaged request must 413. Constants here are independent literals by
-    design. (Kills mutant Q1.)"""
+    """Two entries together exceed the 2 MiB response budget."""
     from app.models import Entry
 
     emu = ClientEmulator("pins-q1", "pw-pins-q1")
@@ -2932,15 +2633,8 @@ async def test_legacy_entry_page_budget_is_two_mebibytes(client, app):
     assert len(paged.json()) == 1  # only ONE ~1.05 MiB entry fits per budgeted page
 
 
-# --- Q9: the therapist caseload cap is enforced at grant time
-
-
 async def test_grant_rejects_when_the_therapist_caseload_is_full(client, app):
-    """100 existing ACTIVE consents cap the therapist's caseload; the 101st
-    pair must 413 without burning the pairing code (revoked history stopped
-    counting 2026-09-21, audit B-5). The filler count is an independent
-    literal: reading MAX_PATIENTS_PER_THERAPIST here would scale the pin
-    with the mutant. (Kills mutant Q9.)"""
+    """Count active consents before accepting another patient for the therapist."""
     from app.models import Consent, User, new_id
 
     therapist = TherapistEmulator("pins-q9-th", "pw")
@@ -2979,9 +2673,6 @@ async def test_grant_rejects_when_the_therapist_caseload_is_full(client, app):
     assert result["body"]["code"] == "payload_too_large"
 
 
-# --- R8: a losing concurrent same-pair grant answers the 409 contract
-
-
 class _GrantRaceSession:
     """Proxy over a real session whose commit fails with a unique violation
     the moment the pairing-code claim UPDATE has run (the commit-time race
@@ -3014,8 +2705,7 @@ class _GrantRaceSession:
 
 
 async def test_concurrent_pair_grant_answers_conflict_not_500(client, app, monkeypatch):
-    """The grant commit's IntegrityError must map to the retryable 409
-    envelope, never leak as a 500. (Kills mutant R8.)"""
+    """Translate a competing grant at commit into a retryable conflict."""
     patient = ClientEmulator("pins-r8", "pw-pins-r8")
     therapist = TherapistEmulator("pins-r8-th", "pw")
     await patient.register(client)
@@ -3041,15 +2731,8 @@ async def test_concurrent_pair_grant_answers_conflict_not_500(client, app, monke
     assert result["body"]["code"] == "conflict"
 
 
-# --- R10: only unique violations are retried during pairing-code allocation
-
-
 async def test_pairing_code_creation_only_retries_unique_violations():
-    """A non-unique IntegrityError during code creation must propagate
-    immediately, never be retried. Direct route call with fakes: the clean
-    handler re-raises on the FIRST non-unique failure, while the
-    retry-everything mutant grinds through all five attempts and answers its
-    503 ApiError instead. (Kills mutant R10.)"""
+    """Retry only a collision on the unique code."""
     from app.api import therapist as therapist_api
     from app.deps import ApiError
 
@@ -3115,12 +2798,8 @@ async def test_pairing_code_creation_only_retries_unique_violations():
     assert info.value.status_code == 503
 
 
-# --- S3: the per-owner processing-session cap
-
-
 def test_keystore_per_owner_session_cap():
-    """Four live sessions per account; the fifth is refused without evicting
-    anyone else's. (Kills mutant S3.)"""
+    """The per-owner cap leaves other owners’ live sessions intact."""
     store = InMemoryKeyStore(max_sessions=64, max_sessions_per_owner=4)
     key = bytes(range(32))
     for _ in range(4):
@@ -3131,14 +2810,8 @@ def test_keystore_per_owner_session_cap():
     store.create(key, ttl_seconds=60, owner="user-b")
 
 
-# --- C3 (round 1, re-pinned 2026-09-19): pop() consumes the token
-
-
 def test_keystore_pop_is_single_use_by_mechanism():
-    """A second pop of the same token must fail: pop() is an atomic consume
-    under the store lock. Re-pinned by the round-3 campaign after the PR
-    gate found the round-1 pin had rotted (no suite still exercised a
-    double-pop)."""
+    """Consume a processing token under the store lock."""
     from app.security.enclave import KeyNotFound
 
     store = InMemoryKeyStore()
@@ -3151,13 +2824,8 @@ def test_keystore_pop_is_single_use_by_mechanism():
         store.pop(token, owner="user-a")
 
 
-# --- S5: a snapshot marker AHEAD of the server is still a conflict
-
-
 async def test_ahead_of_server_snapshot_marker_also_conflicts(client):
-    """expected_revision diverging in EITHER direction must 409: a client
-    holding a marker from a future/rolled-back state must not receive a
-    silently wrong page. (Kills mutant S5.)"""
+    """A marker ahead of the current server revision also signals a divergent snapshot."""
     emu = ClientEmulator("pins-s5", "pw-pins-s5")
     await emu.register(client)
     await emu.create_entry(client, "day one", TODAY, client_entry_id="pins-s5-e1")
@@ -3171,9 +2839,6 @@ async def test_ahead_of_server_snapshot_marker_also_conflicts(client):
     )
     assert ahead.status_code == 409
     assert ahead.json()["code"] == "collection_changed"
-
-
-# --- S6/S7: a threshold regression must stop serving the stored blob
 
 
 async def _regressed_account(client, app, username: str) -> ClientEmulator:
@@ -3200,8 +2865,7 @@ async def _regressed_account(client, app, username: str) -> ClientEmulator:
 
 
 async def test_insights_blob_not_served_after_threshold_regression(client, app):
-    """Baseline reveals nothing — not even a blob stored while the account
-    WAS in the insight phase. (Kills mutant S6.)"""
+    """Suppress an existing insight blob if the account no longer meets the phase threshold."""
     emu = await _regressed_account(client, app, "pins-s6")
 
     summary = await client.get("/api/insights", headers=emu.headers)
@@ -3212,8 +2876,7 @@ async def test_insights_blob_not_served_after_threshold_regression(client, app):
 
 
 async def test_therapist_insights_read_phase_gates_the_blob(client, app):
-    """The therapist's view of a regressed account must match the patient's:
-    no blob in baseline. (Kills mutant S7.)"""
+    """Apply the same insight phase gate to the therapist's view."""
     from tests.helpers import patient_wrap_for
 
     emu = await _regressed_account(client, app, "pins-s7")
@@ -3239,16 +2902,6 @@ async def test_therapist_insights_read_phase_gates_the_blob(client, app):
     assert body["blob"] is None
 
 
-# --- S10 now covers both current per-user serialization fences.
-# Real concurrent HTTP controls live in test_security_fixes.py and
-# test_remediation_recompute_serialization.py. Removing only the inner
-# redundant fence remains API-unobservable behind the lifecycle fence;
-# the refreshed mutation breaks the complete account-serialization control.
-
-
-# --- T6: a forwarded identity is only trusted for an allowlisted peer
-
-
 class _FakeRequest:
     def __init__(self, state: dict, client_host: str):
         self.state = SimpleNamespace(**state)
@@ -3256,10 +2909,7 @@ class _FakeRequest:
 
 
 def test_forwarded_identity_requires_the_trusted_peer_decision():
-    """trust_proxy_headers=True is NOT sufficient: the middleware's
-    authenticated peer decision (state.mindpattern_trusted_proxy) gates the
-    forwarded value. A direct client must stay keyed on its socket address
-    even when it forges X-Forwarded-For. (Kills mutant T6.)"""
+    """Require the authenticated peer decision before using forwarded identity."""
     forged = _FakeRequest(
         {"mindpattern_trusted_proxy": False, "mindpattern_forwarded_client": "2001:db8::9"},
         client_host="203.0.113.7",
@@ -3274,14 +2924,8 @@ def test_forwarded_identity_requires_the_trusted_peer_decision():
     assert client_key(authenticated, trust_proxy_headers=True) == "2001:db8::/64"
 
 
-# --- T8: absent keys stay on the overflow lock until it drains
-
-
 async def test_absent_keys_stay_on_the_overflow_lock_until_it_drains():
-    """While the overflow lock is live, an absent key must JOIN it (even if a
-    stale registry slot could be evicted): otherwise the same key can hold a
-    fresh dedicated lock concurrently with its own earlier overflow-held
-    section. (Kills mutant T8.)"""
+    """Keep new keys on the shared overflow lock until it drains."""
     locks = UserLocks(max_keys=1)
 
     k1_acquired = asyncio.Event()

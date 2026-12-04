@@ -1,13 +1,12 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * The i18n module (2026-09-19): the t() contract (total lookup, {var}
- * interpolation, es→en→key fallback), catalog completeness (es carries
- * every en key — a partial Spanish build must never ship), the locale
- * seam, and screen-level renders under es (Spanish copy appears, English
- * does not, crisis numbers/URLs never move).
+ * The i18n module: the t() contract (total lookup, {var} interpolation, es→en→key fallback),
+ * catalog completeness (es carries every en key — a partial Spanish build must never ship), the
+ * locale seam, and screen-level renders under es (Spanish copy appears, English does not, crisis
+ * numbers/URLs never move).
  *
- * The suite pins "en" via tests/helpers/i18nSetup.ts; these tests flip
- * the seam explicitly and restore it in afterEach.
+ * The suite pins "en" via tests/helpers/i18nSetup.ts; these tests flip the seam explicitly and
+ * restore it in afterEach.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -224,9 +223,8 @@ describe("screens render under es", () => {
     expect(inputByPlaceholder(root, "¿Qué hay hoy?")).toBeTruthy(); // es placeholder
   });
 
-  // Audit fix 21 (2026-09-21): the check-in vocabulary renders LOCALIZED
-  // display labels (keyed by option value) while the WIRE values — the
-  // numeric picks and the English tag tokens — stay locale-independent.
+  // The check-in vocabulary renders LOCALIZED display labels (keyed by option value) while the WIRE
+  // values — the numeric picks and the English tag tokens — stay locale-independent.
   it("EntryScreen check-in labels localize by value; the saved payload keeps English wire values", async () => {
     runTestControl(__setLocaleForTests, "es");
     const { EntryScreen } = await import("../src/screens/EntryScreen");
@@ -249,8 +247,6 @@ describe("screens render under es", () => {
     expect(text).not.toContain("Heavy");
     expect(text).not.toContain("Drained");
     expect(text).not.toContain("Rested");
-    // …and the es a11y strings interpolate the SPANISH labels, not the
-    // English words the audit found spliced into Spanish strings.
     expect(root.root.findAll((n) => n.props.accessibilityLabel === "Ánimo: Pesado")).toHaveLength(1);
     expect(root.root.findAll((n) => n.props.accessibilityLabel === "Etiqueta: Trabajo")).toHaveLength(1);
 

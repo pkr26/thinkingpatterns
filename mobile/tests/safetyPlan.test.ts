@@ -1,10 +1,9 @@
 /**
- * The local safety plan (2026-09-27): encrypted round-trip under the data
- * key, the hostile/oversized-record discipline (a plan that cannot be
- * validated fails closed as unreadable, never as a partial plan), the locked/wrong-key
- * fallback, deletion hygiene, and per-user slot isolation. Idiom:
- * tests/measures.test.tsx / the pendingMeasure discipline — REAL envelope
- * crypto, the in-memory AsyncStorage mock, no module mocks.
+ * The local safety plan: encrypted round-trip under the data key, the hostile/oversized-record
+ * discipline (a plan that cannot be validated fails closed as unreadable, never as a partial plan),
+ * the locked/wrong-key fallback, deletion hygiene, and per-user slot isolation. Idiom:
+ * tests/measures.test.tsx / the pendingMeasure discipline — REAL envelope crypto, the in-memory
+ * AsyncStorage mock, no module mocks.
  */
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";

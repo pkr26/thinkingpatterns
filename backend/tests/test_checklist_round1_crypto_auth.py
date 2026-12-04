@@ -1,24 +1,5 @@
-"""External verification checklist 2026-09-23, round 1: crypto core + auth.
-
-These tests close the gaps left by the existing suites (mapping in the
-2026-09-23 audit):
-
-* plaintext round-trip extremes (1-byte, multi-MB, every Unicode plane
-  family incl. emoji and RTL) — the existing suite pinned only empty /
-  mid-size ASCII and used non-ASCII solely inside AAD/password vectors;
-* an EVERY-byte tamper sweep of the nonce||ct||tag envelope — the
-  existing suite flips spot positions only;
-* key/plaintext zeroization when the analyzer is killed by a timeout
-  error or an asyncio cancellation (CancelledError is a BaseException:
-  a cleanup written as ``except Exception`` would silently skip it);
-* mid-transaction rekey atomicity — a failure injected AFTER the entry
-  UPDATEs but BEFORE the commit must leave every blob on the OLD key;
-* at-rest server blindness — no column of any table may ever contain
-  the password, master key, auth key, or data key;
-* an EXHAUSTIVE role-wall enumeration over the whole route table (the
-  existing suite samples 6+5 routes; a new endpoint could ship unwalled);
-* credential rotation kills every previously issued bearer (the
-  "old device locked out" leg of the rotation journey).
+"""Test key derivation, ciphertext binding, proof validation and authentication across API
+roles.
 """
 
 from __future__ import annotations
@@ -41,9 +22,6 @@ from app.security.enclave import SecureProcessingContext
 from tests.helpers import ClientEmulator, TherapistEmulator
 
 TODAY = date.today()
-
-
-# --- 1a: round-trip extremes ---------------------------------------------------
 
 
 def _unicode_corpus() -> list[str]:
@@ -100,9 +78,6 @@ class TestRoundTripExtremes:
         assert crypto.decrypt(key, blob) == plaintext
 
 
-# --- 1b: every-byte tamper sweep ------------------------------------------------
-
-
 class TestEveryByteTamperSweep:
     def test_every_single_byte_flip_fails_closed_small_blob(self):
         key = crypto.generate_key()
@@ -150,9 +125,6 @@ class TestEveryByteTamperSweep:
                 assert result != plaintext[: len(result)]
 
 
-# --- 1f: zeroization on timeout / cancellation exit paths -----------------------
-
-
 class TestZeroizationOnHardExits:
     def _blobs(self, key: bytes):
         aad = crypto.build_aad("entry", "u1", "e1")
@@ -192,9 +164,6 @@ class TestZeroizationOnHardExits:
         for buf in captured:
             assert all(b == 0 for b in buf)
         assert all(b == 0 for b in ctx._key)  # noqa: SLF001 — observable seam
-
-
-# --- 1g: mid-transaction rekey atomicity ----------------------------------------
 
 
 class TestRekeyMidTransactionAtomicity:
@@ -275,15 +244,8 @@ class TestRekeyMidTransactionAtomicity:
         assert response.status_code == 500
         assert response.json()["code"] == "internal_error"
 
-        # 2026-09-26 audit item 12 evolved this pin (rekey transaction
-        # restructure, audit item 11): each batch commits in its own SHORT
-        # transaction with the progress journal, so a crash after the entry
-        # phase leaves those batches rekeyed — the all-or-nothing contract
-        # is replaced by crash-safe RESUMABILITY. What must still hold:
-        #   * every blob decrypts under exactly ONE of the two keys (no
-        #     torn/corrupt rows — each batch is all-or-nothing);
-        #   * the journal recorded the completed stage for the retry;
-        #   * a retry with the same keys finishes the rotation idempotently.
+        # Each batch commits its progress journal in the same transaction, so the next
+        # attempt can resume after an interruption.
         after = await snapshot()
         from app.models import RekeyJournal
 
@@ -359,9 +321,6 @@ class TestRekeyMidTransactionAtomicity:
         assert fetched.status_code == 200, fetched.text
 
 
-# --- 2a: at-rest server blindness -----------------------------------------------
-
-
 class TestServerBlindnessAtRest:
     async def test_no_table_ever_holds_password_or_derived_keys(self, client):
         password = "correct horse battery staple ñ"
@@ -399,9 +358,6 @@ class TestServerBlindnessAtRest:
             stored = row.verifier
             assert bytes(stored) != emu.auth_key
             assert bytes(stored) != emu.master_key
-
-
-# --- 2c: exhaustive role-wall enumeration ---------------------------------------
 
 
 WALLS = {
@@ -442,9 +398,7 @@ class TestExhaustiveRoleWalls:
             "POST /api/v1/auth/register",
             "POST /api/v1/auth/salt",
             "POST /api/v1/auth/login",
-            # Wave 3 (2026-09-30): recovery login is a credential
-            # PRESENTATION endpoint (like login itself) — the recovery key
-            # IS the credential being verified.
+            # Recovery login presents credentials before a bearer exists.
             "POST /api/v1/auth/recover",
             "GET /api/v1/meta",
             # Therapist signup is open by design; in production it carries
@@ -489,11 +443,8 @@ class TestExhaustiveRoleWalls:
         assert (await client.post(path, content=body, headers=headers)).status_code == 401
 
     async def test_every_walled_route_answers_401_without_a_token(self, client, app):
-        # 2026-09-28 deep audit (test-quality MEDIUM): the structural
-        # role-wall test above proves every route HAS a require_* dependency;
-        # this sweep additionally pins the HTTP envelope an anonymous caller
-        # actually receives (flat 401, code "unauthorized") on every walled
-        # route — auto-covering new routes.
+        # Send an anonymous request to every protected route and check for the same
+        # unauthorized response.
         mapping = self._route_roles(app)
         for key, roles in sorted(mapping.items()):
             if not roles:
@@ -564,9 +515,6 @@ class TestExhaustiveRoleWalls:
         for param in ("user_id", "consent_id", "note_id", "client_entry_id"):
             path = path.replace(f"{{{param}}}", f"placeholder-{param}")
         return path
-
-
-# --- 10e: credential rotation kills every prior bearer ---------------------------
 
 
 class TestRotationKillsOldBearers:

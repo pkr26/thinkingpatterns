@@ -1,17 +1,9 @@
-"""Keyed seal (entry_mac) for the access-log forward chain
+"""Add a keyed MAC over each audit row's chain position. Existing rows have no MAC because
+the migration does not have the runtime secret.
 
 Revision ID: b7f2d8a4e6c1
 Revises: a4e8c1f6b9d3
 Create Date: 2026-09-27
-
-Independent audit 2026-09-27: entry_hash is SHA-256 over PUBLIC fields, so
-an attacker with arbitrary database write access could rewrite a whole
-patient trail and recompute every link — the forward chain alone only
-catches PARTIAL tampering. New rows additionally carry entry_mac =
-HMAC-SHA256(server secret, user_id:chain_seq:entry_hash); the secret is
-resolved from the environment (MINDPATTERN_AUDIT_MAC_SECRET) or derived
-from the token secret, never stored in the database. Existing rows keep
-NULL (legacy, link-verified); verification counts them honestly.
 """
 
 from collections.abc import Sequence

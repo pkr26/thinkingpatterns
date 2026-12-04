@@ -19,10 +19,7 @@ function foldForSearch(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Case- and diacritic-insensitive substring over the entry text (Unicode
- *  normalization applied to BOTH sides — L-53: an NFD paste from another
- *  app must match NFC-typed text and vice versa), or an exact date match
- *  (so "2026-07" filters to July, "2026-07-14" to the day). */
+/** Normalize both sides before matching so equivalent Unicode representations compare equally. */
 export function filterEntries<T extends SearchableEntry>(entries: T[], query: string): T[] {
   const q = foldForSearch(query.trim());
   if (!q) return entries;

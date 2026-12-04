@@ -1,29 +1,4 @@
-"""2026-09-28 lexicon polysemy remediation — regression pins.
-
-Found by the 1-year, 10-user simulation (reports/simulation1y): two
-polysemous words mislabeled affect at the rumination gate, in opposite
-directions.
-
-  * "down" carried near-maximal negative weight (-1.3), so the
-    DIRECTIONAL particle ("took it down", "wrote it down", "calmed
-    down") pushed a whole mundane cluster past the -0.30 rumination
-    bar on its own — two simulation personas received a "repeated
-    worry" card for a recycling chore. Curated to -0.6 (VADER's own
-    weight for the affective sense, x4 scale); "feeling down" stays
-    mildly negative, direction no longer classifies.
-
-  * "stop" inherited VADER's -1.2, so perseverative negation INVERTED
-    it: "can't sleep, my mind won't stop" scored +0.222 (the x-0.74
-    negation scalar flips a negative to a positive) and the flagship
-    worry shape escaped the rumination kind entirely — the exact shape
-    the negation-heavy path (non-positive + >= 2 negators) exists to
-    catch. Curated to 0.0: the word's affect lives in what is stopped.
-
-These tests pin the word weights, the sentence-level scores the gate
-reads, and the end-to-end cluster classification in both directions —
-plus the negative controls (a genuinely negative cluster keeps the
-rumination kind; the affective "feeling down" sense survives, mildly).
-"""
+"""Check sentiment at the rumination gate for words with affective and non-affective senses."""
 
 from __future__ import annotations
 

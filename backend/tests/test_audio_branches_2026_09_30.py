@@ -1,6 +1,6 @@
-"""Handler-level branch tests for the audio router's fence/validation arms
-(release-gate coverage, 2026-09-30): driven through the HTTP client where
-cheap, and through direct seams where the API cannot reach them."""
+"""Exercise audio request validation and lifecycle checks through the HTTP router and isolated
+handlers.
+"""
 
 from __future__ import annotations
 

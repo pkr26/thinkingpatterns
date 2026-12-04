@@ -1,10 +1,9 @@
 /**
- * Biometric unlock custody (src/biometricUnlock.ts) over the shared
- * keychainMock — the same approach as tests/secureStore.test.ts: the
- * vitest alias routes every react-native-keychain import to one custody
- * boundary. Covers the wrap options, the quiet-vs-prompting read split,
- * hostile/corrupt stores failing to the password path, hygiene, and the
- * PER-ACCOUNT wrap slots (L-50) including the legacy shared-slot fallback.
+ * Biometric unlock custody (src/biometricUnlock.ts) over the shared keychainMock — the same
+ * approach as tests/secureStore.test.ts: the vitest alias routes every react-native-keychain import
+ * to one custody boundary. Covers the wrap options, the quiet-vs-prompting read split,
+ * hostile/corrupt stores failing to the password path, hygiene, and the PER-ACCOUNT wrap slots
+ * including the legacy shared-slot fallback.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import * as Keychain from "react-native-keychain";
@@ -18,7 +17,7 @@ import {
 } from "../src/biometricUnlock";
 
 const SERVICE = "com.mindpattern.biometric-unlock.v1";
-/** L-50: each account owns its own Keychain service slot. */
+/** Each account owns its own Keychain service slot. */
 const serviceFor = (userId: string): string => `${SERVICE}.${userId}`;
 const mock = Keychain as unknown as {
   __reset: () => void;

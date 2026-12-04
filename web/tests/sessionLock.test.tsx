@@ -1,8 +1,4 @@
-/** Session-lock machinery: idle auto-lock resets on real interaction (and
- *  ignores a mouse jiggler), the bfcache guard locks only on a persisted
- *  pageshow, and the hidden-tab guard locks the moment the tab goes to
- *  the background (mobile background-lock parity, W-1). Driven through
- *  the platform seam's window shim. */
+/** Drive idle lock and back-forward-cache restoration through the browser event handlers. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useBfcacheGuard, useHiddenTabLock, useIdleLock, IDLE_LOCK_MS } from "../src/sessionLock";

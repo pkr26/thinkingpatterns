@@ -1,17 +1,5 @@
-"""Voice-audit remediation tests (AUDIT_VOICE_SESSION_2026-09-29).
-
-Covers the fixes landed the same day:
-
-  H4  translation dispatch requires the CURRENT LLM consent when an LLM
-      endpoint is configured (voice consent alone must not send journal
-      text to a second provider).
-  M1  the dark-launch flag covers the THERAPIST audio route and the
-      share-voice toggle (flat 404 while the feature is off).
-  M2  account erasure removes kept-recording OBJECTS, not just rows.
-  M4  S3AudioStore: endpoint/path-style wiring, SSE header, error
-      mapping, capped reads — against an injected fake boto3 client.
-  M9  the cached store getter reuses one instance per configuration.
-  M8  the STT client retries exactly once on a transient 429/5xx.
+"""Test provider consent, therapist audio feature gates, object storage settings and erasure
+of kept recordings.
 """
 
 from __future__ import annotations
@@ -87,12 +75,8 @@ def _transcription_body() -> dict:
     }
 
 
-# --- H4: translation rides the LLM consent surface ------------------------------
-
-
 async def test_translation_suppressed_without_llm_consent(client, settings, monkeypatch):
-    """Voice consent alone must NOT dispatch the transcript to a
-    CONFIGURED LLM endpoint (audit H4): english_text degrades to null."""
+    """Require language-model consent before sending a transcript for translation."""
     settings.audio_enabled = True
     settings.stt_url = "https://stt.example.com/v1"
     settings.stt_api_key = "k"
@@ -411,9 +395,6 @@ def _patch_sleep(monkeypatch):
     monkeypatch.setattr(stt_service.asyncio, "sleep", _instant_sleep)
 
 
-# --- M1: flag covers the therapist route and the share-voice toggle ------------
-
-
 async def test_therapist_audio_route_is_404_when_flag_off(client, settings):
     settings.audio_enabled = True
     settings.stt_url = "https://stt.example.com/v1"
@@ -449,9 +430,6 @@ async def test_share_voice_toggle_is_404_when_flag_off(client, settings):
     assert response.json()["code"] == "not_found"
 
 
-# --- M2: erasure removes objects too --------------------------------------------
-
-
 async def test_account_erasure_removes_audio_objects(client, app, settings):
     settings.audio_enabled = True
     settings.stt_url = "https://stt.example.com/v1"
@@ -480,11 +458,8 @@ async def test_account_erasure_removes_audio_objects(client, app, settings):
         "DELETE", "/api/account", headers=emu.headers, json={"verifier": emu.auth_key_b64}
     )
     assert response.status_code == 204, response.text
-    # The account transaction removes rows and durably stages object
-    # deletion; the bounded worker performs provider I/O after commit.
-    # the account's directory too: the key layout embeds the user id, so
-    # an empty audio/<erased-id>/ leftover would keep the erased identity
-    # on disk as a directory name (2026-09-29 E2E campaign finding).
+    # The transaction queues object deletion. After commit the worker also removes the
+    # empty directory whose name identifies the erased account.
     async with app.state.sessionmaker() as session:
         remaining = (await session.execute(select(AudioAttachment))).scalars().all()
         assert remaining == []
@@ -498,9 +473,6 @@ async def test_account_erasure_removes_audio_objects(client, app, settings):
             break
         await asyncio.sleep(0.01)
     assert not user_dir.exists()
-
-
-# --- M4/M9: S3 store mechanics against an injected fake boto3 -------------------
 
 
 class _FakeBody:
@@ -604,9 +576,6 @@ def test_cached_store_reuses_instance_per_configuration(settings, tmp_path):
     assert get_audio_store_cached(settings) is second
 
 
-# --- M8: one bounded retry on transient upstream refusals -----------------------
-
-
 class _CountingPost:
     def __init__(self, statuses):
         self.statuses = list(statuses)
@@ -650,9 +619,6 @@ async def test_stt_gives_up_after_one_retry(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         await engine.transcribe(b"audio", "audio/webm")
     assert counting.calls == 2
-
-
-# --- P5 completion: roster share-voice indicator field --------------------------
 
 
 async def test_patient_list_carries_share_voice_grant_state(client, settings):
@@ -749,7 +715,6 @@ async def test_cancelled_translation_closes_provider_before_withdrawal(
     from contextlib import asynccontextmanager
 
     from app.locks import lifecycle_locks
-
     from app.services.llm import LLMAnalyzer
 
     settings.llm_url = "https://translation.example.test/v1"

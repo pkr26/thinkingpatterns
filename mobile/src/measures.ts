@@ -1,21 +1,7 @@
 /**
- * The measurement-based-care instrument registry (Phase 3, 2026-09-21).
- *
- * PHQ-9 shipped first (2026-09-19); the audit's Phase 3 MBC-depth item
- * adds GAD-7 (anxiety, 7 items, 0-21) and PHQ-2 (the two-item depression
- * core, 0-6) alongside it. All three are public-domain-style instruments
- * (the Kroenke/Spitzer Pfizer no-permission-required note) and all three
- * ride the EXISTING zero-knowledge measure path: the score (plus, for the
- * PHQ-9 only, the raw item-9 response — see measurePayload) is the whole
- * payload ({"v":1,"measure":id,"score":N[,"item9":M],"completed_at":date}),
- * stored as an encrypted blob and shared per consent — the server and portal
- * remain unable to interpret anything (and so does this app: no severity
- * bands, no advice; interpretation belongs to a clinician).
- *
- * STRUCTURE vs COPY (audit M-16 discipline): this module owns structure
- * only — item counts, option values, score ceilings, the one safety
- * item. Display copy lives in the locale catalogs
- * (measures.<id>.itemN / shared optionN).
+ * Defines questionnaire structure, valid response values, and score ranges. Display text comes from
+ * the locale catalogs. Include the raw PHQ-9 item-9 response in the encrypted payload so a
+ * clinician can review it separately from the total.
  */
 
 export type MeasureId = "phq9" | "gad7" | "phq2";
@@ -104,13 +90,13 @@ export function safetyItemEndorsed(id: MeasureId, responses: readonly (number | 
   return typeof value === "number" && value > 0;
 }
 
-/** Item 9 in the PHQ-9 payload (clinical follow-up contract, 2026-09-27):
- *  the RAW response to the safety item, clamped to the option scale, or
- *  null when unanswered. An endorsed item 9 mandates clinical follow-up
- *  regardless of the total score — a total alone can read "mild" while
- *  item 9 says otherwise — so the portal must see it as its own field.
- *  The app itself still never interprets it (no bands, no advice): the
- *  field exists for the clinician, exactly like the score. */
+/**
+ * Item 9 in the PHQ-9 payload: the RAW response to the safety item, clamped to the option scale, or
+ * null when unanswered. An endorsed item 9 mandates clinical follow-up regardless of the total
+ * score — a total alone can read "mild" while item 9 says otherwise — so the portal must see it as
+ * its own field. The app itself still never interprets it (no bands, no advice): the field exists
+ * for the clinician, exactly like the score.
+ */
 export function measureSafetyItemValue(
   id: MeasureId,
   responses: readonly (number | null)[],
@@ -147,14 +133,10 @@ export function measurePayload(
   return JSON.stringify(payload);
 }
 
-/** The score ceiling for a payload's measure name — used to clamp the
- *  patient's own history rows per instrument (a phq2 row must never
- *  render a phq9-scale number). Unknown names (future instruments)
- *  return null so callers skip the row rather than mis-scale it.
- *  2026-09-26 audit LOW: the lookup is an OWN-property check. The old
- *  `in` operator leaked Object.prototype — `maxScoreForMeasure("constructor")`
- *  returned undefined (≠ null), which falsified the caller's null gate and
- *  produced a NaN share in the history render. */
+/**
+ * Look up only registered instrument names. An unknown name has no score ceiling, so callers skip
+ * its row.
+ */
 export function maxScoreForMeasure(measure: unknown): number | null {
   if (typeof measure !== "string") return null;
   return Object.prototype.hasOwnProperty.call(INSTRUMENTS, measure)

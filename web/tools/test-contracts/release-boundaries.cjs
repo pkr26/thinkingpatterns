@@ -31,7 +31,7 @@ exports.sri = {
   'prints accurate stamp totals, identifies each skipped address and reports the missing local input'(
     root,
   ) {
-    fixture(root, ['add-sri.mjs'], (dir) => {
+    fixture(path.resolve(root, '..'), ['add-sri.mjs'], (dir) => {
       const dist = path.join(dir, 'dist');
       fs.mkdirSync(dist);
       const file = path.join(dist, 'index.html'),

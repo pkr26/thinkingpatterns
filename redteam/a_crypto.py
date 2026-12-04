@@ -1,10 +1,4 @@
-"""A-series: cryptography & key-management red-team audits.
-
-A1 processing-session attacks (TTL, theft, owner binding, single-use, memory)
-A4 client-KDF downgrade (server-side acceptance of weak iterations)
-A5 eternal-key / nonce analysis (seam, birthday bound, rotation absence)
-A6 cross-platform AAD canonicalization fuzz (Python side; TS side in mobile spec)
-"""
+"""Check cryptographic key handling, session ownership and interoperability with published vectors."""
 
 from __future__ import annotations
 
@@ -35,7 +29,6 @@ async def a1_processing_sessions() -> None:
     section("A1: processing-session key attacks")
     audit = "A1"
 
-    # -- keystore-level single-use ------------------------------------------
     from app.security.enclave import InMemoryKeyStore, KeyNotFound
 
     ks = InMemoryKeyStore()
@@ -48,7 +41,6 @@ async def a1_processing_sessions() -> None:
     except KeyNotFound:
         verdict(audit + ".single-use", "BLOCKED", "second pop() rejected (atomic single-use holds)")
 
-    # -- owner binding at keystore level ------------------------------------
     tok = ks.create(b"k" * 32, ttl_seconds=60, owner="user-a")
     try:
         ks.pop(tok, owner="user-b")
@@ -56,7 +48,6 @@ async def a1_processing_sessions() -> None:
     except KeyNotFound:
         verdict(audit + ".owner-bind", "BLOCKED", "pop() with foreign owner rejected")
 
-    # -- TTL expiry ----------------------------------------------------------
     settings = make_settings(processing_session_ttl=1)
     app = await make_app(settings)
     async with make_client(app) as client:
@@ -72,7 +63,6 @@ async def a1_processing_sessions() -> None:
         verdict(audit + ".ttl", "BLOCKED" if ok else "FINDING",
                 f"expired session rejected: {r.status_code} {r.json().get('code')}")
 
-    # -- opened-but-never-consumed: how long does the key live in server RAM?
     app = await make_app(make_settings(processing_session_ttl=300))  # the (new) operator max
     async with make_client(app) as client:
         user = await seed_unlocked_user(app, client, "a1_abandon_user", "pw-a1-abandon")
@@ -89,7 +79,6 @@ async def a1_processing_sessions() -> None:
                 f"'held in memory for up to 5 minutes'; residual exposure is the "
                 f"disclosed 5-minute window, not an hour")
 
-    # -- token theft across users via the live API ---------------------------
     app = await make_app(make_settings())
     async with make_client(app) as client:
         victim = await seed_unlocked_user(app, client, "a1_victim", "pw-victim")
@@ -105,7 +94,6 @@ async def a1_processing_sessions() -> None:
                 f"stolen session token unusable by another account: {r.status_code} "
                 f"{r.json().get('code')} (thief still needs the victim bearer token too)")
 
-    # -- memory: do plaintext copies outlive the secure context? -------------
     marker = "MARKER-PLAINTEXT-7f3a9c"
     from app.security.crypto import build_aad, encrypt
     from app.security.enclave import SecureProcessingContext
@@ -124,15 +112,8 @@ async def a1_processing_sessions() -> None:
     SecureProcessingContext(bytearray(key)).run([(build_aad("entry", "u1", "c1"), blob)], analyze)
     del seen[:]
     gc.collect()
-    # 2026-09-28 audit: gc.get_objects() returns only GC-TRACKED objects,
-    # and a bare str is never tracked — the old probe iterated that list
-    # for str instances and therefore ALWAYS reported zero (vacuously
-    # "clean"). Honest version: scan the tracked CONTAINERS (dict/list/
-    # tuple/set — the objects that can actually keep a str alive) for str
-    # elements/keys/values containing the marker. Bounded: cap the scanned
-    # containers so a pathological heap cannot stall the harness. The
-    # probe's own marker literal is excluded by identity — anything else
-    # containing the marker is a real remnant and a FINDING.
+    # The garbage collector omits untracked strings, so this observation cannot establish that
+    # all plaintext has been erased.
     max_containers = 20_000
     remnants: list[str] = []
     scanned = 0
@@ -167,7 +148,6 @@ async def a1_processing_sessions() -> None:
 async def a4_kdf_downgrade() -> None:
     section("A4: client-KDF downgrade")
     audit = "A4"
-    # 2026-09-16 fix: both shipping libraries floor iterations at MIN_ITERATIONS.
     from app.security import kdf
 
     refused = False
@@ -175,11 +155,6 @@ async def a4_kdf_downgrade() -> None:
         kdf.derive_master_key("pw", b"0123456789abcdef", kdf.MIN_ITERATIONS - 1)
     except ValueError:
         refused = True
-    # 2026-09-18 round-2 oracle campaign: the refusal probe above is
-    # self-referential under attack — a mutant that lowers MIN_ITERATIONS
-    # itself makes the probe refuse a lower bar and stay "BLOCKED" (N2
-    # sailed through). The CONTRACT VALUES are pinned as constants here,
-    # independent of the code under test.
     contract_ok = kdf.MIN_ITERATIONS == 100_000 and kdf.KDF_ITERATIONS == 600_000
     verdict(audit + ".library-floor", "BLOCKED" if refused and contract_ok else "FINDING",
             f"derive_master_key refuses iterations < {kdf.MIN_ITERATIONS} on both "
@@ -188,9 +163,6 @@ async def a4_kdf_downgrade() -> None:
 
     app = await make_app(make_settings())
     async with make_client(app) as client:
-        # Structural residual, restated: a client that BYPASSES the library
-        # (hand-rolled PBKDF2) still registers fine — the server cannot
-        # observe the work factor. Documented, not fixable server-side.
         salt = os.urandom(16)
         auth_key, _ = derive_keys("password", salt, iterations=1)
         r = await client.post("/api/v1/auth/register", json={
@@ -210,8 +182,6 @@ async def a5_key_lifecycle() -> None:
     audit = "A5"
     from app.security import crypto
 
-    # 2026-09-16 fix: the seam moved to encrypt_with_nonce (test-only name);
-    # production encrypt() has no nonce parameter at all.
     key = bytes(range(32))
     import inspect as _inspect
 
@@ -232,11 +202,6 @@ async def a5_key_lifecycle() -> None:
             f"— negligible within the per-user quota; risk is structural only if the quota is "
             f"raised or the seam above is used")
 
-    # rotation / re-key paths (2026-09-28 audit rewrite: the old check
-    # reported "no password-change/rotate endpoint exists" as INFO even
-    # while PUT /account/password and POST /processing/rekey were already
-    # mounted — its verdict contradicted itself, and it never scanned the
-    # insights router where the rekey endpoint actually lives).
     from app.api import account, auth, insights
 
     routes = {getattr(r, "path", "") for r in auth.router.routes}
@@ -245,11 +210,6 @@ async def a5_key_lifecycle() -> None:
     has_password_change = "/account/password" in routes
     has_rekey = "/processing/rekey" in routes
     has_credential_rotate = "/account/credential" in routes
-    # Possession-probe guards (2026-09-28 audit M-1): both key-swapping
-    # account endpoints must demand a live X-Processing-Token session whose
-    # popped key AUTHENTICATES stored ciphertext before the swap — a stolen
-    # bearer alone must never brick the account. Source-checked so the
-    # summary below cannot drift from the code.
     account_src = _inspect.getsource(account)
     probe_guards = ("X-Processing-Token" in account_src
                     and "envelope_key_mismatch" in account_src)
@@ -291,14 +251,7 @@ def a6_aad_corpus() -> None:
     ]
     out = [{"name": name, "parts": parts, "aad_hex": build_aad(*parts).hex()}
            for name, parts in cases]
-    # H.9a (2026-09-21 audit): the regenerated vectors are runtime OUTPUT
-    # and go under the untracked results/corpus/ — NOT back over the
-    # committed redteam/aad_corpus.json, which is a read-only fixture
-    # replayed by mobile/redteam/f_mobile.test.ts (A6-TS: TS build_aad vs
-    # these aad_hex values) and was clobbered by this very write on every
-    # run, dirtying the git tree. Refresh the fixture only deliberately
-    # (diff, then copy results/corpus/aad_corpus.json over
-    # redteam/aad_corpus.json) when the canonicalization contract changes.
+    # Keep generated fixtures in the untracked results directory.
     (CORPUS_RESULTS / "aad_corpus.json").write_text(json.dumps(out, indent=1))
     verdict("A6.corpus-generated", "INFO",
             f"{len(out)} edge-case AAD vectors written to redteam/results/corpus/aad_corpus.json "

@@ -132,9 +132,7 @@ class TestPool:
 
 
 class TestTopicTrendTemplates2026_09_20:
-    """Audit M-24: topic templates must select by detail.trend, mirroring
-    Pattern.describe() — a steady-presence topic never renders the rising
-    'taking up more space' claim."""
+    """Choose a topic question template according to the stored trend."""
 
     def test_rising_topic_renders_the_rising_template(self):
         from app.services.patterns import Pattern
@@ -163,12 +161,7 @@ class TestTopicTrendTemplates2026_09_20:
 
 
 class TestRotationStability:
-    """Item 15 (2026-09-26 statistical review): the day's question derives
-    from the FIRST pool snapshot computed for the (user, day, language) —
-    a pool-size change mid-day (an evening entry qualifying a new pattern,
-    a fade, a mute) must not re-index the rotation and swap an
-    already-served question. The API layer pins on first write; this is
-    the module-level invariant."""
+    """Keep the first question pool for each user, day and language across recomputes."""
 
     def test_midday_pool_growth_cannot_change_the_served_question(self):
         day = date(2027, 3, 3)

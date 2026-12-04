@@ -1,4 +1,4 @@
-"""Meaningful branch and fault coverage for RVI-069 remediation paths."""
+"""Test integrity failures, bounded storage operations and recovery from interrupted cleanup."""
 
 from __future__ import annotations
 

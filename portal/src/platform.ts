@@ -5,14 +5,18 @@
  * of crashing the view.
  */
 
-/** F-6 (2026-09-21): printing goes through the seam so tests can observe
- *  (and a future non-browser host can override) it. */
+/**
+ * Printing goes through the seam so tests can observe (and a future non-browser host can override)
+ * it.
+ */
 export function printPage(): void {
   if (typeof window !== "undefined") window.print();
 }
 
-/** F-6 (2026-09-21): randomness goes through the seam for the same
- *  reason — views used to call bare crypto.getRandomValues. */
+/**
+ * Randomness goes through the seam for the same reason — views used to call bare
+ * crypto.getRandomValues.
+ */
 export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(length);
   globalThis.crypto.getRandomValues(bytes);
@@ -27,10 +31,11 @@ export function currentOrigin(): string {
   }
 }
 
-/** 2026-09-26 audit round (L, TOTP panel): copy the shown-once TOTP
- *  material (pending secret / recovery codes) through the seam — the node
- *  test runtime has no clipboard, and a browser can withhold permission.
- *  Reports success so the panel can say so honestly. */
+/**
+ * Copy the shown-once TOTP material (pending secret / recovery codes) through the seam — the node
+ * test runtime has no clipboard, and a browser can withhold permission. Reports success so the
+ * panel can say so honestly.
+ */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (typeof navigator === "undefined" || !navigator.clipboard) return false;
@@ -140,18 +145,17 @@ function sessionStorageWorks(): boolean {
   }
 }
 
-/** "Mark reviewed" delta-anchor storage — an explicit privacy decision
- *  (2026-09-20, audit L-75).  The anchors are per-patient DATE STAMPS,
- *  never content.  Two earlier postures both failed clinically:
- *  memory-only anchors died at every idle lock / token expiry (a chart
- *  left open through lunch lost the clinician's delta baseline), while
- *  localStorage anchors survived browser restarts — which is exactly what
- *  the lock-boundary scrub was written to prevent.  The settled trade-off
- *  is sessionStorage: deltas survive idle locks within one browser
- *  session and disappear when the tab/session ends.  Where sessionStorage
- *  is unavailable (locked-down privacy modes), the store keeps the OLD
- *  behavior exactly: localStorage anchors that App scrubs at every lock
- *  boundary — see visitAnchorStore.sessionBacked(). */
+/**
+ * "Mark reviewed" delta-anchor storage — an explicit privacy decision. The anchors are per-patient
+ * DATE STAMPS, never content. Two earlier postures both failed clinically: memory-only anchors died
+ * at every idle lock / token expiry (a chart left open through lunch lost the clinician's delta
+ * baseline), while localStorage anchors survived browser restarts — which is exactly what the
+ * lock-boundary scrub was written to prevent. The settled trade-off is sessionStorage: deltas
+ * survive idle locks within one browser session and disappear when the tab/session ends. Where
+ * sessionStorage is unavailable (locked-down privacy modes), the store keeps the OLD behavior
+ * exactly: localStorage anchors that App scrubs at every lock boundary — see
+ * visitAnchorStore.sessionBacked().
+ */
 export const visitAnchorStore = {
   get(key: string): string | null {
     return sessionStorageWorks() ? sessionStore.get(key) : localStore.get(key);

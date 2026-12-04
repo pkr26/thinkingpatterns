@@ -97,28 +97,20 @@ export function wrapDataKeyForTherapist(
   }
 }
 
-/** Human-verifiable fingerprint of a therapist's public wrap key:
- * SHA-256 over the SPKI DER, first 16 bytes as eight spaced hex groups
- * ("A1B2 C3D4 E5F6 0718 …"). The portal shows the SAME string next to its
- * pairing code, so a patient can read it back to the therapist (or vice
- * versa) and notice a substituted key — the out-of-band check the
- * 2026-09-17 audit asked for: the server relays the key at pairing
- * lookup, and without a fingerprint nothing binds that key to the human.
- * Both platforms format identically (pinned by tests).
- *
- * L-5 (2026-09-20): widened from 8 to 16 bytes. The old 32-bit prefix let a
- * determined attacker grind a colliding P-256 key (~2^32 work) and defeat
- * the read-back; 128 bits of digest makes grinding infeasible while the
- * spaced-hex form stays readable over a phone call. */
+/**
+ * Show the first 16 bytes of SHA-256 over the public key’s SPKI DER as eight hex groups so the
+ * patient can compare it with the therapist’s display.
+ */
 export function therapistKeyFingerprint(therapistPubSpkiB64: string): string {
   const digest = engine.createHash("sha256").update(Buffer.from(therapistPubSpkiB64, "base64")).digest();
   const hex = digest.subarray(0, 16).toString("hex").toUpperCase();
   return hex.match(/.{4}/g)?.join(" ") ?? hex;
 }
 
-/** independent audit 2026-09-27: fixed-length, constant-ish string equality
- *  for the short-hex fingerprint compare — no early exit on the first
- *  differing character. */
+/**
+ * fixed-length, constant-ish string equality for the short-hex fingerprint compare — no early exit
+ * on the first differing character.
+ */
 function hexEquals(a: string, b: string): boolean {
   if (a.length !== b.length || a.length === 0) return false;
   let diff = 0;
@@ -126,23 +118,21 @@ function hexEquals(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** independent audit 2026-09-27: cross-check the SERVER-computed wrap-key
- *  fingerprint against THIS app's own digest of the same response's key
- *  bytes. The server value is accepted only in the exact shape the contract
- *  defines (16 LOWERCASE hex chars — backend sharing.wrap_key_fingerprint is
- *  sha256(der).hexdigest()[:16]); the local digest is computed the SAME way
- *  over the SAME DER bytes and compared without early exit.
+/**
+ * cross-check the SERVER-computed wrap-key fingerprint against THIS app's own digest of the same
+ * response's key bytes. The server value is accepted only in the exact shape the contract defines
+ * (16 LOWERCASE hex chars — backend sharing.wrap_key_fingerprint is sha256(der).hexdigest()[:16]);
+ * the local digest is computed the SAME way over the SAME DER bytes and compared without early
+ * exit.
  *
- *  Returns:
- *    true  — valid server value that matches this app's digest;
- *    false — VALID server value that disagrees (the substitution tripwire);
- *    null  — absent/malformed server value: treated as absent (older
- *            server), never as a mismatch.
+ * Returns: true — valid server value that matches this app's digest; false — VALID server value
+ * that disagrees (the substitution tripwire); null — absent/malformed server value: treated as
+ * absent (older server), never as a mismatch.
  *
- *  (The previous inline comparison in TherapistShareScreen compared this
- *  16-lowercase-hex value against therapistKeyFingerprint's 32-uppercase
- *  space-grouped format with strict inequality — they could NEVER be
- *  equal, so the red mismatch alert fired on every honest pairing.) */
+ * (The previous inline comparison in TherapistShareScreen compared this 16-lowercase-hex value
+ * against therapistKeyFingerprint's 32-uppercase space-grouped format with strict inequality — they
+ * could NEVER be equal, so the red mismatch alert fired on every honest pairing.)
+ */
 export function serverFingerprintMatches(therapistPubSpkiB64: string, serverValue: string): boolean | null {
   if (!/^[0-9a-f]{16}$/.test(serverValue)) return null;
   const local = engine

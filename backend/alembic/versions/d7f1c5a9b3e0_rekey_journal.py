@@ -1,18 +1,5 @@
-"""Add rekey_journal: resumable progress for POST /processing/rekey.
-
-2026-09-26 audit item 11: the rekey used to hold ONE transaction across
-every batch's CPU work. It now commits each batch in a short transaction
-and journals (stage, cursors, running counts) in this table, atomically
-with the batch's blob rewrites — an interrupted rotation resumes from the
-journal on the client's retry, skipping rows already under the new key.
-The row is deleted in the same transaction that bumps the collection
-revisions at completion, so its presence always means "an interrupted
-rotation is resumable". user_id is deliberately NOT an FK: the journal
-describes an in-flight maintenance operation, not account data, and a
-journal row must never block or cascade with account deletion (the
-lifecycle fence serializes the two in practice; the non-FK choice keeps
-the table's lifetime independent). Schema parity with
-app.models.RekeyJournal: no server defaults beyond the documented ones.
+"""Track resumable data-key rotation. Each batch saves its progress in the transaction that
+rewrites its ciphertext.
 
 Revision ID: d7f1c5a9b3e0
 Revises: c6e0b4f8a2d9

@@ -1,38 +1,9 @@
-# OPERATOR TOOLING — deliberately OUTSIDE the release-env image contract
-# (deploy/README.md): the production docker-compose.yml consumes only the
-# immutable @sha256 release references from the release env asset, and these
-# services are opted into separately. Since 2026-09-22 (audit G-7/NEW-4)
-# upstream images are pinned in the same repo:tag@sha256:... form as that
-# contract. Grafana is assembled from two pinned upstream images for the
-# optional monitoring stack. Upgrades are deliberate
-# re-pins: resolve the new tag's digest (README.md here, "Digest pinning" —
-# docker buildx imagetools inspect / docker manifest inspect, or the Docker
-# Hub tags API), replace tag AND digest together, and run
-# `bash verify.sh --production`; CI (ci.yml, monitoring-verify job) asserts
-# the same contract on every push, so a dropped or stale @sha256 half fails
-# the build, not the 3am deploy.
-#
-# Nothing here starts with a plain `up`: prometheus + grafana + alertmanager
-# are gated behind the `monitoring` profile (same pattern as the `backups`
-# profile in the production file), and the host-metrics node_exporter behind
-# `node`. The blackbox /readyz probe is the exception — DEFAULT-ON since the
-# 2026-09-26 infra audit (the default stack must see a broken DB path, so it
-# carries no profile gate); its `tls` cert-expiry module remains OPT-IN (the
-# matching scrape job in prometheus.yml stays commented until real public
-# hostnames exist).
-#
-#   docker compose -f deploy/monitoring/docker-compose.yml \
-#     --profile monitoring up -d
+# Start the monitoring profile for Prometheus, Alertmanager and Grafana. The node profile adds
+# host metrics. The blackbox exporter probes API readiness by default.
 
 services:
-  # Delivery for firing alerts (2026-09-26 infra audit: alerts evaluated
-  # inside Prometheus but nothing paged anyone by default). Runs under the
-  # SAME `monitoring` profile as prometheus; its RECEIVER CONFIG follows the
-  # metrics-token fail-closed pattern: `configs:` resolves eagerly, so
-  # `up` refuses to start until alertmanager/alertmanager.yml exists —
-  # copy the committed .example next to it and fill the receiver (where
-  # S1/S2 pages land is an operator decision; the example routes by the
-  # INCIDENT_RUNBOOK severities).
+  # Configure a receiver in alertmanager/alertmanager.yml before starting the stack. Compose
+  # requires that file to mount the configuration.
   alertmanager:
     image: prom/alertmanager:main-distroless@sha256:a15a75086a839e56871fb06fdd4fb975ed3df4a18ae985bd0048f929a2af4332
     cap_drop: ["ALL"]
@@ -47,8 +18,7 @@ services:
         max-size: "10m"
         max-file: "3"
     profiles: ["monitoring"]
-    # The original image created its state directory with group 65534 and
-    # mode 0775. Retain access to that volume with the new nonroot UID.
+    # Keep group access to existing state volumes owned by GID 65534.
     user: "${ALERTMANAGER_RUNTIME_USER:-65532:65534}"
     group_add: ["46006"] # receiver configuration, which can contain credentials
     configs:
@@ -61,24 +31,19 @@ services:
     mem_limit: 192M
     cpus: 0.5
     pids_limit: 128
-    # The upstream distroless amtool exits successfully only when it can
-    # read the local Alertmanager status API. It prints cluster state only.
+    # Use amtool to query the local status API in the distroless container.
     healthcheck:
       test: ["CMD", "/bin/amtool", "--alertmanager.url=http://127.0.0.1:9093", "cluster", "show"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
-    # UI intentionally not published (same rule as prometheus): SSH tunnel
-    # or a temporary loopback publish to inspect silences at 127.0.0.1:9093.
+    # Access the UI through a temporary loopback port and SSH tunnel.
 
   prometheus:
     # This digest includes the Go dependency security update. Switch back
     # to a stable tag when its digest contains the update.
     image: prom/prometheus:main@sha256:fe2a0cb67e7bb7c60c15fee3e0bf17e019a8ce582338cc8224a5cf394286aa09
-    # G-4 (2026-09-21 audit): the production hardening quartet,
-    # applied to the operator tooling too — these containers join
-    # the production network and read its metrics.
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
@@ -95,15 +60,10 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      # Aggregate counters are cheap; 30d comfortably spans the incident
-      # postmortem window (runbook: 5 business days) plus trend context.
+      # Keep aggregate metrics for incident review.
       - --storage.tsdb.retention.time=30d
-    # The scrape credential travels by FILE, not env: Prometheus does NOT
-    # expand variables inside prometheus.yml, so an env var could never
-    # reach `bearer_token:` (prometheus.yml reads it via
-    # bearer_token_file: /etc/prometheus/metrics-token). Compose resolves
-    # `configs: file: ./token` eagerly — `up` fails closed when the token
-    # file has not been created (see README.md here, "Token wiring").
+    # Prometheus reads the bearer token from a mounted file because it does not expand
+    # environment variables in its configuration.
     configs:
       - source: metrics_token
         target: /etc/prometheus/metrics-token
@@ -115,42 +75,26 @@ services:
     restart: unless-stopped
     mem_limit: 768M
     cpus: 0.5
-    # Fork-bomb / leak containment (same posture as the production file's
-    # services): a metrics TSDB must not be able to exhaust host PIDs.
-    # Single top-level limit form only (re-audit 2026-09-27: the duplicate
-    # deploy.resources block was removed — same rule as the production file).
     pids_limit: 256
-    # 2026-09-28 audit: /-/healthy is Prometheus's own liveness endpoint —
-    # TSDB corruption and config-reload wedges answer 500 there while the
-    # process still runs (restart: unless-stopped would otherwise hide it
-    # only until the process itself dies, which may be never).
+    # Check the Prometheus health endpoint even while the process is running.
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9090/-/healthy || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
-    # The Prometheus UI is intentionally NOT published. To look at it, use
-    # an SSH tunnel to the host and a temporary loopback publish, e.g.
-    #   ports: ["127.0.0.1:9090:9090"]
-    # (loopback only — same rule as the api service in the production file).
+    # To inspect the UI, temporarily publish 127.0.0.1:9090:9090 and connect through an SSH
+    # tunnel.
 
   grafana:
     build:
       context: ./grafana-image
-    # G-4 (2026-09-21 audit): the production hardening quartet,
-    # applied to the operator tooling too — these containers join
-    # the production network and read its metrics.
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      # Final verification 2026-09-22: /var/lib/grafana was ALSO listed here
-      # while the named volume below mounts the same destination — one mount
-      # shadows the other, and the tmpfs winning would silently discard
-      # grafana.db on every recreate. The named volume owns /var/lib/grafana
-      # (persistence); the tmpfs covers scratch only.
+      # Keep scratch files in tmpfs and the Grafana database on its persistent volume.
       - /tmp
     logging:
       driver: json-file
@@ -172,28 +116,21 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
       GF_USERS_ALLOW_SIGN_UP: "false"
-      # The verified Prometheus plugin is already present in the image.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
     volumes:
-      # Dashboards as code (2026-09-21 audit workstream 6 follow-up): the
-      # datasource AND a dashboard provider are provisioned read-only, and
-      # the panels live in ./grafana/dashboards — verify.sh grounds every
-      # panel expression against backend/app/metrics.py, exactly like
-      # alerts.yml, so the dashboard cannot drift from the exposition.
+      # Provision the datasource and dashboards from read-only files.
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/dashboards:/opt/mindpattern-dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
-      # Loopback only, like the api service: reach it via SSH tunnel or your
-      # own TLS-terminating proxy. Never expose Grafana to a network as-is.
+      # Expose Grafana on loopback for access through an SSH tunnel or TLS proxy.
       - "127.0.0.1:3000:3000"
     networks: [internal]
     restart: unless-stopped
     mem_limit: 512M
     cpus: 0.5
     pids_limit: 256
-    # The pinned Ubuntu-based image ships curl.
     healthcheck:
       test: ["CMD", "curl", "--fail-early", "-fsS", "http://127.0.0.1:3000/api/health", "http://127.0.0.1:3000/public/plugins/prometheus/plugin.json"]
       interval: 30s
@@ -202,24 +139,15 @@ services:
       start_period: 30s
 
   blackbox:
-    # Uptime probe of /readyz (default-on — see the profile note below) AND
-    # the opt-in TLS cert-expiry probe (the `tls` module; enable its scrape
-    # job in prometheus.yml together with real public hostnames).
+    # Check API readiness and serve optional certificate-expiry probes.
     image: prom/blackbox-exporter:master@sha256:8b002c7b5c5b9822ee814ce3bc3d1592c70e3ee16bcc843676fba4a99ec54e1c
-    # G-4 (2026-09-21 audit): the production hardening quartet,
-    # applied to the operator tooling too — these containers join
-    # the production network and read its metrics.
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp
-    # The stock image config has no generic TLS-connect module, so the
-    # module set ships as code: http_2xx (byte-equivalent to stock, used
-    # by the /readyz probe job) + tls (cert-expiry probe job — see
-    # blackbox-modules.yml for why it skips chain verification). Mounted
-    # over the path the image's own --config.file flag already points at.
+    # The mounted module set adds a TLS probe that can report expired certificates.
     volumes:
       - ./blackbox-modules.yml:/etc/blackbox_exporter/config.yml:ro
     logging:
@@ -227,16 +155,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    # DEFAULT-ON (2026-09-26 infra audit): the /readyz probe needs no
-    # external targets and no host decisions, so it joins the default
-    # `monitoring` profile — the default stack must see a broken DB path.
-    # (The TLS module/job stays opt-in: it needs real public hostnames.)
+    # Start the exporter by default so readiness probes work without extra profiles.
     networks: [mindpattern]
     restart: unless-stopped
     mem_limit: 96M
     cpus: 0.5
     pids_limit: 256
-    # Monitor the same exporter port that Prometheus scrapes.
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9115/ || exit 1"]
       interval: 30s
@@ -245,18 +169,11 @@ services:
       start_period: 10s
 
   node-exporter:
-    # OPTIONAL host-level metrics (disk, the one failure class the API's
-    # own exposition cannot see). Enable together with the
-    # mindpattern-node scrape job in prometheus.yml and the
-    # mindpattern-host alert group in alerts.yml:
-    #   --profile monitoring --profile node up -d
+    # Enable the node profile, the mindpattern-node scrape job and the mindpattern-host alert
+    # group together.
     image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
-    # G-4 (2026-09-21 audit) quartet, like its siblings. The HOST root
-    # filesystem is mounted read-only at /host and the path flags below
-    # point every collector at it — inside the container the exporter sees
-    # the host's real filesystems (pgdata/pgbackups volumes, log dirs),
-    # which is the entire point. It publishes nothing and joins only the
-    # internal network: prometheus scrapes it at node-exporter:9100.
+    # Read host filesystems through /host so disk alerts measure the volumes that hold
+    # application data.
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
@@ -269,8 +186,7 @@ services:
       - --path.sysfs=/host/sys
       - --collector.textfile.directory=/host${BACKUP_TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}
     volumes:
-      # rslave so mount events under / (container runtime volumes) are
-      # visible — stale mount data would make the disk alerts lie.
+      # Propagate host mount changes into the exporter.
       - /:/host:ro,rslave
     logging:
       driver: json-file
@@ -283,8 +199,6 @@ services:
     mem_limit: 96M
     cpus: 0.5
     pids_limit: 256
-    # 2026-09-28 audit: /metrics on :9100 (the port Prometheus scrapes) —
-    # a wedged exporter otherwise shows up only as a scrape gap.
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9100/metrics || exit 1"]
       interval: 30s
@@ -293,33 +207,19 @@ services:
       start_period: 10s
 
 networks:
-  # The production stack's default compose network, joined as external so
-  # prometheus/blackbox can reach the api by service DNS (api:8000) — the
-  # same mechanism the backup service uses for `pg_dump -h db`.
-  # For the deploy/README.md flow (APP_DIR=/srv/mindpattern) the project is
-  # `mindpattern`, so the network is mindpattern_default; a checkout-run
-  # dev stack uses mental_health_application_default. Confirm with
-  # `docker network ls` and export MINDPATTERN_COMPOSE_NETWORK if yours
-  # differs (e.g. a custom `compose -p <project>`).
+  # Join the production Compose network to resolve the API service by name. Set
+  # MINDPATTERN_COMPOSE_NETWORK if the deployment uses a custom project name.
   mindpattern:
     name: ${MINDPATTERN_COMPOSE_NETWORK:-mindpattern_default}
     external: true
-  # Grafana must not sit on the production network; it only talks to
-  # prometheus over this one.
+  # Grafana reaches Prometheus through the internal network.
   internal: {}
 
-# The /metrics bearer token, mounted at /etc/prometheus/metrics-token for
-# prometheus.yml's bearer_token_file. NOT committed: create it by hand from
-# the same value the api service uses (README.md here, "Token wiring"):
-# Prepare the 0640 host files with ../prepare-secret-permissions.sh.
-# A missing file fails `docker compose up` eagerly (fail closed).
+# Create the token file with the same credential mounted by the API.
 configs:
   metrics_token:
     file: ./token
-  # Fail-closed receiver config (see the alertmanager service comment):
-  # copy alertmanager/alertmanager.example.yml to alertmanager.yml and fill
-  # the receiver — a missing file refuses `up`, so delivery can never be
-  # silently absent.
+  # Provide the local receiver configuration before bringing up Alertmanager.
   alertmanager_config:
     file: ./alertmanager/alertmanager.yml
 

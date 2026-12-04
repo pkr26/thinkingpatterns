@@ -35,11 +35,7 @@ const TotpQr = lazy(() => import("../TotpQr").then(module => ({default:module.To
 
 const dayOf = (iso: string): string => iso.slice(0, 10);
 
-/** 2026-09-28 audit F9: the caseload summary's as-of date, on the
- *  CLINIC-LOCAL calendar (the same L-80 basis as the delta anchors) —
- *  the server's UTC forDate used to read "tomorrow" for clinicians west
- *  of UTC during their evening. Falls back to the payload's forDate
- *  when no (parseable) update timestamp exists. */
+/** Use the clinician’s local calendar date for both the caseload summary and review anchors. */
 function summaryAsOfDate(summary: CaseloadSummary, updatedAt?: string | null): string {
   if (updatedAt) {
     const parsed = new Date(updatedAt);
@@ -48,12 +44,12 @@ function summaryAsOfDate(summary: CaseloadSummary, updatedAt?: string | null): s
   return summary.forDate ?? "an unknown date";
 }
 
-/** 2026-09-26 audit round (M, UX copy): the deep triage scan's access
- *  footprint — one insights fetch + full-blob decrypt per active patient,
- *  and one server audit row per patient — must be acknowledged once before
- *  the first run of a browser session. "Don't ask again" is deliberately
- *  MODULE state: it lives only as long as this tab's JS realm and never
- *  touches storage, so a fresh page load asks again. */
+/**
+ * The deep triage scan's access footprint — one insights fetch + full-blob decrypt per active
+ * patient, and one server audit row per patient — must be acknowledged once before the first run of
+ * a browser session. "Don't ask again" is deliberately MODULE state: it lives only as long as this
+ * tab's JS realm and never touches storage, so a fresh page load asks again.
+ */
 let scanConfirmedForSession = false;
 
 /** Test seam: forget the session-scoped confirmation latch (the same
@@ -62,30 +58,31 @@ export function resetScanConfirmation(): void {
   scanConfirmedForSession = false;
 }
 
-/** independent audit 2026-09-27: the server-computed wrap-key fingerprint
- *  from the pairing-SAS response, accepted only in the exact shape the
- *  contract defines (16 lowercase hex chars — backend
- *  sharing.wrap_key_fingerprint). Absent/invalid → null → rendered as "no
- *  valid fingerprint" (never free-form), mirroring the mobile app's
- *  validServerFingerprint discipline. */
+/**
+ * The server-computed wrap-key fingerprint from the pairing-SAS response, accepted only in the
+ * exact shape the contract defines (16 lowercase hex chars — backend sharing.wrap_key_fingerprint).
+ * Absent/invalid → null → rendered as "no valid fingerprint" (never free-form), mirroring the
+ * mobile app's validServerFingerprint discipline.
+ */
 export function validServerFingerprint(value: string): string | null {
   return /^[0-9a-f]{16}$/.test(value) ? value : null;
 }
 
-/** S-4 (pentest 2026-09-26): the interrupted-change recovery salt, keyed by
- *  therapist. sessionStorage — never localStorage: the salt is the only
- *  material that makes an interrupted re-wrap repairable, and it must die
- *  with the browser session rather than persisting on a shared clinic
- *  machine. Degradation is the previous posture (memory only) where
- *  sessionStorage is locked away. */
+/**
+ * The interrupted-change recovery salt, keyed by therapist. sessionStorage — never localStorage:
+ * the salt is the only material that makes an interrupted re-wrap repairable, and it must die with
+ * the browser session rather than persisting on a shared clinic machine. Degradation is the
+ * previous posture (memory only) where sessionStorage is locked away.
+ */
 const interruptedSaltKey = (userId: string): string =>
   `mindpattern.interruptedRotateSalt.${userId}`;
 const MAX_PASSWORD_COMMIT_ATTEMPTS = 4;
 
-/** Per-patient caseload triage summary (2026-09-17): pattern count,
- *  sensitive-card presence, and new-since-reviewed — derived by fetching
- *  and decrypting each active patient's insights sequentially (the read
- *  rate limits are per-account and sequential is the polite shape). */
+/**
+ * Per-patient caseload triage summary: pattern count, sensitive-card presence, and
+ * new-since-reviewed — derived by fetching and decrypting each active patient's insights
+ * sequentially (the read rate limits are per-account and sequential is the polite shape).
+ */
 export interface CaseloadScanRow {
   userId: string;
   patterns: number;
@@ -94,9 +91,7 @@ export interface CaseloadScanRow {
   lastReviewed: string | null;
 }
 
-/** The full password-derived key set, held only for the duration of one
- * Account-security action and zeroized the moment it ends (the LoginView
- * wipeKeys idiom — audit P-1: the verifier never outlives its send). */
+/** Keep the derived keys only for the current account action and wipe them when it ends. */
 type PortalKeySet = Awaited<ReturnType<typeof derivePortalKeys>>;
 
 type TotpState =
@@ -129,47 +124,52 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const pairingInFlight = useRef(false);
   const [error, setError] = useState("");
-  /** Audit fix 17 (2026-09-21): the patients-load failure (not pairing-code
-   *  or scan errors) offers an in-page retry of the fetch. */
+  /**
+   * The patients-load failure (not pairing-code or scan errors) offers an in-page retry of the
+   * fetch.
+   */
   const [loadFailed, setLoadFailed] = useState(false);
-  /** F-6 (2026-09-21): the list used to flash "No patients are sharing
-   *  with you yet." before the FIRST fetch resolved. */
+  /** The list used to flash "No patients are sharing with you yet." before the FIRST fetch resolved. */
   const [loaded, setLoaded] = useState(false);
-  /** F-6 (2026-09-21): search + ordering for the active list. */
+  /** Search + ordering for the active list. */
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"shared" | "username" | "triage">("shared");
   const [scan, setScan] = useState<Record<string, CaseloadScanRow> | null>(null);
   const [scanning, setScanning] = useState(false);
-  /** 2026-09-26 audit round (M, UX copy): the armed state of the one-time
-   *  scan confirmation (see scanConfirmedForSession above), plus its
-   *  "don't ask again" checkbox. */
+  /**
+   * The armed state of the one-time scan confirmation (see scanConfirmedForSession above), plus its
+   * "don't ask again" checkbox.
+   */
   const [confirmScan, setConfirmScan] = useState(false);
   const [scanNoAsk, setScanNoAsk] = useState(false);
-  /** Ownership token for the manual scan (2026-09-26 audit round, M):
-   *  navigation/unmount (or a newer scan) invalidates an in-flight loop
-   *  before every further fetch, decrypt, and setState — the scan used to
-   *  keep fetching + decrypting every remaining patient's pattern blob
-   *  after the view was gone. */
+  /**
+   * Ownership token for the manual scan: navigation/unmount (or a newer scan) invalidates an
+   * in-flight loop before every further fetch, decrypt, and setState — the scan used to keep
+   * fetching + decrypting every remaining patient's pattern blob after the view was gone.
+   */
   const scanOwner = useRef<object | null>(null);
   useLayoutEffect(() => () => { scanOwner.current = null; }, []);
-  /** This therapist's own wrap-key fingerprint (shown beside the pairing
-   *  code so the patient can verify it after lookup — 2026-09-17 audit). */
+  /**
+   * Display the therapist’s own wrap-key fingerprint beside the pairing code for comparison with
+   * the patient.
+   */
   const [fingerprint, setFingerprint] = useState<string | null>(null);
-  /** SAS out-of-band comparison (2026-09-26): after generating a code, the
-   *  therapist enters the PATIENT'S account id (the patient reads it from
-   *  their app after entering the code) and pulls the SAS the server
-   *  derived for this same (code, wrap key, patient) triple. The two
-   *  humans compare by voice before the patient confirms the grant. */
+  /**
+   * SAS out-of-band comparison: after generating a code, the therapist enters the PATIENT'S account
+   * id (the patient reads it from their app after entering the code) and pulls the SAS the server
+   * derived for this same (code, wrap key, patient) triple. The two humans compare by voice before
+   * the patient confirms the grant.
+   */
   const [sasPatientId, setSasPatientId] = useState("");
   const [sasBusy, setSasBusy] = useState(false);
   const [sasError, setSasError] = useState("");
   const [sasResult, setSasResult] = useState<{ sas: string; wrap_key_fingerprint: string } | null>(null);
-  /** independent audit 2026-09-27: the LOCAL server-format fingerprint of
-   *  this portal's own wrap public key (null until computed / no session) —
-   *  the value the SAS response's server-computed fingerprint is
-   *  cross-checked against. The server derives BOTH pairing SAS strings,
-   *  so the SAS itself proves nothing against a malicious server; this
-   *  locally verified digest is the load-bearing substitution check. */
+  /**
+   * The LOCAL server-format fingerprint of this portal's own wrap public key (null until computed /
+   * no session) — the value the SAS response's server-computed fingerprint is cross-checked
+   * against. The server derives BOTH pairing SAS strings, so the SAS itself proves nothing against
+   * a malicious server; this locally verified digest is the load-bearing substitution check.
+   */
   const [sasLocalFingerprint, setSasLocalFingerprint] = useState<string | null>(null);
   // A SAS belongs to one live account/code/patient tuple. Retire its UI
   // immediately when that tuple changes, and fence every late continuation.
@@ -182,8 +182,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     setSasBusy(false);
   }, []);
   useLayoutEffect(() => () => { sasGeneration.current += 1; }, []);
-  /** Audit B-4 (2026-09-21): the accountability view of this therapist's
-   *  own portal actions, fetched on demand from the server's access log. */
+  /**
+   * The accountability view of this therapist's own portal actions, fetched on demand from the
+   * server's access log.
+   */
   const [auditRows, setAuditRows] = useState<AccessLogRow[] | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
   const [auditError, setAuditError] = useState("");
@@ -203,9 +205,8 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     if (!current()) throw new Error("This account security action ended with its session.");
   };
 
-  // --- Account security (NEW-3 / F.4, 2026-09-22) -----------------------------
-  // Collapsed by default like the access-history panel above: nothing is
-  // derived, fetched, or sent until the therapist asks for it.
+  // Account security Collapsed by default like the access-history panel above: nothing is derived,
+  // fetched, or sent until the therapist asks for it.
   const [securityOpen, setSecurityOpen] = useState(false);
   const [secBusy, setSecBusy] = useState(false);
   const [secError, setSecError] = useState("");
@@ -217,52 +218,39 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   const [recIntended, setRecIntended] = useState("");
   const [compCurrent, setCompCurrent] = useState("");
   const [compConfirmed, setCompConfirmed] = useState(false);
-  /** The fresh salt of a password change whose wrap-key PUT landed but
-   *  whose credential PUT failed — the interrupted-change window. The
-   *  stored blob is sealed under (intended-new password + THIS salt), so
-   *  the salt is the only thing that makes the intended-new KEK
-   *  re-derivable and the account repairable. S-4 (pentest 2026-09-26):
-   *  mirrored into sessionStorage so an accidental reload of the still-open
-   *  tab no longer forfeits recovery — it still dies with the browser
-   *  session (and is scrubbed at every lock boundary), preserving the
-   *  audit F-4 no-recovery stance for anything short of that. */
+  /**
+   * Keep the recovery salt in the current browser session so the intended password can reopen the
+   * wrap key if a password change is interrupted.
+   */
   const [interruptedSaltB64, setInterruptedSaltB64] = useState<string | null>(
     () => (props.session ? sessionStore.get(interruptedSaltKey(props.session.userId)) : null),
   );
-  // --- Therapist TOTP administration (mandatory before patient data) ---
-  // totpStatus: null = not yet asked, then the server's answer via /me
-  // once the panel opens. totpPending holds the setup response — the
-  // secret is shown exactly once, until confirmed or the panel closes.
+  // Therapist TOTP administration (mandatory before patient data) totpStatus: null = not yet asked,
+  // then the server's answer via /me once the panel opens. totpPending holds the setup response —
+  // the secret is shown exactly once, until confirmed or the panel closes.
   const [{ enabled: totpStatus, recoveryCodes: totpBackupCodes }, setTotpState] = useState<TotpState>({
     enabled: null,
     recoveryCodes: null,
   });
   const [totpPending, setTotpPending] = useState<{ secretBase32: string; otpauthUri: string } | null>(null);
-  /** independent audit 2026-09-27: the pending setup secret is MASKED by
-   *  default and revealed only through the explicit show/hide toggle — it
-   *  used to sit in the DOM in plaintext for the whole setup session (the
-   *  recovery codes correctly blur-clear, but the secret cannot: the user
-   *  must read it while typing the confirmation code). Masked-by-default
-   *  keeps shoulder/screen-recording exposure to the deliberate reveal. */
+  /**
+   * The pending setup secret is MASKED by default and revealed only through the explicit show/hide
+   * toggle — it used to sit in the DOM in plaintext for the whole setup session (the recovery codes
+   * correctly blur-clear, but the secret cannot: the user must read it while typing the
+   * confirmation code). Masked-by-default keeps shoulder/screen-recording exposure to the
+   * deliberate reveal.
+   */
   const [totpSecretVisible, setTotpSecretVisible] = useState(false);
   const [totpPw, setTotpPw] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  /** S-3 (pentest 2026-09-26): the one-time recovery-code set from enable —
-   *  held in state until the panel closes/sign-out, shown exactly once
-   *  (the server keeps only digests; there is no re-display, ever).
-   *  2026-09-26 audit round (L): the block now carries copy/download
-   *  affordances through the platform seam, and the codes leave React
-   *  state the moment their block loses focus (or the panel closes) —
-   *  shown-once material never idles on screen. */
+  /** Clear the one-time recovery codes when their display loses focus or the panel closes. */
   const clearTotpRecoveryCodes = (): void => {
     setTotpState(state => state.recoveryCodes === null ? state : { enabled: true, recoveryCodes: null });
   };
   /** Honest feedback for the copy affordances ("copied" / why not). */
   const [totpCopyNote, setTotpCopyNote] = useState("");
 
-  /** Same derivation as the sign-in path, with the same P-1 hygiene: the
-   *  salt bytes and master never outlive this function; only the returned
-   *  zeroizable subkey arrays do. */
+  /** Derive the same subkeys as sign-in. Wipe the salt and master before returning. */
   const deriveFor = async (password: string, saltB64: string): Promise<PortalKeySet> => {
     const saltBytes = fromBase64(saltB64);
     let master: Awaited<ReturnType<typeof deriveMasterKey>> | null = null;
@@ -323,7 +311,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       setSecError("the two new passwords do not match");
       return;
     }
-    // Same policy the registration form enforces (F-4 register copy).
+    // Use the registration password policy for credential changes.
     const policy = passwordPolicyError(pwNew);
     if (policy) {
       setSecError(policy);
@@ -345,12 +333,11 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       requireSecurityCurrent(current);
       currentKeys = await deriveFor(pwCurrent, salt);
       requireSecurityCurrent(current);
-      // P-1: the verifier string is derived here, at the send, from the
-      // raw bytes — which are wiped the moment the string exists.
+      // The verifier string is derived here, at the send, from the raw bytes — which are wiped the
+      // moment the string exists.
       const verifierB64 = toBase64(currentKeys.authKey);
       currentKeys.authKey.fill(0);
-      // F-6: through the platform seam; exactly the register payload's
-      // 16-byte salt shape.
+      // Through the platform seam; exactly the register payload's 16-byte salt shape.
       const newSaltBytes = randomBytes(16);
       const newSaltB64 = toBase64(newSaltBytes);
       try {
@@ -569,9 +556,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     }
   };
 
-  // --- Therapist TOTP administration -------------------------------------------
-  // Every action is verifier-gated server-side; locally the same P-1
-  // hygiene as the flows above: derive, send the b64 verifier once, wipe.
+  // Derive a fresh verifier for each TOTP action and clear its bytes after use.
 
   /** Derive the login verifier from the just-typed password (never from
    *  anything cached — the whole point is proving password knowledge). */
@@ -683,8 +668,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [securityOpen, props.session]);
 
-  /** 2026-09-26 audit round (L): the copy affordances for the shown-once
-   *  TOTP material go through the platform seam and report honestly. */
+  /**
+   * The copy affordances for the shown-once TOTP material go through the platform seam and report
+   * honestly.
+   */
   const copyTotpText = async (text: string, what: string): Promise<void> => {
     const copied = await copyToClipboard(text);
     setTotpCopyNote(
@@ -743,12 +730,11 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   }, []);
   useEffect(refresh, [refresh]);
 
-  // Caseload summaries (2026-09-19): the server writes a small ECIS-wrapped
-  // summary per active consent at each patient recompute. Decrypting them
-  // here makes triage O(1) per patient (no full insight fetches) and — the
-  // safety point — surfaces a sensitive card's PRESENCE without opening
-  // every chart. Failures degrade to "no summary": the row renders "—"
-  // and the manual scan below remains the fallback.
+  // Caseload summaries: the server writes a small ECIS-wrapped summary per active consent at each
+  // patient recompute. Decrypting them here makes triage O(1) per patient (no full insight fetches)
+  // and — the safety point — surfaces a sensitive card's PRESENCE without opening every chart.
+  // Failures degrade to "no summary": the row renders "—" and the manual scan below remains the
+  // fallback.
   useEffect(() => {
     if (!props.session || patients.length === 0) return;
     const session = props.session;
@@ -756,10 +742,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     void (async () => {
       const next: Record<string, CaseloadSummary | null> = {};
       for (const patient of patients) {
-        // 2026-09-26 audit round (M): check the token before EVERY await
-        // iteration — navigation/unmount must stop the decrypt loop, not
-        // just the final setState (each iteration is a live-key decrypt
-        // that keeps running on a stale screen otherwise).
+        // Check the token before EVERY await iteration — navigation/unmount must stop the decrypt
+        // loop, not just the final setState (each iteration is a live-key decrypt that keeps
+        // running on a stale screen otherwise).
         if (cancelled) return;
         if (patient.status !== "active" || !patient.summary_blob || !patient.summary_eph_pub) {
           continue;
@@ -778,13 +763,13 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     return () => { cancelled = true; };
   }, [props.session, patients]);
 
-  /** F-6 (2026-09-21) + audit round 2 F-8: the sensitive-caseload banner
-   *  folds in the manual scan rows — a SUCCESSFUL scan (patterns >= 0)
-   *  outranks the server summary for the rest of the session; a FAILED
-   *  scan (patterns === -1) proves nothing and falls back to the summary,
-   *  matching the per-row count display below. Scan rows carry no
-   *  scan-time timestamp, so precedence is positional (the scan ran this
-   *  session, after the summary's as-of date), not clock-compared. */
+  /**
+   * The sensitive-caseload banner folds in the manual scan rows — a SUCCESSFUL scan (patterns >= 0)
+   * outranks the server summary for the rest of the session; a FAILED scan (patterns === -1) proves
+   * nothing and falls back to the summary, matching the per-row count display below. Scan rows
+   * carry no scan-time timestamp, so precedence is positional (the scan ran this session, after the
+   * summary's as-of date), not clock-compared.
+   */
   const sensitiveCount = Array.from(
     new Set([...Object.keys(summaries), ...Object.keys(scan ?? {})]),
   ).filter((uid) => {
@@ -830,11 +815,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       const result = await api.pairingSas(sasPatientId.trim(), pairingCode);
       if (operation !== sasGeneration.current) return;
       setSasResult({ sas: result.sas, wrap_key_fingerprint: result.wrap_key_fingerprint });
-      // independent audit 2026-09-27: compute OUR OWN fingerprint of OUR OWN
-      // wrap public key at the same time, in the server's short format, so
-      // the render below can cross-check the two. The server computes both
-      // SAS strings, so this locally verified digest — not the SAS — is the
-      // substitution check that actually binds the pairing to this key.
+      // Compute OUR OWN fingerprint of OUR OWN wrap public key at the same time, in the server's
+      // short format, so the render below can cross-check the two. The server computes both SAS
+      // strings, so this locally verified digest — not the SAS — is the substitution check that
+      // actually binds the pairing to this key.
       if (props.session) {
         try {
           const localFingerprint = await serverWrapKeyFingerprint(props.session.publicKeyB64);
@@ -857,12 +841,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
 
   const scanCaseload = async () => {
     if (scanOwner.current !== null || !props.session) return;
-    // 2026-09-26 audit round (M): this run owns a generation token. The
-    // unmount effect (and every later scan) bumps the ref, so a stale loop
-    // bails before each further fetch/decrypt and before every setState —
-    // navigating away mid-scan no longer keeps fetching + decrypting every
-    // remaining patient's pattern blob (each of which writes a server
-    // audit row) into a dead component.
+    // This run owns a generation token. The unmount effect (and every later scan) bumps the ref, so
+    // a stale loop bails before each further fetch/decrypt and before every setState — navigating
+    // away mid-scan no longer keeps fetching + decrypting every remaining patient's pattern blob
+    // (each of which writes a server audit row) into a dead component.
     const operation = {};
     scanOwner.current = operation;
     const current = () => scanOwner.current === operation;
@@ -878,9 +860,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
           // for the view to die (or a newer scan to start) — do not unwrap
           // and decrypt this patient's blob into a dead screen.
           if (!current()) return;
-          // Same L-75 anchor store the chart uses (sessionStorage first,
-          // lock-scrubbed localStorage fallback): the scan and the chart
-          // must agree on which stamp the delta counts from.
+          // Use the chart’s review-date store so the scan and the chart count from the same date.
           const stamp = visitAnchorStore.get(`mindpattern.lastVisit.${props.session.userId}.${patient.user_id}`);
           const row: CaseloadScanRow = {
             userId: patient.user_id,
@@ -906,10 +886,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
               if (!current()) return;
               const payload = await decryptInsights(dataKey, patient.user_id, summary.blob);
               if (!current()) return;
-              // 2026-09-26 audit follow-up (portal N-1): the same
-              // freshness guard the chart applies — a replayed older blob
-              // must degrade this row to the error marker, not feed stale
-              // triage data into the sensitive-first sort.
+              // The same freshness guard the chart applies — a replayed older blob must degrade
+              // this row to the error marker, not feed stale triage data into the sensitive-first
+              // sort.
               verifyInsightsGeneration(patient.user_id, payload.state_seq, summary.state_seq);
               const surfaced = payload.stats.patterns ?? [];
               row.patterns = surfaced.length;
@@ -942,11 +921,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     }
   };
 
-  /** 2026-09-26 audit round (M, UX copy): the scan button arms the one-time
-   *  confirmation instead of starting the run — the confirmation names the
-   *  access footprint in plain language before the first fetch + audit row
-   *  exists. Once "don't ask again" is set, the button runs directly for
-   *  the rest of this browser session (module state, never storage). */
+  /**
+   * The scan button arms the one-time confirmation instead of starting the run — the confirmation
+   * names the access footprint in plain language before the first fetch + audit row exists. Once
+   * "don't ask again" is set, the button runs directly for the rest of this browser session (module
+   * state, never storage).
+   */
   const startOrConfirmScan = (): void => {
     if (scanning) return;
     if (!scanConfirmedForSession && !confirmScan) {
@@ -957,9 +937,8 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   };
 
   const activeAll = patients.filter((p) => p.status === "active");
-  // F-6 (2026-09-21): search + sort. Triage ordering (sensitive first,
-  // then most-new-since-reviewed, per the freshest scan row) only applies
-  // after a scan — otherwise newest share first.
+  // Search + sort. Triage ordering (sensitive first, then most-new-since-reviewed, per the freshest
+  // scan row) only applies after a scan — otherwise newest share first.
   const needle = search.trim().toLowerCase();
   const active = activeAll
     .filter((p) => !needle || p.username.toLowerCase().includes(needle))
@@ -1004,18 +983,16 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
         {fingerprint && (
           <Note>Your key fingerprint — ask your patient to read theirs back after they look you up; a mismatch means a key was substituted in transit.</Note>
         )}
-        {/* SAS out-of-band comparison (2026-09-26; honesty re-audit
-            2026-09-27): after the patient enters the code, their app shows
-            a 6-digit verification code and their account id. Enter that id
-            here to pull the SAME code from this side — then compare by
-            voice before they confirm the grant. THREAT-MODEL HONESTY: the
-            server computes BOTH SAS strings, so against a malicious server
-            the SAS alone proves nothing — it is a server-computed
-            convenience for the two humans. The load-bearing substitution
-            check is LOCAL: this portal independently fingerprints its OWN
-            wrap public key and cross-checks the server-provided
-            wrap_key_fingerprint below; a disagreement renders the visible
-            mismatch warning and means do-not-proceed, full stop. */}
+        {/*
+          * SAS out-of-band comparison: after the patient enters the code, their app shows a 6-digit
+          * verification code and their account id. Enter that id here to pull the SAME code from
+          * this side — then compare by voice before they confirm the grant. THREAT-MODEL HONESTY:
+          * the server computes BOTH SAS strings, so against a malicious server the SAS alone proves
+          * nothing — it is a server-computed convenience for the two humans. The load-bearing
+          * substitution check is LOCAL: this portal independently fingerprints its OWN wrap public
+          * key and cross-checks the server-provided wrap_key_fingerprint below; a disagreement
+          * renders the visible mismatch warning and means do-not-proceed, full stop.
+          */}
         {pairingCode && (
           <>
             <hr className="divider" />
@@ -1038,19 +1015,15 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
             />
             {sasError && <Note tone="danger" role="status">{sasError}</Note>}
             {sasResult && (() => {
-              // independent audit 2026-09-27: the server value is accepted
-              // only in the exact shape the contract defines (16 lowercase
-              // hex chars) — anything else is treated as ABSENT, never
-              // free-form rendered, and the honest note says the local
-              // cross-check could not run.
+              // The server value is accepted only in the exact shape the contract defines (16
+              // lowercase hex chars) — anything else is treated as ABSENT, never free-form
+              // rendered, and the honest note says the local cross-check could not run.
               const serverFp = validServerFingerprint(sasResult.wrap_key_fingerprint);
               const mismatch = serverFp !== null && sasLocalFingerprint !== null && serverFp !== sasLocalFingerprint;
-              // L-10 (2026-09-28): a PRESENT server fingerprint with no
-              // locally computed one (no session prop, or the digest failed)
-              // must not silently skip the substitution cross-check while
-              // "(key id …)" renders as if it had been verified — the
-              // honest note names what could not run, and only the
-              // out-of-band comparison remains.
+              // A PRESENT server fingerprint with no locally computed one (no session prop, or the
+              // digest failed) must not silently skip the substitution cross-check while "(key id
+              // …)" renders as if it had been verified — the honest note names what could not run,
+              // and only the out-of-band comparison remains.
               const crossCheckUnavailable = serverFp !== null && sasLocalFingerprint === null;
               return (
                 <>
@@ -1078,9 +1051,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                       : <>Verification code for this pairing. The server sent no valid key fingerprint, so it could not be verified against your own key here. </>}
                     The patient&apos;s app shows the same code after they enter yours — read it to
                     each other and confirm it matches EXACTLY before they confirm sharing. A
-                    {/* 2026-09-28 audit F4: a mismatch is MOST often a mistyped
-                        account id — name that cause before the alarming one,
-                        or a legitimate pairing gets aborted in panic. */}
+                    {/*
+                      * A mismatch is MOST often a mistyped account id — name that cause before the
+                      * alarming one, or a legitimate pairing gets aborted in panic.
+                      */}
                     mismatch means the account id was entered wrong here or a key was
                     substituted: re-check the id first, then generate a new code and do not proceed.
                   </Note>
@@ -1094,8 +1068,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
 
       <ErrorBanner message={error} />
       {loadFailed && (
-        // Audit fix 17 (2026-09-21): recovery from a failed caseload load
-        // used to require a reload or sign-out.
+        // Recovery from a failed caseload load used to require a reload or sign-out.
         <div className="mt-8">
           <Button label="Retry loading patients" small onPress={refresh} />
         </div>
@@ -1115,10 +1088,11 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       {activeAll.length > 1 && (
         <div className="toolbar">
           <Button label={scanning ? "Scanning caseload…" : "Scan caseload for triage"} small onPress={startOrConfirmScan} disabled={scanning} />
-          {/* F-6 (2026-09-21): search + sort for the caseload. The classes
-              carry the design (portal.css .toolbar*); the select keeps its
-              native arrow suppressed and .select-wrap draws the CSP-safe
-              CSS chevron in the control's right padding lane. */}
+          {/*
+            * Search + sort for the caseload. The classes carry the design (portal.css .toolbar*);
+            * the select keeps its native arrow suppressed and .select-wrap draws the CSP-safe CSS
+            * chevron in the control's right padding lane.
+            */}
           <label className="toolbar__search">
             search{" "}
             <input
@@ -1146,12 +1120,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
           </label>
         </div>
       )}
-      {/* 2026-09-26 audit round (M, UX copy): the armed one-time confirmation.
-              The plain-language footprint precedes the first fetch — every
-              scan is visible to the patient in the server's access log, so
-              the therapist confirms the N-request/N-audit-row footprint
-              before it exists. "Don't ask again" survives only this browser
-              session (module state, never storage). */}
+      {/*
+        * The armed one-time confirmation. The plain-language footprint precedes the first fetch —
+        * every scan is visible to the patient in the server's access log, so the therapist confirms
+        * the N-request/N-audit-row footprint before it exists. "Don't ask again" survives only this
+        * browser session (module state, never storage).
+        */}
       {confirmScan && !scanning && (
         <div className="scan-confirm">
           <Note tone="warn">
@@ -1185,7 +1159,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
           </span>
         </div>
       )}
-      {/* F-6 (2026-09-21): no empty-state flash before the first fetch. */}
+      {/* No empty-state flash before the first fetch. */}
       {!loaded && !loadFailed && <Note>Loading your caseload…</Note>}
       {loaded && activeAll.length === 0 && <Note>No patients are sharing with you yet.</Note>}
       {loaded && activeAll.length > 0 && active.length === 0 && (
@@ -1201,11 +1175,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
               <strong className="patient-name">{patient.username}</strong>
               <Note>
                 sharing since {dayOf(patient.granted_at)}
-                {/* M-21 (2026-09-20): a manual scan row is FRESHER than the
-                    server's last-recompute summary, so it wins when both
-                    exist; the summary count otherwise renders with its
-                    as-of date (summaryAsOfDate), because "4 patterns" is
-                    only interpretable next to the date it was true of. */}
+                {/*
+                  * A manual scan row is FRESHER than the server's last-recompute summary, so it
+                  * wins when both exist; the summary count otherwise renders with its as-of date
+                  * (summaryAsOfDate), because "4 patterns" is only interpretable next to the date
+                  * it was true of.
+                  */}
                 {row && row.patterns >= 0 && ` · ${row.patterns} pattern${row.patterns === 1 ? "" : "s"} (scanned just now)`}
                 {(!row || row.patterns < 0) && summary && ` · ${summary.patterns} pattern${summary.patterns === 1 ? "" : "s"} as of ${summaryAsOfDate(summary, patient.summary_updated_at)}`}
                 {row && row.newSinceReviewed > 0 && ` · ${row.newSinceReviewed} new`}
@@ -1214,12 +1189,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
               {(row?.sensitive || summary?.sensitive) && (
                 <Note tone="warn">a sensitive card is present — review ordering puts it first</Note>
               )}
-              {/* VOICE_PLAN P5 (remediation 2026-09-29): the patient's
-                  share_voice grant — surfaced here so the therapist can
-                  see which patients let them hear the actual recordings
-                  before opening the chart. Absent (older backend or
-                  revoked grant) renders nothing: fail closed, like the
-                  patient view's play gate. */}
+              {/*
+                * The patient's share_voice grant — surfaced here so the therapist can see which
+                * patients let them hear the actual recordings before opening the chart. Absent
+                * (older backend or revoked grant) renders nothing: fail closed, like the patient
+                * view's play gate.
+                */}
               {patient.status === "active" && patient.share_voice === true && (
                 <Note>voice recordings shared</Note>
               )}
@@ -1243,20 +1218,18 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                     entries and patterns are no longer reachable. Your notes about this patient stay.
                   </Note>
                 </div>
-                {/* M-22 (2026-09-20): the copy above promises the notes stay,
-                    but nothing could reach them. The chart opens in its
-                    notes-only mode for stopped consents (the server permits
-                    note access at any consent status). */}
+                {/*
+                  * The copy above promises the notes stay, but nothing could reach them. The chart
+                  * opens in its notes-only mode for stopped consents (the server permits note
+                  * access at any consent status).
+                  */}
                 <Button label="Open my notes" small onPress={() => props.onOpen(patient)} />
               </div>
             </Card>
           ))}
         </>
       )}
-      {/* Audit B-4 (2026-09-21): the audit trail used to be write-only —
-          neither party could read who accessed what. This is the
-          therapist-side accountability view; patients have their own
-          who-accessed-my-data endpoint on the mobile side. */}
+      {/* Show the clinician’s own access history on demand. */}
       <Card title="My access history" deep>
         {auditRows === null ? (
           <div className="row row--wrap">
@@ -1287,12 +1260,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
         )}
       </Card>
 
-      {/* NEW-3 / F.4 (2026-09-22): the backend's verifier-gated rotation
-          routes existed and were tested server-side, but no portal surface
-          reached them — a therapist could not change a password, repair an
-          interrupted change, or retire a compromised sharing key. Collapsed
-          by default like the access-history panel: nothing is derived,
-          fetched, or sent until asked for. */}
+      {/*
+        * The backend's verifier-gated rotation routes existed and were tested server-side, but no
+        * portal surface reached them — a therapist could not change a password, repair an
+        * interrupted change, or retire a compromised sharing key. Collapsed by default like the
+        * access-history panel: nothing is derived, fetched, or sent until asked for.
+        */}
       <Card title="Account security" deep>
         {!securityOpen ? (
           <div className="row row--wrap">
@@ -1306,9 +1279,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
           <>
             <div className="stack">
               <h3 className="section-label section-label--flush">Change password</h3>
-              {/* 2026-09-28 audit F5: the long mechanics note collapses behind
-                  a disclosure; the operation-critical fact (every session
-                  ends) stays visible. */}
+              {/*
+                * The long mechanics note collapses behind a disclosure; the operation-critical fact
+                * (every session ends) stays visible.
+                */}
               <Note>
                 On success every session — including this one — is signed out. There is still no
                 password reset: keep the new password in a password manager.
@@ -1417,11 +1391,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                     are typing it in, and hide it again afterwards. Two-factor only takes effect
                     after you confirm a code below.
                   </Note>
-                  {/* independent audit 2026-09-27: the secret renders MASKED
-                      (same length, bullets) until the explicit toggle reveals
-                      it; the otpauth URI embeds the same secret, so it only
-                      exists in the DOM while revealed. Panel close/confirm
-                      still clears the material from state entirely. */}
+                  {/*
+                    * The secret renders MASKED (same length, bullets) until the explicit toggle
+                    * reveals it; the otpauth URI embeds the same secret, so it only exists in the
+                    * DOM while revealed. Panel close/confirm still clears the material from state
+                    * entirely.
+                    */}
                   <div className="totp-secret">
                     <p
                       aria-label="Authenticator secret (manual entry)"
@@ -1480,12 +1455,12 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                     recovery code).
                   </Note>
                   {totpBackupCodes && (
-                    /* 2026-09-26 audit round (L): the shown-once codes are
-                        focusable so they can be BLUR-CLEARED — the moment
-                        focus leaves this block (copied or not), the codes
-                        leave React state; panel close clears them too. The
-                        "shown EXACTLY ONCE" copy stays accurate because the
-                        server keeps only digests: there is no re-display. */
+                    /*
+                     * The shown-once codes are focusable so they can be BLUR-CLEARED — the moment
+                     * focus leaves this block (copied or not), the codes leave React state; panel
+                     * close clears them too. The "shown EXACTLY ONCE" copy stays accurate because
+                     * the server keeps only digests: there is no re-display.
+                     */
                     <div
                       className="totp-codes"
                       tabIndex={0}

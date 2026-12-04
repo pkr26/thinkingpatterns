@@ -1,10 +1,3 @@
-/** SettingsView: the password-rotation H-4/M-W2 contract (lockdown after a
- *  moved key, the rekey_key_mismatch resume ladder, derived-key zeroization),
- *  the 2026-09-26 follow-up rotation fixes (B-1 pending-salt resume, B-2
- *  measures probe, B-3 unverifiable-mismatch lockdown, B-4 per-grant rewrap
- *  tolerance), the M-W3 deletion sweep of every per-account IndexedDB store,
- *  and the LOW-b unknown-LLM state with retry. Real crypto (600k-iteration
- *  KDF — these tests are the slow ones by design); fetch stubs at the edge. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/views/Settings";
 import { decryptEntry, encryptEntry } from "../src/crypto/patient";
@@ -29,16 +22,18 @@ import { buttonByLabel, press, pressAria, pressSwitch, render, settle, textOf, t
 const ORIGIN = "http://localhost:5173";
 const USER = "user-1";
 const OLD_KEY = new Uint8Array(new ArrayBuffer(32)).fill(5);
-/** M-1 (pentest 2026-09-26): rotation now enforces the full policy, so the
- *  fixture credential must PASS it (3 classes, no common-word family —
- *  the previous "…-password-7" fixture contained a blocked word). */
+/**
+ * Rotation now enforces the full policy, so the fixture credential must PASS it (3 classes, no
+ * common-word family — the previous "…-password-7" fixture contained a blocked word).
+ */
 const NEW_PASSWORD = "a-fresh-long-passphrase-7";
 const PENDING_SALT_KEY = "mindpattern.rotationSalt.user-1";
 
-/** B-1 (2026-09-26 follow-up): the resume ladder's production mechanism is
- *  the PENDING SALT the first attempt persists before its rekey — NOT a
- *  pinned RNG. Seed a deterministic salt, derive the candidate key the
- *  same way the flow does, and pre-encrypt readable rows under it. */
+/**
+ * The resume ladder's production mechanism is the PENDING SALT the first attempt persists before
+ * its rekey — NOT a pinned RNG. Seed a deterministic salt, derive the candidate key the same way
+ * the flow does, and pre-encrypt readable rows under it.
+ */
 const PENDING_SALT = new Uint8Array(new ArrayBuffer(16));
 PENDING_SALT.set([11, 22, 33, 44, 55, 66, 77, 88, 99, 111, 12, 13, 14, 15, 16, 17]);
 
@@ -156,8 +151,8 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
     expect(onLockdown).toHaveBeenCalledTimes(1);
     expect(onLockdown.mock.calls[0]![0]).toContain("could not be confirmed");
     expect(onLockdown.mock.calls[0]![0]).toContain("repeat the same change");
-    // H-4(c): the derived new-key generation is zeroized in finally — the
-    // spy keeps the buffer references, so their END state proves the wipe.
+    // The derived new-key generation is zeroized in finally — the spy keeps the buffer references,
+    // so their END state proves the wipe.
     const wiped = zeroSpy.mock.calls
       .flat()
       .filter((b): b is Uint8Array => b instanceof Uint8Array && b.length === 32);
@@ -169,9 +164,8 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
   });
 
   it("rekey_key_mismatch with a READABLE journal resumes from the rewrap stage and completes (idempotent finish)", async () => {
-    // B-1: the flow must derive from the PERSISTED pending salt (the
-    // mechanism a real retry uses), so pre-seed it and pre-encrypt the
-    // live journal row under exactly that key.
+    // The flow must derive from the PERSISTED pending salt (the mechanism a real retry uses), so
+    // pre-seed it and pre-encrypt the live journal row under exactly that key.
     await kv.setItem(PENDING_SALT_KEY, toBase64(PENDING_SALT));
     const { dataKey } = await derivePendingKeys();
     const { blobB64 } = await encryptEntry(dataKey, USER, "e-resume", "already under the new key", "2026-09-25T00:00:00Z", null, undefined, 1);
@@ -226,8 +220,8 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
     await fillRotateForm(root);
     await press(root, "Change password");
     await finishSettingsOperation(root);
-    // H-4 rule: the corpus is under a key this vault cannot read; the
-    // session must not keep writing under the dead old key.
+    // The corpus is under a key this vault cannot read; the session must not keep writing under the
+    // dead old key.
     expect(onLockdown).toHaveBeenCalledTimes(1);
     expect(onLockdown.mock.calls[0]![0]).toContain("could not be authenticated");
     expect(textOf(root)).not.toContain("NOTHING was changed");
@@ -350,11 +344,12 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
   });
 });
 
-/** independent audit 2026-09-27 (P1): the offline queue was never in the
- *  rotation's rewrap family — blobs sealed under the OLD data key uploaded
- *  after the rekey and became permanently undecryptable. The rotation now
- *  drains the queue first (aborting honestly when entries cannot leave)
- *  and rewraps whatever is still held locally after the credential step. */
+/**
+ * The offline queue was never in the rotation's rewrap family — blobs sealed under the OLD data key
+ * uploaded after the rekey and became permanently undecryptable. The rotation now drains the queue
+ * first (aborting honestly when entries cannot leave) and rewraps whatever is still held locally
+ * after the credential step.
+ */
 describe("SettingsView rotation × offline queue (audit 2026-09-27)", () => {
   /** baseStubs, plus one intercepting handler consulted first (returning
    * undefined falls through to the base routes). */
@@ -460,9 +455,8 @@ describe("SettingsView key-scheme routing (v2 envelope, 2026-09-26)", () => {
           : jsonResponse({ key_scheme: "v1", salt: UPGRADE_SALT_B64, kdf_params: null, wrapped_data_key: null });
       }
       if (url.endsWith("/auth/salt")) return jsonResponse({ salt: UPGRADE_SALT_B64 });
-      // M-1 (2026-09-28 audit): the v2 password change opens its possession
-      // probe session before the PUT. Scoped to the password flow only —
-      // the upgrade test brings its own session stub ("pst").
+      // The v2 password change opens its possession probe session before the PUT. Scoped to the
+      // password flow only — the upgrade test brings its own session stub ("pst").
       if (extra.password && url.endsWith("/processing/sessions") && init.method === "POST") {
         return jsonResponse({ session_token: "proc-tok-1", expires_in: 900 });
       }
@@ -511,8 +505,7 @@ describe("SettingsView key-scheme routing (v2 envelope, 2026-09-26)", () => {
     const newMaster = await deriveMasterKey(V2_NEW_PASSWORD, fromBase64(body.new_salt!));
     const reopened = await unwrapEnvelope(newMaster, fromBase64(body.new_salt!), "tester", body.wrapped_data_key!, KDF_PARAMS);
     expect(toBase64(reopened)).toBe(vaultKeyB64);
-    // The possession probe (M-1, 2026-09-28): exactly ONE processing
-    // session was opened, and its token rode the PUT.
+    // The possession probe: exactly ONE processing session was opened, and its token rode the PUT.
     const sessions = calls.filter(
       ([url, init]) => url.endsWith("/processing/sessions") && init.method === "POST",
     );
@@ -693,15 +686,15 @@ describe("SettingsView key-scheme routing (v2 envelope, 2026-09-26)", () => {
     expect(onLockdown).toHaveBeenCalledTimes(1);
   });
 
-  /** MED-3 (pentest 2026-09-29): the O(1) v2 change re-wraps the SAME data
-   *  key, so an attacker holding an old envelope plus the old password
-   *  keeps decrypting forever — the change itself never tells the user. A
-   *  successful change now plants a persisted, dismissible hint (it must
-   *  survive the mandatory epoch lockdown + sign-back-in), and the hint's
-   *  action runs the FULL rotation for the v2 account: corpus rekey through
-   *  two processing sessions, then the envelope swap on the NEW key via the
-   *  same O(1) PUT (the v1 credential route would 409 key_scheme_conflict
-   *  AFTER the rekey — the bricked half-rotated shape). */
+  /**
+   * The O(1) v2 change re-wraps the SAME data key, so an attacker holding an old envelope plus the
+   * old password keeps decrypting forever — the change itself never tells the user. A successful
+   * change now plants a persisted, dismissible hint (it must survive the mandatory epoch lockdown +
+   * sign-back-in), and the hint's action runs the FULL rotation for the v2 account: corpus rekey
+   * through two processing sessions, then the envelope swap on the NEW key via the same O(1) PUT
+   * (the v1 credential route would 409 key_scheme_conflict AFTER the rekey — the bricked
+   * half-rotated shape).
+   */
   describe("v2 change × rekey hint (MED-3, pentest 2026-09-29)", () => {
     const REKEY_HINT_KEY = "mindpattern.rekeyHint.user-1";
 
@@ -763,9 +756,8 @@ describe("SettingsView key-scheme routing (v2 envelope, 2026-09-26)", () => {
       const body = JSON.parse(String(put![1].body)) as Record<string, string>;
       expect((put![1].headers as Record<string,string>)["X-Account-Verifier"]).toBe(toBase64(OLD_KEY));
       expect(body.new_salt).toBe(toBase64(PENDING_SALT)); // the pending salt
-      // The uploaded envelope wraps the FRESH data key of the new password's
-      // generation — the old vault key is evicted from the account, which is
-      // the entire point of the hint (MED-3).
+      // The uploaded envelope wraps the FRESH data key of the new password's generation — the old
+      // vault key is evicted from the account, which is the entire point of the hint.
       const { dataKey } = await derivePendingKeys();
       const newMaster = await deriveMasterKey("a-fresh-long-passphrase-7", PENDING_SALT);
       const reopened = await unwrapEnvelope(newMaster, PENDING_SALT, "tester", body.new_wrapped_data_key!, KDF_PARAMS);
@@ -782,16 +774,15 @@ describe("SettingsView key-scheme routing (v2 envelope, 2026-09-26)", () => {
   });
 });
 
-/** FE-4 (pentest 2026-09-29): vault.get() hands out SHARED buffers, and
- *  the v1 rotation flow serialized the old key only AFTER several awaits
- *  (queue drain, derivation) — an idle/hidden-tab lock in that window
- *  zeroized the buffers and the rotation continued on all-zero bytes.
- *  The flow now snapshots both buffers before the first await and
- *  re-checks at every boundary where nothing has moved server-side
- *  (abort honestly); once the corpus HAS moved it COMPLETES with the
- *  snapshot, so the post-rotation local re-wraps survive a mid-flow lock
- *  (with the shared buffers they read as zeros and the clear-on-rotate
- *  fallbacks silently destroyed the local stores). */
+/**
+ * vault.get() hands out SHARED buffers, and the v1 rotation flow serialized the old key only AFTER
+ * several awaits (queue drain, derivation) — an idle/hidden-tab lock in that window zeroized the
+ * buffers and the rotation continued on all-zero bytes. The flow now snapshots both buffers before
+ * the first await and re-checks at every boundary where nothing has moved server-side (abort
+ * honestly); once the corpus HAS moved it COMPLETES with the snapshot, so the post-rotation local
+ * re-wraps survive a mid-flow lock (with the shared buffers they read as zeros and the
+ * clear-on-rotate fallbacks silently destroyed the local stores).
+ */
 describe("SettingsView v1 rotation × mid-flow vault lock (FE-4, pentest 2026-09-29)", () => {
   it("a lock during the queue drain aborts honestly — no session, no rekey, no zero keys uploaded", async () => {
     const queueMod = await import("../src/offlineQueue");
@@ -862,8 +853,6 @@ describe("SettingsView v1 rotation × mid-flow vault lock (FE-4, pentest 2026-09
     const { dataKey } = await derivePendingKeys();
     const moods = await recentMoods(dataKey, USER);
     expect(moods.map((m) => m.date)).toContain("2026-09-24");
-    // And the v1 flow never plants the MED-3 rekey hint — it rekeys the
-    // data key by construction (MED-3 note, pentest 2026-09-29).
     expect(await kv.getItem("mindpattern.rekeyHint.user-1")).toBeNull();
     listSpy.mockRestore();
   });
@@ -883,8 +872,7 @@ describe("SettingsView deletion (M-W3, audit 2026-09-26)", () => {
     await observeEntryVersions(USER, OLD_KEY, [{ clientEntryId: "e-d-1", contentVersion: 3 }]);
     await checkAnalysisGeneration(USER, 11, 11);
     await writeMutedPids(OLD_KEY, USER, ["topic:seed"]);
-    // Re-audit 2026-09-27: the pending-measure slot rides the sweep too —
-    // an in-flight questionnaire must not outlive DELETE /account.
+    // Clear any saved questionnaire from the retiring account during deletion.
     await savePendingMeasure(OLD_KEY, USER, { kind: "phq9", clientMeasureId: "cm-delete-1", picks: [0, 1, 2, 3, 0, 1, 2, 3, 0], date: "2026-09-26" });
     const seeded = (await kv.keys()).filter((k) => k.startsWith("mindpattern"));
     expect(seeded.length).toBeGreaterThanOrEqual(6);
@@ -936,7 +924,7 @@ describe("SettingsView LLM unknown state (LOW b, audit 2026-09-26)", () => {
     await press(root, "Try again");
     await settle(40, 4);
     expect(textOf(root)).not.toContain("Could not confirm whether this server offers transcript translation");
-    // The section renders the consent switch (redesign 2026-09-26).
+    // The section renders the consent switch.
     expect(root.root.findAllByType("button").some((node) => node.props.role === "switch")).toBe(true);
   });
 
@@ -1052,10 +1040,11 @@ describe("SettingsView language preference (audit 2026-09-26 LOW)", () => {
   });
 });
 
-/** The opt-in check-in cadence (clinical review 2026-09-27): the Settings
- *  toggle + interval persist in the per-account kvstore slot, default OFF
- *  with a 4-week interval, and the safety-plan entry points at the local
- *  encrypted plan view. */
+/**
+ * The opt-in check-in cadence: the Settings toggle + interval persist in the per-account kvstore
+ * slot, default OFF with a 4-week interval, and the safety-plan entry points at the local encrypted
+ * plan view.
+ */
 describe("SettingsView check-in cadence + safety plan entry (2026-09-27)", () => {
   it("the toggle persists ON with the 4-week default, and the interval choice persists beside it", async () => {
     baseStubs();

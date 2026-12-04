@@ -1,14 +1,4 @@
-"""Analysis-generation (state_seq) rollback-visibility pins (2026-09-19).
-
-The audit finding: the brain-state/patterns blob's AAD is constant per
-account, so GCM proves context but not VERSION — a compromised server could
-replay an earlier, cryptographically valid state and the recompute path
-accepted it silently (live PoC: rewound state, recompute 200). The server
-cannot defend its own storage, but it now makes every rollback
-CLIENT-DETECTABLE: each recompute stamps a monotonic ``state_seq`` (row
-column + plaintext echo + value embedded inside the encrypted patterns
-payload), and a client that pins its high-water mark catches any replay.
-"""
+"""Detect stale analysis generations during recompute."""
 
 from __future__ import annotations
 
@@ -99,9 +89,9 @@ async def test_state_seq_monotonic_and_echoed(client, app):
 
 
 async def test_rollback_blob_without_column_is_detectable(client, app):
-    """The audit's attack, replayed against the fixed contract: swap in an
-    OLDER valid-GCM blob while leaving the column — the echo and the payload
-    now DISAGREE, which is exactly the client-side rollback signal."""
+    """Replacing a stored blob with an older authenticated version leaves its generation
+    behind the server's counter.
+    """
     user = await _mature_recompute_user(client, app, "seqroll")
 
     # Generation 1's blob, captured before generation 2 overwrites it.

@@ -1,25 +1,7 @@
-"""Registration and login.
-
-The client derives auth_key = HKDF(master_key) on-device and sends only
-auth_key; the server stores scrypt(auth_key) with a server-side salt, so a
-database leak reveals neither the password nor any key that decrypts data.
-
-Enumeration posture, stated honestly:
-  * Salt lookup (POST /auth/salt) never reveals account existence — unknown
-    AND deactivated accounts get a deterministic decoy salt, and the
-    response shape/size/timing is identical.
-  * Registration must, like every name-based system without an identity
-    channel (email etc.), answer whether a name is available — the 409 is
-    real. What we can do (and do): burn identical CPU on both outcomes so
-    timing adds nothing, and rate-limit per-IP AND per-username so mass
-    enumeration is throttled to a crawl.
-
-Login/logout: logout bumps the account's token epoch, instantly revoking
-every bearer token issued so far (stateless tokens, server-side kill
-switch). scrypt runs in a worker thread behind a dedicated CapacityLimiter
-(app.state.auth_limiter) — a ~35ms/64-MiB KDF on the event loop, or
-unbounded concurrent KDFs on the shared pool, would let a single IP stall
-every concurrent request.
+"""Register accounts, verify credentials and revoke sessions. Salt lookup gives unknown
+and inactive accounts a stable decoy. Registration reports a name conflict. A
+capacity limiter keeps memory-intensive scrypt work off the event loop and bounds
+concurrent verifications.
 """
 
 from __future__ import annotations
@@ -75,14 +57,8 @@ from ._audit import append_access_log
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# Server-side verifier hashing. N=2^17 (128 MiB, ~70ms) is the config
-# default (MINDPATTERN_SCRYPT_N; Settings.scrypt_n) — raised from 2^16 in
-# the 2026-09-26 remediation. Rationale: the input is a 256-bit key
-# already stretched by client-side PBKDF2-600k (an offline cracker pays
-# BOTH costs per guess), the ~70ms sits comfortably inside the auth
-# admission limiter's latency budget (4 concurrent slots ≈ no visible
-# queue at human login rates), and doubling the memory re-priced GPU
-# attacks that had begun to treat 64 MiB as cheap.
+# Bound concurrent scrypt calls because each verification reserves memory according to its
+# work factor.
 SCRYPT_N = DEFAULT_SCRYPT_N
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -95,9 +71,6 @@ SALT_BYTES = 16  # exactly — the decoy is 16 bytes too, so lengths cannot diff
 
 _b64_decode_error = (binascii.Error, ValueError)
 
-# 2026-09-28 deep audit: import the pinned constant — the value used to be
-# redeclared here while account.py imported envelope's, so a future format
-# change would silently diverge the register path from the upgrade paths.
 from ..security.envelope import WRAPPED_DATA_KEY_BYTES as WRAPPED_DATA_KEY_SIZE  # noqa: E402
 
 
@@ -296,12 +269,7 @@ async def register(
             detail=f"verifier must be {AUTH_KEY_SIZE} bytes",
             code="validation_error",
         )
-    # v2 key scheme (2026-09-26): kdf_params and wrapped_data_key arrive
-    # together or not at all. The params blob is validated + canonicalized
-    # (structure AND cost bounds — security.kdf); the wrapped key is stored
-    # OPAQUELY: the server never sees the KEK input, so the 60-byte blob is
-    # as unreadable to it as any entry ciphertext. A v1 registration (both
-    # fields absent) keeps the exact historical behavior.
+    # V2 registration requires both the KDF parameters and the opaque wrapped data key.
     kdf_params_json: str | None = None
     wrapped_key_bytes: bytes | None = None
     if body.kdf_params is not None or body.wrapped_data_key is not None:
@@ -312,9 +280,8 @@ async def register(
                 code="validation_error",
             )
         try:
-            # Pentest T-2 (2026-09-29): NEWLY REGISTERED params must meet the
-            # shipped 600k contract — the read floor stays lower so
-            # pre-constraint blobs keep validating.
+            # Apply the current cost floor to new credentials while retaining support for
+            # reading older envelopes.
             canonical = validate_kdf_params(
                 body.kdf_params, min_pbkdf2_iterations=KDF_PARAMS_MIN_PBKDF2_ITERATIONS
             )
@@ -454,10 +421,8 @@ async def get_salt(
     user = result.scalar_one_or_none()
     if user is not None and user.is_active:
         return SaltResponse(salt=user.salt)
-    # Unknown OR deactivated account: deterministic decoy (never reveal
-    # account existence, never hand out a real salt for a suspended account).
-    # C-6 (2026-09-21): a dedicated MINDPATTERN_DECOY_SECRET, when set,
-    # decouples decoy-salt stability from token-secret rotation.
+    # Return a stable decoy salt for unknown and deactivated accounts to avoid disclosing
+    # account existence.
     settings = request.app.state.settings
     return SaltResponse(
         salt=decoy_salt(body.username, settings.decoy_secret.strip() or settings.token_secret)
@@ -474,18 +439,9 @@ async def get_salt(
 async def recover_login(
     body: RecoveryLoginRequest, request: Request, session: AsyncSession = Depends(get_session)
 ):
-    """Log in with the RECOVERY KEY instead of the password (wave 3).
-
-    For accounts that created a recovery kit: the key verifies against its
-    scrypt hash (decoy CPU burn for unknown/inactive/no-kit accounts, so
-    timing never reveals existence or enrollment), the response carries a
-    session AND the client-sealed data-key copy only the recovery key
-    opens. The token epoch bumps (every existing bearer dies — a recovery
-    event implies the password may be lost or compromised).
-
-    PATIENT accounts only: therapist second-factor accounts recover
-    through their TOTP recovery codes; a recovery kit here would bypass
-    that factor entirely.
+    """Authenticate a patient with an enrolled recovery kit. Success invalidates
+    existing bearer tokens and returns a new session and the client-sealed data key.
+    Therapist accounts use their second-factor recovery codes.
     """
     settings = request.app.state.settings
     recovery_fail_key = recovery_failure_key(
@@ -634,12 +590,8 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
             raise ApiError(
                 status_code=401, detail="invalid credentials", code="invalid_credentials"
             )
-        # Optional therapist second factor (2026-09-21 audit C-2/F-4,
-        # delivered 2026-09-22). Checked only AFTER the password verifier,
-        # so a TOTP-enabled account never reveals whether the password was
-        # the wrong half. A missing code is a distinct, machine-readable
-        # answer (totp_required) so the portal can render the code field
-        # without knowing the account type up front.
+        # Verify the password first. Only a caller who proves it can learn that a second
+        # factor is required.
         mfa_verified = False
         if user.totp_enabled:
             code = (body.totp_code or "").strip()
@@ -650,13 +602,8 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                     code="totp_required",
                 )
             settings = request.app.state.settings
-            # Per-username second-factor failure throttle (2026-09-26
-            # pentest D-4). Safe where a per-username PASSWORD deny bucket
-            # is not: this branch is reachable only with a VALID verifier,
-            # so a username-only attacker can never spend this budget —
-            # there is no lockout oracle for unauthenticated spray. It
-            # caps distributed code guessing (10/min/IP × N IPs) that the
-            # per-IP bucket cannot see.
+            # Only a caller with a valid password verifier can spend this account's
+            # second-factor failure budget.
             totp_fail_key = f"totp-fail:{user.username}"
             check_keyed_limit_without_count(
                 request,
@@ -664,9 +611,6 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                 settings.totp_failure_limit,
                 settings.auth_rate_window,
             )
-            # Purpose-split secret (2026-09-26): TOTP secrets at rest unwrap
-            # under MINDPATTERN_TOTP_WRAP_SECRET (else the legacy token
-            # secret — identity derivation, so existing blobs stay valid).
             previous_wrap_secret = getattr(settings, "totp_wrap_previous_secret", "")
             secret = unwrap_secret(
                 user.totp_secret, settings.totp_wrap_secret, previous_wrap_secret
@@ -674,22 +618,11 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
             matched = (
                 verify_code(secret, code) if secret is not None else None
             )  # unwrap failure = fail closed: no second factor, no token
-            # 2026-09-26 audit item 10: the snapshot replay pre-check
-            # (``matched <= user.totp_last_counter`` against the auth-time
-            # ORM row) is GONE. A concurrent login that advanced the counter
-            # to the SAME timestep made a FRESH code look "replayed" here
-            # and 401'd it, even though the atomic fence below would have
-            # rejected only the true loser. Every authenticator-code success
-            # now flows through the conditional UPDATE — it is the sole
-            # replay authority. Timing equivalence is preserved: both
-            # failure paths still pay one keyed verification plus one
-            # committed database write before the same 401 envelope.
+            # The conditional database update below decides whether a TOTP counter has
+            # already been used.
             if matched is None:
-                # Recovery codes (2026-09-26 pentest S-3): a 10-char
-                # single-use code redeems in place of the authenticator
-                # code. Atomic redemption (conditional UPDATE authority),
-                # so concurrent presentations of one code resolve to
-                # exactly one success.
+                # A recovery code substitutes for the authenticator. Conditional redemption
+                # gives concurrent submissions a single winner.
                 redeemed = False
                 digest_candidates = [backup_code_digest(code, settings.totp_wrap_secret)]
                 if previous_wrap_secret:
@@ -727,13 +660,8 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                         code="totp_code_invalid",
                     )
             else:
-                # Replay fence, ATOMIC (2026-09-26 pentest D-3): the
-                # conditional UPDATE is the authority — two logins racing
-                # the same code serialize on the row and exactly one wins
-                # (the loser's WHERE clause no longer matches after the
-                # winner's commit). Audit item 10 removed the snapshot
-                # fast-path: the fence alone decides, so a concurrent
-                # same-timestep login can never 401 a genuinely fresh code.
+                # Advance the counter only if it is still unused when the database obtains
+                # the row lock.
                 fence = await session.execute(
                     update(User)
                     .where(
@@ -769,26 +697,8 @@ async def logout(
     session: AsyncSession = Depends(get_session),
     authorization: str | None = Header(default=None),
 ):
-    """Sign out THIS device's session (2026-09-26 remediation wave).
-
-    Every bearer now carries a 128-bit jti; logout records it in the
-    in-process revocation store with a ttl equal to the token's own
-    expiry, and deps.require_user refuses any bearer whose jti is
-    resident. Other devices' tokens for the same account stay valid —
-    the previous behavior (an unconditional epoch bump killing every
-    session at once) remains available as the GLOBAL revocation
-    primitive and is still exercised by credential rotation and account
-    deletion, where invalidating everything is exactly the point.
-
-    Legacy tokens minted before the jti claim existed cannot be revoked
-    individually; for them (and only them) this path falls back to the
-    epoch bump, preserving the historical all-devices semantics instead
-    of silently accepting an unrevocable logout.
-
-    The lifecycle fence and processing-key purge are unchanged: after
-    sign-out returns, nothing may still hold THIS account's data key from
-    a session this logout raced (the account-deletion path does the same
-    purge).
+    """Revoke the presented bearer until its expiry and purge the account's processing
+    keys. A legacy bearer without a token ID requires account-wide revocation.
     """
     bearer = authorization[len("Bearer ") :].strip() if authorization else ""
     try:
@@ -807,12 +717,8 @@ async def logout(
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         jti = payload.get("jti")
         if isinstance(jti, str) and jti:
-            # Independent audit 2026-09-27: the revocation is written to
-            # the durable table in the same fenced lifecycle event (the
-            # in-memory cache alone died with the process — a deploy or
-            # crash resurrected every logged-out bearer until its exp).
-            # The commit failure path raises: a logout that cannot make
-            # its revocation durable must not answer 204.
+            # Persist the revocation before reporting logout so a restart cannot restore
+            # the bearer.
             await request.app.state.token_revocations.revoke_durable(
                 session, jti, float(payload["exp"])
             )

@@ -47,8 +47,10 @@ const { resetApi, SALT_B64 } = await import("../helpers/apiMock");
 /** The most recent keys the mocked deriveKeys produced, for zeroization asserts. */
 let lastDerived: { masterKey: Buffer; authKey: Buffer; dataKey: Buffer } | null = null;
 
-/** Check the 18+ self-declaration (2026-09-27 age gate). In register mode
- *  the age switch is the screen's only Switch; it starts unchecked. */
+/**
+ * Check the 18+ self-declaration. In register mode the age switch is the screen's only Switch; it
+ * starts unchecked.
+ */
 async function confirmAge18(root: Awaited<ReturnType<typeof render>>): Promise<void> {
   const { toggleSwitch } = await import("../helpers/rtr");
   await toggleSwitch(root, false, true);
@@ -141,9 +143,8 @@ function createAccountButton(root: Awaited<ReturnType<typeof render>>) {
 }
 
 describe("registration", () => {
-  // 2026-09-27 age gate: registration demands the explicit 18+ declaration
-  // BEFORE anything else — the button is disabled and even a bypassed press
-  // never reaches the password policy or the network.
+  // Registration demands the explicit 18+ declaration BEFORE anything else — the button is disabled
+  // and even a bypassed press never reaches the password policy or the network.
   it("the 18+ declaration gates the register button and every submit path", async () => {
     const storage = (await import("../helpers/storageMock")).default;
     storage.__reset();
@@ -273,9 +274,9 @@ describe("registration", () => {
     await flush();
 
     expect(deriveKeysAsync).toHaveBeenCalledWith("Correct horse!", expect.any(Buffer));
-    // v2 registration (2026-09-26): kdf_params + wrapped_data_key ship as a
-    // PAIR (the both-or-neither contract), the params are the shipped
-    // pbkdf2-600k blob, and the wrapped random data key is exactly 60 bytes.
+    // V2 registration: kdf_params + wrapped_data_key ship as a PAIR (the both-or-neither contract),
+    // the params are the shipped pbkdf2-600k blob, and the wrapped random data key is exactly 60
+    // bytes.
     expect(api.register).toHaveBeenCalledWith(
       "alice",
       expect.any(String),
@@ -345,7 +346,7 @@ describe("registration", () => {
     await flush();
 
     expect(vault.isUnlocked()).toBe(false);
-    // Calm mapped copy — no raw server detail in the dialog (audit fix).
+    // Calm mapped copy — no raw server detail in the dialog.
     expect(Alert.alert).toHaveBeenCalledWith(
       "Couldn't create account",
       "That username is already taken. Try another, or sign in instead.",
@@ -416,8 +417,8 @@ describe("login", () => {
     expect(api.login).toHaveBeenCalledTimes(1);
   });
 
-  // M10: the disabled button alone is not enough — the keyboard submit path
-  // still fires and must be a no-op while an attempt is in flight.
+  // The disabled button alone is not enough — the keyboard submit path still fires and must be a
+  // no-op while an attempt is in flight.
   it("ignores a keyboard submit while an attempt is already in flight (M10)", async () => {
     let resolveLogin!: (v: unknown) => void;
     vi.mocked(api.login).mockImplementation(() => new Promise((resolve) => (resolveLogin = resolve)));
@@ -705,10 +706,9 @@ describe("passwordPolicyError (mirrors the portal's policy)", () => {
   it("exempts 16+ character passphrases from the class rule", async () => {
     const { passwordPolicyError } = await import("../../src/screens/LoginScreen");
     expect(passwordPolicyError("abcdefghijklmnop")).toBe(""); // 16, one class
-    // L-6 (2026-09-20): the input used to be 25 literal "a"s — a repeated
-    // single character is in every dictionary and the offline unlock oracle
-    // would crack it in minutes, so it is now REJECTED; a varied one-class
-    // passphrase keeps the exemption's intent.
+    // The input used to be 25 literal "a"s — a repeated single character is in every dictionary and
+    // the offline unlock oracle would crack it in minutes, so it is now REJECTED; a varied
+    // one-class passphrase keeps the exemption's intent.
     expect(passwordPolicyError("quietriverstonecloudspine")).toBe(""); // 25, one class
     expect(passwordPolicyError("aaaaaaaaaaaaaaaaaaaaaaaa")).toContain("too easy"); // repeated char
   });
@@ -719,8 +719,7 @@ describe("passwordPolicyError (mirrors the portal's policy)", () => {
     expect(passwordPolicyError("mötivátiön jöurnal çafé")).toBe("");
     // Below 16, non-ASCII characters count as the symbol class.
     expect(passwordPolicyError("Cafébrûlée123")).toBe("");
-    // A password-manager-length string is fine (no maximum) — varied, not
-    // one repeated character (L-6).
+    // A password-manager-length string is fine (no maximum) — varied, not one repeated character.
     expect(passwordPolicyError("quietriverstonecloudspine".repeat(4))).toBe("");
   });
 
@@ -831,14 +830,13 @@ describe("M-3 server-trust dialog: dismiss-after-confirm (2026-09-26 audit q)", 
   });
 });
 
-// --- v2 key envelope (2026-09-26) --------------------------------------------
+// V2 key envelope
 //
-// Registration defaults every NEW account to v2; login-mode resolves the
-// account's scheme from GET /auth/key-envelope. The envelopes below are
-// built with the REAL crypto under the mocked derivation's fixed master
-// key, so the screen runs the exact shipping keyScheme unwrap path.
-// REAL crypto module (no mock): builds envelopes that genuinely open under
-// the mocked derivation's fixed master key.
+// Registration defaults every NEW account to v2; login-mode resolves the account's scheme from GET
+// /auth/key-envelope. The envelopes below are built with the REAL crypto under the mocked
+// derivation's fixed master key, so the screen runs the exact shipping keyScheme unwrap path. REAL
+// crypto module (no mock): builds envelopes that genuinely open under the mocked derivation's fixed
+// master key.
 const { envelopeKek, wrapDataKey, defaultKdfParams } = await import("../../src/crypto/keyEnvelope");
 
 describe("LoginScreen key scheme (register v2 default, login resolves scheme)", () => {
@@ -924,10 +922,7 @@ describe("LoginScreen key scheme (register v2 default, login resolves scheme)", 
     );
   });
 
-  // Re-audit 2026-09-27 (M): the v2 account whose envelope can be neither
-  // fetched nor read from cache used to fall through to v1 semantics — the
-  // vault unlocked on the v1-DERIVED data key and entries written that
-  // session became permanently unreadable. The session is now refused.
+  // Refuse a v2 login when neither the server nor the cache can supply its envelope.
   it("v2 account + UNREACHABLE envelope + no cache REFUSES the session: no vault unlock, no unlock proof", async () => {
     // The envelope endpoint fails mid-flow (login itself succeeded) and this
     // device has never cached an envelope for the account.
@@ -992,9 +987,8 @@ describe("LoginScreen key scheme (register v2 default, login resolves scheme)", 
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
-  // independent audit 2026-09-27 (P2): the stale-v1-marker mid-flow
-  // fallback. A cached scheme marker is a hint from an earlier session —
-  // after a FAILED fetch it may no longer route the session onto v1 keys.
+  // The stale-v1-marker mid-flow fallback. A cached scheme marker is a hint from an earlier session
+  // — after a FAILED fetch it may no longer route the session onto v1 keys.
   it("unreachable fetch + cached v1 MARKER now REFUSES: no unlock, no proof under the v1-derived key", async () => {
     vi.mocked(api.keyEnvelope).mockRejectedValue(new Error("network died mid-flow"));
     vi.mocked(api.getCachedKeyEnvelope).mockResolvedValue({

@@ -26,8 +26,8 @@ vi.mock("../src/api", async (importOriginal) => {
         wrap_pub_key: "P".repeat(124),
         wrap_key_blob: "KQ==",
       })),
-      // 2026-09-26 audit M-P1: lockDown fires this best-effort before the
-      // local teardown on every lock route (sign-out, idle, 401, bfcache).
+      // lockDown fires this best-effort before the local teardown on every lock route (sign-out,
+      // idle, 401, bfcache).
       logout: vi.fn(async () => null),
       patients: vi.fn(async () => []),
       patientInsights: vi.fn(async () => ({
@@ -52,8 +52,8 @@ vi.mock("../src/crypto", async (importOriginal) => {
   return {
     ...actual,
     deriveMasterKey: vi.fn(async () => new Uint8Array(32)),
-    // Audit fix P-1 (2026-09-20): the verifier is raw bytes (base64 derived
-    // only at the send); key generation returns the sealed blob directly.
+    // The verifier is raw bytes (base64 derived only at the send); key generation returns the
+    // sealed blob directly.
     derivePortalKeys: vi.fn(async () => ({
       authKey: new Uint8Array(32),
       wrapKek: new Uint8Array(32),
@@ -257,9 +257,8 @@ describe("App", () => {
     await flush();
     expect(textOf(root)).toContain("could not be unlocked with this password");
     expect(textOf(root)).toContain("Sign in");
-    // 2026-09-26 follow-up (portal N-3): this path runs AFTER a fresh 24 h
-    // bearer was minted — dropping it from memory must also revoke it
-    // server-side, like every other session end.
+    // This path runs AFTER a fresh 24 h bearer was minted — dropping it from memory must also
+    // revoke it server-side, like every other session end.
     expect(api.logout).toHaveBeenCalledTimes(1);
   });
 
@@ -323,9 +322,8 @@ describe("App", () => {
     const root = await login();
     await press(root, "Open patterns");
     await flush();
-    // The wrap KEK's only job is the one-time unwrap of the private key:
-    // it must be zeroed the moment that succeeds (2026-09-18 audit), not
-    // retained in the session until sign-out.
+    // The wrap KEK's only job is the one-time unwrap of the private key: it must be zeroed the
+    // moment that succeeds, not retained in the session until sign-out.
     expect([...wrapKek]).toEqual(new Array(32).fill(0));
     expect([...noteKey]).not.toEqual(new Array(32).fill(0)); // still live for note decryption
     await press(root, "Sign out");
@@ -333,10 +331,9 @@ describe("App", () => {
 
     expect(hasSession()).toBe(false);
     expect([...noteKey]).toEqual(new Array(32).fill(0));
-    // 2026-09-26 audit round (L): an EXPLICIT sign-out clears this
-    // therapist's session-backed anchors too — leaving the workstation for
-    // the day must not leave per-patient date stamps on the shared machine.
-    // Another therapist's stamps are untouched (the prefix is user-scoped).
+    // An EXPLICIT sign-out clears this therapist's session-backed anchors too — leaving the
+    // workstation for the day must not leave per-patient date stamps on the shared machine. Another
+    // therapist's stamps are untouched (the prefix is user-scoped).
     expect(window.sessionStorage.getItem("mindpattern.lastVisit.therapist-1.user-1")).toBeNull();
     expect(window.sessionStorage.getItem("mindpattern.lastVisit.other-therapist.user-9")).toBe("2026-09-01T00:00:00.000Z");
     expect(window.localStorage.getItem("mindpattern.lastVisit.therapist-1.user-1")).toBeNull();
@@ -344,9 +341,7 @@ describe("App", () => {
   });
 
   it("an IDLE lock keeps the session-backed delta anchor (the accepted L-75 retention)", async () => {
-    // The carve-out above is sign-out ONLY: a 10-minute idle lock mid
-    // clinic-day must not erase the "new since reviewed" delta — that is
-    // the deliberate L-75 trade-off, documented at App's lockDown.
+    // Preserve review-date anchors across idle locks in the same browser session.
     window.sessionStorage.setItem("mindpattern.lastVisit.therapist-1.user-1", "2026-09-01T00:00:00.000Z");
     vi.useFakeTimers();
     try {
@@ -397,7 +392,7 @@ describe("App", () => {
     }
   });
 
-  // --- 2026-09-26 audit round (M): interaction-only re-arm + visibility ------
+  // interaction-only re-arm + visibility
 
   it("bare mousemove does NOT re-arm the idle timer — a mouse jiggler cannot keep keys alive", async () => {
     vi.useFakeTimers();
@@ -649,10 +644,7 @@ describe("App", () => {
   });
 
   it("2026-09-19: a FAILED key unlock wipes the password-derived wrap KEK too", async () => {
-    // The audit path: login succeeds, the unlock (me() or TamperError)
-    // fails, onLoginReady catches its own error — so LoginView's finally
-    // wipeKeys never ran and the wrap KEK (the key that decrypts the
-    // therapist's stored private key) stayed live in the heap until GC.
+    // Exercise cleanup when sign-in succeeds but fetching or decrypting account data fails.
     const crypto = vi.mocked(await import("../src/crypto"));
     const wrapKek = new Uint8Array(32).fill(7);
     const noteKey = new Uint8Array(32).fill(9);
@@ -664,8 +656,8 @@ describe("App", () => {
     expect(textOf(root)).toContain("network down");
     expect([...wrapKek]).toEqual(new Array(32).fill(0));
     expect([...noteKey]).toEqual(new Array(32).fill(0));
-    // P-1 (2026-09-20): the password-equivalent verifier bytes do not survive
-    // the flow either — wiped at the login send, before the unlock failure.
+    // The password-equivalent verifier bytes do not survive the flow either — wiped at the login
+    // send, before the unlock failure.
     expect([...authKey]).toEqual(new Array(32).fill(0));
   });
 
@@ -680,9 +672,8 @@ describe("App", () => {
     await act(async () => { window.dispatchEvent(pageshow as unknown as Event); });
     expect(textOf(root)).toContain("Restored from the browser cache");
     expect(textOf(root)).toContain("Sign in");
-    // 2026-09-26 follow-up: the fourth lock path revokes server-side too
-    // (the M-P1 test coverage gap — the lockdown was pinned, the logout
-    // fire was not).
+    // The fourth lock path revokes server-side too (the M-P1 test coverage gap — the lockdown was
+    // pinned, the logout fire was not).
     expect(api.logout).toHaveBeenCalledTimes(1);
   });
 
@@ -710,9 +701,8 @@ describe("App", () => {
     const root = await login();
     await expire();
     expect(textOf(root)).toContain("Session expired — please sign in again.");
-    // M-P1 (2026-09-26): the 401 latch teardown fires the same best-effort
-    // revocation while the dying session still exists — an already-dead
-    // token's 401 answer is swallowed like any other logout failure.
+    // M-P1: the 401 latch teardown fires the same best-effort revocation while the dying session
+    // still exists — an already-dead token's 401 answer is swallowed like any other logout failure.
     expect(vi.mocked(api.logout)).toHaveBeenCalledTimes(1);
 
     // Sign back in on the same rendered app — no reload, no re-registration.

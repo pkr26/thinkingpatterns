@@ -1,14 +1,4 @@
-"""C1: multi-worker deployment breakage (live uvicorn, 2 workers).
-
-The codebase documents single-process as a hard assumption (locks.py,
-cache.py, enclave keystore are all in-process). This audit boots the real
-server the documented-forbidden way — ``--workers 2`` — and re-runs three
-guarantees that are supposed to hold.
-
-Fragmentation only appears across SEPARATE TCP connections: keep-alive
-pins a connection to one worker. Every burst below therefore uses one
-fresh AsyncClient per request, fired concurrently.
-"""
+"""Check the server’s single-worker deployment requirement."""
 
 from __future__ import annotations
 
@@ -160,10 +150,6 @@ async def main() -> None:
     section("C1: multi-worker breakage (uvicorn --workers 2, documented-forbidden)")
     proc = spawn_server()
     try:
-        # 2026-09-16 fix: the single-process guard (app/singleprocess.py)
-        # makes the SECOND worker refuse to boot, which fails the whole
-        # uvicorn supervisor. A dead 2-worker server within the wait window
-        # is now the CORRECT outcome.
         healthy = await wait_healthy(proc)
         # The first worker may answer a probe before the second worker's
         # refusal tears the supervisor down — require the server to STAY up.
@@ -190,11 +176,6 @@ async def main() -> None:
             and "Application startup failed" in log_text
         )
         if not healthy or not alive:
-            # Require the EXPECTED refusal signature before attributing a
-            # dead/unhealthy 2-worker boot to the deployment lock: a bad
-            # import, a DB error, or a port clash also leaves an unhealthy
-            # boot, and calling any of those "lock refused" would print a
-            # false BLOCKED (2026-09-19 audit, M-34).
             if refused:
                 verdict(
                     "C1.server-boot",

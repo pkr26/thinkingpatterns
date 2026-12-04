@@ -1,29 +1,4 @@
-"""Regression tests for the 2026-09-21 audit, Part 1.3 (backend correctness).
-
-Each test names its finding (audit IDs from docs/archive/audits/AUDIT_2026-09-21.md):
-
-* A-1: rekey mutates every entry/measure blob without advancing the
-  collection revision — mid-pagination clients must see collection_changed.
-* A-2: export insight pagination dropped rows queued past the first
-  metadata chunk when a page processed partially.
-* A-3: measures reads had no byte bound, no continuation header and no
-  revision marker (patient + therapist paths).
-* A-5: consent revoke/rewrap answered 500 (StaleDataError) when a
-  concurrent therapist deletion cascade-deleted the grant mid-request.
-* A-6: the export shares keyset rode the mutable granted_at column — a
-  re-grant mid-export dropped the share.
-* A-8: the legacy /api mount served no Deprecation header; an analysis
-  budget too small to load a single entry silently overwrote stored
-  patterns with an empty-corpus recompute instead of refusing.
-
-Round 2 (2026-09-21), F-11 backend test gaps:
-
-* F-11a: the rekey path's executemany UPDATE batching (B-3) was unpinned —
-  reverting to per-row UPDATEs passed every existing test.
-* F-11b: the A-1 test pinned collection_changed only; the entry-PUT
-  optimistic-concurrency half (a correct successor content_version must
-  still be accepted after a rekey) was unpinned.
-"""
+"""Regression tests for collection revisions, byte-bounded reads and concurrent account deletion."""
 
 from __future__ import annotations
 
@@ -62,9 +37,6 @@ async def _grant(client, patient: ClientEmulator, therapist: TherapistEmulator) 
     )
     assert granted["status"] == 201, granted
     return granted
-
-
-# --- A-1: rekey advances the collection revisions -----------------------------------
 
 
 async def test_rekey_advances_entries_and_measures_revision(client):
@@ -124,14 +96,10 @@ async def test_rekey_advances_entries_and_measures_revision(client):
     assert stale_measures.json()["code"] == "collection_changed"
 
 
-# --- Round 2 F-11a: rekey blob UPDATEs stay batched (executemany) --------------------
-
-
 class _CountingRekeySession:
-    """Proxies one rekey session, counting every UPDATE round-trip against
-    the three blob tables. A batched executemany is ONE execute() however
-    many rows it re-encrypts; the per-row form B-3 replaced was one awaited
-    UPDATE per row inside the single open transaction."""
+    """Count UPDATE round trips against the three rekeyed tables. An executemany batch counts
+    as one round trip.
+    """
 
     _BLOB_TABLES = ("entries", "insights", "measures")
 
@@ -173,8 +141,7 @@ class _RekeyExecutionCounter:
 
 
 async def test_rekey_blob_updates_are_batched_not_per_row(client, app):
-    """Audit round 2 (2026-09-21) F-11a: nothing pinned B-3's executemany
-    batching — a revert to per-row UPDATEs passed every existing test."""
+    """Count UPDATE round trips so rekeying a larger batch stays bounded."""
     import math
 
     from app.api.insights import REKEY_BATCH_ROWS
@@ -206,8 +173,7 @@ async def test_rekey_blob_updates_are_batched_not_per_row(client, app):
         )
         await session.commit()
 
-    # One measure so the measures rewrite branch runs too (same shape as
-    # the A-1 test above).
+    # Include a measure to exercise that table's rekey batch.
     from app.security import crypto
 
     measure_blob = crypto.encrypt(
@@ -257,15 +223,8 @@ async def test_rekey_blob_updates_are_batched_not_per_row(client, app):
     assert counts["insights"] == 0  # no insight rows: no update execution
 
 
-# --- Round 2 F-11b: rekey preserves the entry-PUT version ladder ---------------------
-
-
 async def test_rekey_preserves_content_version_for_the_next_replace(client):
-    """Audit round 2 (2026-09-21) F-11b: the A-1 pin covered
-    collection_changed only. The PUT half — a replacement carrying the
-    correct successor content_version must still be accepted after a
-    rekey: the rekey rewrites blobs, never the version ladder whose
-    version_conflict check (entries.py) guards entry replacement."""
+    """A rekey must preserve the content version used by the next entry replacement."""
     emu = ClientEmulator("rekey-put", "deep-password")
     await emu.register(client)
     created = await emu.create_entry(
@@ -291,9 +250,6 @@ async def test_rekey_preserves_content_version_for_the_next_replace(client):
     # to version 2, decryptable with the new key.
     body = emu.decrypt_entry(replaced["blob"], "rk-put-1", 2)
     assert body["text"] == "edited after rotation"
-
-
-# --- A-2: export insight pagination keeps every queued chunk ------------------------
 
 
 async def test_export_insights_never_drop_rows_past_the_first_chunk(client, app, monkeypatch):
@@ -324,9 +280,6 @@ async def test_export_insights_never_drop_rows_past_the_first_chunk(client, app,
     assert response.status_code == 200, response.text
     bundle = response.json()
     assert len(bundle["insights"]) == 10, "export dropped rows queued past the first chunk"
-
-
-# --- A-6: export shares survive a re-grant mid-download -----------------------------
 
 
 class _RegrantOnSecondPage:
@@ -395,13 +348,8 @@ async def test_export_share_survives_regrant_mid_download(client, app, monkeypat
     )
 
 
-# --- A-5: concurrent therapist deletion during revoke/rewrap ------------------------
-
-
 class _VanishingConsentSession:
-    """Serves the revoke/rewrap query ladder, then fails the commit with
-    StaleDataError — the therapist row (and its cascade-deleted consent)
-    vanished between the read and the flush (audit A-5)."""
+    """Raise StaleDataError at commit to simulate a consent deleted after the session read it."""
 
     def __init__(self, user, consent, therapist):
         self.user = user
@@ -419,11 +367,7 @@ class _VanishingConsentSession:
             # this fake represents the still-active rows immediately before
             # the therapist cascade wins at commit.
             return SimpleNamespace(rowcount=1)
-        # 2026-09-26 audit M-B1: _require_verifier now re-reads the USER
-        # row through this session before comparing the verifier. The
-        # discriminator cannot be a bare "consent" substring — the users
-        # SELECT lists the llm_consent columns — so route on the table
-        # each statement actually reads.
+        # Reload the user before checking the supplied verifier.
         if "from consents" in text:
             return SimpleNamespace(
                 first=lambda: (self.consent, self.therapist),
@@ -442,8 +386,7 @@ class _VanishingConsentSession:
         return None
 
     async def flush(self):
-        # 2026-09-26 audit item 16: the chained audit append flushes its row
-        # inside the caller's transaction.
+        # Flush the chained append in the caller's transaction.
         pass
 
     async def refresh(self, *_a, **_k):
@@ -514,8 +457,7 @@ async def test_revoke_maps_stale_consent_to_404(client, app, monkeypatch):
             request=SimpleNamespace(
                 app=SimpleNamespace(
                     state=SimpleNamespace(
-                        # 2026-09-26: _require_verifier reads the configured
-                        # scrypt work factor from settings (LOW c).
+                        # Use the configured scrypt cost for verifier checks.
                         settings=SimpleNamespace(scrypt_n=2**17),
                         rate_counter=SlidingWindowCounter(),
                     )
@@ -559,8 +501,7 @@ async def test_rewrap_maps_stale_consent_to_404(client, app, monkeypatch):
             request=SimpleNamespace(
                 app=SimpleNamespace(
                     state=SimpleNamespace(
-                        # 2026-09-26: _require_verifier reads the configured
-                        # scrypt work factor from settings (LOW c).
+                        # Use the configured scrypt cost for verifier checks.
                         settings=SimpleNamespace(scrypt_n=2**17),
                         rate_counter=SlidingWindowCounter(),
                     )
@@ -575,10 +516,7 @@ async def test_rewrap_maps_stale_consent_to_404(client, app, monkeypatch):
 
 
 async def test_rewrap_maps_post_commit_refresh_race_to_404(client, app, monkeypatch):
-    """Final verification 2026-09-22: the A-5 fix mapped the StaleDataError
-    around the rewrap commit, but the post-commit `refresh` kept a narrower
-    500 window — a therapist deletion cascade can land between a successful
-    commit and the reload (ObjectDeletedError). Same flat 404."""
+    """Map a missing consent to 404 if its row disappears between commit and refresh."""
     from app.api import consents as consents_module
 
     class _RefreshVanishingSession(_VanishingConsentSession):
@@ -636,8 +574,7 @@ async def test_rewrap_maps_post_commit_refresh_race_to_404(client, app, monkeypa
             request=SimpleNamespace(
                 app=SimpleNamespace(
                     state=SimpleNamespace(
-                        # 2026-09-26: _require_verifier reads the configured
-                        # scrypt work factor from settings (LOW c).
+                        # Use the configured scrypt cost for verifier checks.
                         settings=SimpleNamespace(scrypt_n=2**17),
                         rate_counter=SlidingWindowCounter(),
                     )
@@ -649,9 +586,6 @@ async def test_rewrap_maps_post_commit_refresh_race_to_404(client, app, monkeypa
         )
     assert excinfo.value.status_code == 404
     assert excinfo.value.code == "not_found"
-
-
-# --- A-3: measures pagination contract (patient + therapist) ------------------------
 
 
 async def _seed_measures(app, emu, ids_and_sizes):
@@ -814,9 +748,6 @@ async def test_therapist_measures_mirror_the_pagination_contract(client, app):
     assert stale.json()["code"] == "collection_changed"
 
 
-# --- A-8: legacy mount Deprecation header -------------------------------------------
-
-
 async def test_legacy_api_mount_sends_deprecation_header(client):
     # The deprecated unversioned mount must announce itself on the wire;
     # the canonical /api/v1 mount must not.
@@ -826,9 +757,6 @@ async def test_legacy_api_mount_sends_deprecation_header(client):
     canonical = await client.get("/api/v1/meta")
     assert canonical.status_code == 200
     assert "deprecation" not in canonical.headers
-
-
-# --- A-8: an empty-corpus recompute refuses instead of overwriting --------------------
 
 
 async def test_recompute_budget_below_every_entry_refuses_413(client, settings):

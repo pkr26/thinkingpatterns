@@ -25,9 +25,6 @@ from tests.helpers import ClientEmulator, production_secret_settings
 TODAY = date.today()
 
 
-# --- rate limiting vs. spoofed X-Forwarded-For --------------------------------
-
-
 async def _key_after_trusted_proxy_boundary(scope: dict) -> str:
     observed: dict[str, str] = {}
 
@@ -129,9 +126,6 @@ async def test_rotating_spoofed_xff_cannot_evade_rate_limit(client, settings):
     assert statuses[3:] == [429, 429]
 
 
-# --- cross-account abuse -------------------------------------------------------
-
-
 async def test_processing_token_is_bound_to_its_owner_at_api_level(client, settings):
     settings.unlock_threshold_days = 1  # reach the key-consuming path
     alice = ClientEmulator("alice-x", "pw-one")
@@ -231,9 +225,6 @@ async def test_deleted_account_bearer_token_is_dead(client):
     assert stale.json()["code"] == "account_deleted"
 
 
-# --- consistency between endpoints (config drift) ------------------------------
-
-
 async def test_get_insights_respects_configured_threshold(client, settings):
     # recompute honours MINDPATTERN_UNLOCK_DAYS; GET /insights must agree,
     # or the client UI and the stored blob tell different stories.
@@ -289,9 +280,6 @@ async def test_wrong_key_recompute_leaves_previous_insights_intact(client, setti
     # The previously stored insight must survive, still decryptable.
     payload = await emu.decrypt_insights(client)
     assert payload["stats"]["total_entries"] == 1
-
-
-# --- API surface + transport hardening -----------------------------------------
 
 
 def _production_app(monkeypatch) -> object:
@@ -359,9 +347,6 @@ async def test_export_has_a_dedicated_rate_bucket(client, settings):
     # ...while ordinary reads still flow (separate bucket).
     read = await client.get("/api/entries", headers=emu.headers)
     assert read.status_code == 200
-
-
-# --- hostile input ------------------------------------------------------------
 
 
 async def test_injection_style_usernames_are_inert(client, app):

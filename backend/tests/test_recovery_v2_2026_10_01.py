@@ -1,18 +1,4 @@
-"""Recovery-kit domain separation v2 (2026-10-01 deep audit C1).
-
-The v1 kit transmitted the RAW recovery key as the server verifier while
-the sealed data key was wrapped under HKDF of exactly that key — a server
-(or request-logging layer) that observed one setup or recover request
-could open the journal. Scheme v2 splits the derivations:
-
-  verifier (sent) = HKDF(recovery_key, "mindpattern/recovery-verifier/v2")
-  seal KEK (never sent) = HKDF(recovery_key, "mindpattern/recovery-seal/v2")
-
-The server stores only which scheme a kit uses and verifies opaquely.
-Legacy v1 kits keep working only when the caller explicitly declares v1.
-New v1 enrollment is retired, and a scheme mismatch is deliberately
-indistinguishable from every other invalid recovery proof.
-"""
+"""Check domain separation between the recovery verifier and the envelope-wrapping key."""
 
 from __future__ import annotations
 

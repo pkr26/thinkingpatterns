@@ -19,7 +19,7 @@ const shared = JSON.parse(readFileSync(join(here, "..", "..", "shared", "generic
   v: number;
   questions: string[];
 };
-// E-3 (2026-09-21): the Spanish pool is a first-class shared artifact now.
+// The Spanish pool is a first-class shared artifact now.
 const sharedEs = JSON.parse(
   readFileSync(join(here, "..", "..", "shared", "generic_questions_es.json"), "utf8"),
 ) as { v: number; questions: string[] };

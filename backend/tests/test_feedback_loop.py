@@ -1,11 +1,5 @@
-"""The question-feedback loop over HTTP (2026-09-17 audit remediation).
-
-The loop shipped dead: the mobile client POSTs the feedback blob as a JSON
-object ``{"feedback_blob": ...}`` while the endpoint declared a bare scalar
-Body param, so every feedback-carrying recompute was a 422 — and no test
-exercised the HTTP path on either side. These tests pin the wire contract,
-the 4xx discipline for malformed/tampered blobs, and the requirement that a
-tampered FEEDBACK blob never triggers the brain-state amnesia retry.
+"""Test encrypted question feedback from HTTP submission through recompute and question
+selection.
 """
 
 from __future__ import annotations
@@ -41,10 +35,7 @@ def _feedback_blob(emu: ClientEmulator, payload: dict | None = None, *, days_ago
 
 
 async def test_feedback_blob_is_not_replayable_across_days(client):
-    # 2026-09-21 audit C-5: the AAD carries the seal date. A blob captured
-    # by a hostile server used to authenticate FOREVER; anything older than
-    # the today-or-yesterday tolerance window must now be refused before
-    # any corpus work happens.
+    # Bind feedback to its seal date so a later recompute cannot accept replayed feedback.
     emu = ClientEmulator("fb-replay", "deep-password")
     await emu.register(client)
     await _mature_account(client, emu)
@@ -79,8 +70,7 @@ async def test_feedback_blob_object_body_shape_is_accepted(client):
     response = await client.post(
         "/api/insights/recompute",
         headers={**emu.headers, "X-Processing-Token": token},
-        # Dict-shaped taps (a tuple item would be malformed input, not a
-        # wire shape, since the 2026-09-20 loud-parse fix L-11).
+        # Use the object shape the client writes.
         json={
             "feedback_blob": _feedback_blob(emu, {"feedback": [{"pid": "x:1", "resonated": True}]})
         },
@@ -135,11 +125,7 @@ async def test_tampered_feedback_blob_is_400_and_does_not_wipe_state(client):
     assert second["analyzer"] in ("brain", "llm")
 
 
-# ---------------------------------------------------------------------------
-# Feedback attribution: _chosen_pattern_pid must mirror build_pool's
-# slice-then-skip ordering (the 2026-09-17 audit found filter-then-slice,
-# which misattributes taps whenever a sensitive pattern ranks in the top 5).
-# ---------------------------------------------------------------------------
+# Match the question pool's ordering: take the top five, then exclude sensitive patterns.
 
 from app.services import questions  # noqa: E402
 from app.services.patterns import Pattern  # noqa: E402
@@ -219,9 +205,7 @@ def test_chosen_pattern_pid_mirrors_build_pool_ordering():
 
 
 async def test_feedback_blob_with_mute_lists_is_accepted(client):
-    """Pattern mutes (2026-09-19) ride the same encrypted blob: the muted/
-    unmuted pid lists parse, apply to the brain state, and an unknown pid
-    is simply ignored (patterns retire)."""
+    """Mutes and unmutes share the encrypted feedback blob. An unknown pattern ID is ignored."""
     emu = ClientEmulator("fb-mute", "deep-password")
     await emu.register(client)
     await _mature_account(client, emu)
@@ -259,9 +243,7 @@ def test_parse_feedback_partitions_taps_and_mutes():
     assert events.muted == ["a:1"]
     assert events.unmuted == ["b:2"]
 
-    # Any malformed item now fails the WHOLE blob with the stable 400 (audit
-    # L-11, 2026-09-20): partial silent application of a corrupt feedback
-    # queue is gone.
+    # Reject the whole feedback blob if any item is malformed.
     for payload in (
         {"feedback": [{"pid": "x", "resonated": "yes"}]},
         {"feedback": [{"pid": "a:1", "resonated": True}], "muted": ["a:1", 7]},
@@ -274,10 +256,7 @@ def test_parse_feedback_partitions_taps_and_mutes():
 
 
 async def test_mute_only_and_unmute_only_blobs_are_accepted(client):
-    """2026-09-21 fix: the shipped client always emits all three keys, but a
-    queue holding ONLY a mute (or only an unmute) is a well-formed state —
-    the blob must apply, not 400. Found by the 365-day user simulation:
-    a mute-only blob was rejected with entry_payload_malformed."""
+    """A queue containing only mute or unmute changes is still valid."""
     from app.api.insights import _parse_feedback
 
     emu = ClientEmulator("fb-mute-only", "deep-password")

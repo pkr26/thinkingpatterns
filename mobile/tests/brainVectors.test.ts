@@ -64,14 +64,13 @@ describe("on-device brain: statistics parity", () => {
   });
 });
 
-// --- independent audit 2026-09-27: VS16 emoji canonicalization ------------------
+// VS16 emoji canonicalization
 //
-// brain._emoji_tokens (item 10) canonicalizes the raw text's emoji before
-// counting: each distinct base matched with an OPTIONAL trailing U+FE0F,
-// every occurrence emitted once as the map's CANONICAL key, in TEXT order.
-// The mobile tokenizer now mirrors it — a bare "❤" scores exactly like
-// "❤️" (same grapheme, same valence). The shared vectors gain bare-VS16
-// entries afterwards; these unit pins hold independently of them.
+// brain._emoji_tokens (item 10) canonicalizes the raw text's emoji before counting: each distinct
+// base matched with an OPTIONAL trailing U+FE0F, every occurrence emitted once as the map's
+// CANONICAL key, in TEXT order. The mobile tokenizer now mirrors it — a bare "❤" scores exactly
+// like "❤️" (same grapheme, same valence). The shared vectors gain bare-VS16 entries afterwards;
+// these unit pins hold independently of them.
 const { tokenize } = await import("../src/brain/sentiment");
 
 describe("VS16 emoji canonicalization (brain._emoji_tokens parity)", () => {

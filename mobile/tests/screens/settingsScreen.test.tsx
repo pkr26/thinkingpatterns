@@ -44,8 +44,8 @@ vi.mock("../../src/offlineQueue", () => ({
   requeueRejected: vi.fn(async () => 0),
   quarantinedQueueExists: vi.fn(async () => false),
   hasLegacyQueueRecovery: vi.fn(async () => false),
-  // independent audit 2026-09-27 (P2): the rotation's queue discipline —
-  // the drain reports an empty queue by default so rotations proceed.
+  // The rotation's queue discipline — the drain reports an empty queue by default so rotations
+  // proceed.
   drainPendingQueueForRotation: vi.fn(async () => 0),
   rewrapQueue: vi.fn(async () => {}),
 }));
@@ -65,9 +65,8 @@ vi.mock("../../src/crypto/journalCrypto", async (importOriginal) => {
   };
 });
 
-// 2026-09-26 audit M-M5: controllable rotation seam. The default delegates
-// to the REAL rotatePassword (the self-completion test below runs it); the
-// throw-path test rejects once to pin the new catch.
+// Controllable rotation seam. The default delegates to the REAL rotatePassword (the self-completion
+// test below runs it); the throw-path test rejects once to pin the new catch.
 const rotatePasswordMock = vi.hoisted(() => vi.fn());
 vi.mock("../../src/rotation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/rotation")>();
@@ -90,9 +89,9 @@ vi.mock("../../src/store", async (importOriginal) => {
   return { ...actual, useSession: () => ({ signOut, touchActivity }) };
 });
 
-// The reminder seam (2026-09-19): controllable per test. Default matches
-// this build — module absent. SettingsScreen AND reminderSync both import
-// from nativeFeatures, so the mock makes the sync observable here.
+// The reminder seam: controllable per test. Default matches this build — module absent.
+// SettingsScreen AND reminderSync both import from nativeFeatures, so the mock makes the sync
+// observable here.
 const reminderCapabilityResult = { available: false, reason: "notification module not linked in this build" };
 const reminderCapability = vi.fn<typeof import("../../src/nativeFeatures").reminderCapability>(() => reminderCapabilityResult);
 const scheduleDailyReminder = vi.fn<typeof import("../../src/nativeFeatures").scheduleDailyReminder>(async () => true);
@@ -102,20 +101,18 @@ vi.mock("../../src/nativeFeatures", () => ({
   reminderCapability: () => reminderCapability(),
   scheduleDailyReminder: (...args: unknown[]) => scheduleDailyReminder(...(args as Parameters<typeof import("../../src/nativeFeatures").scheduleDailyReminder>)),
   cancelDailyReminder: (...args: unknown[]) => cancelDailyReminder(...(args as [])),
-  // 2026-09-27 clinical wave: the opt-in check-in reminder rides the same
-  // nativeFeatures seam (own stable id); deletion cancels both schedules.
+  // The opt-in check-in reminder rides the same nativeFeatures seam (own stable id); deletion
+  // cancels both schedules.
   cancelMeasureReminder: async () => true,
   scheduleMeasureReminder: (...args: unknown[]) => scheduleMeasureReminder(...(args as Parameters<typeof import("../../src/nativeFeatures").scheduleMeasureReminder>)),
-  // L-9 (2026-09-28): the one-time orphan sweep runs inside every
-  // syncReminderSchedule; stubbed to a no-op here (its own seam is covered
-  // in tests/nativeFeatures.test.ts against the real module).
+  // The one-time orphan sweep runs inside every syncReminderSchedule; stubbed to a no-op here (its
+  // own seam is covered in tests/nativeFeatures.test.ts against the real module).
   migrateOrphanedReminderNotifications: async () => {},
 }));
 
-// The HealthKit State of Mind seam (2026-09-19): controllable per test,
-// defaulting to this build's state — module absent. The PREFERENCE layer
-// (getMoodMirrorPref/setMoodMirrorPref/clearMoodMirrorPref) stays REAL so
-// the per-account record round-trips through storage exactly as shipped.
+// The HealthKit State of Mind seam: controllable per test, defaulting to this build's state —
+// module absent. The PREFERENCE layer (getMoodMirrorPref/setMoodMirrorPref/clearMoodMirrorPref)
+// stays REAL so the per-account record round-trips through storage exactly as shipped.
 const healthKitCapabilityResult = { available: false, reason: "health module not linked in this build" };
 const healthKitCapability = vi.fn<typeof import("../../src/healthkit").healthKitCapability>(() => healthKitCapabilityResult);
 const ensureStateOfMindWriteAccess = vi.fn(async () => true);
@@ -701,8 +698,8 @@ describe("LLM consent toggle", () => {
     return root;
   }
 
-  // H2: the toggle alone does nothing — the PASSWORD must be typed and
-  // verified against the vault's key before the consent request is sent.
+  // The toggle alone does nothing — the PASSWORD must be typed and verified against the vault's key
+  // before the consent request is sent.
   it("requires the typed password and publishes the server's answer", async () => {
     const root = await renderWithLlm();
     const sw = root.root.findAllByType(Switch)[0];
@@ -749,7 +746,7 @@ describe("LLM consent toggle", () => {
     });
     await flush();
     await reauth(root);
-    // Calm fallback copy — no raw error text in the dialog (audit fix).
+    // Calm fallback copy — no raw error text in the dialog.
     expect(Alert.alert).toHaveBeenCalledWith("Could not complete", "Something went wrong — try again.");
     expect(root.root.findAllByType(Switch).find((n) => n.props.accessibilityLabel === "Allow third-party transcript translation")!.props.value).toBe(false);
   });
@@ -799,8 +796,8 @@ describe("destructive delete", () => {
     await pressAlertButton("Cancel");
     expect(api.deleteAccount).not.toHaveBeenCalled();
 
-    // H2: the final stage is the PASSWORD PROMPT — nothing is deleted
-    // until the typed password re-derives the vault's own key.
+    // The final stage is the PASSWORD PROMPT — nothing is deleted until the typed password
+    // re-derives the vault's own key.
     await pressLabel(root, "Delete my account and data");
     await pressAlertButton("Continue");
     await pressAlertButton("Continue to password");
@@ -860,8 +857,8 @@ describe("destructive delete", () => {
     expect(api.deleteAccount).not.toHaveBeenCalled();
   });
 
-  // M11: deletion is the destructive path — everything this account left on
-  // the device goes too: queue, mood log, recompute stamp, cached salt.
+  // Deletion is the destructive path — everything this account left on the device goes too: queue,
+  // mood log, recompute stamp, cached salt.
   it("deletion also wipes the mood log, recompute stamp, cached salt and queue", async () => {
     await storage.setItem("@mindpattern/queue", "[]");
     await storage.setItem("mindpattern.moodlog.user-1", "[{\"date\":\"2026-09-01\",\"value\":0.5}]");
@@ -870,9 +867,9 @@ describe("destructive delete", () => {
     // Per-account acknowledgments die with the account too.
     await storage.setItem("@mindpattern/keyship_consent_user-1", "1");
     await storage.setItem("@mindpattern/onboarding_seen_user-1", "1");
-    // …the reminder opt-in and the biometric data-key wrap as well (2026-09-19).
+    // …the reminder opt-in and the biometric data-key wrap as well.
     await storage.setItem("@mindpattern/reminders_user-1", JSON.stringify({ enabled: true, hour: 20, minute: 0 }));
-    // …the Health mirror opt-in dies with the account too (2026-09-19).
+    // …the Health mirror opt-in dies with the account too.
     await storage.setItem(
       "@mindpattern/mirror_mood_to_health_user-1",
       JSON.stringify({ enabled: true }),
@@ -930,7 +927,7 @@ describe("destructive delete", () => {
     expect(Alert.alert).toHaveBeenCalledWith("Delete failed", "Something went wrong — try again.");
   });
 
-  // H2: a wrong password must never delete anything.
+  // A wrong password must never delete anything.
   it("a wrong password blocks the delete entirely", async () => {
     verifyPasswordForVault.mockImplementation(async () => ({ ok: false as const, reason: "wrong-password" as const }));
     const root = await render(<SettingsScreen navigation={nav} />);
@@ -945,8 +942,8 @@ describe("destructive delete", () => {
     expect(Alert.alert).toHaveBeenCalledWith("Could not verify", "Wrong password.");
   });
 
-  // M8: the server deletion is irreversible — a LATER local-cleanup failure
-  // must not be reported as a failed delete (a retry could never work).
+  // The server deletion is irreversible — a LATER local-cleanup failure must not be reported as a
+  // failed delete (a retry could never work).
   it("a local cleanup failure after a successful server delete still reports success", async () => {
     vi.mocked(clearQueue).mockRejectedValue(new Error("storage corrupted"));
     const root = await render(<SettingsScreen navigation={nav} />);
@@ -973,7 +970,7 @@ describe("sign out", () => {
     expect(nav.popToTop).toHaveBeenCalledTimes(1);
   });
 
-  // M2: unsynced offline entries must survive sign-out — only deletion wipes.
+  // Unsynced offline entries must survive sign-out — only deletion wipes.
   it("plain sign-out does NOT clear the offline queue", async () => {
     await storage.setItem("@mindpattern/queue", "[]");
     const root = await render(<SettingsScreen navigation={nav} />);
@@ -1068,9 +1065,7 @@ describe("verification-failure branching (403 vs 401)", () => {
 });
 
 describe("theme radio initial value", () => {
-  /** The radio touchable for a theme mode. L-64: the a11y label
-   *  interpolates the LOCALIZED mode name ("Theme: Dark"), never the raw
-   *  enum token — a Spanish screen reader heard "Tema: dark" before. */
+  /** Match the theme control by its localized accessibility label. */
   const MODE_LABEL: Record<string, string> = { system: "System", dark: "Dark", light: "Light" };
   function radioOf(root: Awaited<ReturnType<typeof render>>, mode: string) {
     const node = root.root
@@ -1500,8 +1495,8 @@ describe("biometric unlock toggle", () => {
     expect(await Keychain.getGenericPassword({ service: "com.mindpattern.biometric-unlock.v1.user-1" })).toBe(false);
     await pressAlertButton("Enable");
     await flush();
-    // M-4 (2026-09-20): the explainer is only step one — the password card
-    // appears and NOTHING is stored until the typed password verifies.
+    // The explainer is only step one — the password card appears and NOTHING is stored until the
+    // typed password verifies.
     expect(await Keychain.getGenericPassword({ service: "com.mindpattern.biometric-unlock.v1.user-1" })).toBe(false);
     expect(textOf(root)).toContain("Enter your password to enable biometric unlock");
     const passwordField = root.root
@@ -1680,9 +1675,8 @@ describe("change-password rotation self-completes (audit fix 7, 2026-09-21)", ()
     expect(signOut).not.toHaveBeenCalled();
   });
 
-  // 2026-09-26 audit M-M5: runRotate had no catch — an unexpected throw
-  // became an unhandled rejection with zero user feedback while the finally
-  // cleared the typed passwords. The catch must surface the calm failed
+  // runRotate had no catch — an unexpected throw became an unhandled rejection with zero user
+  // feedback while the finally cleared the typed passwords. The catch must surface the calm failed
   // rotation title + generic copy (the confirmWithPassword idiom).
   it("an unexpected rotation throw surfaces calm feedback instead of an unhandled rejection", async () => {
     rotatePasswordMock.mockRejectedValueOnce(new Error("unexpected local failure"));
@@ -1701,9 +1695,8 @@ describe("change-password rotation self-completes (audit fix 7, 2026-09-21)", ()
     expect(touchableByLabel(root, "Rotate keys and sign in again").props.disabled).toBe(true);
   });
 
-  // 2026-09-26 audit LOW: the rotation card's current-password field is no
-  // longer the re-auth card's shared state — a password typed for rotation
-  // must never silently satisfy a later destructive re-auth prompt.
+  // The rotation card's current-password field is no longer the re-auth card's shared state — a
+  // password typed for rotation must never silently satisfy a later destructive re-auth prompt.
   it("the rotation card's password never leaks into the destructive re-auth card", async () => {
     const root = await render(<SettingsScreen navigation={nav as never} />);
     await flush();
@@ -1726,7 +1719,7 @@ describe("change-password rotation self-completes (audit fix 7, 2026-09-21)", ()
   });
 });
 
-// --- v1 → v2 key-envelope upgrade + scheme-aware copy (2026-09-26) -----------
+// V1 → v2 key-envelope upgrade + scheme-aware copy
 describe("key-envelope upgrade card", () => {
   it("appears ONLY when the server says the account is v1", async () => {
     vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: SALT_B64, kdf_params: null, wrapped_data_key: null } as never);
@@ -1818,13 +1811,8 @@ describe("scheme-aware change-password copy", () => {
   });
 });
 
-// --- independent audit 2026-09-27 (coverage): the appearance, reminder,
-// check-in cadence, sign-out, and navigation sections — the behavioral
-// branches the functions gate needs.
 
-/** independent audit 2026-09-27 (coverage): find a Switch by its
- *  accessibilityLabel — the reminder/biometrics/haptics rows each carry
- *  one, and value-based lookup is ambiguous across sections. */
+/** Match switches by accessibility label because several settings can share the same boolean value. */
 function switchByA11y(root: Awaited<ReturnType<typeof render>>, label: string) {
   const node = root.root.findAllByType(Switch).find((n) => n.props.accessibilityLabel === label);
   if (!node) throw new Error(`no Switch labeled ${label}`);

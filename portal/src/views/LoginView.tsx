@@ -47,13 +47,13 @@ export function passwordPolicyError(password: string): string {
   return "";
 }
 
-/** Visual strength (0–4) for the registration meter (2026-09-26 UX
- *  parity): the same ladder the patient web app's meter climbs — empty
- *  shows nothing, under the 12-character floor is Weak, a policy-failing
- *  12+ password is Fair, a policy-passing 12–15 character password is
- *  Good, and 16+ is Strong. Display-only; the enforceable contract stays
- *  passwordPolicyError above (and mirrors the policy text the form
- *  already shows). */
+/**
+ * Visual strength (0–4) for the registration meter: the same ladder the patient web app's meter
+ * climbs — empty shows nothing, under the 12-character floor is Weak, a policy-failing 12+ password
+ * is Fair, a policy-passing 12–15 character password is Good, and 16+ is Strong. Display-only; the
+ * enforceable contract stays passwordPolicyError above (and mirrors the policy text the form
+ * already shows).
+ */
 export function passwordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
   if (password.length === 0) return 0;
   if (password.length < 12) return 1;
@@ -71,14 +71,15 @@ function wipeKeys(
 ): void {
   keys?.wrapKek.fill(0);
   keys?.noteKey.fill(0);
-  // Audit fix P-1 (2026-09-20): the verifier bytes are wiped eagerly at the
-  // network send; this covers the failure paths that throw before it.
+  // The verifier bytes are wiped eagerly at the network send; this covers the failure paths that
+  // throw before it.
   keys?.authKey?.fill(0);
 }
 
-/** S-3 (pentest 2026-09-26): the second-factor field accepts BOTH forms —
- * the 6-digit authenticator code or a 10-char single-use recovery code
- * (case-insensitive; the server normalizes). */
+/**
+ * The second-factor field accepts BOTH forms — the 6-digit authenticator code or a 10-char
+ * single-use recovery code (case-insensitive; the server normalizes).
+ */
 const TOTP_OR_RECOVERY = /^(\d{6}|[A-Z0-9]{10})$/i;
 
 /** Server detail is untrusted and may be non-English. API failures map to
@@ -145,9 +146,8 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
   const serverError = !baseUrl
     ? "This portal must be served from its configured HTTPS origin (or a loopback development origin)."
     : "";
-  // Audit fix 18 (2026-09-21): the fields live in a real <form>, so Enter
-  // submits. These guards mirror the submit buttons' disabled logic — an
-  // incomplete form stays inert instead of firing a doomed request.
+  // The fields live in a real <form>, so Enter submits. These guards mirror the submit buttons'
+  // disabled logic — an incomplete form stays inert instead of firing a doomed request.
   const canSignIn = Boolean(username && password && baseUrl && (!totpNeeded || TOTP_OR_RECOVERY.test(totpCode)));
   const canRegister = Boolean(username && password && password2 && !passwordError && ageConfirmed && baseUrl && sharingAvailable === true);
 
@@ -194,9 +194,8 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       } finally {
         master.fill(0);
       }
-      // Audit fix P-1 (2026-09-20): the verifier's base64 string exists only
-      // for this request — derived here at the send from the raw bytes, which
-      // are wiped the moment the request is built (the success path below
+      // The verifier's base64 string exists only for this request — derived here at the send from
+      // the raw bytes, which are wiped the moment the request is built (the success path below
       // transfers the other keys without the final wipe).
       const verifier = toBase64(derivedKeys.authKey);
       const token = await auth.login(
@@ -212,10 +211,9 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
         return;
       }
       if (token.role !== "therapist") {
-        // S-12 (pentest 2026-09-26): the server has already minted a 24 h
-        // bearer. Dropping it locally left it live server-side; revoke it
-        // best-effort (epoch bump — same contract as every other portal
-        // lock boundary) before surfacing the role error.
+        // The server has already minted a 24 h bearer. Dropping it locally left it live
+        // server-side; revoke it best-effort (epoch bump — same contract as every other portal lock
+        // boundary) before surfacing the role error.
         void auth.logoutBearer(baseUrl, token.token).catch(() => undefined);
         throw new Error("this is a patient account — the portal is for therapist accounts");
       }
@@ -303,7 +301,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
     let derivedKeys: Awaited<ReturnType<typeof derivePortalKeys>> | undefined;
     let transferred = false;
     try {
-      // F-6 (2026-09-21): through the platform seam, not bare crypto.
+      // Through the platform seam, not bare crypto.
       const saltBytes = randomBytes(16);
       const salt = btoa(String.fromCharCode(...saltBytes));
       const master = await deriveMasterKey(password, saltBytes);
@@ -313,16 +311,15 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
         master.fill(0);
         saltBytes.fill(0);
       }
-      // Audit fix P-1 (2026-09-20): key generation and upload-sealing are one
-      // call — the raw private key never exists as a base64 string, and this
-      // flow only ever holds the sealed blob.
+      // Key generation and upload-sealing are one call — the raw private key never exists as a
+      // base64 string, and this flow only ever holds the sealed blob.
       const pair = await generateTherapistKeyPair(derivedKeys.wrapKek, username);
       const verifier = toBase64(derivedKeys.authKey);
       const registration = {
         username,
         salt,
-        // P-1 (2026-09-20): the verifier string is derived here, at the
-        // network send, never stored on a long-lived object field.
+        // The verifier string is derived here, at the network send, never stored on a long-lived
+        // object field.
         verifier,
         display_name: displayName || username,
         wrap_pub_key: pair.publicKeySpkiB64,
@@ -444,8 +441,8 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
     setError("");
   };
 
-  // Audit fix 18 (2026-09-21): real form semantics — Enter in any field
-  // submits; preventDefault keeps the browser from reloading the SPA.
+  // Real form semantics — Enter in any field submits; preventDefault keeps the browser from
+  // reloading the SPA.
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (busy) return;
@@ -501,9 +498,8 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
   }
 
   return (
-    // 2026-09-26 CSP hardening: the login chrome renders through the
-    // .login-* token classes in portal.css — no inline style attributes
-    // remain anywhere in the portal, so style-src drops 'unsafe-inline'.
+    // The login chrome renders through the .login-* token classes in portal.css — no inline style
+    // attributes remain anywhere in the portal, so style-src drops 'unsafe-inline'.
     <main className="login-main">
       <div className="login-wrap">
         <h1 className="login-title">Fathom · Therapist portal</h1>
@@ -569,8 +565,10 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
                 <Note>
                   If your organization issued a clinician enrollment token, enter it here. It is sent only to this portal&apos;s same-origin secure API connection and is never stored by this portal.
                 </Note>
-                {/* Audit F-4 (2026-09-21): the credential lifecycle has no
-                    reset path in v1 — say so BEFORE the account exists. */}
+                {/*
+                  * The credential lifecycle has no reset path in v1 — say so BEFORE the account
+                  * exists.
+                  */}
                 <Note tone="danger">
                   There is no password reset and no account recovery. Your sharing key is
                   wrapped to this password alone: if you forget it, your account and every
@@ -582,12 +580,12 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
             <ErrorBanner message={error} />
             {mode === "login" ? (
               <>
-                {/* 2026-09-28 audit F1: the primary action is type=submit,
-                    so a real browser's Enter-in-any-field submits the form
-                    (implicit submission). The old always-type=button button
-                    left the multi-field form with NO submit control — Enter
-                    silently did nothing. No onPress: the click routes through
-                    the same form onSubmit. */}
+                {/*
+                  * The primary action is type=submit, so a real browser's Enter-in-any-field
+                  * submits the form (implicit submission). The old always-type=button button left
+                  * the multi-field form with NO submit control — Enter silently did nothing. No
+                  * onPress: the click routes through the same form onSubmit.
+                  */}
                 <Button
                   label={busy ? "Signing in…" : totpNeeded ? "Verify code" : "Sign in"}
                   type="submit"
@@ -601,8 +599,10 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
                 <Button label="Back to sign in" small onPress={() => { setMode("login"); setError(""); setAgeConfirmed(false); setTotpNeeded(false); setTotpCode(""); }} disabled={busy} />
               </>
             )}
-            {/* 2026-09-28 audit F5: the full crypto-honesty paragraph is one
-                click away instead of a standing wall of text. */}
+            {/*
+              * The full crypto-honesty paragraph is one click away instead of a standing wall of
+              * text.
+              */}
             <Disclosure summary="How your password is protected">
               Your password never leaves this page: the server stores only a hash of a derived key, and
               your sharing key is decryptable only with your password.

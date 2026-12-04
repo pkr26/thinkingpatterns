@@ -95,10 +95,7 @@ def test_autogenerate_against_migrated_head_is_empty(tmp_path, monkeypatch):
 
     engine = create_engine(f"sqlite:///{migrated}")
     with engine.connect() as conn:
-        # render_as_batch matches alembic/env.py's SQLite configuration —
-        # and so do the comparison flags (2026-09-21, audit fix B-2): without
-        # compare_type/compare_server_default the diff cannot SEE type or
-        # default drift, the exact divergence class once fixed as L-33.
+        # Match the batch settings and comparison flags in alembic/env.py.
         ctx = MigrationContext.configure(
             conn,
             opts={
@@ -321,10 +318,7 @@ def test_collection_snapshot_revision_migration_backfills_and_roundtrips(tmp_pat
 
 
 def test_key_envelope_v2_revision_roundtrips(tmp_path, monkeypatch):
-    """f2a8c6d4e9b1 adds users.key_scheme/wrapped_data_key/kdf_params:
-    existing accounts backfill to 'v1' with NULL envelope fields, the
-    columns leave cleanly on downgrade, and re-upgrade restores them
-    (batch-mode rebuild parity, 2026-09-26 key-envelope wave)."""
+    """Existing rows receive the legacy key scheme and nullable envelope fields on upgrade."""
     db_file = tmp_path / "key-envelope.db"
     db_url = f"sqlite+aiosqlite:///{db_file}"
     monkeypatch.setenv("MINDPATTERN_DB_URL", db_url)
@@ -507,14 +501,7 @@ def test_undated_insight_unique_index_deduplicates_legacy_rows(tmp_path, monkeyp
 
 
 def test_access_log_chain_migration_backfills_seqs_before_unique_index(tmp_path, monkeypatch):
-    """c6e0b4f8a2d9 must assign per-row chain_seq BEFORE creating the UNIQUE
-    index: every pre-existing row ships with the server_default seq 1, so an
-    index built first aborts `alembic upgrade head` on any populated database
-    with a UNIQUE constraint failure (re-audit, 2026-09-27). Mirrors the
-    dated-insight dedupe pattern: seed at the PRE-chain revision, upgrade,
-    then assert the deterministic 1..n numbering, the unique index, and that
-    the chain the migration wrote satisfies app/api/_audit.py's own verifier.
-    """
+    """Assign sequence numbers to existing rows before creating the unique index."""
 
     db_file = tmp_path / "access-log-chain.db"
     db_url = f"sqlite+aiosqlite:///{db_file}"
@@ -641,30 +628,8 @@ def test_postgres_alembic_upgrade_head_and_current(monkeypatch):
 
 
 def test_postgres_downgrade_base_upgrade_head_roundtrip(monkeypatch):
-    """The FULL downgrade path against real PostgreSQL (2026-09-26
-    test-infrastructure audit, item 5): downgrade ALL the way to base
-    (every revision's downgrade DDL, none of which the SQLite coverage
-    exercises beyond one or two revisions), then upgrade back to head,
-    then alembic-current must sit at head. Mirrors the SQLite round-trips
-    above but on the engine production actually deploys.
-
-    Safety: a downgrade-to-base DROPS DATA, so this test never touches
-    the shared MINDPATTERN_TEST_DB_URL database. It derives a dedicated
-    disposable database name from that URL (a ``_downgrade_rt`` suffix)
-    and creates/drops it itself; the shared database is only used as the
-    connection target for CREATE/DROP DATABASE, never migrated.
-
-    Driven through the REAL ``command.upgrade``/``command.downgrade`` —
-    the deploy entrypoint's own path, env.py included — since the
-    2026-09-26 fix that COMMITs env.py's advisory-lock preamble: alembic
-    now owns and commits each migration transaction, so the walk
-    persists. (Before that fix the preamble AUTOBEGUN a transaction
-    alembic classified as externally owned and rolled back at connection
-    close, silently persisting nothing — the reason this test originally
-    drove the Operations API directly and maintained alembic_version by
-    hand. That workaround is gone; this test exercises exactly what
-    production runs, and the command invocations sit at sync-test level
-    because env.py executes ``asyncio.run`` itself.)
+    """Run the full downgrade and upgrade on PostgreSQL to verify both directions of the
+    migration chain.
     """
     db_url = os.environ.get("MINDPATTERN_TEST_DB_URL", "").strip()
     if not db_url.startswith("postgresql"):
@@ -748,23 +713,17 @@ def test_postgres_downgrade_base_upgrade_head_roundtrip(monkeypatch):
     # sync alembic invocations with fresh-loop assertion helpers.
     monkeypatch.setenv("MINDPATTERN_DB_URL", disposable_url)
     try:
-        # Phase 1: base → head through the real command path, exactly as
-        # the deploy entrypoint runs it.
+        # Apply every migration using the deployment's Alembic command path.
         command.upgrade(cfg, "head")
         assert asyncio.run(_version_rows()) == heads
         assert {"users", "entries"} <= set(asyncio.run(_table_names()))
 
-        # Phase 2: head → base. Base means BASE: every app table is gone.
-        # The empty alembic_version table itself survives — that is the real
-        # command path's behavior (alembic drops its rows, not the table; the
-        # Operations-API workaround the old version of this test used did
-        # drop the table by hand, which production `downgrade base` does not).
+        # Downgrading to base removes the application tables.
         command.downgrade(cfg, "base")
         assert asyncio.run(_table_names()) == ["alembic_version"]
         assert asyncio.run(_version_rows()) == []
 
-        # Phase 3: straight back up — a downgrade path that leaves the
-        # database un-upgradeable would be worse than no downgrade.
+        # Reapply the migrations to the downgraded database.
         command.upgrade(cfg, "head")
         assert asyncio.run(_version_rows()) == heads
         assert {"users", "entries"} <= set(asyncio.run(_table_names()))
@@ -773,11 +732,7 @@ def test_postgres_downgrade_base_upgrade_head_roundtrip(monkeypatch):
 
 
 def test_dated_insight_unique_constraint_deduplicates_before_enforcing(tmp_path, monkeypatch):
-    """e930dbc4f001 must not rely on "duplicates cannot exist": a legacy
-    duplicate pair (e.g. from a recompute race predating the per-user lock)
-    is reduced to the row `_latest_insight()` selects before CREATE UNIQUE
-    runs, so an upgrade never aborts mid-deploy. (2026-09-18 audit fix.)
-    """
+    """Collapse duplicate dated insights before enforcing uniqueness."""
 
     db_file = tmp_path / "dated-insights.db"
     db_url = f"sqlite+aiosqlite:///{db_file}"

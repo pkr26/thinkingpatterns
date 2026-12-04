@@ -1,9 +1,7 @@
 /**
- * SafetyPlanScreen (independent audit 2026-09-27, coverage): the load/save
- * flow, the new-plan crisis-line prefill, editing, the honest locked states
- * (mount-time and mid-save), save failure, and the wrong-key-absent
- * discipline — REAL envelope crypto against the in-memory storage mock, the
- * measures.test.tsx idiom.
+ * SafetyPlanScreen: the load/save flow, the new-plan crisis-line prefill, editing, the honest
+ * locked states (mount-time and mid-save), save failure, and the wrong-key-absent discipline — REAL
+ * envelope crypto against the in-memory storage mock, the measures.test.tsx idiom.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

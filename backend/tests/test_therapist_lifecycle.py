@@ -23,9 +23,6 @@ async def _grant(client, patient: ClientEmulator, therapist: TherapistEmulator) 
     return granted["body"]["id"]
 
 
-# --- credential rotation is open to therapists (audit C-2) --------------------------
-
-
 async def test_therapist_rotates_password_credential(client):
     old = TherapistEmulator("ther-rot", "original-deep-password")
     await old.register(client)
@@ -85,9 +82,6 @@ async def test_therapist_credential_rotation_rejects_wrong_verifier(client):
     assert response.json()["code"] == "verification_failed"
     # Nothing changed: the original credential still logs in.
     await emu.login(client)
-
-
-# --- wrap-key rotation (audit C-2) ---------------------------------------------------
 
 
 async def test_wrap_key_rotation_retires_old_sessions_and_grants_then_patient_repairs(client, app):

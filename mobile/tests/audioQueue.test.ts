@@ -1,6 +1,7 @@
-/** Security and recovery tests for the kept-recording offline queue
- *  (wave 2, 2026-09-30). Same discipline as the text queue: ciphertext
- *  only, scoped per (origin, account), bounded, honest flush semantics. */
+/**
+ * Security and recovery tests for the kept-recording offline queue. Same discipline as the text
+ * queue: ciphertext only, scoped per (origin, account), bounded, honest flush semantics.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 import * as fs from "./helpers/expoFsMock";
@@ -194,7 +195,7 @@ describe("flushAudioQueue", () => {
     await enqueueAudio({ userId: "alice", clientEntryId: "e9", blobB64: blob, mime: "audio/m4a", durationSeconds: 42 });
     const uploaded = await flushAudioQueue();
     expect(uploaded).toBe(1);
-    // 2026-10-01 audit H1: every upload is pinned to the flush's origin.
+    // Every upload is pinned to the flush's origin.
     expect(api.uploadAudioAttachment).toHaveBeenCalledWith("e9", blob, "audio/m4a", 42, baseUrl, expect.objectContaining({ userId: "alice" }));
     expect(await audioQueueCount("alice")).toBe(0);
   });

@@ -29,8 +29,10 @@ export const PROMPT_CHIPS: readonly string[] = [
   "Something that surprised me…",
 ] as const;
 
-/** E-3 (2026-09-21): the Spanish starters, position-parity with the
- *  English pool (index i = the same chip). Usted register. */
+/**
+ * The Spanish starters, position-parity with the English pool (index i = the same chip). Usted
+ * register.
+ */
 export const PROMPT_CHIPS_ES: readonly string[] = [
   "Hoy noté…",
   "Una pequeña cosa que pasó…",
@@ -54,16 +56,16 @@ export const PROMPT_CHIPS_ES: readonly string[] = [
   "Algo que me sorprendió…",
 ] as const;
 
-/** Deterministic per-day selection: a multiplicative hash of the date
- *  ordinal picks the rotation offset, then the first `count` pool entries
- *  (wrapping) come out in pool order. Same day → same chips, forever.
+/**
+ * Deterministic per-day selection: a multiplicative hash of the date ordinal picks the rotation
+ * offset, then the first `count` pool entries (wrapping) come out in pool order. Same day → same
+ * chips, forever.
  *
- *  L-70 (2026-09-20 audit): the ordinal is the LOCAL CALENDAR day
- *  (Date.UTC over the local y/m/d fields), not the UTC day a raw
- *  getTime()/86_400_000 division yields — chips used to rotate mid-evening
- *  for everyone outside UTC, "today's" starters changing under the user
- *  while they wrote. Date.UTC keeps the ordinal an exact integer per local
- *  day regardless of timezone or DST. */
+ * The ordinal is the LOCAL CALENDAR day (Date.UTC over the local y/m/d fields), not the UTC day a
+ * raw getTime()/86_400_000 division yields — chips used to rotate mid-evening for everyone outside
+ * UTC, "today's" starters changing under the user while they wrote. Date.UTC keeps the ordinal an
+ * exact integer per local day regardless of timezone or DST.
+ */
 export function promptChipsFor(day: Date, count = 3, locale: Locale = "en"): string[] {
   const pool = locale === "es" ? PROMPT_CHIPS_ES : PROMPT_CHIPS;
   const ordinal = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86_400_000);

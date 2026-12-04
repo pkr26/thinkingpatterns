@@ -1,13 +1,4 @@
-"""The v2 mini-brain: memory, statistics, lifecycle, decay.
-
-The properties pinned here are the product's honesty guarantees:
-  * base-rate fallacy killed (Sunday-heavy journalers get no fake
-    "everything happens on Sundays" patterns),
-  * patterns need repeated evidence before they surface, fade honestly,
-    and are eventually forgotten,
-  * update() is a pure function — identical inputs, identical brain,
-  * a corrupt store degrades to amnesia, never to a crash.
-"""
+"""Test insight statistics, pattern lifecycle transitions, decay and persistent memory."""
 
 from __future__ import annotations
 
@@ -62,9 +53,6 @@ def dates_only(state: dict) -> dict:
     return {pid: rec.state for pid, rec in state["patterns"].items()}
 
 
-# --- NLP: negation, stemming, expanded coverage ---------------------------------
-
-
 class TestNlp:
     def test_negation_flips_polarity(self):
         assert brain.sentiment_score("i am happy today".split()) > 0
@@ -99,9 +87,6 @@ class TestNlp:
         ]
 
 
-# --- base-rate-corrected temporal detection ---------------------------------------
-
-
 class TestBaseRateCorrection:
     def test_sunday_heavy_journaler_gets_no_fake_temporal_patterns(self):
         # 30 Sundays + 10 Wednesdays; "work" appears in EVERY entry. The
@@ -120,12 +105,7 @@ class TestBaseRateCorrection:
         # the 10 Sundays of the range.
         days = consecutive(T0 - timedelta(days=69), 70)
         entries = [JournalEntry(NEUTRAL_WORK if d.weekday() == 6 else CALM, d) for d in days]
-        # Statistical kinds replicate before surfacing: candidate on first
-        # qualification, emerging once the evidence accumulated since the
-        # first qualification covers >= 2 NEW evidence days (item 5,
-        # 2026-09-26: a single clustered mention is the same fluke shape
-        # the gate exists to stop). A next-day recompute of the UNCHANGED
-        # corpus is the same observation scored twice and never promotes.
+        # Require fresh evidence after a statistical pattern first qualifies.
         first = brain.update(brain.load_state(None), entries, T0)
         assert all(p.kind != "temporal" for p in first.surfaced)
         grown = entries + [
@@ -143,9 +123,6 @@ class TestBaseRateCorrection:
         entries = [JournalEntry(NEUTRAL_WORK if d.weekday() == 6 else CALM, d) for d in days]
         result = brain.update(brain.load_state(None), entries, T0)
         assert all(p.kind != "temporal" for p in result.surfaced)
-
-
-# --- mood correlation gates ---------------------------------------------------------
 
 
 class TestMoodCorrelation:
@@ -200,9 +177,6 @@ class TestMoodCorrelation:
         assert all(p.kind != "mood_correlation" for p in result.surfaced)
 
 
-# --- mood trajectory (EWMA control chart) -------------------------------------------
-
-
 class TestMoodShift:
     def _series(self, baseline_days: int, shift_days: int, today: date) -> list[JournalEntry]:
         entries = []
@@ -224,11 +198,7 @@ class TestMoodShift:
             brain.load_state(brain.dump_state(first.new_state)), entries, T0 + timedelta(days=1)
         )
         assert all(p.kind != "mood_shift" for p in next_day.surfaced)
-        # ...until the qualification days span >= 2 calendar days (the
-        # window itself has moved) with the excursion still present.
-        # 2026-09-29 deep audit: window-stat replication needs >= 7 days of
-        # spread (the EWMA's 1/lambda ~= 5.5-day memory means a 2-day
-        # re-qualification was the SAME excursion scored twice).
+        # Allow enough time for the window to change between qualifications.
         grown = entries + [
             JournalEntry("ordinary day notes", T0 + timedelta(days=k), sentiment=-0.7)
             for k in range(1, 8)
@@ -253,9 +223,6 @@ class TestMoodShift:
         entries = self._series(baseline_days=8, shift_days=6, today=T0)
         result = brain.update(brain.load_state(None), entries, T0)
         assert all(p.kind != "mood_shift" for p in result.surfaced)
-
-
-# --- lifecycle: memory across runs ---------------------------------------------------
 
 
 class TestLifecycle:
@@ -320,16 +287,12 @@ class TestLifecycle:
         # Same-day recompute does NOT count as replication.
         rerun = brain.update(brain.load_state(brain.dump_state(first.new_state)), corpus, T0)
         assert dates_only(rerun.new_state).get("temporal:work") == "candidate"
-        # Neither does a next-day recompute of the UNCHANGED corpus: no new
-        # evidence day arrived, so there is no independent second
-        # observation (the 2026-09 replication-honesty tightening).
+        # Recomputing the same corpus adds no independent evidence.
         next_day = brain.update(
             brain.load_state(brain.dump_state(first.new_state)), corpus, T0 + timedelta(days=1)
         )
         assert dates_only(next_day.new_state).get("temporal:work") == "candidate"
-        # ONE fresh evidence day (a single additional clustered mention) is
-        # STILL not enough (item 5, 2026-09-26): one new day is the same
-        # fluke shape the gate exists to stop.
+        # One additional clustered observation cannot satisfy the replication rule.
         grown_one = corpus + [JournalEntry(NEUTRAL_WORK, T0 + timedelta(days=1))]
         one_day = brain.update(
             brain.load_state(brain.dump_state(first.new_state)), grown_one, T0 + timedelta(days=1)
@@ -433,9 +396,6 @@ class TestLifecycle:
             brain.load_state(brain.dump_state(faded)), returned, T0 + timedelta(days=14)
         )
         assert dates_only(back.new_state).get("temporal:work") == "emerging"
-
-
-# --- decay, determinism, windows, store hygiene ----------------------------------------
 
 
 class TestMemoryAndDecay:
@@ -620,9 +580,6 @@ class TestNearDuplicatePhrasesViaBrain:
         assert all("negativity" in p.detail for p in worries)
 
 
-# --- v3: within-person analysis, links, mood dynamics, graded sentiment ----------
-
-
 class TestWithinPersonDetrending:
     """The v2 confound, as a regression: a mood TREND must not manufacture
     theme-mood correlations (probe_brain.py demonstrated five false claims
@@ -669,11 +626,9 @@ class TestWithinPersonDetrending:
         assert moods and moods[0].detail["direction"] == "lower"
 
     def test_weekday_confounded_association_is_absorbed(self):
-        """Item 1 (2026-09-26 review), regression A: a theme that appears
-        ONLY on Mondays, on a globally-low Monday, must NOT surface a
-        mood_correlation or link card — the per-weekday centering absorbs
-        the shared rhythm. The temporal card may still fire (the theme IS
-        a Monday thing); only the mood association is confounded."""
+        """A theme confined to Mondays must not inherit a mood effect explained by the weekly
+        cycle.
+        """
         days = consecutive(T0 - timedelta(days=69), 70)
         entries = []
         for d in days:
@@ -776,8 +731,8 @@ class TestLaggedLinks:
             links = [p for p in second.surfaced if p.kind == "link" and p.label == "sleep"]
         assert links and links[0].detail["direction"] == "lower"
         assert links[0].detail["lag_days"] == 1
-        # Day-after phrasing (item 4): every exposure is gap-1, so the
-        # strict-mode + 70% dominance gate holds.
+        # Every exposure has a one-day gap and therefore meets the dominance threshold for
+        # next-day phrasing.
         assert (
             links[0].detail["gap1_days"] >= brain.LINK_DAY_AFTER_SHARE * links[0].detail["n_after"]
         )
@@ -806,12 +761,7 @@ class TestMoodDynamics:
         result = brain.update(brain.load_state(None), entries, T0)
         unstable = [p for p in result.surfaced if p.kind == "instability"]
         if not unstable:
-            # Window-stat replication: two qualification days >= 2 calendar
-            # days apart — the swing pattern continues two more days.
-            # 2026-09-29 deep audit: window-stat replication now needs the
-            # qualification days >= 7 apart (EWMA memory ~= 5.5 days — a
-            # 2-day spread re-scored the same swing), so the swing pattern
-            # continues a full week.
+            # Qualify this window-based pattern on two distinct dates.
             grown = entries + [
                 JournalEntry(
                     "ordinary day notes", T0 + timedelta(days=k), sentiment=0.55 if k % 2 else -0.45
@@ -842,7 +792,7 @@ class TestMoodDynamics:
         # wobbles as the 180-day window slides, so loop a few days).
         state = brain.load_state(None)
         inertial = []
-        for k in range(9):  # spread >= 7 for window-stat replication (2026-09-29)
+        for k in range(9):  # Space qualifications at least a week apart.
             result = brain.update(
                 brain.load_state(brain.dump_state(state)), entries, T0 + timedelta(days=k)
             )
@@ -892,10 +842,7 @@ class TestGradedSentiment:
         ) > brain.absolutist_density("it sometimes fails".split())
 
     def test_kind_of_hedge_is_not_positive(self):
-        # "kind" carried +1.9 and flipped hedged negatives positive.
-        # (2026-09-17: with the VADER base merged in, "hard" now carries
-        # its own mild negative valence — the pin is the INTENT: the hedge
-        # stays non-positive, never flipped.)
+        # Hedging with the word "kind" must not reverse the sentence's valence.
         assert brain.sentiment_score("kind of hard today".split()) <= 0.0
         assert brain._word_valence("kind") == 0.0
         # The genuinely negative tail still reads negative.
@@ -906,10 +853,7 @@ class TestGradedSentiment:
         assert brain.sentiment_score("i fed the cat this morning".split()) == 0.0
 
     def test_present_is_not_valenced(self):
-        # Attendance/gift senses outnumber the mindful one; dropped. The
-        # WORD itself carries no valence (2026-09-17: with VADER breadth,
-        # other words in such sentences may score — the curation wins only
-        # where it spoke).
+        # Treat "present" as neutral across its common senses.
         assert brain._word_valence("present") == 0.0
         assert brain.sentiment_score("present".split()) == 0.0
 
@@ -1008,12 +952,7 @@ class TestSemanticFlip:
         assert "temporal:work~2" in store["patterns"]
 
     def test_repeated_flip_reuses_the_matching_fork(self):
-        # 2026-09-20 audit H-11: detectors always emit the base pid and the
-        # base record's semantic detail froze at the first flip, so every
-        # LATER run flipped again — minting ~3, ~4, ~11 …, each holding one
-        # qualification day, never surfacing, churning the store. A fork
-        # whose stored semantic detail matches the incoming signal IS the
-        # claim: it must be reused, not re-forked.
+        # Detectors emit the base pattern ID and its semantic detail.
         store = self._store_with_temporal("Sunday")
         brain._merge_lifecycle(store, [self._signal_for("Wednesday", T0)], T0)
         day2 = T0 + timedelta(days=1)
@@ -1038,9 +977,7 @@ class TestSemanticFlip:
         assert pats["temporal:work~3"].detail["day"] == "Friday"
 
     def test_stale_candidate_archives_never_fades(self):
-        # 2026-09-20 audit M-9: a candidate that never surfaced must not
-        # become a user-visible "fading" card when it stops qualifying —
-        # weak signals stay hidden and archive quietly, whatever the kind.
+        # Only previously visible patterns can become fading cards.
         store = self._store_with_temporal("Sunday")
         rec = store["patterns"]["temporal:work"]
         rec.state = "candidate"
@@ -1093,8 +1030,8 @@ class TestFullFamilyCorrection:
         for e in entries:
             tokens = brain.WORD_RE.findall(e.text.lower())
             raw = brain.sentiment_score(tokens)
-            # 2026-09-29: _detect_themes carries (residual, raw, tagged) so
-            # the mood-tie test can de-contaminate text-scored theme-days.
+            # Carry residual mood, raw mood and the explicit-tag indicator into theme
+            # analysis.
             residual_per.append(
                 (e, tokens, brain.extract_themes(tokens), raw, raw, e.sentiment is not None)
             )
@@ -1127,8 +1064,7 @@ class TestFullFamilyCorrection:
         for e in entries:
             tokens = brain.WORD_RE.findall(e.text.lower())
             raw = e.sentiment if e.sentiment is not None else brain.sentiment_score(tokens)
-            # 2026-09-29: (residual, raw, tagged) — this corpus is fully
-            # tagged, so the de-contamination path never engages.
+            # Explicit tags supply an independent mood measurement for the full corpus.
             residual_per.append(
                 (e, tokens, brain.extract_themes(tokens), raw, raw, e.sentiment is not None)
             )
@@ -1146,9 +1082,8 @@ class TestFullFamilyCorrection:
         assert signals[0].gate_ok is False  # |delta| ~ 0.15 < MOOD_MIN_DELTA
 
     def test_pure_noise_surfaces_no_statistical_cards(self):
-        # The audit's FDR finding as a regression: a seeded pure-noise
-        # corpus (theme words sprinkled at random, sentiment independent
-        # of text) must not surface ANY statistical card in one shot.
+        # Theme words are randomly placed and independent of mood in this seeded noise
+        # corpus.
         import random
 
         filler = (
@@ -1357,13 +1292,7 @@ class TestLinkGapLabeling:
         assert "day after '" not in link.describe()
 
     def test_mixed_gap_majority_never_says_day_after(self):
-        """Item 4 (2026-09-26 review): a gap mix where gap-1 is the mode but
-        NOT a >= 70% majority must render the lag-generic copy. The old
-        tie-break (gap1 >= gap2) printed 'the day after' for such a
-        mixture, overstating the precision of the lag. Corpus: 5 of 14
-        sleep days are followed by a skipped day (gap-2), the rest land
-        gap-1 — gap-1 leads at ~64%, far short of the 70% dominance
-        bar."""
+        """A modal one-day gap below 70% cannot support next-day phrasing."""
         entries = self._skip_gap_corpus(skip_mod=3, skip_residues=(0,))
         state = brain.load_state(None)
         grown = entries + [
@@ -1394,12 +1323,9 @@ class TestLinkGapLabeling:
 
 
 class TestReplicationGateCoversEveryInferenceKind:
-    """2026-09-20 audit H-9: the newer statistical kinds (and rising-topic
-    claims) were bypassing the replication gate — they surfaced on their
-    FIRST qualification, exactly the single-run-fluke surfacing the gate
-    exists to stop. These pins keep every inference kind inside the gate
-    (the seeded-noise suites above count them in their bounds now that
-    they share STATISTICAL_KINDS)."""
+    """Require independent replication before surfacing statistical inferences and
+    rising-topic claims.
+    """
 
     def test_every_inference_kind_is_gated(self):
         for kind in (
@@ -1430,7 +1356,7 @@ class TestReplicationGateCoversEveryInferenceKind:
 
 
 class TestTopicDiscovery:
-    """Emergent topics beyond the nine-theme lexicon (audit finding #2)."""
+    """Identify recurring topics outside the fixed theme lexicon."""
 
     FILLERS = (
         "read a few pages of the novel before lights out",
@@ -1471,11 +1397,7 @@ class TestTopicDiscovery:
         result = brain.update(brain.load_state(None), self._corpus(T0), T0)
         topics = [p for p in result.surfaced if p.kind == "topic" and p.label == "guitar"]
         if not topics:
-            # Candidate on first qualification. Rising trends are
-            # p-value-tested INFERENCES (audit H-9), so promotion needs
-            # >= 2 genuinely NEW evidence days (item 5) — two more recent
-            # guitar entries — not just a second calendar day over the
-            # same corpus.
+            # Rising topics qualify before they surface.
             corpus = self._corpus(T0) + [
                 JournalEntry(
                     "practiced the guitar after dinner, new chord shapes",
@@ -1610,12 +1532,9 @@ class TestTopicDiscovery:
 
 
 class TestAuditFixes:
-    """Regressions from the independent audit of the v3 work."""
-
     def test_multiple_weekday_candidates_yield_one_pattern(self):
-        # A1: 'work' concentrated on TWO weekdays (Mondays and Sundays).
-        # Every candidate enters the BH family; only the best SURVIVOR
-        # becomes the pattern — exactly one timing claim per theme.
+        # Distribute work across Mondays and Sundays so both candidates compete in the
+        # same correction family.
         days = consecutive(T0 - timedelta(days=69), 70)
         entries = [JournalEntry(NEUTRAL_WORK if d.weekday() in (0, 6) else CALM, d) for d in days]
         first = brain.update(brain.load_state(None), entries, T0)
@@ -1636,12 +1555,7 @@ class TestAuditFixes:
         temporals = [p for p in result.surfaced if p.kind == "temporal" and p.label == "work"]
         assert len(temporals) == 1
         assert temporals[0].detail["days_tested"] >= 3
-        # The concrete winner, pinned by value (2026-09-26 test-infrastructure
-        # audit, item 7 — this used to read day_count == max(day_count, 10),
-        # a tautology that could never fail). The calendar is FIXED: T0 is a
-        # Friday, the 70-day window holds 10 Mondays/10 Sundays/10 Saturdays,
-        # and the fresh evidence adds one Monday (T0+3) and one Saturday
-        # (T0+1) — so the strongest candidate is Monday at 11 mentions.
+        # Check the winning weekday explicitly.
         assert temporals[0].detail["day"] == "Monday"
         assert temporals[0].detail["day_count"] == 11
 
@@ -1663,8 +1577,8 @@ class TestAuditFixes:
         assert result.stats["avg_sentiment"] == 1.0
 
     def test_high_frequency_journal_verbs_never_become_topics(self):
-        # A4: 'started'/'told'/'people' in most entries are phrasing, not a
-        # life topic — the audit's stopword-gap regression.
+        # Common journal wording such as "started" or "told" should stay out of the
+        # discovered topics.
         days = consecutive(T0 - timedelta(days=69), 70)
         entries = []
         for i, d in enumerate(days):
@@ -1704,9 +1618,6 @@ def test_api_parse_entries_clamps_oversized_sentiment():
     assert entry.sentiment == 1.0
 
 
-# --- per-pattern mute + the energy channel (2026-09-19) ---------------------------
-
-
 def _inertia_corpus(channel_values):
     """70 days whose RECENT window carries multi-day mood/energy blocks and
     whose earlier window alternates — rising carryover on whichever channel
@@ -1726,9 +1637,8 @@ def _surface_inertia(entries, muted=None, unmuted=None, kinds=("inertia", "energ
     (the replication gate needs two qualification days; the window slides,
     so the recent-window correlation wobbles across the gate)."""
     state = brain.load_state(None)
-    # 2026-09-29 deep audit: window-stat replication needs qualification
-    # days >= WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS (7) apart — the loop
-    # spans 9 days so the spread gate can open.
+    # Space the qualification dates far enough apart for a window-based pattern to
+    # replicate.
     for k in range(9):
         result = brain.update(
             brain.load_state(brain.dump_state(state)),
@@ -1774,7 +1684,7 @@ class TestEnergyInertia:
         )
         state = brain.load_state(None)
         surfaced_kinds: set[str] = set()
-        for k in range(9):  # spread >= 7 for window-stat replication (2026-09-29)
+        for k in range(9):  # Space qualifications at least a week apart.
             result = brain.update(
                 brain.load_state(brain.dump_state(state)), entries, T0 + timedelta(days=k)
             )
@@ -1872,9 +1782,6 @@ class TestPatternMute:
         )
 
 
-# --- PA/NA split + energy-mood coupling (2026-09-19 wave 2) ----------------------
-
-
 class TestSentimentComponents:
     def test_components_sum_by_sign_and_match_the_compound_direction(self):
         tokens = "felt happy and calm but tired".split()
@@ -1926,7 +1833,7 @@ class TestPanaInertia:
         entries = self._pana_corpus("a calm and grateful day", "an anxious tired day")
         state = brain.load_state(None)
         na_surfaced = False
-        for k in range(9):  # spread >= 7 (2026-09-29)
+        for k in range(9):  # Space qualifications at least a week apart.
             result = brain.update(
                 brain.load_state(brain.dump_state(state)), entries, T0 + timedelta(days=k)
             )
@@ -1997,7 +1904,7 @@ class TestEnergyMoodCoupling:
         entries = self._coupled_corpus()
         state = brain.load_state(None)
         coupled = None
-        for k in range(9):  # spread >= 7 (2026-09-29)
+        for k in range(9):  # Space qualifications at least a week apart.
             result = brain.update(
                 brain.load_state(brain.dump_state(state)), entries, T0 + timedelta(days=k)
             )
@@ -2041,9 +1948,6 @@ class TestEnergyMoodCoupling:
         assert "coupling:energy_mood" not in state["patterns"]
 
 
-# --- sense-making + activity diversity (2026-09-19 wave 3) -----------------------
-
-
 class TestSenseMaking:
     SENSEY_A = (
         "i realize the reason i felt tense was the meeting, because i "
@@ -2056,12 +1960,9 @@ class TestSenseMaking:
     )
 
     def _corpus(self, recent_sense: bool):
-        """Dense causal/insight phrasing in the recent window (or not),
-        plain narrative earlier — density measured per 100 tokens. Two
-        alternating sense-heavy variants: the recent side must carry REAL
-        spread (item 7, 2026-09-26: a constant group's zero actual
-        variance now fails the Welch test closed instead of riding the
-        measurement-noise floor)."""
+        """Vary the density of causal and insight terms per 100 tokens. Alternate the recent
+        wording to give the sample nonzero variance.
+        """
         plain = "we went to the market and i saw a friend there and walked home"
         entries = []
         for i, d in enumerate(consecutive(T0 - timedelta(days=69), 70)):
@@ -2073,11 +1974,7 @@ class TestSenseMaking:
         return entries
 
     def _surface(self, entries, growing_texts: list[str]):
-        # The replication gate (audit H-9) applies to sense_making: the
-        # evidence accumulated since the first qualification must cover
-        # >= 2 new high-density days (item 5), so every iteration appends
-        # one fresh same-shape entry instead of re-scoring the same corpus
-        # on a later calendar day.
+        # Supply independent evidence after the first sense-making qualification.
         state = brain.load_state(None)
         result = None
         growing: list[JournalEntry] = []
@@ -2116,9 +2013,9 @@ class TestSenseMaking:
 
 
 class TestActivityDiversity:
-    """Item 3 (2026-09-26 review) semantics: Miller-Madow-corrected weekly
-    entropy over weeks that clear the volume floor (>= 2 distinct tagged
-    days AND >= 2 distinct tags); DIVERSITY_MIN_WEEKS per window side."""
+    """Compute weekly activity diversity only for weeks with at least two tagged days and two
+    distinct tags.
+    """
 
     # Tags rotate through a 12-tag pool so NO single tag reaches the
     # TEMPORAL_MIN_N theme floor: every tag above that floor rides the
@@ -2334,9 +2231,6 @@ class TestActivityDiversity:
         assert corrected_mean == pytest.approx(2.0, abs=0.10)
 
 
-# --- Spanish: the first supported non-English language (2026-09-19 final wave) ---
-
-
 class TestSpanishEngine:
     def test_detection_separates_english_spanish_and_other(self):
         import re as _re
@@ -2409,7 +2303,7 @@ class TestSpanishEngine:
             entries.append(JournalEntry(text, d))
         state = brain.load_state(None)
         surfaced_any = False
-        for k in range(9):  # spread >= 7 (2026-09-29)
+        for k in range(9):  # Space qualifications at least a week apart.
             result = brain.update(
                 brain.load_state(brain.dump_state(state)), entries, T0 + timedelta(days=k)
             )
@@ -2421,9 +2315,6 @@ class TestSpanishEngine:
                 surfaced_any = True
                 break
         assert surfaced_any, "a Spanish corpus must surface dynamics claims"
-
-
-# --- 2026-09-26 statistical review: item regressions -------------------------------
 
 
 class TestEwmaCalibration:
@@ -2519,15 +2410,9 @@ class TestEwmaCalibration:
 
 
 class TestEwmaDeployedPathCalibration:
-    """Re-audit (2026-09-27), item 2: the MIRROR-implemented chart above
-    validates the alarm TABLE under true phi, but the DEPLOYED detector
-    estimates phi from the data (shrunk low) and now widens its limits
-    with phi_eff = phi_hat + k/sqrt(n-1). The calibration condition —
-    limits widened with the SAME phi the table row assumes — holds only
-    on that deployed path, so the false-alarm rate must be pinned through
-    the REAL _detect_mood_shift: end-to-end seeded nulls at the short
-    chart lengths where the pre-fix p was anti-conservative (measured
-    13.4% at phi=0.5/n=40, 28.1% at phi=0.8/n=21 before phi_eff)."""
+    """Calibrate alarms from the production detector, including its estimate of
+    autocorrelation.
+    """
 
     @staticmethod
     def _day_series(rng: random.Random, phi: float, n: int) -> list[tuple[date, float]]:
@@ -2594,19 +2479,8 @@ class TestEwmaDeployedPathCalibration:
         assert signal.occurrences >= brain.MOOD_SHIFT_RUN
 
     def test_power_survives_the_deployed_path(self):
-        # The estimator's upper branch widens limits, costing power. The
-        # K sweep (2026-09-27, seeded, in-tree constants) measured the
-        # frontier: K=1.0 keeps mirror-chart power (0.84) but leaves the
-        # phi=0.8 nulls at 15-23% false alarms — exactly the
-        # anti-conservatism the fix exists to remove. K=2.0 (shipped) is
-        # the smallest K that holds every false-alarm cell near nominal,
-        # at a measured deployed power of ~0.68 for a 3-sigma sustained
-        # shift (phi=0.5, n=90). The old >=0.8 contract was set against
-        # the TRUE-phi mirror chart and was implicitly subsidized by the
-        # invalid p-values; the honest deployed contract is >=0.65.
-        # Recovering 0.8+ deployed power needs a different lever (a longer
-        # chart or a length-scaled L), not a smaller K — see the constant
-        # block in brain.py.
+        # K=2.0 limits false alarms for strongly correlated nulls. The power threshold
+        # reflects the detector's estimated autocorrelation on a sustained shift.
         rng = random.Random(97)
         n = 90
         hits = 0

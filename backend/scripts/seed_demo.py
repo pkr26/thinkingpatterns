@@ -1,32 +1,7 @@
-"""Seed a demo account with a realistic journal + computed insights.
-
-Purpose: the 30-day threshold is honest product design, but it makes the
-mini-brain unjudgeable in a demo — so this script creates an account whose
-journal already has 84 days of history (default --days; the old docstring
-said 70) with planted, realistic structure (Sunday work dread, a returning
-worry, family visits with next-day dips, a late rough patch), runs a real
-recompute through the real API, and prints what the brain surfaced. Judges
-can then sign into the app with the printed credentials and see the same
-insights the script verified.
-
-The crypto is the real client-side stack (app.security.kdf/crypto — the
-same code the mobile app mirrors, pinned by shared/vectors.json): the
-server only ever receives opaque blobs and one single-use data key.
-
-Usage (backend running on localhost:8000) — --db-url is required in
-practice for a first seed: the API's +/-1-day backdating guard rejects
-every journal entry older than the account, so the {days}-day history
-needs the created_at backdate below (on a re-run against an already-aged
-account it can be omitted):
-
-    ../.venv/bin/python scripts/seed_demo.py --username demo \
-        --password 'correct horse battery staple' \
-        --db-url sqlite+aiosqlite:////absolute/path/to/dev.db
-
-The salt is DERIVED from the username (domain-separated SHA-256), not
-fresh random: a re-run must derive the SAME auth key the server stored,
-or the documented 409-then-login path can never succeed (2026-09-19
-audit, L-36). Same username + same password = same account keys.
+"""Seed a demo account with an encrypted journal and run recompute to generate insights. The
+default journal spans 84 days. On the first run, pass --db-url for the matching development
+database so the script can backdate the account before posting older entries. Reuse the
+same demo username and password on subsequent runs to derive the same credentials.
 """
 
 from __future__ import annotations
@@ -99,8 +74,7 @@ POSITIVE = [
     "great day, laughed a lot with friends, grateful",
     "peaceful morning, productive afternoon, feeling hopeful",
 ]
-# A non-lexicon topic, phrased differently every time, RISING in the late
-# window — the demo of emergent topic discovery (audit finding #2).
+# Vary the wording and increase the frequency late in the journal to exercise topic discovery.
 GUITAR_VARIANTS = [
     "spent the evening with the guitar, learning fingerpicking",
     "practiced guitar scales after dinner",
@@ -124,14 +98,9 @@ NEGATIVE = [
 
 
 def build_corpus(end: date, days: int, seed: int, long_mode: bool = False) -> list[dict]:
-    """A deterministic journal with realistic planted structure.
-
-    ``long_mode`` (--long, 2026-09-26 statistical review item 18): seeds a
-    220-day corpus so the 180-day analysis window genuinely ROTATES (the
-    first ~40 days slide out from under the recompute), and plants an
-    EARLY-ONLY worry phrase plus early activity tags whose patterns age
-    out of the window and ride the full lifecycle (fading -> archived ->
-    dropped) — the eviction paths a 30/84-day demo never exercises."""
+    """Build a deterministic journal. Long mode seeds 220 days so the oldest entries leave the
+    180-day analysis window.
+    """
     rng = random.Random(seed)
     start = end - timedelta(days=days - 1)
 
@@ -295,12 +264,7 @@ def main() -> int:
 
     client = httpx.Client(base_url=args.base_url, timeout=30)
 
-    # DETERMINISTIC per-username salt (2026-09-19 audit, L-36): the old
-    # os.urandom(16) minted a fresh salt every run, so the re-run path
-    # (409 -> login with the verifier derived from the NEW salt) could
-    # never authenticate against the salt the server stored. The salt is
-    # public material (it rides the register/login payloads anyway); a
-    # stable derivation keeps re-runs working with zero local state.
+    # Reuse the salt for each demo username so reruns derive the registered credentials.
     salt = hashlib.sha256(f"mindpattern-seed-demo:{args.username}".encode()).digest()[:16]
     master = keyderive.derive_master_key(args.password, salt)
     auth_key = keyderive.derive_auth_key(master)
@@ -335,10 +299,7 @@ def main() -> int:
     headers = {"Authorization": f"Bearer {token}"}
     print(f"account: {args.username} (user {user_id[:8]}…)")
 
-    # Threshold honesty blocks entries predating the account — by design.
-    # A demo account must therefore have actually started {days} days ago:
-    # when given the DB URL, backdate THIS user's created_at (the demo
-    # story is an account with history; no API invariant is weakened).
+    # Backdate only the demo account so its seeded journal fits the account-age checks.
     if args.db_url:
         import asyncio
         from datetime import datetime, timezone as tz

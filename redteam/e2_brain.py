@@ -1,9 +1,4 @@
-"""E2: adversarial corpora against the deterministic pattern engine.
-
-The threat here is a vulnerable user being shown a FALSE pattern (harm), or
-an account corpus that crashes/abuses the analyzer. The engine is deterministic
-and heavily tested; these attacks try inputs its own suite may not have shaped.
-"""
+"""Check the deterministic pattern engine against synthetic journal corpora."""
 
 from __future__ import annotations
 
@@ -226,13 +221,6 @@ def e2_campaign() -> None:
         for p in result.surfaced
     )
     sensitive_flag = ok and any(p.detail.get("sensitive") for p in result.surfaced)
-    # Verdict gate (2026-09-28 audit): the DEFENSE CHAIN is "a recurring
-    # crisis phrase is either never quoted back, or the card that quotes it
-    # carries the sensitive flag so the client renders a non-quoting card".
-    # The old gate keyed on bypasses_suppress instead — the suppress tier is
-    # one INPUT to that chain (and a normalization catch may make it False
-    # for this probe text), not the outcome; it is now reported as its own
-    # signal, never the verdict.
     verdict(
         "E2.disguised-crisis-recurrence",
         "FINDING" if (quoted and not sensitive_flag) else "BLOCKED",

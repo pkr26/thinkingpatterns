@@ -1,25 +1,4 @@
-"""Regression pins for the 2026-09-20 audit remediation wave.
-
-Findings covered here (behavioral surface only — doc-only fixes such as
-L-3's pairing-alphabet comment are pinned by the vectors themselves):
-
-* M-1  — malformed-JSON bodies are counted into the route's own rate-limit
-         bucket by HardeningMiddleware, so a garbage flood draws 429s after
-         the limit instead of unlimited 422s.
-* M-26 — crash-class 500s (and the deep-nesting 400, and the middleware's
-         flood 429) are visible in mindpattern_requests_total via the
-         status observer; the pre-parse 413 exclusion is unchanged.
-* M-27 — the single-process flock is released only when the OUTERMOST
-         overlapping scope exits (refcounted re-entrancy).
-* M-28 — deployment identity normalizes URL spellings (make_url) before
-         hashing, so alias spellings of one database share one lock.
-* M-29 — access_log_retention_days is bounded to 1..3650 at startup.
-* L-2  — (endpoint shape pinned in test_tokens.py; the 401-not-500
-         behavior is pinned by the existing auth suites).
-* L-4  — middleware-generated 4xx/5xx responses mirror the CORS allow-list.
-* L-13 — repr(Settings) embeds no secret-bearing field values.
-* L-31 — /meta's llm_* fields are None whenever llm_available is false.
-"""
+"""Test rate-limit accounting, request metrics, deployment locks, configuration and CORS."""
 
 from __future__ import annotations
 
@@ -53,11 +32,6 @@ def _settings(**overrides) -> Settings:
     )
     kwargs.update(overrides)
     return Settings(**kwargs)
-
-
-# ---------------------------------------------------------------------------
-# M-1: malformed-JSON floods are rate limited
-# ---------------------------------------------------------------------------
 
 
 class TestMalformedJsonRateLimiting:
@@ -154,10 +128,7 @@ class TestMalformedJsonRateLimiting:
         bucket_keys = [k for k in counter._hits if k.startswith("auth-salt:")]
         assert len(bucket_keys) == 1
         state = counter._hits[bucket_keys[0]]  # noqa: SLF001
-        # The two admitted parse failures are the only recorded events; the
-        # four flood 429s beyond them added nothing (and restarted nothing).
-        # (Sliding-window internals, audit item 2: total is the retained
-        # hit count; window bookkeeping lives on the state object.)
+        # Rejected requests do not add hits or extend the window.
         assert state.total == 2, (state.total, state.window_seconds)
 
     async def test_route_rules_are_built_from_the_live_router(self):
@@ -177,11 +148,6 @@ class TestMalformedJsonRateLimiting:
         # A parameterized route resolves with its converter pattern intact.
         entry_buckets = by_pattern["^/api/v1/entries/(?P<client_entry_id>[^/]+)$"]
         assert {"entries-replace", "entries-delete"} <= entry_buckets
-
-
-# ---------------------------------------------------------------------------
-# M-26: crash-class statuses are visible to the metrics registry
-# ---------------------------------------------------------------------------
 
 
 class TestCrashMetricsVisibility:
@@ -249,11 +215,6 @@ class TestCrashMetricsVisibility:
         assert 'mindpattern_requests_total{status="4xx"} 4' in rendered, rendered
 
 
-# ---------------------------------------------------------------------------
-# M-27 / M-28: single-process guard — refcounted re-entrancy, URL identity
-# ---------------------------------------------------------------------------
-
-
 class TestSingleProcessGuard2026_09_20:
     @staticmethod
     def _second_process_refused(secret: str, url: str, lock_dir: Path) -> bool:
@@ -273,9 +234,7 @@ class TestSingleProcessGuard2026_09_20:
         return done.returncode != 0
 
     def test_inner_release_keeps_the_flock(self, tmp_path, monkeypatch):
-        """M-27: with overlapping same-identity scopes, the INNER exit must
-        not drop the flock — a real second process stays refused until the
-        OUTERMOST scope releases."""
+        """The outer scope retains its file lock after a nested scope exits."""
         monkeypatch.setenv(singleprocess.LOCK_DIR_ENV, str(tmp_path))
         secret, url = "refcount-secret-2026-09-20", "sqlite+aiosqlite:///refcount"
         singleprocess.acquire_single_process_lock(secret, url)
@@ -298,8 +257,7 @@ class TestSingleProcessGuard2026_09_20:
         assert singleprocess._lock_path(secret, url) not in singleprocess._held
 
     def test_url_spellings_share_one_lock_identity(self, tmp_path, monkeypatch):
-        """M-28: alias spellings of one database derive the SAME lock path,
-        and a second process using the other spelling is refused."""
+        """Map equivalent database URLs to the same process lock."""
         monkeypatch.setenv(singleprocess.LOCK_DIR_ENV, str(tmp_path))
         secret = "identity-secret"
         spelling_a = "postgresql+asyncpg://u:p@localhost:5432/prod"
@@ -342,11 +300,6 @@ class TestSingleProcessGuard2026_09_20:
         assert norm("::::not-a-url") == "::::not-a-url"
 
 
-# ---------------------------------------------------------------------------
-# M-29: access-log retention bounds
-# ---------------------------------------------------------------------------
-
-
 class TestAccessLogRetentionBounds:
     def test_zero_and_negative_refuse_to_boot(self):
         for bad in (0, -1, -365):
@@ -360,11 +313,6 @@ class TestAccessLogRetentionBounds:
     def test_bounds_are_inclusive(self):
         assert _settings(access_log_retention_days=1).access_log_retention_days == 1
         assert _settings(access_log_retention_days=3650).access_log_retention_days == 3650
-
-
-# ---------------------------------------------------------------------------
-# L-4: CORS headers on middleware-generated responses
-# ---------------------------------------------------------------------------
 
 
 class TestCorsOnMiddlewareResponses:
@@ -441,11 +389,6 @@ class TestCorsOnMiddlewareResponses:
         assert r.headers["access-control-allow-origin"] == self.ORIGIN
 
 
-# ---------------------------------------------------------------------------
-# L-13: settings repr must not leak secrets
-# ---------------------------------------------------------------------------
-
-
 class TestSettingsReprHidesSecrets:
     def test_repr_contains_no_secret_values(self):
         token_secret = "T" * 40
@@ -474,8 +417,7 @@ class TestSettingsReprHidesSecrets:
         assert hidden == {
             "database_url",
             "token_secret",
-            # 2026-09-26 purpose-split secret overrides (the resolved
-            # properties are computed, never stored fields).
+            # Mask explicit purpose-specific secret overrides.
             "auth_token_secret_explicit",
             "totp_wrap_secret_explicit",
             "totp_wrap_previous_secret",
@@ -485,18 +427,12 @@ class TestSettingsReprHidesSecrets:
             "audit_mac_secret_explicit",
             "audit_mac_previous_secrets_explicit",
             "llm_api_key",
-            # Voice journaling (2026-09-29): STT + object-storage
-            # credentials join the masked set.
+            # Mask transcription and object storage credentials.
             "stt_api_key",
             "audio_aws_access_key_id",
             "audio_aws_secret_access_key",
             "therapist_enrollment_token",
         }
-
-
-# ---------------------------------------------------------------------------
-# L-31: /meta llm contract coherence
-# ---------------------------------------------------------------------------
 
 
 class TestMetaLlmContract:
@@ -534,11 +470,6 @@ class TestMetaLlmContract:
         assert body["llm_data_retention"] == "30 days"
         fingerprint = body["llm_policy_fingerprint"]
         assert isinstance(fingerprint, str) and len(fingerprint) == 64
-
-
-# ---------------------------------------------------------------------------
-# Edge/dependency parity pins the M-1 machinery leans on
-# ---------------------------------------------------------------------------
 
 
 class TestRateLimitIdentityParity:

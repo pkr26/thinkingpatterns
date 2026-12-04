@@ -1,12 +1,3 @@
-/**
- * Voice-remediation crypto pins (audit 2026-09-29, M-8b): the portal's
- * decryptEntry now carries the SAME payload-version guard the web client
- * has — v1/v2/v3 decrypt, anything else throws LOUDLY instead of being
- * silently miscast as today's shape (a future v4 misread is how a schema
- * roll corrupts the clinical chart with wrong-typed fields).
- *
- * Real WebCrypto, no mocks — the guard is the shipping decrypt path.
- */
 import { describe, expect, it } from "vitest";
 import { decryptEntry, encrypt, toBase64, ENTRY_PAYLOAD_VERSIONS } from "../src/crypto";
 import { buildAad } from "../src/aad";

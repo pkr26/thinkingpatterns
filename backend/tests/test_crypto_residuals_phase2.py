@@ -1,6 +1,4 @@
-"""Regression tests for the 2026-09-21 audit Phase 2, crypto residuals
-(C-5/C-6): the date-bound feedback-blob AAD (replay pin lives in
-test_feedback_loop.py) and the dedicated decoy-salt secret."""
+"""Test date-bound feedback encryption and domain separation for decoy credentials."""
 
 from __future__ import annotations
 
@@ -38,7 +36,7 @@ async def test_unknown_user_salt_follows_the_decoy_secret(client, settings, monk
     assert first.status_code == 200
     assert first.json()["salt"] == decoy_salt("ghost-user-9", dedicated)
 
-    # Rotate the token secret: the decoy answer is unchanged (C-6's point).
+    # Changing the token secret must preserve decoy salt responses.
     monkeypatch.setattr(settings, "token_secret", "t" * 48)
     second = await client.post("/api/auth/salt", json={"username": "ghost-user-9"})
     assert second.json()["salt"] == first.json()["salt"]

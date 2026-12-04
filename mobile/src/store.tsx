@@ -121,10 +121,11 @@ interface SessionState {
    *  interaction (typing, tapping) while the vault is unlocked. */
   touchActivity: () => void;
   refreshActiveDays: () => Promise<void>;
-  /** Applies a server-known active-days count WITHOUT a second /insights
-   *  round-trip: the Insights screen already holds that response, and
-   *  issuing a second GET per load doubled latency and rate budget
-   *  (audit L-59). Server value, sanitized like refreshActiveDays does. */
+  /**
+   * Applies a server-known active-days count WITHOUT a second /insights round-trip: the Insights
+   * screen already holds that response, and issuing a second GET per load doubled latency and rate
+   * budget. Server value, sanitized like refreshActiveDays does.
+   */
   beginProgressRead: () => Promise<ProgressRead | null>;
   finishProgressRead: (read: ProgressRead) => void;
   applyActiveDays: (days: unknown, read: ProgressRead) => void;
@@ -208,10 +209,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setActiveDays(0);
       progressOwner.current = null; setActiveDaysKnown(false); setActiveDaysLoading(false);
     });
-    // Audit fix 19 (2026-09-21): the haptics preference loads at session
-    // start, not on the first Settings visit — the module defaults to
-    // enabled, so a stored "off" (the sensory-anxiety setting) pulsed after
-    // every cold start until Settings happened to be opened.
+    // The haptics preference loads at session start, not on the first Settings visit — the module
+    // defaults to enabled, so a stored "off" (the sensory-anxiety setting) pulsed after every cold
+    // start until Settings happened to be opened.
     void loadHapticsSetting();
     // Pending authoritative erasure owns the boot barrier. Credential
     // hydration, unlock navigation, reminders, and authenticated metadata
@@ -248,8 +248,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (!ownsBootGeneration() || hydrationScope !== localWriteScopeEpoch()) return;
       setAuthStatus(logged ? "loggedIn" : "loggedOut");
 
-      // Local-reminder reconciliation (2026-09-19), once per clean boot:
-      // nothing is created without its persisted opt-in.
+      // Local-reminder reconciliation, once per clean boot: nothing is created without its
+      // persisted opt-in.
       api.getUserId().then((userId) => {
         if (!ownsBootGeneration() || hydrationScope !== localWriteScopeEpoch()) return;
         if (userId) void syncReminderSchedule(userId);
@@ -272,15 +272,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         vault.lock();
       } else if (state === "active") {
         touchActivity();
-        // Reconnect sync: foregrounding with a live session flushes the
-        // offline queue (and, since wave 2 2026-09-30, the kept-recording
-        // queue). Ciphertext-only uploads — a locked vault is fine — and
-        // flushQueueOnReconnect throttles foreground/background flaps.
+        // Reconnect sync: foregrounding with a live session flushes the offline queue.
+        // Ciphertext-only uploads — a locked vault is fine — and flushQueueOnReconnect throttles
+        // foreground/background flaps.
         void flushQueueOnReconnect().then(() => flushAudioQueue()).catch(() => {});
-        // E-10 (2026-09-21): an always-open app used to keep a stale
-        // activeDays count across midnight (it refreshed only at
-        // login/unlock and on insights loads). Foregrounding re-reads the
-        // server's count; the call fails closed to the last value offline.
+        // An always-open app used to keep a stale activeDays count across midnight (it refreshed
+        // only at login/unlock and on insights loads). Foregrounding re-reads the server's count;
+        // the call fails closed to the last value offline.
         void refreshActiveDays();
       }
     });

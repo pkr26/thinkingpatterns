@@ -4,13 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <!-- A header is also shipped in public/_headers for static hosts. The
-         meta policy is a defense-in-depth fallback when a host is mis-set.
-         2026-09-26 CSP hardening: style-src no longer allows inline styles —
-         every former inline style object moved to portal.css classes and the
-         print rules moved to /print.css (loaded for print only), so the
-         portal ships no <style> tags and no style= attributes. SVG stroke
-         and fill are ATTRIBUTES, which style-src does not govern. -->
+    <!-- The static host sends the CSP header. The meta policy supplies a page-level fallback. -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'"

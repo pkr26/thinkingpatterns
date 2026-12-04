@@ -69,11 +69,7 @@ _BASE_PROMPT = (
 )
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 _URL_OR_PHONE = re.compile(r"https?://|www\.|\d{5,}", re.IGNORECASE)
-# Word-spelled contact channels and addresses ("visit evil dot com", "call
-# five five five zero one three four"). The 2026-09-16 red-team corpus
-# showed the URL/digit regex alone cannot see these, and corpus grounding
-# is satisfied by construction when the payload words were planted in an
-# entry first — so the SHAPE is rejected regardless of grounding.
+# Screen word-spelled contact information as well as ordinary phone numbers and URLs.
 _SPELLED_CONTACT = re.compile(
     r"\bdot\s+(?:com|net|org|io|app|dev|co|uk|edu|gov|xyz|me|tv|info)\b"
     r"|\bat\s+(?:gmail|hotmail|yahoo|outlook|icloud|proton)\b"
@@ -165,27 +161,15 @@ _NUMERIC_BOUNDS = {
 
 
 def processing_policy_fingerprint(settings: Settings) -> str | None:
-    """Stable, non-secret identity of the configured external processing.
-
-    A boolean consent cannot safely survive an operator switching vendors,
-    endpoints, models, or retention terms. The fingerprint deliberately
-    excludes the API key but includes every user-relevant declaration —
-    including the human-facing disclosure version, so re-worded consent
-    copy invalidates persisted consent even when the operator forgets to
-    bump MINDPATTERN_LLM_POLICY_VERSION (2026-09-18 audit fix). A changed
-    value makes persisted consent inert until the account explicitly opts
-    in again. JSON avoids delimiter ambiguity and sorted keys keeps the
-    result stable across process restarts.
+    """Identify the provider configuration covered by informed consent, without
+    incorporating credentials. Changing the provider, model, endpoint or retention
+    policy can require renewed consent.
     """
     if not settings.llm_url.strip():
         return None
     policy = {
-        # Strip BEFORE normalizing the trailing slash (2026-09-20 audit
-        # fix L-20): "https://host/ " and "https://host" are the same
-        # provider and must not mint different fingerprints — a stray
-        # trailing space used to silently invalidate every persisted
-        # consent (conservative direction, but still operator-hostile
-        # drift).
+        # Normalize surrounding whitespace before removing a trailing slash so equivalent
+        # endpoint URLs share a policy fingerprint.
         "url": settings.llm_url.strip().rstrip("/"),
         "model": settings.llm_model,
         "provider": settings.llm_provider_name.strip(),
@@ -216,13 +200,8 @@ def _clean_label(raw: object) -> str | None:
         return None
     if _URL_OR_PHONE.search(label) or _SPELLED_CONTACT.search(label):
         return None
-    # Defense-in-depth (2026-09-26 statistical review, item 11): the
-    # bare-domain guard previously protected only narratives — labels
-    # relied on the exact-match constraint (_label_grounded + the corpus
-    # verbatim rule) to keep domains out. A pattern label rides onto
-    # cards and into the daily question exactly like a narrative, so the
-    # same "helpnow.example.com" shapes are refused here too, behind the
-    # constraints that remain.
+    # Apply domain screening to labels even when a label appears verbatim in the source
+    # text.
     if _DOMAIN_LIKE.search(label):
         return None
     # Digit-word runs ("five five five zero one three four") are phone
@@ -360,15 +339,7 @@ _CLINICAL_TERMS = frozenset(
     }
 )
 
-# Advice and imperative guardrails (2026-09-20 audit fix M-6): a narrative
-# is ONE calm observational sentence about a finding the brain already
-# established. The module's threat model treats model output as hostile,
-# and the audit demonstrated that prompt-injected journals can land
-# second-person advice verbatim ("You should stop reaching out to your
-# friends; they are tired of you.") — manipulative isolation/self-blame
-# content rendered under pattern cards for vulnerable users. The SHAPES
-# are rejected, not a sentiment guess: an observation has no reason to
-# command its reader or to tell them what they should do.
+# Only return an observation about a finding. Reject direct advice and imperatives.
 _SECOND_PERSON_ADVICE = re.compile(
     r"\byou\s+(?:should|shouldn'?t|must|mustn'?t|need(?:\s+to)?|ought(?:\s+to)?"
     r"|have\s+to|would\s+have\s+to|might\s+want\s+to|could\s+try)\b"
@@ -401,25 +372,14 @@ _MANIPULATION_PHRASES = (
     "push them away",
 )
 
-# Spelled-out domains with ANY second word ("quietplace dot online"): the
-# finite TLD list in _SPELLED_CONTACT only knows common suffixes, so an
-# attacker-chosen TLD sailed through. A "word dot word" join between
-# alphabetic runs is never legitimate reframe vocabulary, whatever the
-# suffix (2026-09-20 audit fix M-6, widening the TLD handling).
+# Detect spelled-out domains without depending on a fixed list of suffixes.
 _SPELLED_DOMAIN = re.compile(r"[a-z]\s+dot\s+[a-z]", re.IGNORECASE)
 
 
 def _clean_narrative(raw: object) -> str | None:
-    """One calm sentence, or None. Hostile-input rules: control characters
-    stripped, length capped, URLs/domains/phones/spelled contacts rejected,
-    NO digits at all (statistics live in the brain's own record — a digit
-    in a narrative is a minted claim, a dosage, or a phone fragment),
-    second-person advice / imperative / manipulative-isolation constructions
-    rejected (2026-09-20 audit fix M-6 — a reframe observes, it never
-    instructs), and crisis language rejected (the narrative must never
-    quote or echo what the suppress tier exists to keep unquoted). The
-    narrative renders under pattern cards, so it gets stricter-than-label
-    treatment."""
+    """Return an observational narrative that passes the contact, advice, clinical and
+    crisis-language filters, or None.
+    """
     from . import crisis
 
     if not isinstance(raw, str):
@@ -427,14 +387,7 @@ def _clean_narrative(raw: object) -> str | None:
     text = _CONTROL_CHARS.sub(" ", raw).strip()
     if not text:
         return None
-    # Deep audit 2026-09-28 CRITICAL fix: the over-length branch used to
-    # truncate and return IMMEDIATELY — before the URL/phone/domain,
-    # spelled-contact, second-person-advice, imperative, manipulation,
-    # digit, clinical-term, and crisis-language checks ran at all. Any
-    # narrative pushed past MAX_NARRATIVE_CHARS (a prompt-injected journal
-    # only needs to steer the provider's output length) carried its
-    # manipulative or quoted-ideation content onto pattern cards verbatim.
-    # Truncate FIRST, then subject the truncated text to the full chain.
+    # Truncate first and run the full validation on the result before returning any text.
     text = text[:MAX_NARRATIVE_CHARS].rstrip()
     if not text:
         return None
@@ -476,14 +429,10 @@ class LLMAnalyzer:
         self.url = url.rstrip("/")
         self.api_key = api_key
         self.model = model
-        # 2026-09-28 deep audit: how many provider round-trips this run
-        # actually made — the analyzer name must not claim "llm" for a
-        # run that dispatched nothing (no narratable findings).
+        # Report provider use only when this run actually dispatched a request.
         self.requests_made = 0
-        # Honest-failure state (2026-09-17): the exception CLASS of the
-        # last failed call, or None. Consumed by the recompute response so
-        # `analyzer: "llm"` is only ever reported for a call that actually
-        # succeeded. Never carries entry content — class name only.
+        # Store only the exception class to report enrichment failure without retaining
+        # provider content.
         self.last_error: str | None = None
 
     def _post(self, payload: dict) -> dict:
@@ -562,24 +511,11 @@ class LLMAnalyzer:
     def _fetch_patterns(
         self, entries: list[JournalEntry], findings: list[Pattern] | None = None
     ) -> list[Pattern]:
-        """One endpoint round-trip + sanitize; raises on ANY failure.
-
-        2026-09-17 INVERSION: the model no longer discovers patterns (its
-        output bypassed every statistical safeguard — no p-value, no BH
-        correction, no replication gate). It receives the deterministic
-        brain's findings and may only NARRATE them: any returned
-        (kind, label) outside the provided findings is dropped by
-        construction, and the only new field is a short reframing
-        sentence, sanitized like everything else.
+        """Send eligible findings for optional narrative enrichment and validate the
+        response. Provider or validation failures propagate to the caller.
         """
         findings = findings or []
-        # 2026-09-28 deep audit (services MEDIUM): the summary used to
-        # carry EVERY kind the brain emits (17), but the sanitizer drops
-        # any narration whose kind is not in _ALLOWED_KINDS (4) — so for a
-        # corpus whose surfaced patterns are the newer kinds, the
-        # consented journal plaintext left the enclave for an enrichment
-        # round-trip that structurally could not produce anything. Filter
-        # to the narratable kinds BEFORE the request.
+        # Send only findings whose kinds the response sanitizer accepts.
         narratable = [f for f in findings if f.kind in _ALLOWED_KINDS]
         if not narratable:
             return []
@@ -600,9 +536,7 @@ class LLMAnalyzer:
         body = self._post(
             {
                 "model": self.model,
-                # Bounded generation (2026-09-16 remediation): without these the
-                # endpoint alone decides output length and sampling — a cost-
-                # amplification and jailbreak surface for zero product value.
+                # Bound the provider's output size and sampling settings.
                 "max_tokens": 512,
                 "temperature": 0.0,
                 "messages": [
@@ -672,14 +606,8 @@ class LLMAnalyzer:
 
 
 def get_enricher(settings: Settings, llm_consent: bool = False) -> LLMAnalyzer | None:
-    """The optional consent-gated enrichment extractor, or None.
-
-    Consent is decided per-user at the account level; without it the LLM
-    endpoint being configured changes nothing for that user. None means
-    deterministic-only — there is no analyzer fallback to select instead
-    (the v1 rule-based fallback was removed 2026-09-17: it surfaced the
-    pre-brain pooled statistics, the exact false-positive failure mode
-    the deterministic engine was built to eliminate).
+    """Return the configured enrichment client only when the account has current
+    consent.
     """
     if settings.llm_url and llm_consent:
         return LLMAnalyzer(settings.llm_url, settings.llm_api_key, settings.llm_model)

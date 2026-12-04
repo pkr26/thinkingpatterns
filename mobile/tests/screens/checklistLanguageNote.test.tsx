@@ -1,9 +1,3 @@
-/**
- * External verification checklist 2026-09-23: the "not yet supported"
- * honesty note. The backend pins language="other" suppression behavior;
- * the screen's honesty CARD (the user-facing half of the contract) had no
- * behavioral test — only its copy keys were pinned in i18n tests.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 

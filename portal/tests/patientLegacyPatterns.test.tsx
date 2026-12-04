@@ -136,9 +136,7 @@ for (const scenario of ["older-authenticated-stats-without-patterns", "authentic
       await complete("actual App caseload admission", () => textOf(root!).includes("Synthetic older analysis") && root!.root.findAllByType("button").some(button => textOfNode(button) === "Open patterns"));
       await press(root, "Open patterns");
       await complete("actual chart invokes native authenticated insights decrypt", () => originalDecrypt !== undefined);
-      // Await the unchanged production Promise rather than a mutant-specific
-      // UI expectation. App's await continuation runs before this observer's
-      // later await; act then flushes the completed chart/boundary render.
+      // Wait for the production promise before act flushes the completed chart or error boundary.
       let opened!: Awaited<ReturnType<typeof cryptography.decryptInsights>>;
       await act(async () => { opened = await settle("native insights decrypt", originalDecrypt!); }); await flush(8);
       witness.stage = "behavior-oracle";

@@ -1,26 +1,22 @@
 /**
- * Pending measure persistence (2026-09-26 audit LOW).
+ * Pending measure persistence.
  *
- * A COMPLETED questionnaire used to live only in MeasuresScreen state: a
- * submit that failed offline (status 0) or an app backgrounding mid-flow
- * (the vault lock unmounts the screen) silently destroyed every answer.
- * The completed record now survives here — {kind, clientMeasureId, picks,
- * date}, encrypted under the data key exactly like the mood log (AES-GCM,
- * AAD binds the user; a wrong key or tampered record reads as absent) —
- * and MeasuresScreen restores + retries it on its next mount.
+ * A COMPLETED questionnaire used to live only in MeasuresScreen state: a submit that failed offline
+ * (status 0) or an app backgrounding mid-flow (the vault lock unmounts the screen) silently
+ * destroyed every answer. The completed record now survives here — {kind, clientMeasureId, picks,
+ * date}, encrypted under the data key exactly like the mood log (AES-GCM, AAD binds the user; a
+ * wrong key or tampered record reads as absent) — and MeasuresScreen restores + retries it on its
+ * next mount.
  *
- * WHY A PENDING RECORD, NOT AN OFFLINE-QUEUE ENTRY (a deliberate call):
- * offlineQueue.ts is entry-shaped — content_version semantics, per-row
- * origin pinning, reject/requeue machinery — and wiring a second payload
- * type into it for one row buys nothing: the retry needs exactly one
- * property, IDEMPOTENCY, and the server provides it natively. POST
- * /measures is idempotent by client_measure_id (backend/app/api/measures.py:
- * a retry of a send that landed-but-was-never-acked answers 409 conflict,
- * which the screen already treats as "recorded"). That is also why the
- * client id is persisted BEFORE the first send and reused by every retry:
- * a status-0 failure can be a timeout AFTER the server committed, and a
- * fresh id per attempt would record the same answers twice. The record
- * clears on the first 201 or 409.
+ * WHY A PENDING RECORD, NOT AN OFFLINE-QUEUE ENTRY (a deliberate call): offlineQueue.ts is
+ * entry-shaped — content_version semantics, per-row origin pinning, reject/requeue machinery — and
+ * wiring a second payload type into it for one row buys nothing: the retry needs exactly one
+ * property, IDEMPOTENCY, and the server provides it natively. POST /measures is idempotent by
+ * client_measure_id (backend/app/api/measures.py: a retry of a send that landed-but-was-never-acked
+ * answers 409 conflict, which the screen already treats as "recorded"). That is also why the client
+ * id is persisted BEFORE the first send and reused by every retry: a status-0 failure can be a
+ * timeout AFTER the server committed, and a fresh id per attempt would record the same answers
+ * twice. The record clears on the first 201 or 409.
  */
 import { captureLocalWritePermit, captureOpaqueLocalWritePermit, commitLocalWrite, type LocalWritePermit } from "./localRekey";
 import AsyncStorage from "@react-native-async-storage/async-storage";

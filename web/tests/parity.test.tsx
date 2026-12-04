@@ -1,7 +1,8 @@
-/** P7 view suites: measures (encrypted records, trend, item-9 pointer),
- *  sharing (lookup → fingerprint → disclosure → fresh-step-up grant →
- *  revoke), settings (LLM consent, access log, export download, queue
- *  recovery, rotation flow, delete gates). Real crypto; fetch stubs. */
+/**
+ * Measures (encrypted records, trend, item-9 pointer), sharing (lookup → fingerprint → disclosure →
+ * fresh-step-up grant → revoke), settings (LLM consent, access log, export download, queue
+ * recovery, rotation flow, delete gates). Real crypto; fetch stubs.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { MeasuresView } from "../src/views/Measures";
@@ -199,8 +200,6 @@ describe("ShareView", () => {
     };
     // Disabled with NEITHER attestation:
     expect(confirm?.props.disabled).toBe(true);
-    // Disabled with ONLY the fingerprint attestation (mobile C-7 parity
-    // means neither gate is optional):
     await toggle(0, true);
     expect(confirm?.props.disabled).toBe(true);
     // Disabled with ONLY the disclosure:
@@ -301,7 +300,7 @@ describe("ShareView", () => {
     await settle(40, 3);
     expect(textOf(root)).toContain("Dr. River");
     await press(root, "Revoke access");
-    await press(root, "Revoke access"); // two-step confirm (redesign 2026-09-26)
+    await press(root, "Revoke access"); // two-step confirm
     const reauth = await import("../src/reauth");
     vi.spyOn(reauth, "freshStepUp").mockResolvedValueOnce({ ok: true, proof: "revoke-proof" });
     await typeInto(root, "Current password", "freshly typed password");
@@ -326,7 +325,7 @@ describe("SettingsView", () => {
     const root = await render(<SettingsView onLockdown={() => undefined} />);
     await settle(40, 3);
     expect(textOf(root)).toContain("off");
-    // 2026-09-27: Settings renders TWO switches now — press the LLM one.
+    // Settings renders TWO switches now — press the LLM one.
     await pressSwitch(root, "transcript translation");
     const reauth = await import("../src/reauth");
     vi.spyOn(reauth, "freshStepUp").mockResolvedValueOnce({ ok: true, proof: "llm-proof" });
@@ -361,9 +360,8 @@ describe("SettingsView", () => {
     const onLockdown = vi.fn();
     const root = await render(<SettingsView onLockdown={onLockdown} />);
     await settle(40, 3);
-    // F3 (2026-09-26): the gate moved into the button state — with
-    // anything but the exact word typed, the destructive button is
-    // disabled outright, so no click path exists to drive.
+    // The gate moved into the button state — with anything but the exact word typed, the
+    // destructive button is disabled outright, so no click path exists to drive.
     await typeInto(root, "Type DELETE to confirm", "no");
     await settle(40, 3);
     expect(isDisabled(root, "Delete my account")).toBe(true);

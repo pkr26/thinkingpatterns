@@ -1,17 +1,14 @@
 /**
- * Gentle writing starters for blank-page days (2026-09-17).
+ * Gentle writing starters for blank-page days.
  *
- * Depression's blank-page paralysis is a documented journaling barrier;
- * three rotating starters above an empty editor give the first words
- * without steering content. The pool is deliberately non-clinical — no
- * CBT scaffolding, no "should" — matching the app's observation-only
- * voice. Selection is DETERMINISTIC per day (a seeded shuffle over the
- * date ordinal): no RNG, testable, and the same chips stay put within a
- * day so they don't visually flicker on re-renders.
+ * Depression's blank-page paralysis is a documented journaling barrier; three rotating starters
+ * above an empty editor give the first words without steering content. The pool is deliberately
+ * non-clinical — no CBT scaffolding, no "should" — matching the app's observation-only voice.
+ * Selection is DETERMINISTIC per day (a seeded shuffle over the date ordinal): no RNG, testable,
+ * and the same chips stay put within a day so they don't visually flicker on re-renders.
  *
- * E-3 (2026-09-21 audit): the chips are LOCALIZED. Chips are seed text
- * for the user's own journal, not UI chrome — a Spanish speaker should
- * seed Spanish text — so the pools are parallel arrays (position-parity:
+ * The chips are LOCALIZED. Chips are seed text for the user's own journal, not UI chrome — a
+ * Spanish speaker should seed Spanish text — so the pools are parallel arrays (position-parity:
  * index i is the same starter) and `promptChipsFor` picks by locale.
  */
 
@@ -40,8 +37,10 @@ export const PROMPT_CHIPS: readonly string[] = [
   "Something that surprised me…",
 ] as const;
 
-/** E-3 (2026-09-21): the Spanish starters, position-parity with the
- *  English pool (index i = the same chip). Usted register. */
+/**
+ * The Spanish starters, position-parity with the English pool (index i = the same chip). Usted
+ * register.
+ */
 export const PROMPT_CHIPS_ES: readonly string[] = [
   "Hoy noté…",
   "Una pequeña cosa que pasó…",

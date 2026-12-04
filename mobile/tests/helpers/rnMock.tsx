@@ -30,10 +30,7 @@ export const KeyboardAvoidingView = host("KeyboardAvoidingView");
 export const RefreshControl = host("RefreshControl");
 export const Switch = host("Switch");
 
-/** FlatList renders every row synchronously (tests assert full lists —
- * the real component's virtualization windowing is native-side behavior
- * this node environment cannot exercise anyway). Header/footer ride as
- * children so tree queries keep working. E-9 (2026-09-21). */
+/** Render every FlatList row and its header and footer synchronously in the Node test renderer. */
 type FlatListProps = {
   data: unknown[];
   renderItem: (info: { item: unknown }) => React.ReactElement;

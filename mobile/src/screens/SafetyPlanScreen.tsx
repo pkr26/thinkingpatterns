@@ -1,19 +1,17 @@
 /**
- * The safety plan screen (2026-09-27): the local, encrypted personal plan
- * — see src/safetyPlan.ts for the structure and privacy contract.
+ * The safety plan screen: the local, encrypted personal plan — see src/safetyPlan.ts for the
+ * structure and privacy contract.
  *
- * Reachable from the crisis screen ("Make a safety plan", always AFTER
- * the static resources) and from Settings; a MAIN-FLOW screen only (the
- * plan lives under the vault's data key). If the vault locks while this
- * screen is up, the navigator swaps to Unlock and the plaintext fields
- * unmount with it — nothing plan-shaped survives a lock in the tree.
+ * Reachable from the crisis screen ("Make a safety plan", always AFTER the static resources) and
+ * from Settings; a MAIN-FLOW screen only (the plan lives under the vault's data key). If the vault
+ * locks while this screen is up, the navigator swaps to Unlock and the plaintext fields unmount
+ * with it — nothing plan-shaped survives a lock in the tree.
  *
- * HONESTY ON THE SCREEN: the intro says what this is (a personal tool
- * inspired by widely used safety-planning approaches), what it is NOT (a
- * substitute for professional help), and where it lives (this device,
- * encrypted, never sent anywhere). The professionals/services field is
- * PREFILLED with the app's built-in crisis lines when the plan is new —
- * the one part of a safety plan the app can honestly contribute itself.
+ * HONESTY ON THE SCREEN: the intro says what this is (a personal tool inspired by widely used
+ * safety-planning approaches), what it is NOT (a substitute for professional help), and where it
+ * lives (this device, encrypted, never sent anywhere). The professionals/services field is
+ * PREFILLED with the app's built-in crisis lines when the plan is new — the one part of a safety
+ * plan the app can honestly contribute itself.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, AppState, BackHandler, ScrollView, Text, TextInput, View } from "react-native";
@@ -54,9 +52,10 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusIsSaved = useRef(false);
   const screenLifetime = useRef<object | null>(null);
-  /** Live mirrors for the BackHandler subscription (audit 2026-09-28): a
-   *  native-event listener outlives renders, so it must read refs, not the
-   *  state captured when the listener was attached. */
+  /**
+   * Live mirrors for the BackHandler subscription: a native-event listener outlives renders, so it
+   * must read refs, not the state captured when the listener was attached.
+   */
   const planRef = useRef<SafetyPlan>(emptySafetyPlan());
   /** The last SAVED/LOADED plan — the baseline for "unsaved changes". */
   const savedPlanRef = useRef<SafetyPlan>(emptySafetyPlan());
@@ -92,12 +91,13 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
     draftTimer.current = setTimeout(persistDraft, 300);
   };
 
-  /** Audit 2026-09-28 (MEDIUM): leaving the editor with any field differing
-   *  from the loaded/saved plan used to discard SILENTLY (hardware back or
-   *  the on-screen Back). A CONFIRM was chosen over silent auto-persistence
-   *  by constraint: the plan is intimate, user-authored content whose only
-   *  saved-plan write path remains the explicit Save. A separate encrypted
-   *  draft survives interruption, and Discard removes that draft. */
+  /**
+   * Leaving the editor with any field differing from the loaded/saved plan used to discard SILENTLY
+   * (hardware back or the on-screen Back). A CONFIRM was chosen over silent auto-persistence by
+   * constraint: the plan is intimate, user-authored content whose only saved-plan write path
+   * remains the explicit Save. A separate encrypted draft survives interruption, and Discard
+   * removes that draft.
+   */
   const planIsDirty = () => SAFETY_PLAN_FIELDS.some((field) => planRef.current[field] !== savedPlanRef.current[field]);
 
   const confirmDiscardPlan = (leave: () => void) => {
@@ -199,10 +199,9 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
     return () => subscription.remove();
   }, []);
 
-  // Android hardware back (audit 2026-09-28): while the editor is up with
-  // unsaved changes, back is a DISCARD — confirm it like the on-screen Back
-  // button. A clean plan (or the locked/loading/read-failed views) lets the navigator
-  // pop normally.
+  // Android hardware back: while the editor is up with unsaved changes, back is a DISCARD — confirm
+  // it like the on-screen Back button. A clean plan (or the locked/loading/read-failed views) lets
+  // the navigator pop normally.
   useEffect(() => {
     const onBack = () => {
       if (loading || locked || readFailed || !planIsDirty()) return false;
@@ -357,11 +356,15 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
           <InlineStatus message={status} tone={statusTone} />
         </>
       )}
-      {/* Audit 2026-09-28 (MEDIUM): Back with unsaved changes confirms the
-          discard (see confirmDiscardPlan for why confirm, not persistence). */}
+      {/*
+        * Back with unsaved changes confirms the discard (see confirmDiscardPlan for why confirm,
+        * not persistence).
+        */}
       <GhostButton label={tr("common.back")} onPress={() => confirmDiscardPlan(() => navigation.goBack())} center={false} />
-      {/* Audit 2026-09-28 (INFO): the crisis affordance every other screen
-          carries — a safety-plan editor is exactly where it belongs. */}
+      {/*
+        * The crisis affordance every other screen carries — a safety-plan editor is exactly where
+        * it belongs.
+        */}
       <CrisisHelpButton onPress={() => navigation.navigate("Crisis")} />
     </ScrollView>
   );

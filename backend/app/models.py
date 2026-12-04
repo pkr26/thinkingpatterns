@@ -78,11 +78,7 @@ class Base(DeclarativeBase):
 ROLE_USER = "user"
 ROLE_THERAPIST = "therapist"
 
-# Canonical key-scheme and insight-kind literals (2026-09-28 deep audit,
-# models LOW): these strings were retyped by hand at every use site — a
-# typo compiles and fails only at runtime against DB rows or AAD
-# derivation (the insight kinds feed crypto.build_aad). Import these
-# instead of retyping.
+# Share these wire and database identifiers with authenticated-data construction.
 KEY_SCHEME_V1 = "v1"
 KEY_SCHEME_V2 = "v2"
 KIND_PATTERNS = "patterns"
@@ -109,23 +105,14 @@ class User(Base):
     # service needs evidence of the gate, not another identifying datum.
     age_attestation_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     age_attested_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
-    # Therapist sharing (2026-09-16): one account namespace, two roles. The
-    # role gates which router an authenticated token may reach — journal
-    # endpoints require "user", sharing endpoints require "therapist".
-    # server_default matches migration c41f8a92d5e7 (2026-09-20 audit fix
-    # L-33): the migration has always supplied one, so a fresh
-    # create_all schema and an upgraded schema now define the same column.
+    # The account role gates access to patient and therapist routes.
     role: Mapped[str] = mapped_column(String(16), default=ROLE_USER, server_default=text("'user'"))
     # Therapist-only: shown to patients in the pairing flow (their consent
     # screen must name a human, not a username handle).
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    # Therapist-only: b64 SPKI DER of a P-256 public key. Patients wrap their
-    # data key to it (ECDH + HKDF + AES-GCM); the private half never leaves
-    # the therapist's device unencrypted.
+    # A patient wraps the data key for this public P-256 sharing key.
     wrap_pub_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
-    # Therapist-only: the P-256 PRIVATE key, PKCS8 DER, AES-256-GCM-encrypted
-    # under an HKDF subkey of the therapist's password-derived master key.
-    # The server stores the blob and cannot open it.
+    # Store the therapist's private sharing key as an encrypted PKCS8 blob.
     wrap_key_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     # Client-encrypted notes key custody survives password/sharing rotations.
     notes_keyring_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
@@ -138,21 +125,11 @@ class User(Base):
     rekey_operation_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     rekey_operation_epoch: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rekey_operation_result: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Bumped on logout: stateless HMAC tokens embed the epoch they were issued
-    # under, so one integer per account is a full revocation list.
+    # An epoch change revokes all account bearers. Individual logouts normally revoke only
+    # the token ID.
     token_epoch: Mapped[int] = mapped_column(default=1)
-    # Cross-worker, database-backed proof that this subject has ever owned an
-    # audit chain.  A missing AuditChainState may be treated as a fresh chain
-    # only while this bit is false; no request-path journal scan is needed.
-    # Optimistic snapshot markers for offset-paginated opaque collections.
-    # Every successful entry mutation atomically advances entries_revision;
-    # a therapist's successful note mutation atomically advances
-    # notes_revision; every successful measure create and the corpus-wide
-    # rekey advance measures_revision (2026-09-21 audit A-3).  They
-    # deliberately live on the owning account rather
-    # than on each row so a continuation can cheaply prove its collection did
-    # not move between requests.  BigInteger keeps the canonical wire token
-    # safely within a signed 64-bit decimal on both supported databases.
+    # Collection mutations advance the owning account's revision so offset-paginated
+    # clients can detect changes between pages.
     entries_revision: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default=text("0")
     )
@@ -185,40 +162,21 @@ class User(Base):
     # accepted. A runtime provider/policy change makes old consent inert
     # until the user explicitly re-consents.
     llm_consent_policy: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Voice journaling (2026-09-29, docs/plans/voice-plan.md): per-user opt-in before
-    # any recorded audio is sent to the third-party STT endpoint. Same
-    # Art. 7 demonstrability + policy-fingerprint discipline as llm_consent
-    # (services/stt.py judges currency); off by default. server_default
-    # mirrors migration c3e7f1a9d2b4 (the L-33 parity rule).
+    # Store the disclosure and policy the patient accepted before sending recordings to the
+    # transcription provider.
     voice_consent: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     voice_consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     voice_consent_disclosure: Mapped[str | None] = mapped_column(String(64), nullable=True)
     voice_consent_policy: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Optional therapist second factor (2026-09-21 audit C-2/F-4, delivered
-    # 2026-09-22). totp_secret is AES-256-GCM-wrapped under an HKDF subkey
-    # of the server token_secret (never plaintext at rest — a dumped
-    # database must not hand over the second factor). totp_enabled is
-    # deliberately NULLABLE with no server_default: NULL/absent means "not
-    # enrolled", so the migration is a plain nullable add on every engine
-    # and the schema-parity gate stays trivially true. totp_last_counter
-    # pins the newest timestep already consumed (replay fence: a code is a
-    # bearer proof, valid once inside its drift window).
+    # The wrapped authenticator secret can be pending. Enable the factor only after the
+    # therapist proves possession.
     totp_secret: Mapped[str | None] = mapped_column(String(256), nullable=True)
     totp_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     totp_last_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # --- v2 key scheme (2026-09-26 crypto-architecture remediation) ----------
-    #
-    # key_scheme: "v1" = the data key is HKDF-derived directly from the
-    # password (every pre-2026-09-26 account; unchanged behavior, still the
-    # default for legacy clients). "v2" = the data key is a RANDOM 32-byte
-    # key the client wraps under a password-derived KEK
-    # (security/envelope.py); the server stores the wrapped blob OPAQUELY —
-    # the KEK input never leaves the client, so nothing here is decryptable
-    # by the server. A v2 account changes its password in O(1): the client
-    # unwraps locally, re-wraps under the new salt/kdf_params, and the
-    # corpus (still encrypted under the SAME random data key) is untouched.
+    # V1 derives the data key from the password. V2 stores an opaque envelope around a
+    # stable data key, allowing password changes without rewriting the journal.
     key_scheme: Mapped[str] = mapped_column(
         String(8), nullable=False, default="v1", server_default=text("'v1'")
     )
@@ -226,28 +184,16 @@ class User(Base):
     # (nonce||ct||tag, 60 bytes decoded). NULL on v1 accounts; NULL on a v2
     # account is a hard data-loss state the endpoints refuse to create.
     wrapped_data_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    # Key-recovery envelope (wave 3, 2026-09-30, opt-in): a random
-    # user-held 32-byte recovery key. The server stores its SCRYPT VERIFIER
-    # (never the key) and a CLIENT-SEALED copy of the data key that only
-    # the recovery key opens — a forgotten password no longer destroys the
-    # journal for accounts that created a kit. All nullable = feature off.
+    # Recovery stores a verifier hash and a client-sealed copy of the same data key.
     recovery_salt: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     recovery_verifier: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     recovery_verifier_n: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recovery_wrapped_data_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     recovery_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
-    # 2026-10-01 audit C1: which verifier/seal scheme the kit uses.
-    # 1 (and NULL, pre-column rows) = the raw recovery key doubles as the
-    # server verifier AND the seal KEK input ("mindpattern/recovery/v1" —
-    # a server that observed the key could open the sealed data key).
-    # 2 = domain-separated: the server sees ONLY
-    # HKDF(key, "mindpattern/recovery-verifier/v2") (scrypt-hashed, unable
-    # to open anything); the data key is sealed under the never-sent
-    # HKDF(key, "mindpattern/recovery-seal/v2").
+    # NULL and 1 identify legacy recovery kits. Scheme 2 separates the verifier from the
+    # key used to open the envelope.
     recovery_scheme: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
-    # Maintained quota counters (wave 4, 2026-09-30): every entry/measure
-    # write used to run an O(corpus) COUNT+SUM scan; these are updated in
-    # the SAME transaction as the write and read by the quota checks.
+    # Content writes maintain these quota counters in their transaction.
     entry_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     entry_blob_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     measure_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
@@ -308,20 +254,7 @@ class AccountDeletionJob(Base):
 
 
 class TotpBackupCode(Base):
-    """One single-use TOTP recovery code (2026-09-26 pentest S-3/L-4).
-
-    A lost authenticator previously required an operator to clear the
-    ``users.totp_*`` columns — an out-of-band, social-engineerable path.
-    Enrollment (POST /account/totp/enable) now mints a fresh set of
-    single-use codes, stores only their HMAC-SHA256 digests (same standing
-    as pairing-code digests: a database leak yields no live codes), and
-    returns the plaintext exactly once. Login accepts a code from this set
-    in place of the six-digit authenticator code; redemption is an atomic
-    conditional UPDATE on ``used_at`` so concurrent presentations of the
-    same code resolve to exactly one success. Rows die with the account
-    (FK cascade) and are purged on TOTP disable; the operator clear path
-    must clear this table too (see totp.py module docs).
-    """
+    """Store one single-use authenticator recovery-code digest for an enrolled account."""
 
     __tablename__ = "totp_backup_codes"
 
@@ -349,10 +282,7 @@ class Entry(Base):
     blob: Mapped[bytes] = mapped_column(LargeBinary)  # opaque: nonce||ct||tag
     entry_date: Mapped[date] = mapped_column(Date)  # calendar day of the entry
     received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    # Monotonic per-row content generation (2026-09-20 audit fix M-2): 1 on
-    # create, +1 on every replaced blob. Clients bind it into the v2 entry
-    # AAD so a compromised server cannot pair a stale-but-valid ciphertext
-    # with a truthful version echo, and keep a per-id high-water mark.
+    # Versioned entry ciphertext binds its content generation in authenticated data.
     content_version: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=1, server_default=text("1")
     )
@@ -404,30 +334,12 @@ class Insight(Base):
     kind: Mapped[str] = mapped_column(String(32))  # "patterns" | "brain" | "question"
     for_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     blob: Mapped[bytes] = mapped_column(LargeBinary)  # encrypted pattern/question payload
-    # Rollback visibility (2026-09-19): a per-account monotonic counter for
-    # the analysis generation this row belongs to, echoed by the API next to
-    # the ciphertext AND embedded inside the encrypted patterns payload.
-    # AES-GCM authenticates WHO/WHAT context, not WHICH VERSION — without a
-    # sequence number, a compromised server could replay an earlier valid
-    # state blob and the client had no way to notice. The server cannot
-    # defend against its own storage (it owns both copies), but it CAN make
-    # every rollback client-detectable: the payload's embedded value must
-    # equal the echoed one, and neither may ever move backwards.
+    # Clients compare the generation beside the ciphertext with the value inside the
+    # encrypted patterns payload to detect stale results.
     state_seq: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default=text("0")
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-
-
-# --- therapist sharing (2026-09-16) -----------------------------------------
-#
-# Zero-knowledge sharing model: the server brokers WHO may read WHAT, but
-# never holds anything that can decrypt it. A consent row carries the
-# patient's data key wrapped to the therapist's public key (ECDH-derived
-# KEK); the therapist's portal unwraps it locally after a password unlock.
-# Revocation clears the wrapped key and every therapist read path checks the
-# consent's status first — the server cannot "un-see" bytes a browser
-# already downloaded, which the pairing disclosure states plainly.
 
 
 class Consent(Base):
@@ -440,12 +352,7 @@ class Consent(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     therapist_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    # "active" | "revoked". A revoked row keeps the pair's history (and the
-    # therapist's notes) but wrapped_key is NULL — nothing left to decrypt
-    # with, and re-granting flips the same row back to active.
-    # server_defaults mirror migration c41f8a92d5e7 (2026-09-20 audit fix
-    # L-33) so fresh (create_all) and upgraded schemas define the same
-    # columns; the ORM always supplies values explicitly anyway.
+    # Revoked consents retain the relationship history while clearing the wrapped key.
     status: Mapped[str] = mapped_column(
         String(16), default="active", server_default=text("'active'")
     )
@@ -454,32 +361,20 @@ class Consent(Base):
     scope: Mapped[str] = mapped_column(String(16), default="full", server_default=text("'full'"))
     granted_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
-    # b64 SPKI DER of the EPHEMERAL P-256 key the patient's client generated
-    # for this grant. With the therapist's public key it pins the ECDH
-    # inputs so both sides derive the same KEK deterministically.
+    # The grant's ephemeral public key identifies the patient's side of the ECDH exchange.
     ephemeral_pub: Mapped[str | None] = mapped_column(String(256), nullable=True)
     # AES-256-GCM(data_key) under HKDF(ECDH secret), AAD-bound to
     # ("consent-wrap", user_id, therapist_id) so a blob cannot be relocated
     # between consents undetected. NULL while revoked.
     wrapped_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    # Caseload summary (2026-09-19): at every patient recompute the server
-    # (inside the processing session, where the surfaced patterns already
-    # exist in memory) writes a small per-consent summary — pattern count,
-    # sensitive-card presence, newest first-seen — wrapped to the
-    # THERAPIST's public key with the same ECIES construction as the data
-    # key wrap (context "caseload-summary"). The therapist portal then
-    # triages its caseload with N small decrypts instead of N full insight
-    # blobs, and a sensitive card is discoverable WITHOUT opening every
-    # chart. NULL until the patient's first recompute after the grant; NULL
-    # again while revoked. The summary is metadata for an already-authorized
-    # reader — the server learns nothing new in the clear.
+    # Each active, eligible grant has a summary encrypted for that therapist.
     summary_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     summary_eph_pub: Mapped[str | None] = mapped_column(String(256), nullable=True)
     summary_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # Which sharing-disclosure copy the patient answered (the LLM consent's
     # Art. 7 record, applied to sharing).
     disclosure: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Voice journaling (2026-09-29, docs/plans/voice-plan.md): patient-toggled grant
+    # Voice sharing uses a patient-controlled grant
     # letting THIS therapist fetch kept voice recordings. Default false —
     # text insights flow under the existing scope, voice is a separate,
     # louder disclosure (tone is the most identifying PHI in the system).
@@ -516,14 +411,9 @@ class ConsentEvent(Base):
 
 
 class Measure(Base):
-    """A patient-recorded wellbeing measure (2026-09-19, MBC module): one
-    opaque AES-GCM blob per completed questionnaire — e.g. a PHQ-9 the
-    patient filled in the app. Same opacity contract as entries: the
-    server stores ciphertext it cannot read; the PATIENT's client encrypts
-    under the data key with AAD ("measure", user_id, client_measure_id),
-    and the therapist portal decrypts with the per-consent unwrapped data
-    key. The app never interprets a score — interpretation belongs to the
-    clinician the patient chose to share with."""
+    """Store a completed patient questionnaire as opaque ciphertext with its calendar
+    date and receipt metadata.
+    """
 
     __tablename__ = "measures"
     __table_args__ = (
@@ -578,10 +468,6 @@ class TherapistNote(Base):
     __tablename__ = "therapist_notes"
     __table_args__ = (
         UniqueConstraint("therapist_id", "client_note_id", name="uq_notes_therapist_client"),
-        # 2026-09-21 audit B-6: the (therapist_id, user_id) index was a
-        # strict prefix of ix_notes_therapist_patient_created and served
-        # zero queries — every notes read orders by created_at. Dropped;
-        # only the covering index remains.
         Index(
             "ix_notes_therapist_patient_created",
             "therapist_id",
@@ -602,24 +488,13 @@ class TherapistNote(Base):
     migration_source_blob: Mapped[bytes | None] = mapped_column(
         LargeBinary, nullable=True, deferred=True
     )
-    # Pattern pid ("temporal:work", "mood_shift:", …) or NULL for a general
-    # patient note. Pids survive recomputes; a semantic fork (~2) retires the
-    # old pid and the note stays attached to the retired one.
-    # Privacy posture (audit L-30, documented trade-off): this is the one
-    # analysis-derived plaintext the server holds beyond the core clear-
-    # metadata set — a pid reveals that a note concerns a coarse pattern
-    # topic (never note text; text/timestamps live in the ciphertext blob).
-    # Disclosed in README "Metadata the server does hold" and the DPIA.
+    # A null pattern ID identifies a general note. A stored ID preserves the original
+    # pattern association across future recomputes.
     pattern_pid: Mapped[str | None] = mapped_column(String(200), nullable=True)
     blob: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    # 2026-09-26 audit item 15: optimistic-concurrency version for clinical
-    # notes. 1 on create, +1 on every changing PATCH. Clients echo the
-    # version they based their edit on (base_version); a mismatch is a 409
-    # version_conflict, never a silent last-write-wins overwrite. The
-    # server_default keeps a fresh create_all schema and an upgraded schema
-    # defining the same column (the L-33 parity rule).
+    # Require the version the editor read before replacing a note.
     version: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=1, server_default=text("1")
     )
@@ -627,7 +502,7 @@ class TherapistNote(Base):
 
 class AudioAttachment(Base):
     """One KEPT voice recording for an entry, stored as opaque client-side
-    ciphertext (docs/plans/voice-plan.md, 2026-09-29).
+    ciphertext.
 
     The patient's client encrypts the audio with the SAME data key as the
     entry, AAD-bound to ("audio", user_id, client_entry_id, 1); the server
@@ -705,12 +580,7 @@ class AudioInventoryCursor(Base):
 
 
 class TherapistNoteRevision(Base):
-    """One superseded revision of a therapist note (Phase 3, 2026-09-21 —
-    the clinic-readiness "note edit history"). Written when an update
-    CHANGES the blob; the live row remains the current note. Ciphertext
-    under the SAME note AAD (client_note_id is stable across revisions),
-    therapist-private by construction like the note itself. Revisions die
-    with their note (CASCADE) and with the therapist's account."""
+    """Preserve the ciphertext and supersession time for one historical note revision."""
 
     __tablename__ = "therapist_note_revisions"
     __table_args__ = (
@@ -727,32 +597,8 @@ class TherapistNoteRevision(Base):
 
 
 class AccessLog(Base):
-    """Who touched whose shared data, when. Clinically expected metadata:
-    the therapist-facing reads are auditable even though their CONTENT is
-    invisible to the server. actor_id/user_id are plain strings, NOT FKs —
-    the audit trail must outlive the account rows it describes (a patient
-    deleting their account does not erase the fact that a therapist read
-    their patterns last week).
-
-    2026-09-26 audit item 16: forward hash chain for tamper evidence. The
-    chain scope is ONE PATIENT (user_id): each new row's prev_hash is the
-    entry_hash of that patient's previous row and entry_hash = SHA-256 over
-    (prev_hash, actor_id, user_id, action, occurred_at, actor_role) in the
-    current versioned canonical encoding — see app/api/_audit.py for the
-    one implementation both writers and verification use. Scope rationale: the patient's access
-    trail is the compliance artifact that must survive every other row's
-    deletion (accounts cascade away; audit rows deliberately do not), and a
-    per-patient chain keeps verification a single patient-scoped walk — an
-    actor deleting THEIR account can never break a patient's chain, and a
-    compromised database cannot rewrite one patient's history without
-    recomputing every later hash in that same chain. chain_seq is the
-    per-patient insertion order assigned by the append helper; a retention
-    sweep may prune the OLDEST rows only after full verification and after
-    advancing the HMAC-sealed retained-prefix anchor.
-
-    New rows are appended exclusively through api._audit.append_access_log
-    (every historical insert site routes through it);
-    the columns below are otherwise write-once.
+    """Record who performed an account or patient-data action and when. Chain metadata
+    authenticates the recorded history.
     """
 
     __tablename__ = "access_log"
@@ -777,11 +623,7 @@ class AccessLog(Base):
     # "user" | "therapist" — who performed the action.
     actor_role: Mapped[str] = mapped_column(String(16))
     user_id: Mapped[str] = mapped_column(String(32))  # the patient whose data it concerns
-    # "grant" | "revoke" | "read_insights" | "read_entries" | "read_notes" |
-    # "write_note" | "update_note" | "delete_note" | "read_measures" |
-    # "delete_measure" | "list_patients" (one row per listed patient, audit
-    # fix H-14) | self-lifecycle actions (wrap_key_rotate,
-    # credential_rotated, account_deleted, totp_*, ...)
+    # The action records what the actor did without storing clinical content.
     action: Mapped[str] = mapped_column(String(32))
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # Forward chain (item 16). prev_hash is the previous row's entry_hash
@@ -791,14 +633,8 @@ class AccessLog(Base):
     chain_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("1"))
     prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     entry_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Independent-audit 2026-09-27: keyed seal (HMAC-SHA256 over
-    # user_id:chain_seq:entry_hash under a secret held OUTSIDE the
-    # database). entry_hash alone is over public fields, so an attacker
-    # with arbitrary DB write access could rewrite a whole trail and
-    # recompute every link — the MAC makes that rewrite forgeable only
-    # with the server's key. Rows written before the column existed keep
-    # NULL (link-verified legacy; verification counts them honestly) —
-    # they age out through retention like every pre-chain row.
+    # The MAC authenticates this patient's chain position and entry hash under a key held
+    # outside the database.
     entry_mac: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Version of the out-of-database HMAC key that sealed this row.  Old
     # versions stay verifiable through the configured audit key ring while
@@ -887,16 +723,8 @@ class AuditSweepCursor(Base):
 
 
 class TokenRevocation(Base):
-    """Durable single-token logout record (independent audit 2026-09-27).
-
-    The jti revocation used to live ONLY in the process-local store: a
-    deploy or crash emptied it and every logged-out bearer resurrected
-    until its own exp (up to 24h) — the exact token-theft scenario logout
-    exists for. Logout now writes the jti here in the same lifecycle
-    transaction, boot re-hydrates the in-memory cache from this table,
-    and the daily sweep prunes rows whose tokens have expired. jti is a
-    random 128-bit hex string (32 chars); no FK on purpose — a revocation
-    must outlive any account row churn it describes.
+    """Persist a bearer token's revocation until expiration so logout survives a process
+    restart.
     """
 
     __tablename__ = "token_revocation"
@@ -913,21 +741,8 @@ class TokenRevocation(Base):
 
 
 class RekeyJournal(Base):
-    """Resumable progress record for POST /processing/rekey (2026-09-26
-    audit item 11).
-
-    The rekey used to hold ONE transaction across every batch's CPU work;
-    it now commits each batch in a short transaction and journals the
-    cursor here, atomically with the batch's blob rewrites. A rekey that
-    dies mid-way (process crash, DB failure) leaves a partially rotated
-    account plus this row. 2026-09-28 audit H-1: the retry RE-WALKS the
-    whole corpus (entry ids are random hex, so a stored cursor cannot
-    bound rows written after the interrupted run); rows already under the
-    NEW key are authenticated with it and skipped (the loop's
-    idempotency rule), and the stage/cursor/counters below are per-run
-    observability, never resume input. The row is deleted in the same
-    transaction that bumps the collection revisions at completion, so its
-    presence always means "an interrupted rotation is resumable".
+    """Record durable progress and credential bindings for a resumable data-key
+    rotation.
     """
 
     __tablename__ = "rekey_journal"

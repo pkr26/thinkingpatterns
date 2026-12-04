@@ -38,10 +38,7 @@ SUPPORTED_SCRYPT_COSTS = (2**15, 2**16, 2**17, 2**18)
 # expires keeps a data key usable in memory; a day-long rate window
 # misleads Retry-After and makes the counter's eviction useless.
 MAX_TOKEN_TTL_SECONDS = 30 * 86_400  # 30 days
-# 5 minutes — the mobile consent copy promises "held in memory for up to 5
-# minutes, then destroyed", so the operator-tunable ceiling must match it
-# (the 2026-09-16 audit found a 3600s ceiling silently contradicting the
-# promise an abandoned session could sit on the key for an hour).
+# Keep the maximum key lifetime within the five minutes stated in the consent disclosure.
 MAX_PROCESSING_SESSION_TTL = 300
 MAX_RATE_WINDOW_SECONDS = 3_600  # 1 hour per window
 MAX_RATE_LIMIT = 100_000  # hits per window
@@ -50,30 +47,15 @@ MAX_RATE_LIMIT = 100_000  # hits per window
 # complete read too: otherwise a chunked slowloris can keep a request task
 # alive forever one byte at a time.
 MAX_BODY_READ_TIMEOUT_SECONDS = 120
-# 2026-09-21 audit A-8: upper bounds for the knobs whose misconfiguration
-# is visible only as resource exhaustion (a typo or unit mistake must not
-# boot). Each ceiling is far above the default (30x+) so real deployments
-# keep every headroom they could legitimately want.
+# Bound settings that can otherwise exhaust memory or make analysis windows impractically
+# large.
 MAX_UNLOCK_THRESHOLD_DAYS = 3_650  # 10 years max baseline (default 30)
 MAX_ENTRIES_PER_USER = 1_000_000  # 100x the 10k default storage quota
 MAX_USER_BLOB_BYTES = 8 * 1024 * 1024 * 1024  # 8 GiB (32x the 256 MiB quota)
 MAX_DB_POOL_TIMEOUT = 600  # seconds waiting for a pooled connection
-# 2026-09-26 audit (LOW, batch item f): max_body_bytes had only the shared
-# >=1024 floor — a typo'd env value of many GiB would boot and buffer
-# attacker-sized bodies at the ASGI edge. The ceiling sits above the whole
-# request-budget chain (analysis_blob_budget's own 64 MiB A-8 cap and the
-# base64-inflated entry bodies it must fit), so real deployments keep
-# every headroom they could legitimately want while a unit mistake fails
-# fast at boot like the other A-8 bounds.
 MAX_BODY_BYTES = 64 * 1024 * 1024
-# 2026-09-26 audit item 9: HardeningMiddleware buffers up to one COMPLETE
-# request body per in-flight request, so the edge's worst-case buffer memory
-# is max_body_bytes × the server's concurrent-request ceiling. That product
-# must be budgeted at boot, not discovered as an OOM under a body-size
-# flood: refuse the combination when it exceeds this documented budget.
-# 512 MiB: comfortable headroom over the default (2 MiB × 100 concurrent
-# requests = ~200 MiB, matching the Docker entrypoint's
-# --limit-concurrency 100) while sitting below a typical 1 GiB container.
+# The edge can hold one complete body per in-flight request. Bound the product of body size
+# and concurrency.
 MAX_BODY_BUFFER_BUDGET_BYTES = 512 * 1024 * 1024
 
 
@@ -105,26 +87,12 @@ def _float_env(name: str, default: float) -> float:
 
 
 def _secret_env(name: str, default: str = "") -> str:
-    """Resolve a secret from the env, or from a mounted secret FILE.
-
-    2026-09-26 infra audit: container environment variables are readable
-    through `docker inspect` by anyone with host docker access, so the
-    deployment contract moves secrets to compose `secrets:` file mounts
-    (the same posture the metrics bearer token already had via
-    bearer_token_file). Resolution order: the env var itself (kept as the
-    development/dev-overlay path), else ``<NAME>_FILE`` — the file's
-    content, with surrounding whitespace stripped (secret files
-    conventionally end in exactly one newline). A named file that cannot
-    be read is a hard boot error, never a silent fallback to the default:
-    a half-mounted secret must fail closed like every other config typo.
-    An empty/whitespace-only file resolves to "" (treated as unset),
-    matching the empty-env-var semantics.
+    """Load a secret from its environment variable or mounted file using consistent
+    whitespace normalization.
     """
     raw = os.getenv(name, "")
-    # Independent audit 2026-09-27: the env branch is stripped too, matching
-    # the file branch — a secret that resolves differently by source was a
-    # configuration trap (the same value pasted into a file worked, into an
-    # env var with a trailing newline broke).
+    # Normalize surrounding whitespace consistently for environment variables and mounted
+    # files.
     raw = raw.strip()
     if raw:
         return raw
@@ -142,14 +110,8 @@ def _secret_env(name: str, default: str = "") -> str:
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
-    """Parse a bool env var; empty means default, garbage is a hard error.
-
-    2026-09-26 audit item 4: an unrecognized value ("ture", "y") used to
-    silently map to False — a typo'd MINDPATTERN_TRUST_PROXY_HEADERS=true
-    booted with proxy trust OFF, quietly keying all rate limits on the
-    proxy's address. Like _int_env, invalid input now refuses to start:
-    the fail-closed direction for a typo'd ON flag would otherwise be a
-    silent security-relevant behavior change the operator never asked for.
+    """Parse a boolean environment setting. Empty values use the default and
+    unrecognized values fail configuration.
     """
     raw = os.getenv(name, "").strip().lower()
     if not raw:
@@ -162,10 +124,8 @@ def _bool_env(name: str, default: bool = False) -> bool:
 
 
 def _optional_bool_env(name: str) -> bool | None:
-    """A boolean that distinguishes an absent setting from an explicit off.
-
-    Same fail-closed parsing as _bool_env (audit item 4): garbage refuses
-    to boot rather than silently meaning "off".
+    """Return an optional boolean environment setting, rejecting unrecognized nonempty
+    values.
     """
     raw = os.getenv(name, "").strip().lower()
     if not raw:
@@ -255,24 +215,13 @@ class Settings:
     # Fail closed: production is the DEFAULT. Development (dev secret,
     # SQLite, /docs) requires an explicit MINDPATTERN_ENV=development opt-in.
     environment: str = "production"
-    # repr=False on every credential-bearing field (L-13, 2026-09-20): a
-    # generated repr(Settings) must never embed the token secret, the DB
-    # URL's password component, the metrics bearer, the LLM API key, or the
-    # therapist enrollment token. Today nothing logs that repr — this keeps
-    # the first casual ``logger.info(settings)`` harmless.
+    # Exclude credentials and credential-bearing URLs from the generated Settings
+    # representation.
     database_url: str = field(default="sqlite+aiosqlite:///./mindpattern.db", repr=False)
 
     token_secret: str = field(default=DEFAULT_INSECURE_SECRET, repr=False)
-    # 2026-09-26 remediation — purpose-split secrets. Resolution order for
-    # each specific secret (see the properties below): the specific env
-    # var, else the legacy token secret in DEVELOPMENT ONLY. Every split
-    # secret is mandatory outside development; this prevents a missing
-    # secret mount from silently collapsing independent trust boundaries.
-    # The development fallback keeps historical local databases usable.
-    # Resolution is LIVE (properties over fields) on purpose: tests and
-    # tooling legitimately mutate ``token_secret`` after construction,
-    # and a snapshot taken in __post_init__ would silently split the
-    # secrets from the secret they were derived from.
+    # Development can derive purpose-specific secrets from the legacy token secret.
+    # Production requires explicit secrets.
     auth_token_secret_explicit: str = field(default="", repr=False)
     totp_wrap_secret_explicit: str = field(default="", repr=False)
     totp_wrap_previous_secret: str = field(default="", repr=False)
@@ -302,13 +251,8 @@ class Settings:
         secret invalidates EVEN WHEN an operator copies the same bytes."""
         return 2 if self.auth_token_secret_explicit.strip() else 1
 
-    # Independent audit 2026-09-27: keyed seal for the access-log chain.
-    # The link hashes are SHA-256 over public fields, so a DB-write attacker
-    # could recompute them; the MAC key must live OUTSIDE the database.
-    # Explicit MINDPATTERN_AUDIT_MAC_SECRET (env or _FILE) is mandatory
-    # outside development.  A versioned historical key ring permits a
-    # deliberate rotation without invalidating old audit rows; development
-    # retains the deterministic HKDF fallback for local compatibility.
+    # Keep the audit-chain MAC key outside the database so database access alone cannot
+    # forge an authenticated link.
     audit_mac_secret_explicit: str = field(default="", repr=False)
     audit_mac_key_version: int = 1
     # Comma/newline/space-separated ``version:64-hex-key`` entries.  This is
@@ -367,13 +311,8 @@ class Settings:
             raise RuntimeError("audit MAC key versions must use distinct secrets")
         return ring
 
-    # Independent audit 2026-09-27: append-only journal anchoring the audit
-    # chain's TAIL. A forward hash chain cannot detect deletion of its
-    # newest rows; when this path is set (a volume-mounted file), every
-    # committed audit append also writes a line here and verification flags
-    # a journal that is AHEAD of the database head as tail truncation.
-    # Empty is permitted only for development compatibility; every
-    # non-development deployment must configure a durable writable target.
+    # The independent journal anchors the tail of each chain so verification can detect
+    # deleted newest rows.
     audit_journal_path: str = ""
 
     # The default server-side scrypt factor uses about 128 MiB per hash.
@@ -389,12 +328,8 @@ class Settings:
         legacy_cost = self.scrypt_n if self.scrypt_legacy_n is None else self.scrypt_legacy_n
         return tuple(sorted({self.scrypt_n, legacy_cost, *self.scrypt_previous_ns}))
 
-    # 2026-09-21 audit C-6: decoy salts for unknown usernames derive from
-    # the token secret by default, so rotating MINDPATTERN_TOKEN_SECRET
-    # changes every decoy salt — a longitudinal observer could distinguish
-    # "unknown user" responses across the rotation boundary. Set a
-    # dedicated secret to decouple the two lifecycles. Empty derives from
-    # token_secret only in development; non-development startup rejects it.
+    # A separate decoy secret keeps unknown-user salts stable across token-secret
+    # rotations.
     decoy_secret: str = field(default="", repr=False)
     token_ttl_seconds: int = 86_400
 
@@ -403,21 +338,10 @@ class Settings:
 
     auth_rate_limit: int = 10
     auth_rate_window: int = 60
-    # Per-USERNAME second-factor failure budget (2026-09-26 pentest D-4).
-    # Distinct from auth_rate_limit on purpose: the per-IP bucket cannot
-    # see distributed TOTP guessing, and this keyed bucket (reachable only
-    # with a valid verifier, so no lockout oracle for unauthenticated
-    # spray) must stay independently observable and configurable.
+    # Begin counting second-factor failures only after a valid password proof.
     totp_failure_limit: int = 10
-    # Per-USERNAME wrong-verifier budget across ALL verifier-gated
-    # endpoints at once (pentest I-2, 2026-09-29). Thirteen endpoints
-    # accept the password re-auth, each with its own per-IP bucket, so a
-    # stolen bearer used to buy ~13 x auth_rate_limit scrypt runs per
-    # minute from one IP. This keyed bucket (reachable only past a valid
-    # bearer — no anonymous lockout oracle) counts only ACTUAL failures,
-    # so a legitimate user's rare typo costs nothing until the aggregate
-    # wall. 30/min: generous for human re-auth, 4x tighter than the
-    # fan-out it closes.
+    # Use one per-account verifier budget across the endpoints that accept a password
+    # proof.
     verifier_failure_limit: int = 30
     entries_rate_limit: int = 120
     entries_rate_window: int = 60
@@ -430,11 +354,8 @@ class Settings:
     # bucket instead of riding the 300/min read bucket.
     export_rate_limit: int = 5
     export_rate_window: int = 60
-    # Ops endpoints (2026-09-20 audit fix L-2): /readyz opens a pooled DB
-    # session and runs two queries per hit. Unthrottled, an unauthenticated
-    # flood bypasses every API bucket and competes for the same pool as real
-    # traffic — one shared, generous bucket for /healthz + /readyz keeps
-    # load-balancer probes comfortable while bounding the flood.
+    # Limit operational requests that compete for the same database pool as application
+    # traffic.
     ops_rate_limit: int = 240
     ops_rate_window: int = 60
     # Therapist/patient access-audit metadata retention. This is metadata,
@@ -444,12 +365,7 @@ class Settings:
     # Whole-request body cap, enforced before the JSON is parsed. Field-level
     # caps in schemas.py bound what is *stored*; this bounds what is *read*.
     max_body_bytes: int = 2 * 1024 * 1024  # 2 MiB
-    # 2026-09-26 audit item 9: the concurrent-request count the edge body
-    # buffer is budgeted against (see MAX_BODY_BUFFER_BUDGET_BYTES). The
-    # default matches the Docker entrypoint's uvicorn --limit-concurrency
-    # 100; raise it ONLY together with the server's own concurrency cap (the
-    # pair is validated at boot: max_body_bytes × body_buffer_concurrency
-    # must stay within the documented memory budget).
+    # Budget concurrent request buffers against the deployment's worker concurrency.
     body_buffer_concurrency: int = 100
     # Total wall-clock budget to receive one request body. This is a total,
     # not an idle, timeout so trickling one byte before every idle deadline
@@ -462,11 +378,8 @@ class Settings:
     # decrypts. The 30-day threshold still counts ALL entry dates (from DB
     # metadata, no decryption needed), so the cap cannot un-lock a phase.
     recompute_entry_limit: int = 2_000
-    # Ciphertext byte budget per recompute, enforced in SQL BEFORE decrypt
-    # (2026-09-17): peak recompute memory is bounded by the ANALYSIS budget,
-    # not by the account's storage quota — a max-quota account can no longer
-    # make the server hold ~quota-sized ciphertext + plaintext + zeroized
-    # copies at once. 8 MiB comfortably covers the 2M-char analysis corpus.
+    # Bound the ciphertext loaded for analysis independently of the account's storage
+    # quota.
     analysis_blob_budget: int = 8 * 1024 * 1024
 
     # Bearer token for GET /metrics. Empty: the endpoint is open in
@@ -480,13 +393,8 @@ class Settings:
     db_pool_size: int = 5
     db_max_overflow: int = 10
     db_pool_timeout: int = 30
-    # Server-side timeouts on every pooled asyncpg connection (2026-09-21
-    # audit B-3): statement_timeout bounds any single query; the
-    # idle-in-transaction timeout is the important one — a transaction
-    # leaked open (bug or crash between statements) used to pin xmin and
-    # block vacuum until an operator noticed. Generous defaults: the
-    # longest legitimate transaction (rekey) pauses between statements
-    # only for per-batch crypto (milliseconds), never minutes.
+    # Bound both query execution and time spent idle in a transaction on pooled PostgreSQL
+    # connections.
     db_statement_timeout_ms: int = 30_000
     db_idle_in_transaction_timeout_ms: int = 300_000
 
@@ -500,7 +408,7 @@ class Settings:
     llm_data_retention: str = ""
     llm_policy_version: str = "v1"
 
-    # --- voice journaling (2026-09-29, docs/plans/voice-plan.md) ------------------------
+    # Voice journaling
     #
     # Fail closed like therapist sharing: production defaults OFF (the
     # whole /audio router 404s until an operator opts in), while
@@ -514,9 +422,7 @@ class Settings:
     stt_url: str = ""
     stt_api_key: str = field(default="", repr=False)
     stt_model: str = "whisper-1"
-    # Wall-clock + per-I/O budget for one upstream transcription call.
-    # Operator-tunable as the plan promised (M8 remediation 2026-09-29):
-    # validated 1..600s at boot, default 120 (covers a cold queue).
+    # Bound the duration of each upstream transcription call.
     stt_timeout_seconds: float = 120.0
     stt_provider_name: str = ""
     stt_data_retention: str = ""
@@ -547,10 +453,7 @@ class Settings:
     # degrades visibly" posture).
     audio_bucket: str = ""
     audio_bucket_region: str = ""
-    # Optional S3-compatible endpoint override (dev MinIO parity, M4
-    # remediation 2026-09-29): when set, boto3 targets it with
-    # path-style addressing instead of resolving the bucket against
-    # real AWS. Production deployments leave it empty.
+    # A custom S3 endpoint uses path-style addressing for compatible object stores.
     audio_s3_endpoint: str = ""
     audio_aws_access_key_id: str = field(default="", repr=False)
     audio_aws_secret_access_key: str = field(default="", repr=False)
@@ -585,13 +488,8 @@ class Settings:
                 network = ip_network(value.strip(), strict=False)
             except ValueError as exc:
                 raise RuntimeError(f"trusted_proxy_ips contains invalid IP/CIDR {value!r}") from exc
-            # 2026-09-19 pen-test round: trust-the-world entries boot cleanly
-            # and fail SILENTLY — every XFF chain entry lands inside the
-            # trusted set, the rightmost-untrusted walk finds nothing, and
-            # rate limiting collapses to ONE global bucket keyed on the
-            # proxy's address (ten requests a minute from anyone then 429s
-            # auth for the whole deployment, with the misconfig warning
-            # suppressed because the header is nominally "trusted").
+            # A catch-all trusted proxy network would hide the client address on every
+            # request.
             if network.prefixlen == 0:
                 raise RuntimeError(
                     f"trusted_proxy_ips entry {value!r} matches every address; "
@@ -660,10 +558,6 @@ class Settings:
             ):
                 if explicit.strip() and len(explicit.strip()) < 32:
                     raise RuntimeError(f"{name} must be at least 32 characters")
-            # 2026-09-28 deep audit: the metrics bearer token gates /metrics
-            # in production and previously booted with any value (a 1-char
-            # token met the same brute-force analysis as a 3-char signing
-            # secret). Same floor as every other credential-bearing setting.
             if self.metrics_token.strip() and len(self.metrics_token.strip()) < 32:
                 raise RuntimeError(
                     "MINDPATTERN_METRICS_TOKEN must be at least 32 characters "
@@ -745,8 +639,6 @@ class Settings:
             )
         if self.token_ttl_seconds > MAX_TOKEN_TTL_SECONDS:
             raise RuntimeError(f"token_ttl_seconds must be <= {MAX_TOKEN_TTL_SECONDS}")
-        # C-6 (2026-09-21): a set decoy secret must meet the same bar as
-        # the token secret — it feeds a password-derivation decoy path.
         if self.decoy_secret.strip() and len(self.decoy_secret.strip()) < 32:
             raise RuntimeError("MINDPATTERN_DECOY_SECRET must be at least 32 characters")
         if self.processing_session_ttl > MAX_PROCESSING_SESSION_TTL:
@@ -821,34 +713,20 @@ class Settings:
         # ciphertext is already 8x the 2M-char text analysis budget.
         if self.analysis_blob_budget > 64 * 1024 * 1024:
             raise RuntimeError("analysis_blob_budget must be <= 64 MiB")
-        # 2026-09-21 audit A-8: a budget smaller than one request body can
-        # never load even the newest entry — the analysis would run on an
-        # empty corpus and silently overwrite stored patterns (the
-        # recompute path now refuses that at runtime with 413, but the
-        # config should fail fast at boot). No stored blob can exceed
-        # max_body_bytes (an entry body carries the blob's own base64), so
-        # this floor guarantees the budget always fits at least one entry.
+        # At least one maximum-size entry must fit in the analysis budget.
         if self.analysis_blob_budget < self.max_body_bytes:
             raise RuntimeError(
                 "analysis_blob_budget must be >= max_body_bytes "
                 "(the budget must fit at least one max-size entry)"
             )
-        # 2026-09-21 audit A-8: upper bounds — see the MAX_* constants
-        # above for the per-knob rationale.
         if self.unlock_threshold_days > MAX_UNLOCK_THRESHOLD_DAYS:
             raise RuntimeError(f"unlock_threshold_days must be <= {MAX_UNLOCK_THRESHOLD_DAYS}")
         if self.max_entries_per_user > MAX_ENTRIES_PER_USER:
             raise RuntimeError(f"max_entries_per_user must be <= {MAX_ENTRIES_PER_USER}")
         if self.max_user_blob_bytes > MAX_USER_BLOB_BYTES:
             raise RuntimeError("max_user_blob_bytes must be <= 8 GiB")
-        # 2026-09-26 audit (LOW, batch item f): explicit ceiling — see the
-        # MAX_BODY_BYTES constant above (A-8-style fail-fast bound).
         if self.max_body_bytes > MAX_BODY_BYTES:
             raise RuntimeError(f"max_body_bytes must be <= {MAX_BODY_BYTES}")
-        # Independent audit 2026-09-27: the audit-chain MAC secret must be
-        # usable key material — 32 bytes hex (64 chars). A typo'd value
-        # would otherwise explode later inside create_app with an opaque
-        # traceback instead of a named boot error.
         if not 1 <= self.audit_mac_key_version <= 2**31 - 1:
             raise RuntimeError("MINDPATTERN_AUDIT_MAC_KEY_VERSION must be between 1 and 2147483647")
         explicit_mac = self.audit_mac_secret_explicit.strip()
@@ -862,13 +740,7 @@ class Settings:
         # keys remain configured until retention has eliminated every row
         # and state sealed by that version.
         self.audit_mac_keyring
-        # 2026-09-26 audit item 9: the edge buffers one complete body per
-        # in-flight request, so the deployment's worst-case buffer memory is
-        # this product. Refuse the combination up front with the arithmetic
-        # in the message — an operator raising either knob alone must see
-        # exactly which budget they blew. VOICE_PLAN (2026-09-29): /audio
-        # routes carry their own larger cap, so the budget is judged on the
-        # LARGER of the two caps (a body flood will aim at the audio route).
+        # Bound total body-buffer memory at the configured concurrency.
         if not 1 <= self.body_buffer_concurrency <= 100_000:
             raise RuntimeError("body_buffer_concurrency must be between 1 and 100000")
         worst_case_body_bytes = max(self.max_body_bytes, self.audio_max_body_bytes)
@@ -883,9 +755,6 @@ class Settings:
             )
         if self.db_pool_timeout > MAX_DB_POOL_TIMEOUT:
             raise RuntimeError(f"db_pool_timeout must be <= {MAX_DB_POOL_TIMEOUT}")
-        # 2026-09-21 audit B-3: sub-second server timeouts are a self-DoS
-        # (every ordinary query would race its own clock); the ceilings
-        # keep a typo from disabling them outright.
         for name, ceiling in (
             ("db_statement_timeout_ms", 600_000),
             ("db_idle_in_transaction_timeout_ms", 3_600_000),
@@ -893,12 +762,7 @@ class Settings:
             value = getattr(self, name)
             if not 1_000 <= value <= ceiling:
                 raise RuntimeError(f"{name} must be between 1000 and {ceiling}")
-        # Retention gets an explicit two-sided bound (M-29, 2026-09-20):
-        # 0 or negative would prune the ENTIRE therapist access-audit table
-        # on the first startup sweep — the audit trail is a compliance
-        # artifact, not a tuning knob with a floor of "any int". The
-        # 10-year ceiling bounds the un-prunable worst case against the
-        # documented 730-day default.
+        # Positive retention protects the audit history from immediate pruning.
         if not 1 <= self.access_log_retention_days <= 3_650:
             raise RuntimeError("access_log_retention_days must be between 1 and 3650")
         if self.environment != "development":
@@ -974,7 +838,7 @@ class Settings:
             raise RuntimeError("llm_provider_name must be at most 120 characters")
         if len(self.llm_data_retention.strip()) > 500:
             raise RuntimeError("llm_data_retention must be at most 500 characters")
-        # --- voice journaling validation (docs/plans/voice-plan.md, 2026-09-29) ---------
+        # Voice provider configuration
         if self.stt_url.strip():
             # Recorded audio is POSTed to this endpoint, so it gets exactly
             # the llm_url transport discipline: https-only outside an exact
@@ -1075,9 +939,6 @@ class Settings:
             totp_wrap_secret_explicit=_secret_env("MINDPATTERN_TOTP_WRAP_SECRET"),
             totp_wrap_previous_secret=_secret_env("MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET"),
             pairing_secret_explicit=_secret_env("MINDPATTERN_PAIRING_SECRET"),
-            # Independent audit 2026-09-27: same file-mount resolution as
-            # every other secret — the metrics bearer token was the last
-            # one still readable via `docker inspect` env.
             metrics_token=_secret_env("MINDPATTERN_METRICS_TOKEN"),
             audit_mac_secret_explicit=_secret_env("MINDPATTERN_AUDIT_MAC_SECRET"),
             audit_mac_key_version=_int_env("MINDPATTERN_AUDIT_MAC_KEY_VERSION", 1),
@@ -1122,17 +983,11 @@ class Settings:
             ops_rate_window=_int_env("MINDPATTERN_OPS_RATE_WINDOW", 60),
             access_log_retention_days=_int_env("MINDPATTERN_ACCESS_LOG_RETENTION_DAYS", 730),
             llm_url=os.getenv("MINDPATTERN_LLM_URL", ""),
-            # 2026-09-28 deep audit: file-mount resolution like every other
-            # credential-bearing secret — these two were the last still
-            # plain-env-only, readable via `docker inspect` despite the
-            # comment above claiming the class was closed.
             llm_api_key=_secret_env("MINDPATTERN_LLM_API_KEY"),
             llm_model=os.getenv("MINDPATTERN_LLM_MODEL", "gpt-4o-mini"),
             llm_provider_name=os.getenv("MINDPATTERN_LLM_PROVIDER_NAME", ""),
             llm_data_retention=os.getenv("MINDPATTERN_LLM_DATA_RETENTION", ""),
             llm_policy_version=os.getenv("MINDPATTERN_LLM_POLICY_VERSION", "v1"),
-            # Voice journaling (docs/plans/voice-plan.md): same secret-file resolution
-            # as every other credential-bearing setting.
             audio_enabled=_optional_bool_env("MINDPATTERN_AUDIO_ENABLED"),
             stt_url=os.getenv("MINDPATTERN_STT_URL", "").strip(),
             stt_api_key=_secret_env("MINDPATTERN_STT_API_KEY"),

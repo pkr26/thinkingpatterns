@@ -26,13 +26,9 @@ CALM = "Long walk by the river, felt calm and grateful. Cooked, ate well, slept 
 
 
 async def seed_corpus(client, emu, days: int) -> None:
-    """Calm days with work-anxiety on every Sunday PLUS a weekday-
-    independent scatter (every 5th day) of work days. 2026-09-26 item 1:
-    the within-person weekday deconfounding absorbs a Sunday-ONLY contrast
-    (the whole effect WAS the weekly cycle), so mood_correlation needs
-    same-weekday contrast — the scattered work days provide it on every
-    weekday — while Sunday stays the dominant concentration for the
-    temporal card (10/10 Sundays vs a ~1-in-5 weekday base rate)."""
+    """Generate a calm journal with work anxiety on Sundays and every fifth day to separate
+    weekday and theme effects.
+    """
     # Age the account to match the corpus: the server (correctly) refuses
     # entries that predate the account, so a synthetic N-day history needs
     # an N-day-old account.
@@ -54,13 +50,7 @@ async def test_full_pipeline_unlocks_at_threshold(client, monkeypatch):
     # within-weekday contrast for mood_correlation.
     await seed_corpus(client, emu, days=70)
 
-    # The first recompute runs two days back (2026-09-20 L-1: the calendar
-    # is the shared UTC anchor — patch _utc_today itself) so the fixture
-    # can then add >= 2 fresh REAL-DAY work entries (2026-09-26 item 5: a
-    # single new evidence day is a clustered mention, not replication).
-    # Working two days back also makes the fixture weekday-independent:
-    # the fresh days TODAY-1/TODAY always postdate the first
-    # qualification, whatever weekday TODAY is.
+    # Start two days before the shared UTC test date.
     monkeypatch.setattr("app.api.insights._utc_today", lambda: date.today() - timedelta(days=2))
     session_token = await emu.open_processing_session(client)
     recompute = await client.post(

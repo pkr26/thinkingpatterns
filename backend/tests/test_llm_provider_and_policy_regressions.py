@@ -32,8 +32,7 @@ def test_processing_policy_fingerprint_is_frozen():
 
 
 def test_processing_policy_url_canonicalization():
-    """L-20: trailing whitespace and slash are the same provider — one
-    fingerprint, never two; a different model is a different policy."""
+    """Equivalent provider URLs share a fingerprint. A model change must still change it."""
     base = llm.processing_policy_fingerprint(_llm_settings())
     same = _llm_settings()
     same.llm_url = "  https://llm.example.com/v1  "

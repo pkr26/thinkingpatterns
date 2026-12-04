@@ -84,17 +84,21 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   const [wroteToday, setWroteToday] = useState(false);
   /** The explicit mood check-in pick, or null (never required to save). */
   const [selectedMood, setSelectedMood] = useState<number | null>(null);
-  /** Optional energy pick (2026-09-17): mood and energy are different
-   *  axes; never required, cleared with the check-in after each save. */
+  /**
+   * Optional energy pick: mood and energy are different axes; never required, cleared with the
+   * check-in after each save.
+   */
   const [selectedEnergy, setSelectedEnergy] = useState<number | null>(null);
   /** Optional sleep-quality rating 1..5 and activity tags (payload v2). */
   const [sleepQuality, setSleepQuality] = useState<number | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  /** The check-in disclosure: collapsed by default (2026-09-19) — the four
-   *  optional sections are opt-in screen real estate, never a toll every
-   *  write pays. Expansion is view state only; picks survive collapse. */
+  /**
+   * The check-in disclosure: collapsed by default — the four optional sections are opt-in screen
+   * real estate, never a toll every write pays. Expansion is view state only; picks survive
+   * collapse.
+   */
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // --- voice session (VOICE_PLAN 2026-09-29) --------------------------------
+  // Voice session
   interface VoiceSession {
     language: string | null;
     languageRaw: string;
@@ -164,8 +168,10 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   /** Current writing streak from the device-local mood log; hidden at 0
    *  (no guilt — a streak you don't have is not a debt). */
   const [streak, setStreak] = useState(0);
-  /** The one-time threshold-crossing card (2026-09-19): the day the
-   *  30-day ask completes finally announces itself. */
+  /**
+   * The one-time threshold-crossing card: the day the 30-day ask completes finally announces
+   * itself.
+   */
   const [patternsReady, setPatternsReady] = useState(false);
   /** Rotating gentle starters for blank-page days (never required). */
   const locale = useLocale();
@@ -194,17 +200,14 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
   const [draftChoice, setDraftChoice] = useState<LoadedJournalDraft | null>(null);
   const [ramDraftChoice, setRamDraftChoice] = useState<JournalDraft | null>(null);
   const voiceRef = useRef(voice); voiceRef.current = voice;
-  // 2026-09-26 audit LOW: set synchronously in the save SUCCESS path. A
-  // save that resolves and an unmount in the same tick used to re-stash the
-  // just-saved text as a draft (textRef updates only on the post-render
-  // effect, so the cleanup still saw the saved words) — the draft then
-  // resurrected on the next mount and a re-save minted a fresh
-  // clientEntryId the server's dedupe could never catch. Cleared again the
-  // moment the user types (a NEW draft must keep the stash guarantee).
+  // Set synchronously in the save SUCCESS path. A save that resolves and an unmount in the same
+  // tick used to re-stash the just-saved text as a draft (textRef updates only on the post-render
+  // effect, so the cleanup still saw the saved words) — the draft then resurrected on the next
+  // mount and a re-save minted a fresh clientEntryId the server's dedupe could never catch. Cleared
+  // again the moment the user types (a NEW draft must keep the stash guarantee).
   const justSavedRef = useRef(false);
-  // Set by the mount effect's cleanup: the save flow consults it in its
-  // finally to honor the draft guarantee when an in-flight save dies
-  // after the screen already unmounted (audit L-56).
+  // Set by the mount effect's cleanup: the save flow consults it in its finally to honor the draft
+  // guarantee when an in-flight save dies after the screen already unmounted.
   const unmountedRef = useRef(false);
   const editorLifetime = useRef(0);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -424,14 +427,12 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       focusSub?.();
       unmountedRef.current = true;
       if (statusTimer.current) clearTimeout(statusTimer.current);
-      // THE draft guarantee: any non-empty text on unmount — background
-      // lock, navigation, session expiry — is stashed for this account.
-      // EXCEPT while a save is in flight (2026-09-20 audit L-56): the
-      // in-flight save owns the text now — stashing here meant the
-      // completed save ALSO restored as a draft, and re-saving it minted
-      // a fresh clientEntryId the server's dedupe could never catch. The
-      // save flow itself stashes in its finally if the entry never
-      // landed (sync failed AND queueing failed after the unmount).
+      // THE draft guarantee: any non-empty text on unmount — background lock, navigation, session
+      // expiry — is stashed for this account. EXCEPT while a save is in flight: the in-flight save
+      // owns the text now — stashing here meant the completed save ALSO restored as a draft, and
+      // re-saving it minted a fresh clientEntryId the server's dedupe could never catch. The save
+      // flow itself stashes in its finally if the entry never landed (sync failed AND queueing
+      // failed after the unmount).
       const draft = textRef.current;
       const owner = userIdRef.current;
       const snapshot = savingEditor.current;
@@ -440,10 +441,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       const hasEditorData = draft.trim() !== "" || editor.mood !== null || editor.energy !== null || editor.sleep !== null || editor.tags.length > 0;
       if (owner && hasEditorData && (!savingRef.current || newerThanSave) && !justSavedRef.current) stashDraft(owner, draft, editor, draftScopeRef.current?.origin);
     };
-    // NOTE (privacy hardening): this screen no longer triggers the daily
-    // mini-brain recompute. That refresh SHIPS THE DATA KEY to the server
-    // — after the red-team audit it is only ever sent as an explicit act
-    // (the Question screen's button), never automatically after a sync.
+    // Saving an entry must not send its data key to the server. Recompute only after an explicit
+    // user action.
   },
      []);
 
@@ -499,21 +498,16 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
     // to point at support resources after the entry is safely saved.
     // Computed BEFORE the try so every failure path below can offer support.
     const crisisLanguage = detectCrisisLanguage(trimmed);
-    // The throttled support pointer is hoisted to function scope (assigned
-    // once the account/date are known) so the OUTER catch's alert buttons
-    // can chain it too — try and catch are separate block scopes. `landed`
-    // is hoisted for the finally below (draft guarantee for the in-flight
-    // window, audit L-56); the account id comes from userIdRef there.
+    // Keep the throttled support action available to the outer error handler after the account and
+    // date have been resolved.
     let maybeShowCrisisAlert: () => Promise<void> = async () => {};
     let landed = false;
     let savedDraftScope: JournalDraftScope | null = null;
-    // PRIVATE key snapshot for the whole save (2026-09-29 audit CRITICAL):
-    // assigned once the vault is read inside the try, zeroized in the
-    // finally. The voice re-translation, the create/queue and the kept-audio
-    // upload all await while a lock (backgrounding, idle timeout, 401 hook)
-    // can zeroize the vault's SHARED buffers in place — encryptEntry under
-    // the zeroed key saves "successfully" and can never be decrypted again.
-    // The copies are immune to the vault's in-place zeroize-on-lock.
+    // PRIVATE key snapshot for the whole save: assigned once the vault is read inside the try,
+    // zeroized in the finally. The voice re-translation, the create/queue and the kept-audio upload
+    // all await while a lock (backgrounding, idle timeout, 401 hook) can zeroize the vault's SHARED
+    // buffers in place — encryptEntry under the zeroed key saves "successfully" and can never be
+    // decrypted again. The copies are immune to the vault's in-place zeroize-on-lock.
     let saveKeys: { authKey: Buffer; dataKey: Buffer; authKeyKnown: boolean } | null = null;
     let writePermit: LocalWritePermit | null = null;
     const saveOwnerKey = vault.isUnlocked() ? vault.get().dataKey : null;
@@ -549,19 +543,18 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       // LOCAL calendar day: the UTC day is wrong for non-UTC users in the
       // evening (it feeds entry ids, dates and the mood log).
       const today = localDateISO();
-      // 2026-09-26 audit (cross-platform parity): the payload's created_at is
-      // a FULL ISO timestamp, matching the web client and
-      // shared/interop_fixtures.json (the entry_date row above stays
-      // date-granular by contract; mobile previously sent the date-only
-      // value here, so the two clients' decrypted payloads disagreed).
+      // The payload's created_at is a FULL ISO timestamp, matching the web client and
+      // shared/interop_fixtures.json (the entry_date row above stays date-granular by contract;
+      // mobile previously sent the date-only value here, so the two clients' decrypted payloads
+      // disagreed).
       const createdAt = new Date().toISOString();
       // Never before or instead of saving: the entry is already safe
       // (synced or queued) before this dialog appears. Safe-messaging
       // tone — acknowledge, point at humans, no diagnosis.
       const showCrisisAlert = () =>
         Alert.alert(tr("entry.crisisAlertTitle"), tr("entry.crisisAlertBody"), [
-          // Resources first (offline, static, always); the personal safety
-          // plan (2026-09-27) is offered beside them, never instead.
+          // Resources first (offline, static, always); the personal safety plan is offered beside
+          // them, never instead.
           { text: tr("entry.crisisViewResources"), onPress: () => navigation.navigate("Crisis") },
           { text: tr("common.makeSafetyPlan"), onPress: () => navigation.navigate("SafetyPlan") },
           { text: tr("common.notNow"), style: "cancel" },
@@ -581,17 +574,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       const take = voice?.keepAudio ? voiceRecorder.take : null;
       if (take && voiceEntryIdRef.current?.uri !== take.uri) voiceEntryIdRef.current = { uri: take.uri, id: newClientEntryId(today) };
       const clientEntryId = take ? voiceEntryIdRef.current!.id : newClientEntryId(today);
-      // sentiment: the explicit check-in pick rides in the encrypted
-      // payload when the user made one. Without a pick it stays null — the
-      // server's graded engine re-scores the text at recompute time either
-      // way; the quick score below never rides in the payload.
-      // M-2 (2026-09-20): a new entry is the FIRST content generation of
-      // its id — encrypt under the version-bound v2 AAD and declare the
-      // version to the server, which pins the AAD contract at the row.
-      // Voice sessions keep english_text in sync with the SAVED text (the
-      // v3 contract): an edited transcript re-translates first; a failed or
-      // offline re-translation degrades to null — the transcript stands
-      // alone. (Mirrors the web Entry flow exactly.)
+      // Store the explicitly chosen mood with the encrypted entry. Without a pick, leave sentiment
+      // empty. Bind a new entry to its first content generation.
       let englishForSave: string | null = voice ? voice.englishText : null;
       if (voice && trimmed !== voice.transcribedOriginal.trim()) {
         try {
@@ -606,8 +590,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
         energy: editorSnapshot.energy,
         sleep: editorSnapshot.sleep,
         tags: editorSnapshot.tags,
-        // P3 (2026-09-21): the coarse local writing window — a bucket,
-        // never a clock time (the entry contract stays date-granular).
+        // The coarse local writing window — a bucket, never a clock time (the entry contract stays
+        // date-granular).
         tod: timeOfDayBucket(new Date().getHours()),
       }, 1, voice ? {
         inputMode: "voice",
@@ -715,16 +699,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
         .then(count => { if (ownsSaveContext()) setStreak(count); })
         .catch(() => {})
         .finally(() => zeroize(dataKeyCopy));
-      // LOW (2026-09-26): mark the save BEFORE clearing — the synchronous
-      // ref is visible to an unmount cleanup that fires before the re-render
-      // commits the cleared text (see justSavedRef above). The TEXT clear is
-      // guarded by the save-tap snapshot (audit LOW): the editor stays
-      // editable during the save await (line ~589), so words typed between
-      // the tap and this point must not be wiped by the post-save reset.
-      // textRef mirrors the latest text (kept current synchronously in
-      // onChangeText exactly for this comparison); a mismatch means fresh
-      // words are on screen — they keep the editor AND the draft-stash
-      // guarantee. The same revision guard preserves new check-in picks.
+      // Mark the save before clearing the editor so unmount cleanup sees it. Clear only text that
+      // still matches the saved draft.
       let draftCleanupFailed = false;
       if (savedDraftScope) {
         try {
@@ -774,13 +750,11 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       //  "ok" literal on the showStatus line below stays live.)
       const offlineTone: InlineStatusTone = "neutral";
       showStatus(queuedOffline ? tr("entry.savedOffline") : tr("entry.saved"), queuedOffline ? offlineTone : "ok");
-      // HealthKit State of Mind mirror (2026-09-19): fire-and-forget, only
-      // AFTER the entry is safely saved (synced or queued), only for an
-      // explicit check-in pick, only while the vault is unlocked, and only
-      // when the per-account mirrorMoodToHealth pref is on (checked inside
-      // mirrorMoodCheckIn). It can never block or fail the entry save:
-      // every path in the seam returns false instead of throwing, and the
-      // catch is the explicit guarantee of that here.
+      // HealthKit State of Mind mirror: fire-and-forget, only AFTER the entry is safely saved
+      // (synced or queued), only for an explicit check-in pick, only while the vault is unlocked,
+      // and only when the per-account mirrorMoodToHealth pref is on (checked inside
+      // mirrorMoodCheckIn). It can never block or fail the entry save: every path in the seam
+      // returns false instead of throwing, and the catch is the explicit guarantee of that here.
       if (editorSnapshot.mood !== null && ownsSaveContext()) {
         void mirrorMoodCheckIn(userId, editorSnapshot.mood, today, ownsSaveContext).catch(() => {});
       }
@@ -802,11 +776,10 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
       savingRef.current = false;
       savingEditor.current = null;
       setBusy(false);
-      // Draft guarantee for the in-flight window (audit L-56): the unmount
-      // cleanup skipped stashing while this save owned the text. If the
-      // screen went away AND the entry never landed (not synced, not
-      // queued, not already stashed by the 401 path), stash it here —
-      // a failed save must never eat the user's words either.
+      // Draft guarantee for the in-flight window: the unmount cleanup skipped stashing while this
+      // save owned the text. If the screen went away AND the entry never landed (not synced, not
+      // queued, not already stashed by the 401 path), stash it here — a failed save must never eat
+      // the user's words either.
       const owner = userIdRef.current;
       if (unmountedRef.current && !landed && owner && submitEpoch === localWriteScopeEpoch()) {
         stashDraft(owner, textRef.current || trimmed, draftRef.current, savedDraftScope?.origin);
@@ -922,8 +895,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
             {chips.map((chip) => (
               <TouchableOpacity
                 key={chip}
-                // Fix 23 (2026-09-21): chips meet the app's own 44pt touch
-                // contract (t.minTouch) — they measured ~33pt before.
+                // Fix 23: chips meet the app's own 44pt touch contract (t.minTouch) — they measured
+                // ~33pt before.
                 style={[styles.chip, { backgroundColor: t.colors.cardDeep, borderRadius: t.radius.md, minHeight: t.minTouch, justifyContent: "center" }]}
                 onPress={() => {
                   touchActivity();
@@ -979,8 +952,10 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
             })}
           </Text>
         )}
-        {/* Voice capture (VOICE_PLAN 2026-09-29): record in any language,
-            review the transcript, keep the take for 30 days or not. */}
+        {/*
+          * Voice capture: record in any language, review the transcript, keep the take for 30 days
+          * or not.
+          */}
         {voiceRecorder.state === "recording" ? (
           <View style={{ gap: t.spacing.sm, paddingVertical: t.spacing.sm }}>
             <Text style={{ color: t.colors.body, fontSize: t.type.bodyLarge.fontSize, fontWeight: "600" }}>
@@ -998,10 +973,9 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
               label={tr("entry.micRecord")}
               onPress={() => {
                 touchActivity();
-                // Audit M3: a transcript REPLACES the editor's words. With
-                // typed text on screen, confirm first — the same Alert
-                // confirmation idiom as the crisis/discard dialogs. An
-                // empty editor starts straight away.
+                // A transcript REPLACES the editor's words. With typed text on screen, confirm
+                // first — the same Alert confirmation idiom as the crisis/discard dialogs. An empty
+                // editor starts straight away.
                 if (textRef.current.trim() === "") {
                   startVoiceRecording();
                   return;
@@ -1199,9 +1173,8 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
                     {
                       backgroundColor: selected ? t.colors.primary : t.colors.card,
                       borderRadius: t.radius.md,
-                      // Fix 23 (2026-09-21): sleep options met the 44pt
-                      // touch contract like their mood/energy siblings
-                      // (they measured 40pt before).
+                      // Fix 23: sleep options met the 44pt touch contract like their mood/energy
+                      // siblings (they measured 40pt before).
                       minHeight: t.minTouch,
                     },
                   ]}
@@ -1266,8 +1239,7 @@ export function EntryScreen({ navigation }: { navigation: any }): React.JSX.Elem
 }
 
 const styles = StyleSheet.create({
-  // The dead `flex: { flex: 1 }` entry was deleted (audit 2026-09-28 INFO:
-  // MainShell's container replaced its only historical use).
+  // The dead `flex: { flex: 1 }` entry was deleted.
   container: { flex: 1 },
   progressTrack: { height: 6, overflow: "hidden" },
   progressFill: { height: 6 },

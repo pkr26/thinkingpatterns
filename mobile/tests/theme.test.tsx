@@ -1,11 +1,4 @@
-/**
- * The theme is a product contract: the palettes themselves, the scales, and
- * — critically — the WCAG AA contrast commitments from the audit (the old
- * #5c6370 fine print measured 3.13:1; the old #4f7cff button measured
- * 3.71:1). The ratios below are computed from first principles (sRGB
- * relative luminance), not transcribed, so a palette edit that breaks AA
- * fails here loudly.
- */
+/** Check readable text and control contrast in both themes. */
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { useColorScheme } from "react-native";
@@ -47,10 +40,7 @@ describe("theme scales", () => {
     expect(darkTheme.type).toEqual(lightTheme.type);
     expect(darkTheme.minTouch).toBe(44);
     expect(darkTheme.spacing).toEqual({ xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 });
-    // The two palettes differ in EVERY color, onPrimary included: the
-    // 2026-10-02 wave inverts the dark theme (light sage/coral fills
-    // carry a near-black label) while the light theme keeps white on
-    // its dark fills.
+    // Compare label contrast against each theme’s actual button fill.
     for (const key of Object.keys(darkTheme.colors) as (keyof typeof darkTheme.colors)[]) {
       expect(lightTheme.colors[key]).not.toBe(darkTheme.colors[key]);
     }
@@ -62,7 +52,6 @@ describe("theme contrast (WCAG AA, computed)", () => {
     expect(contrast(darkTheme.colors.muted, darkTheme.colors.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(darkTheme.colors.muted, darkTheme.colors.card)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(darkTheme.colors.muted, darkTheme.colors.cardDeep)).toBeGreaterThanOrEqual(4.5);
-    // The audit's failing pair is the regression pin: 3.13:1 then, AA now.
     expect(contrast("#5c6370", "#0f1115")).toBeLessThan(4.5);
     expect(contrast(darkTheme.colors.muted, darkTheme.colors.bg)).toBeCloseTo(6.0, 0);
   });

@@ -1,8 +1,4 @@
-"""Regression tests for Phase 3 (2026-09-21): the local-recompute
-protocol — the server side of the on-device brain (mobile/src/brain/
-PORT.md). No processing session, no key shipment; optimistic state_seq
-discipline; server-grounded analysis scope.
-"""
+"""Test local recompute submissions using encrypted client-generated state."""
 
 from __future__ import annotations
 

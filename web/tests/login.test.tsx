@@ -1,10 +1,7 @@
-/** LoginView: the zero-knowledge sign-in/register flows, the honest error
- *  mapping, the therapist-account rejection, and key hygiene on every
- *  failure path. Uses REAL crypto (the fixed salt makes keys
- *  deterministic; native PBKDF2 finishes on the threadpool). The v2 describe block
- *  covers the 2026-09-26 key envelope: registration default, the
- *  register→login→unlock roundtrip, the unchanged v1 path, response
- *  tolerance, and both fail-closed envelope failures. */
+/**
+ * Use real credential derivation with a fixed test salt to check the account’s key lifecycle across
+ * registration and login.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -19,8 +16,10 @@ import { buttonByLabel, isDisabled, press, render, setCheckbox, settle, textOf, 
 
 const SALT_B64 = "AAECAwQFBgcICQoLDA0ODw=="; // 16 bytes, from the shared vectors
 const GOOD_PASSWORD = "correct horse battery staple";
-/** Server account ids are 32-hex (uuid4().hex) — the contract adoptSession
- *  now enforces (W-5); fixtures must match it. */
+/**
+ * Server account ids are 32-hex (uuid4().hex) — the contract adoptSession now enforces; fixtures
+ * must match it.
+ */
 const TEST_USER_ID = "0123456789abcdef0123456789abcdef";
 
 const tokenResponse = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -31,9 +30,10 @@ const tokenResponse = (overrides: Record<string, unknown> = {}): Record<string, 
   ...overrides,
 });
 
-/** The DPIA age gate (clinical review 2026-09-27): registration requires
- *  the honest 18+ self-declaration before the register action enables —
- *  every register-flow test ticks it after filling the fields. */
+/**
+ * The DPIA age gate: registration requires the honest 18+ self-declaration before the register
+ * action enables — every register-flow test ticks it after filling the fields.
+ */
 async function confirmAge(root: ReactTestRenderer): Promise<void> {
   await setCheckbox(root, "I am 18 or older", true);
 }
@@ -283,10 +283,11 @@ describe("register", () => {
   });
 });
 
-/** The DPIA-required age gate (clinical review 2026-09-27): an honest
- *  18+ self-declaration — the register action stays disabled until the
- *  box is ticked, the guard holds under synthetic submits, sign-in is
- *  unaffected, and NOTHING extra is stored or sent. */
+/**
+ * The DPIA-required age gate: an honest 18+ self-declaration — the register action stays disabled
+ * until the box is ticked, the guard holds under synthetic submits, sign-in is unaffected, and
+ * NOTHING extra is stored or sent.
+ */
 describe("age gate (DPIA control, 2026-09-27)", () => {
   async function registerMode(root: Awaited<ReturnType<typeof render>>): Promise<void> {
     await press(root, "Create an account");
@@ -329,11 +330,11 @@ describe("age gate (DPIA control, 2026-09-27)", () => {
   });
 });
 
-/** v2 key-envelope flows (2026-09-26): registration defaults to the random
- *  data key + wrap; sign-in branches on key_scheme; v1 accounts keep the
- *  exact pre-wave derivation and NEVER pay the envelope round trip. Real
- *  crypto against stubbed fetch (the api-client seam, like the suites
- *  above). */
+/**
+ * V2 key-envelope flows: registration defaults to the random data key + wrap; sign-in branches on
+ * key_scheme; v1 accounts keep the exact pre-wave derivation and NEVER pay the envelope round trip.
+ * Real crypto against stubbed fetch (the api-client seam, like the suites above).
+ */
 describe("v2 key envelope (2026-09-26)", () => {
   const decodeB64Length = (text: string): number => atob(text).length;
 
@@ -536,9 +537,8 @@ describe("v2 key envelope (2026-09-26)", () => {
       if (url.endsWith("/auth/login")) {
         return jsonResponse(tokenResponse({
           key_scheme: "v1",
-          // A future backend may add token claims/metadata to the response;
-          // the client treats the bearer as an opaque string and must not
-          // care (2026-09-26 token tolerance pin).
+          // A future backend may add token claims/metadata to the response; the client treats the
+          // bearer as an opaque string and must not care.
           jti: "0123456789abcdef0123456789abcdef",
           purpose: "patient",
           ksv: 1,

@@ -53,11 +53,9 @@ if (!Array.isArray(edgeCases) || edgeCases.length < 1) {
   console.error(`vectors.json: "aad_edge_cases" key missing or has ${edgeCases?.length ?? "no"} entries (expected >= 1, hand-maintained section with no generator)`);
   process.exit(1);
 }
-// envelope_vectors (2026-09-28 audit): the v2 entry AAD (4-part
-// content_version binding) and the v2 key-envelope wrap were pinned in
-// shared/vectors.json but this verifier never read the section — a
-// regression in either construction would have sailed through. Same
-// fail-closed shape as the other sections.
+// envelope_vectors: the v2 entry AAD (4-part content_version binding) and the v2 key-envelope wrap
+// were pinned in shared/vectors.json but this verifier never read the section — a regression in
+// either construction would have sailed through. Same fail-closed shape as the other sections.
 if (!Array.isArray(envelopeVectors) || envelopeVectors.length < 4) {
   console.error(`vectors.json: "envelope_vectors" key missing or has ${envelopeVectors?.length ?? "no"} entries (expected >= 4: entry-aad-v2 +/- tamper, key-envelope-wrap +/- tamper)`);
   process.exit(1);
@@ -310,8 +308,7 @@ if (impl.mode.startsWith("REAL")) {
   console.log("note: webcrypto fallback cannot exercise wrapDataKeyForTherapist (fresh-wrap round-trip skipped) — run `npm install && npm test` for that");
 }
 
-// AAD edge-case corpus (promoted 2026-09-17 from redteam/a_crypto.py A6):
-// surrogates, DEL/control chars, CJK, RTL, combining marks, empty parts.
+// AAD edge-case corpus: surrogates, DEL/control chars, CJK, RTL, combining marks, empty parts.
 for (const c of edgeCases) {
   const got = await impl.envelope.buildAad(...c.parts);
   const want = Buffer.from(c.aad_b64, "base64");
@@ -321,10 +318,9 @@ for (const c of edgeCases) {
   }
 }
 
-// envelope_vectors (2026-09-28 audit): the v2 entry AAD (content_version
-// bound as the 4th part) and the v2 key-envelope wrap, replayed through the
-// same compiled modules as every other section. Entry vectors run in BOTH
-// modes (the fallback implements derive/buildAad/decrypt); the key-envelope
+// envelope_vectors: the v2 entry AAD (content_version bound as the 4th part) and the v2
+// key-envelope wrap, replayed through the same compiled modules as every other section. Entry
+// vectors run in BOTH modes (the fallback implements derive/buildAad/decrypt); the key-envelope
 // vectors exercise keyEnvelope.ts and are REAL MODULES only.
 for (const [i, v] of envelopeVectors.entries()) {
   const salt = Buffer.from(v.salt, "base64");

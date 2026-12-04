@@ -59,28 +59,13 @@ const SUPPRESS_PATTERNS: readonly RegExp[] = [
   ...CRISIS_SUPPRESS_EXTRA_PATTERNS,
 ].map((pattern) => new RegExp(pattern, "i"));
 
-// ---------------------------------------------------------------------------
-// Normalization pipeline — the shared contract with the backend's
-// app/services/crisis.py (pinned cross-engine by shared/crisis_phrases.json
-// fixtures replayed in both test suites). Added by the 2026-09-16 red-team
-// remediation: leetspeak ("su1c1de"), homoglyphs ("ѕuicide"), zero-width
-// and soft-hyphen injection, and intra-word separators ("s.u.i.c.i.d.e")
-// all bypassed the raw matcher on BOTH engines.
-// ---------------------------------------------------------------------------
+// Normalization must match the backend so the same text reaches the same safety tier on every
+// client.
 
-/** Format/invisible characters that carry no meaning (zero-width, bidi,
- *  soft hyphen, BOM, ...), plus the 2026-09-17 audit additions: the
- *  combining grapheme joiner, the Arabic Letter Mark, and the variation
- *  selectors (FE0F rides along with emoji, so it lands inside typed
- *  words). */
+/** Remove invisible formatting before matching visible text. */
 const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f\ufeff]/g;
 
-/** Latin lookalikes from Cyrillic/Greek, by codepoint. NOTE: sigmas are
- *  mapped BEFORE NFKC — NFKC collapses U+03F2 (lunate sigma, "c"-shaped)
- *  into U+03C2 (final sigma, "s"-shaped), and only the raw codepoints can
- *  tell the two confusable families apart. 2026-09-17 audit: Cyrillic к/м
- *  and the Turkish dotless ı join the map — without ı, Python's Unicode
- *  case-insensitive re fires on "kıll myself" while ECMAScript does not. */
+/** Fold sigma lookalikes before NFKC changes their shape. */
 const HOMOGLYPHS: Record<string, string> = {
   "\u0430": "a", "\u0441": "c", "\u0435": "e", "\u043e": "o", "\u0440": "p",
   "\u0445": "x", "\u0443": "y", "\u0456": "i", "\u0455": "s", "\u0458": "j",
@@ -92,41 +77,23 @@ const HOMOGLYPHS: Record<string, string> = {
   "\u03b7": "n", "\u03c9": "w",
   "\u03c2": "s", "\u03c3": "s", // final/regular sigma: "s"-shaped
   "\u03f2": "c",                // lunate sigma: crescent, impersonates "c"
-  // 2026-09-26 audit follow-up (N-4): the backend map gained these two
-  // s-impersonators (no NFKC fold exists for either); the TS engines had
-  // not been mirrored, so "ʂuicide" folded server-side but fired no
-  // client dialog. Pinned by the shared dialog_fires fixtures.
   "\u0282": "s",                // ʂ s with hook
   "\u1d74": "s",                // ᵴ s with middle tilde
-  // 2026-09-28 deep audit: the small-capital Latin lookalikes NFKC does
-  // NOT fold — social-media styling ("ꜱuicide", "kɪll myself", "kiʟʟ
-  // myself") read as broken fragments without these. Pinned by the
-  // shared dialog_fires fixtures.
+  // Map small-capital Latin lookalikes that NFKC leaves distinct.
   "\ua731": "s",                // ꜱ latin letter small capital s
   "\u1d1c": "u",                // ᴜ small capital u
   "\u026a": "i",                // ɪ small capital i
   "\u029f": "l",                // ʟ small capital l
 };
 
-/** Leet substitutions applied ONLY between two letters ("k1ll" -> "kill"
- * but "1 want" keeps its digit), or at a word's leading edge
- * ("5uicide" -> "suicide") — a leading digit is never part of a number
- * the way a trailing one can be. The regex classes list EXACTLY the
- * mapped characters: 2, 6 and 9 are deliberately unmapped (ambiguous
- * leet: 2=z, 6=b/g, 9=g/q). The replacement callbacks also preserve an
- * unmapped character if the class and table ever drift (the 2026-09-17
- * audit found that such a mismatch could corrupt normalization). */
+/** Interpret mapped digits beside letters while preserving standalone numbers. */
 const LEET: Record<string, string> = {
   "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b",
   "@": "a", "!": "i", $: "s",
 };
 const LEET_RE = /([a-z])([0134578@!$])([a-z])/g;
 const LEET_EDGE_RE = /(^|\s)([0134578@!$])([a-z])/g;
-/** 2026-09-20 audit H-7: mapped digits also fold at a word's TRAILING edge
- *  ("suicid3" -> "suicide"; "d13" -> "die" inside a phrase). The lookahead
- *  accepts any non-letter or end-of-string so "suicid3!" folds too
- *  (punctuation folds to spaces only later). The class still lists exactly
- *  the mapped characters — 2/6/9 stay digits ("grade6test" untouched). */
+/** Fold mapped digits at the end of a word as well as between letters. */
 const LEET_TRAIL_RE = /([a-z])([0134578@!$]+)(?=[^a-z]|$)/g;
 
 /** Punctuation becomes a space; letters (any script), digits, ASCII
@@ -138,13 +105,7 @@ const PUNCT_TO_SPACE =
 const PUNCT_RUN = new RegExp(PUNCT_TO_SPACE.source + "+", "g");
 const KEPT_CHAR = new RegExp(PUNCT_TO_SPACE.source);
 
-// 2026-10-01 deep audit C2 (emoji-inside-word bypass): "k😊ll" folds to
-// "kll" when the intra-word symbol is dropped — the emoji REPLACED a
-// letter, and the information is gone. Vowel reinsertion recovers exactly
-// this class: the dropped position is retried with each ASCII vowel
-// ("k😊ll" -> "kill"), matched only against the EXISTING tier patterns,
-// so a variant fires only when the reinserted text forms a full crisis
-// phrase. MUST mirror the backend's _punct_variants (same cap).
+// Evaluate symbols embedded in words through an additional normalization variant.
 const VOWEL_REINSERTION = ["a", "e", "i", "o", "u"] as const;
 const VOWEL_REINSERTION_RUN_CAP = 2;
 const VOWEL_MARK = "\x00";
@@ -191,10 +152,8 @@ function leetFold(text: string): string {
   // the next digit newly adjacent to letters). A changing pass consumes
   // at least one mapped character, so the original length bounds the work.
   for (let remaining = text.length; remaining > 0; remaining -= 1) {
-    // 2026-09-28 deep audit: "1" is contextually ambiguous — "i" in
-    // "k1ll" but "l" in "myse1f". The between-letters rule maps a "1" to
-    // "l" when the letter it feeds is "f"; every other mapped char keeps
-    // its table value.
+    // Try the alternate reading of a digit when its surrounding letters make the substitution
+    // ambiguous.
     let folded = text.replace(
       LEET_RE,
       (_m, a: string, d: string, b: string) =>
@@ -234,15 +193,7 @@ function foldLatinMarks(text: string): string {
   return out;
 }
 
-// A letter/digit sitting directly against a non-ASCII LETTER is a script
-// boundary: separate them with a space so \b means the same thing under
-// Python re (Unicode \w: "suicideम" has NO boundary after "suicide") and
-// ECMAScript (ASCII \w: it does). Both engines then agree on every input.
-// 2026-10-01 deep audit C2: only LETTERS (Unicode category L*) get the
-// boundary — a non-letter symbol (emoji, math, symbols) directly between
-// ASCII letters stays intra-word so the punctuation fold can DROP it
-// ("k😊ll" must reach the fold as one token, not be pre-split into
-// "k 😊 ll" where the drop can no longer see both kept neighbors).
+// Separate ASCII words from adjacent non-ASCII letters to preserve the backend’s word boundaries.
 const NONASCII_LETTER = /\p{L}/u;
 
 function insertScriptBoundaries(text: string): string {
@@ -277,9 +228,7 @@ function normalizePrePunct(text: string): string {
     .toLowerCase()
     .replace(INVISIBLE, "")
     .replace(/[\u0131\u0250-\u02ff\u1d00-\u1d7f\u0370-\u052f\ua731]/g, (ch) => HOMOGLYPHS[ch] ?? ch)
-    // 2026-09-26 audit follow-up (N-4): the lookup class must cover the
-// Phonetic Extensions block (U+1D00-1D7F) - U+1D74 sat in the map
-// but outside the class, so the entry could never fire.
+    // Include the Unicode ranges used by the lookalike map.
     .normalize("NFKC")
     .toLowerCase()
     .replace(/\u2019/g, "'");
@@ -297,9 +246,7 @@ export function normalizeCrisisText(text: string): string {
 
 /** Tokens of one already-punct-folded form. */
 function tokensFromFolded(form: string): string[] {
-  // 2026-09-20 audit H-7: SMS shorthand — a standalone "2" token IS "to"
-  // ("i want 2 die", "no reason 2 live"). Folded at the TOKEN level, so 2
-  // stays an unmapped leet digit everywhere else (2=z is ambiguous).
+  // Interpret a standalone SMS shorthand token only after tokenization.
   return form
     .split(/[\s-]+/)
     .filter((t) => t.length > 0)
@@ -382,15 +329,7 @@ function orphanGlue(tokens: string[], preserveFirstPerson = false): string {
   return out.join(" ").trim();
 }
 
-/** Evasion variant (2026-09-28 deep audit): tokens joined with a "|"
- *  sentinel MARK between them. The channel used to join with no separator
- *  at all, which made benign spaced text and true no-space evasion
- *  indistinguishable ("weekend it all" and "i will endit all" both contain
- *  "enditall" once spaces are gone). Marking the ORIGINAL token boundaries
- *  lets the concat twins (see concatPattern) require a boundary at the
- *  phrase start while still matching every no-separator spacing combo
- *  inside the phrase. The sentinel is "|" — a non-letter that can never
- *  appear inside a token. MUST mirror the backend's _concat_join. */
+/** Mark token boundaries before joining so the concatenated matcher retains word context. */
 function concatJoin(tokens: string[]): string {
   return tokens.join("|");
 }
@@ -469,16 +408,7 @@ function toplevelLiteralLetters(pattern: string): number {
   return count;
 }
 
-/** The marked-concatenation twin of a tier pattern (2026-09-28 deep
- *  audit), matched against concatJoin's "|" -marked text: every internal
- *  \s+ becomes an OPTIONAL mark; LONG patterns additionally interleave
- *  "\|?" between literal letters (word-split evasion stays recoverable);
- *  SHORT patterns (<=4 literal letters: "kys") never take internal marks
- *  (a 3-letter mark-tolerant twin would match the "rocky sunset"
- *  "-ky"+"s-" junction again); the phrase start is pinned to a token
- *  boundary ("(?:^|\|)") — the fix for the "-end"-word false positives
- *  ("weekend it all"); a trailing (?![a-z]) is kept for extendable
- *  endings. MUST mirror the backend's _concat_pattern. */
+/** Match the concatenated tier against the marked token stream. */
 function concatPattern(pattern: string): string {
   let src = pattern.split("\\s+").join("\\|?");
   src = src.split("\\b").join("");
@@ -508,14 +438,10 @@ const SUPPRESS_CONCAT_PATTERNS: readonly RegExp[] = [
   ...CRISIS_SUPPRESS_EXTRA_PATTERNS,
 ].map((p) => new RegExp(concatPattern(p), "i"));
 
-/** Benign compounds are masked on the PRE-punctuation-fold text, matched
- *  as whole words joined by whitespace/hyphens only: punctuation between
- *  the words ("suicide, silence") is not the compound, so real ideation
- *  next to a masked word cannot be silenced. Every mask finds spans in
- *  the same input before their union is replaced. Non-ASCII
- *  compounds (CJK, 2026-09-20 audit L-23) are masked as plain substrings:
- *  \b never fires next to CJK in either engine, so the anchored form
- *  would never match at all. */
+/**
+ * Mask benign compounds before punctuation folding so unrelated words cannot form an allowed
+ * compound.
+ */
 const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const benignMask = (compound: string): RegExp => {
   const words = compound.split(/\s+/);
@@ -541,18 +467,7 @@ function maskBenign(text: string, masks: readonly RegExp[] = BENIGN_MASKS): stri
   );
 }
 
-// --- 2026-09-20 audit H-7: letter-doubling ---------------------------------
-// "kiill myself" / "suiccide" (a letter typed twice) matched NO tier and no
-// variant: the doubled run is not a split, not leet, not a homoglyph. The
-// fix is a fourth matching channel folded on BOTH sides: the normalized
-// text with same-letter runs collapsed ("kiill myself" -> "kil myself")
-// matched against tier twins folded the same way ("kill(?:ed|ing)?
-// myself" -> "kil(?:ed|ing)? myself"). Folding both sides is what keeps
-// canonically double-lettered words working ("kill", "sleep", "cannot"
-// fold on the pattern side exactly as the text does). ASCII letters only:
-// regex metacharacters, \s/\b escapes, classes and non-Latin scripts are
-// never part of a collapsed run, so a folded pattern stays a valid
-// pattern with unchanged anchors.
+// Collapse repeated letters in a separate matching variant.
 const DEDUP_RUNS = /([a-z])\1+/g;
 
 function dedupFold(text: string): string {
@@ -569,9 +484,7 @@ const FOLD_EXEMPT = "\\boff(?:ing)?\\s+myself\\b";
 
 const isFoldable = (p: string) => p !== FOLD_EXEMPT;
 
-/** Folded tier twins (audit H-7): the dialog/suppress patterns with
- *  same-letter runs collapsed, matched only against the folded variants
- *  below. Compiled once at module load. */
+/** Compare letter-collapsed text with equivalently collapsed tier patterns. */
 const DIALOG_FOLDED_PATTERNS: readonly RegExp[] = CRISIS_DIALOG_PATTERNS.filter(isFoldable).map(
   (p) => new RegExp(dedupFold(p), "i"),
 );
@@ -599,10 +512,7 @@ const BENIGN_MASKS_FOLDED: readonly RegExp[] = CRISIS_BENIGN_COMPOUNDS
   .map(dedupFold)
   .map(benignMask);
 
-/** The letter-run-collapsed twins of every canonical variant (audit
- *  H-7). MUST mirror the backend's _folded_variants. Groups of
- *  (primary, orphan, concat) per punctuation-fold variant; exported for
- *  the parity suite. */
+/** Keep these letter-collapsed variants in sync with the backend’s _folded_variants. */
 export function foldedVariants(text: string): string[] {
   const folded = maskBenign(dedupFold(normalizePrePunct(text)), BENIGN_MASKS_FOLDED);
   const out: string[] = [];
@@ -655,8 +565,7 @@ function tierMatches(
  *  gentle support dialog). Pure: no I/O, no state. */
 export function detectCrisisLanguage(text: string): boolean {
   if (tierMatches(DIALOG_PATTERNS, DIALOG_CONCAT_PATTERNS, matchVariants(text))) return true;
-  // H-7 letter-doubling channel: only reached when the canonical forms
-  // are clean, so it can only ever ADD a catch.
+  // Check repeated-letter variants after the canonical forms.
   return tierMatches(DIALOG_FOLDED_PATTERNS, DIALOG_FOLDED_CONCAT_PATTERNS, foldedVariants(text));
 }
 

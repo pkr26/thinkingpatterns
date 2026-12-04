@@ -1,10 +1,4 @@
-"""G-series: infrastructure & supply-chain audits.
-
-G1 backup vs deletion conflict (docker unavailable -> config audit + live
-   dev-DB dump simulation of what a backup would expose)
-G2 supply chain (pip-audit / npm audit if network allows; lockfile shape)
-G3 production fail-closed verification (subprocess boots) + repo hygiene
-"""
+"""Check deployment safeguards, dependency configuration and repository hygiene."""
 
 from __future__ import annotations
 
@@ -271,11 +265,6 @@ def _boot_check(
         timeout=60,
     )
     booted = "BOOT-OK" in r.stdout
-    # A refusal only counts when it is the EXPECTED fail-closed signature:
-    # a RuntimeError from Settings validation naming a MINDPATTERN_* knob.
-    # Any crash (import error, syntax error, missing module) used to read
-    # as "refused boot as expected" — with stderr inspected only on the
-    # failure path, never on the verdict (2026-09-19 audit, L-46).
     refusal_sig = (
         "RuntimeError" in r.stderr
         and "MINDPATTERN_" in r.stderr
@@ -375,21 +364,9 @@ def g3_config_and_hygiene() -> None:
         ["git", "ls-files"], cwd=str(ROOT), check=False, capture_output=True, text=True
     )
     tracked = r.stdout.splitlines()
-    # S-14 (pentest 2026-09-26): mobile/ios/.xcode.env is the React Native
-    # template's COMMITTED build shim (the Xcode phase sources it for
-    # NODE_BINARY; untracking breaks fresh clones). Verified content: one
-    # `export NODE_BINARY=$(command -v node)` line, no secret — same
-    # allowlist decision as .gitleaks.toml's entry for it.
+    # The React Native build sources the committed Xcode environment shim to locate Node.
     ALLOWED_ENV_PATHS = {"mobile/ios/.xcode.env"}
 
-    # 2026-09-28 audit: the net matched suffixes over the WHOLE path, so a
-    # tracked `foo.env` in a directory named e.g. `.envish/` dodged the
-    # basename intent, and keystore/cert containers (.p12/.pfx/.crt) were
-    # missing entirely. Match the .env* family on the BASENAME (a name
-    # starting with ".env" or ending ".env") and add the PKCS#12/cert
-    # containers. (mobile/android/app/debug.keystore deliberately stays
-    # outside this net: the RN template's public debug keystore, matched by
-    # verify_native_release.mjs's own allowlist instead.)
     def _secretish(path: str) -> bool:
         base = os.path.basename(path)
         return base.startswith(".env") or base.endswith(

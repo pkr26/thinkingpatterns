@@ -1,6 +1,6 @@
 /**
- * History search + mood calendar (2026-09-17): pure-function pins for the
- * filter and the month grid, plus component behavior for the calendar.
+ * History search + mood calendar: pure-function pins for the filter and the month grid, plus
+ * component behavior for the calendar.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,9 +35,9 @@ describe("filterEntries", () => {
     expect(filterEntries(entries, "zzzz-not-there")).toEqual([]);
   });
 
-  // L-53: search folds Unicode normalization + diacritics on BOTH sides —
-  // an NFD paste from another app matches NFC-typed text and vice versa,
-  // and accent-insensitive typing still finds accented entries.
+  // Search folds Unicode normalization + diacritics on BOTH sides — an NFD paste from another app
+  // matches NFC-typed text and vice versa, and accent-insensitive typing still finds accented
+  // entries.
   it("folds NFC/NFD normalization differences between query and text", () => {
     const nfc = [{ clientEntryId: "n1", entryDate: "2026-09-01", text: "café au lait" }]; // é composed
     const nfdQuery = "cafe\u0301"; // é decomposed (a paste from another app)
@@ -131,8 +131,8 @@ describe("MoodCalendar", () => {
   it("tapping a journaled day selects it; tapping the selection again deselects", async () => {
     const onSelectDay = vi.fn();
     const root = await calendar({ onSelectDay });
-    // E-10 (2026-09-21): the label speaks a HUMAN date, not the raw ISO
-    // string VoiceOver used to read out ("2026 dash 09…").
+    // The label speaks a HUMAN date, not the raw ISO string VoiceOver used to read out ("2026 dash
+    // 09…").
     const journaled = root.root
       .findAll((n) => typeof n.props?.accessibilityLabel === "string")
       .map((n) => n.props.accessibilityLabel as string)
@@ -154,8 +154,6 @@ describe("MoodCalendar", () => {
     const root = await calendar({ onSelectDay, selectedDay: "2026-09-01" });
     const blank = root.root.findAll((n) => n.props?.accessibilityLabel === "not-a-real-label");
     expect(blank).toHaveLength(0);
-    // Every enabled day button carries a human-date accessibility label
-    // (E-10: no raw ISO reaches VoiceOver anymore).
     const labels = root.root
       .findAll((n) => typeof n.props?.accessibilityLabel === "string")
       .map((n) => n.props.accessibilityLabel as string)

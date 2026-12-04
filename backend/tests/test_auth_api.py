@@ -123,10 +123,7 @@ async def test_salt_lookup_never_reveals_existence(client):
 
 
 async def test_logout_revokes_only_the_presented_token(client):
-    # Renamed (independent audit 2026-09-27): since single-token jti
-    # revocation shipped, logout kills exactly the presented bearer (plus
-    # the legacy epoch-bump fallback for jti-less tokens) — the old
-    # "every token" name described the pre-jti contract.
+    # Logging out revokes only the presented token.
     emu = ClientEmulator("revoker", "some-password")
     await emu.register(client)
     old_token = emu.token
@@ -144,12 +141,6 @@ async def test_logout_revokes_only_the_presented_token(client):
     ok = await client.get("/api/entries", headers={"Authorization": f"Bearer {relogged['token']}"})
     assert ok.status_code == 200
 
-    # 2026-09-28 deep audit (test-quality LOW): the discriminating pin the
-    # body previously lacked — a SIBLING token from a different login must
-    # survive this token's logout (jti revocation, not the old kill-all
-    # epoch bump). Without this, a regression back to epoch-bump semantics
-    # passed this test silently. emu.headers tracks the NEWEST login, so
-    # the acting bearer and the sibling must be captured explicitly.
     acting_login = await emu.login(client)
     acting = acting_login["token"]
     sibling_login = await emu.login(client)

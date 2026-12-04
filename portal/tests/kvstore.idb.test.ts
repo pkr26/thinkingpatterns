@@ -49,8 +49,8 @@ it.each(["error", "blocked"] as const)("reports a database-open %s before exposi
     expect(settled).toBe(true);
     expect(failure).toBeInstanceOf(StorageReadError);
   } finally {
-    // A mutant that omits the failure listener still gets a completion
-    // event after the assertion, so the test has a behavioral failure.
+    // Deliver completion after the assertion so a missing failure listener cannot leave the test
+    // pending.
     request.onsuccess?.call(request, new Event("success"));
     await read;
   }

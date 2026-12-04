@@ -1,18 +1,3 @@
-/**
- * OnboardingScreen regression contracts.
- *
- * Coverage includes:
- *  - the null-user early return on mount (a poisoned null-user seen key must
- *    not route away from the panels),
- *  - the null-user completion (recordOnboardingSeen must NOT be called with
- *    a null id),
- *  - the busy flag on the final button (spinner + accessibilityState while
- *    the completion write is in flight),
- *  - the PrimaryButton's exact accessibility labels, including the
- *    "Continue to panel N of 3" template (string + arithmetic mutants),
- *  - the full style contract pinned per node (container / counter / title /
- *    body / 13+ line), as exact style arrays so base+overlay both hold.
- */
 // @ts-nocheck -- Style assertions inspect nodes exposed by the dynamically typed renderer helper.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -143,8 +128,8 @@ describe("OnboardingScreen pins: the per-node style contract", () => {
   });
 
   it("panel 3's 18+ line carries its exact single-object style", async () => {
-    // 2026-09-27: the age floor moved 13 → 18 with the registration age
-    // gate; this pin evolves with the shipped copy (same node, same style).
+    // The age floor moved 13 → 18 with the registration age gate; this pin evolves with the shipped
+    // copy (same node, same style).
     const root = await render(<OnboardingScreen navigation={nav as never} />);
     await flush();
     await pressLabel(root, "Continue");

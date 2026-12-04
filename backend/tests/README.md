@@ -6,10 +6,8 @@ Run the regression suite from `backend/`:
 ../.venv/bin/python -m pytest tests/ -q
 ```
 
-Every test gets a fresh in-memory SQLite database and a fresh app instance
-(`conftest.py`'s `settings`/`app`/`client` fixtures). The process pins
-itself to UTC at conftest-import time — see the comment block in
-`conftest.py` for why host-local timezones must not leak into the suite.
+By default, the app fixture creates a fresh in-memory SQLite database for each
+test that uses it. The test process uses UTC to match the server’s calendar.
 
 The app fixture also awaits the initial account-deletion maintenance pass.
 This prevents a startup read from rolling back a concurrent request on
@@ -120,27 +118,23 @@ as the database component. See pgserver's own README for its API.
 The suite combines module tests with regression tests for observable behavior.
 The table groups suites by topic.
 
-| Layer | Suites | What they pin |
+| Topic | Suites | Behavior under test |
 |---|---|---|
 | Core engine | `test_patterns`, `test_brain`, `test_brain_api`, `test_phrases`, `test_questions`, `test_statsig`, `test_crisis`, `test_threshold`, `test_es_themes`, `test_structured_channels`, `test_time_of_day` | deterministic extraction, statistics, lifecycle, question engine, crisis interlock |
 | Core crypto | `test_crypto`, `test_kdf`, `test_enclave`, `test_sharing_crypto`, `test_encrypt_vectors`, `test_brain_vectors`, `test_key_envelope_v2`, `test_key_zeroize` | envelope crypto, key schedule, enclave windows, cross-platform byte parity, v2 key scheme |
 | Core API | `test_auth_api`, `test_account_api`, `test_entries_api`, `test_insights_api`, `test_measures_api`, `test_therapist_api`, `test_feedback_loop`, `test_rate_limit`, `test_note_history`, `test_entry_pagination_bytes` | every endpoint contract, isolation, paging |
-| 2026-09-07 remediation | `test_api_hardening` | first API+DB hardening round |
-| 2026-09-17 hardening | `test_brain_hardening` | Brown-Forsythe, day-level counting, regex classes |
-| 2026-09-19 pentest round 2 | `test_attack_resistance`, `test_dos_hardening`, `test_state_seq`, `test_singleprocess_lock`, `test_repo_secret_scan` | LSH work bounds, cardinality caps, rollback visibility, lock semantics, secret hygiene |
-| 2026-09-20 audit | `test_infra_pins`, `test_api_pins`, `test_rotation_pins` | infra + API + rotation pins |
-| 2026-09-21 audit + Phase 2 | `test_audit_2026_09_21_backend`, `test_audit_2026_09_21_brain`, `test_audit_round2_2026_09_21_brain`, `test_audit_trail_phase2`, `test_crypto_residuals_phase2`, `test_db_hardening_phase2`, `test_therapist_lifecycle`, `test_local_recompute` | Part 1 findings, audit trail, DB hardening, therapist lifecycle, local recompute |
-| 2026-09-22 round 3 | `test_audit_round3_2026_09_22` | third independent-audit wave |
-| 2026-09-23 checklists | `test_checklist_round1_crypto_auth` … `test_checklist_round5_sharing_ops` | external verification sweeps (crypto/auth, threshold/tz, brain, crisis, sharing/ops) |
-| 2026-09-26 waves | `test_audit_2026_09_26`, `test_audit_2026_09_26_remediation`, `test_pentest_2026_09_26_fixes` | full-codebase audit, remediation pins, deep-pentest fixes (CORS, TOTP fence/throttle/recovery codes) |
+| Recompute and storage | `test_api_hardening` | SQL query limits, transaction lifetimes, idempotent recomputes and question retention |
+| Analysis edge cases | `test_brain_hardening` | Brown–Forsythe variance tests, day-level counts, language selection and token boundaries |
+| Resource limits and integrity | `test_attack_resistance`, `test_dos_hardening`, `test_state_seq`, `test_singleprocess_lock`, `test_repo_secret_scan` | phrase comparison budgets, candidate caps, state rollback detection, deployment locks and secret scanning |
+| Deployment and API contracts | `test_infra_pins`, `test_api_pins`, `test_rotation_pins` | rate limits, middleware error handling, access checks, entry version binding and credential rotation |
+| Sharing and encrypted analysis state | `test_audit_2026_09_21_backend`, `test_audit_2026_09_21_brain`, `test_audit_round2_2026_09_21_brain`, `test_audit_trail_phase2`, `test_crypto_residuals_phase2`, `test_db_hardening_phase2`, `test_therapist_lifecycle`, `test_local_recompute` | rekey batches, export paging, replication, access history, consent limits and client-side recompute |
+| Consent and compatibility boundaries | `test_audit_round3_2026_09_22` | active consent limits, evidence retention and deprecation headers on middleware errors |
+| End-to-end behavior | `test_checklist_round1_crypto_auth`, `test_checklist_round2_threshold_sync`, `test_checklist_round3_brain`, `test_checklist_round4_crisis`, `test_checklist_round5_sharing_ops` | key derivation, access by role, calendar thresholds, analysis determinism, crisis-language decisions and sharing |
+| Concurrency and access controls | `test_audit_2026_09_26`, `test_audit_2026_09_26_remediation`, `test_pentest_2026_09_26_fixes` | storage quotas, stale credentials, request limits, CORS, TOTP replay protection and recovery codes |
 | Compatibility and security regressions | `test_backend_compatibility_and_security_regressions`, `test_backend_failure_and_boundary_regressions`, `test_backend_totp_paging_and_aad_regressions` | Behavior checks for authentication, access controls, transaction failures, pagination and encryption |
-| Cross-cutting | `test_hardening`, `test_security_fixes`, `test_contract_pins`, `test_adversarial`, `test_ops_hardening`, `test_api_resilience_coverage`, `test_coverage_gaps`, `test_coverage_services`, `test_infra_coverage`, `test_snapshot_revisions` | production hardening, exact behavioral boundaries, adversarial inputs, cold-branch coverage |
-| Infrastructure | `test_migrations`, `test_pg_profile`, `test_totp` | alembic parity + PG round-trips, the PG profile seam, TOTP ladder |
-| Property-based (2026-09-26) | `test_property_based` | hypothesis-driven adversarial-input properties for `_parse_entries` and `build_aad` (derandomized; see its module docstring) |
-
-### Regression file names
-
-Update imports and test entry points when renaming a regression file.
+| Service and API boundaries | `test_hardening`, `test_security_fixes`, `test_contract_pins`, `test_adversarial`, `test_ops_hardening`, `test_api_resilience_coverage`, `test_coverage_gaps`, `test_coverage_services`, `test_infra_coverage`, `test_snapshot_revisions` | error handling, input limits, resource budgets, operational settings and pagination consistency |
+| Migrations and authentication setup | `test_migrations`, `test_pg_profile`, `test_totp` | Alembic upgrades and downgrades, PostgreSQL test configuration and TOTP enrollment |
+| Property-based tests | `test_property_based` | deterministically generated input for decrypted entry parsing and associated-data encoding |
 
 ---
 

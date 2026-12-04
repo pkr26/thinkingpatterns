@@ -1,15 +1,4 @@
-/**
- * Cross-platform brain vectors (ported from mobile's brainVectors.test.ts):
- * the TS on-device engine against the same golden outputs the Python
- * engine generated (shared/brain_vectors.json —
- * backend/scripts/gen_brain_vectors.py). Sentiment scores agree to 1e-12
- * (both engines accumulate left-to-right, but a pathological order can
- * still differ in the last ulp — far beneath every rounding point the
- * engine applies afterwards); statistics agree to 1e-9. The one row that
- * EXISTS to pin the accumulation ORDER is asserted with float equality
- * (see the E-7 case below). The same standing as tests/crypto.test.ts
- * holds for the crypto.
- */
+/** Compare shared vectors using the tolerance specified for each operation. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -29,13 +18,13 @@ const vectors = JSON.parse(readFileSync(vectorsPath, "utf8")) as {
   };
 };
 
-/** E-7 (2026-09-26 audit follow-up): the one vector row that pins the
- *  accumulation ORDER — both engines accumulate naively left-to-right, so
- *  float equality HOLDS here and a regression back to Python 3.12+'s
- *  Neumaier-compensated sum() (0.44999999999999996) fails on BOTH
- *  platforms. Asserting only toBeCloseTo here was vacuous: the row cannot
- *  drift within 1e-12 without the order itself changing (audit 2026-09-28,
- *  MEDIUM — now a hard pin). */
+/**
+ * The one vector row that pins the accumulation ORDER — both engines accumulate naively
+ * left-to-right, so float equality HOLDS here and a regression back to Python 3.12+'s
+ * Neumaier-compensated sum() (0.44999999999999996) fails on BOTH platforms. Asserting only
+ * toBeCloseTo here was vacuous: the row cannot drift within 1e-12 without the order itself
+ * changing.
+ */
 const SENTIMENT_SUM_ORDER_CASE = "smuggled opportunist stammerer wisdom regretfulness respected harmonising fearsome jw";
 
 describe("on-device brain: sentiment parity with the Python engine", () => {

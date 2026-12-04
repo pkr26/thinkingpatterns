@@ -43,9 +43,8 @@ vi.mock("../src/reminderSync", () => ({
   syncReminderSchedule: (...args: unknown[]) => syncReminderSchedule(...(args as [string])),
 }));
 
-// M-19 sign-out hygiene seams: the store must CALL disableBiometricUnlock
-// for the signed-out account and cancel the device-global reminder (their
-// internals carry their own suites).
+// The store must CALL disableBiometricUnlock for the signed-out account and cancel the
+// device-global reminder (their internals carry their own suites).
 const disableBiometricUnlock = vi.fn(async () => {});
 vi.mock("../src/biometricUnlock", () => ({
   retireLegacyAndroidBiometrics: vi.fn(async () => {}),
@@ -55,12 +54,12 @@ const cancelDailyReminder = vi.fn(async () => true);
 const cancelMeasureReminder = vi.fn(async () => true);
 vi.mock("../src/nativeFeatures", () => ({
   cancelDailyReminder: () => cancelDailyReminder(),
-  // 2026-09-27 clinical wave: sign-out also cancels the opt-in check-in
-  // reminder (its own stable notification id, same device-global class).
+  // sign-out also cancels the opt-in check-in reminder (its own stable notification id, same
+  // device-global class).
   cancelMeasureReminder: () => cancelMeasureReminder(),
   reminderCapability: () => ({ available: false, reason: "notification module not linked" }),
-  // 2026-09-26 audit LOW: biometricCapability was deleted (dead probe of a
-  // non-dependency) — dropped from this mock with it.
+  // biometricCapability was deleted (dead probe of a non-dependency) — dropped from this mock with
+  // it.
 }));
 
 const { api, setUnauthorizedHandler, setOriginChangeHandler } = await import("../src/api/client");
@@ -461,8 +460,8 @@ describe("SessionProvider", () => {
     expect(textOf(root)).toBe("loggedOut|false|0|30");
   });
 
-  // M2 regression: unsynced offline entries live ONLY in the queue — sign-out
-  // must not destroy them (account isolation is enforced at flush time).
+  // Unsynced offline entries live ONLY in the queue — sign-out must not destroy them (account
+  // isolation is enforced at flush time).
   it("signOut keeps the offline queue intact", async () => {
     vi.mocked(api.isLoggedIn).mockResolvedValue(true);
     const { changeLocalSessionOwner } = await import("../src/localWriteGuard");
@@ -482,7 +481,7 @@ describe("SessionProvider", () => {
     expect(await storage.getItem("@mindpattern/queue")).not.toBeNull();
   });
 
-  // M6 regression: derived keys must not outlive a background transition.
+  // Derived keys must not outlive a background transition.
   it("locks the vault when the app goes to background or inactive", async () => {
     const root = await render(
       <SessionProvider>
@@ -660,9 +659,8 @@ describe("SessionProvider", () => {
     }
   });
 
-  // M2: a 401 from ANY api call must lock the vault app-wide — the store
-  // registers the client's unauthorized hook, and the lock flips the
-  // published `unlocked` flag (what navigation gates on).
+  // A 401 from ANY api call must lock the vault app-wide — the store registers the client's
+  // unauthorized hook, and the lock flips the published `unlocked` flag (what navigation gates on).
   it("registers the 401 hook: any unauthorized response locks the vault and flips the gate", async () => {
     const root = await render(
       <SessionProvider>
@@ -699,10 +697,9 @@ describe("SessionProvider", () => {
     expect(vi.mocked(setUnauthorizedHandler).mock.calls.at(-1)?.[0]).toBeNull();
   });
 
-  // M-19 (2026-09-20 audit): sign-out removes the biometric data-key wrap
-  // for the account and cancels the device-global daily reminder — the
-  // shared-device user must not be nudged (or key-wrapped) by a session
-  // that no longer exists. Account deletion already did both.
+  // sign-out removes the biometric data-key wrap for the account and cancels the device-global
+  // daily reminder — the shared-device user must not be nudged (or key-wrapped) by a session that
+  // no longer exists. Account deletion already did both.
   it("signOut disables the biometric wrap and cancels the daily reminder", async () => {
     vi.mocked(api.getUserId).mockResolvedValue("u-19");
     const root = await render(
@@ -738,8 +735,7 @@ describe("SessionProvider", () => {
     expect(cancelDailyReminder).toHaveBeenCalledTimes(1);
   });
 
-  // M2 draft-stash hygiene: the plaintext draft must not outlive the
-  // session in the JS heap.
+  // The plaintext draft must not outlive the session in the JS heap.
   it("signOut wipes the stashed draft", async () => {
     stashDraft("user-1", "the previous user's plaintext draft");
     const root = await render(
@@ -792,10 +788,7 @@ describe("M9: unlock_days sanitization", () => {
 });
 
 describe("context identity stabilization", () => {
-  // The audit finding: context functions were recreated every render, so a
-  // consumer's useCallback(..., [refreshActiveDays]) (InsightsScreen.load)
-  // refired its effect on every provider render — double fetch + decrypt
-  // per mount. Pin: an unrelated state change must not refire the effect.
+  // Keep context callbacks stable so provider renders do not trigger another insights load.
   it("keeps function identities stable across unrelated state changes", async () => {
     let loads = 0;
     let seen: Session | null = null;

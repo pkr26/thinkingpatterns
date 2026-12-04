@@ -1,12 +1,12 @@
 /**
- * LIVE drill (P3 verification gate) — skipped unless LIVE_DRILL=1. Runs the
- * REAL client modules (crypto + api) against the REAL backend:
+ * LIVE drill (P3 verification gate) — skipped unless LIVE_DRILL=1. Runs the REAL client modules
+ * (crypto + api) against the REAL backend:
  *
- *   MINDPATTERN_ENV=development uvicorn app.main:app --port 8000   (backend/)
- *   cd web && LIVE_DRILL=1 npx vitest run tests/live/drill.test.ts
+ * MINDPATTERN_ENV=development uvicorn app.main:app --port 8000 (backend/) cd web && LIVE_DRILL=1
+ * npx vitest run tests/live/drill.test.ts
  *
- * The api client's same-origin policy accepts the explicit loopback origin
- * in the test build; the drill repoints the shim's origin at :8000.
+ * The api client's same-origin policy accepts the explicit loopback origin in the test build; the
+ * drill repoints the shim's origin at:8000.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { api, auth, clearSession, hasSession, MINIMUM_AGE_ATTESTATION, setSession } from "../../src/api/client";

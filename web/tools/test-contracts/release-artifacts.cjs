@@ -31,7 +31,7 @@ exports.sri = {
   'reports a missing build once and retains all relation names in external-resource diagnostics'(
     root,
   ) {
-    packaged(root, ['add-sri.mjs'], (dir, invoke) => {
+    packaged(path.resolve(root, '..'), ['add-sri.mjs'], (dir, invoke) => {
       const missing = invoke('add-sri.mjs');
       assert.equal(missing.status, 1);
       assert.deepEqual(missing.stderr.trim().split('\n'), [

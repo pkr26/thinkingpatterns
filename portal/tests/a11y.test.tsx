@@ -1,15 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Per-view accessibility verification — audit H-9c / Phase 2 item 5
- * ("jest-axe a11y suite per view"), delivered 2026-09-22 after the
- * round-3 deferral. Unlike the node-environment suites (react-test-
- * renderer, no DOM), these tests mount each view into a REAL DOM via
- * react-dom/client and run axe-core over the rendered tree, so label
- * association, heading structure, live-region semantics, and control
- * naming are verified exactly as a browser + screen reader see them.
- *
- * The api/crypto layers are mocked with the same fixtures as the
- * behavioral suites: a11y structure is under test, not network behavior.
+ * Render each view in a DOM and run axe against it. Mock network and cryptographic operations to
+ * isolate the accessible structure.
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

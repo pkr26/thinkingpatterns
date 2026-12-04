@@ -1,23 +1,6 @@
-"""Patient-side sharing: pairing lookup, consent grant/list/revoke.
-
-The sharing model is zero-knowledge end to end:
-
-  * The therapist's portal shows a short-lived pairing code.
-  * The patient types it; lookup answers with the therapist's display name
-    and P-256 public wrap key WITHOUT burning the code (the patient sees
-    exactly who they are about to share with before deciding).
-  * On confirm, the app wraps its data key to that public key
-    (ECDH + HKDF + AES-GCM — see security/sharing.py) and the grant call
-    burns the code and stores the wrap. The verifier (password proof) is
-    required: a stolen bearer token must not be able to hand a journal to
-    a third party, exactly like account deletion.
-  * Revoke clears the wrapped key. The server cannot claw back bytes a
-    browser already decrypted — the disclosure copy says so plainly — but
-    every read path dies with the consent.
-
-Enumeration posture: pairing lookup and grant answer 404 for any unknown,
-expired, or consumed code — indistinguishable — and share the auth rate
-bucket, so code guessing is throttled with credential guessing.
+"""Manage patient pairing and consent. A grant carries a patient data key wrapped for
+the therapist's public key. Revocation clears the grant's wrapped key and prevents
+further server-mediated reads.
 """
 
 from __future__ import annotations
@@ -84,39 +67,15 @@ router = APIRouter(
     dependencies=[Depends(require_sharing_enabled)],
 )
 
-# Version of the sharing disclosure copy the mobile app shows before a
-# grant (Art. 7 record parity with the LLM consent flow).
-#
-# v3: the copy explicitly names the broadened measure and voice-metadata
-# scope. Every older grant must be re-consented before measure access.
-# v2 (2026-09-20 audit fix H-14) first named PHQ-9 alongside journal
-# entries, patterns/insights, and caseload summaries. v1 copy said only "every entry
-# and pattern", which understated the record against Art. 7 once the MBC
-# module (2026-09-19) made measures readable under the same consent.
-#
-# Legacy handling: older grants remain ACTIVE for entries/insights/notes —
-# refusing them would break live therapeutic shares the patient did agree
-# to — but they do NOT cover measures; the therapist measures read
-# (therapist.py) answers 409 disclosure_outdated for them so the patient
-# can re-consent under the honest copy first. The grant endpoint below
-# still refuses any client that presents a version other than the current
-# one (the server, not a mutable client build, is authoritative about
-# which disclosure was current).
+# Grants record the version of the disclosure shown to the patient. Measure access requires
+# a disclosure that covers it.
 SHARING_DISCLOSURE_VERSION = "v3"
 
 # The wrap of a 32-byte data key is 12 + 32 + 16 = 60 bytes; a little
 # headroom for format evolution, still far below anything worth storing.
 MAX_WRAPPED_KEY_BYTES = 256
 
-# Consent metadata is deliberately available as a complete list to the
-# current mobile and portal clients.  Bound both sides of the relationship so
-# a compromised account cannot manufacture an unbounded list/DB scan, while a
-# normal clinician still has room for a practical caseload.  Revoked rows are
-# included in the RETAINED LIST: they carry disclosure history and
-# therapist-note continuity. The CAPS below count ACTIVE grants only
-# (2026-09-21 audit B-5; round 2 F-9 extended the rule to the LIST cap):
-# revoked rows impose no ongoing load, and an all-rows cap locked a patient
-# out of sharing forever after 100 grant/revoke cycles with ONE therapist.
+# The clients read a complete consent list, so cap active relationships on each side.
 MAX_CONSENTS_PER_PATIENT = 100
 MAX_PATIENTS_PER_THERAPIST = 100
 _b64_error = (binascii.Error, ValueError)
@@ -193,15 +152,9 @@ async def lookup_pairing(
     therapist = await _therapist_for_code(session, code_row)
     if therapist is None:
         raise ApiError(status_code=404, detail="pairing code not found", code="not_found")
-    # SAS out-of-band verification (2026-09-26): computed SERVER-side here
-    # because this request holds every input at once — the code the patient
-    # just typed (the HMAC key), the wrap-key DER the server is about to
-    # hand out, and the authenticated patient id. The therapist's portal
-    # derives the identical string for the same live pairing session
-    # (GET /therapist/pairing/sas); the two humans compare it (and the key
-    # fingerprint) out of band before the grant is confirmed, so a
-    # malicious server that substituted its own wrap key changes both
-    # values and the mismatch is HUMAN-visible.
+    # Bind the verification string to the typed code, authenticated patient and returned
+    # therapist key. The two clients display the same session values for an out-of-band
+    # comparison.
     try:
         wrap_pub_der = sharing.validate_public_key_b64(therapist.wrap_pub_key or "")
     except sharing.SharingError:
@@ -226,12 +179,9 @@ def _consent_out(consent: Consent, therapist: User) -> ConsentOut:
         status=consent.status,
         granted_at=consent.granted_at,
         revoked_at=consent.revoked_at,
-        # Rotation flow (2026-09-20): the therapist's public wrap key rides
-        # the list so a client that just rekeyed its data key can re-wrap it
-        # to the same therapist without a new pairing round-trip.
+        # Return the therapist key so the patient can rewrap a rotated data key without
+        # pairing again.
         therapist_wrap_pub_key=therapist.wrap_pub_key,
-        # VOICE_PLAN (2026-09-29): the voice-sharing grant rides the same
-        # listing so the Share screen renders the toggle's true state.
         share_voice=bool(consent.share_voice),
     )
 
@@ -417,10 +367,8 @@ async def grant_consent(
             code="disclosure_outdated",
         )
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
-    # M-B1 (2026-09-26): the token's epoch at auth time — the grant fence
-    # below re-reads the account and refuses a session retired by a
-    # concurrent logout/credential rotation (the M-2 pattern), and the
-    # verifier proof itself runs against the freshly re-read row.
+    # Save the authenticated epoch before the lock wait for the authorization check inside
+    # the lock.
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -499,10 +447,8 @@ async def grant_consent(
             if therapist is None or not therapist.is_active or therapist.role != ROLE_THERAPIST:
                 raise ApiError(status_code=404, detail="pairing code not found", code="not_found")
             if fresh_user.token_epoch != expected_epoch:
-                # M-B1 (2026-09-26): a logout/rotation committed while this
-                # grant was queued behind the sharing fences — the bearer
-                # (and its verifier proof) predate the epoch bump and must
-                # not widen disclosure. 401 per the M-2 pattern.
+                # A queued request may outlive logout or credential rotation. Recheck
+                # before changing the grant.
                 raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
             await ensure_no_rekey(session, user.id)
 
@@ -542,17 +488,8 @@ async def grant_consent(
                         detail="retained sharing history has reached the supported limit",
                         code="payload_too_large",
                     )
-            # These counts are inside the therapist->patient lock order,
-            # so concurrent standard grants cannot race past either cap.
-            # Check before consuming the single-use code: after revoking
-            # an old relationship, the patient can retry the same still-
-            # live code rather than asking the clinician for a new one.
-            # ACTIVE only (2026-09-21 audit B-5) — revoked history must
-            # not consume grant capacity. Revivals count too (2026-09-22
-            # audit round 3): re-activating a revoked row adds a live
-            # grant exactly like a new one and must not slip past either
-            # cap; only a re-grant of an ALREADY-active row (a wrap
-            # refresh) adds nothing and skips the checks.
+            # Check both caps under the therapist and patient locks before consuming the
+            # pairing code.
             if existing is None or existing.status != "active":
                 patient_count = int(
                     (
@@ -587,12 +524,8 @@ async def grant_consent(
                         code="payload_too_large",
                     )
 
-            # Burn the code atomically (2026-09-17 audit): the SELECT above
-            # is a fast-path pre-check only — two concurrent grants of the
-            # same code both see consumed_at IS NULL there. The conditional
-            # UPDATE is the authority: exactly one redeemer's WHERE matches,
-            # the loser gets the same 404 as an unknown code. Single
-            # transaction with the grant below = both or neither.
+            # Only the conditional update redeems the pairing code. Concurrent readers can
+            # both pass the initial lookup.
             now = utcnow()
             claim = await session.execute(
                 update(PairingCode)
@@ -664,12 +597,8 @@ async def grant_consent(
                 await session.commit()
             except IntegrityError as exc:
                 await session.rollback()
-                # 2026-09-28 deep audit: only the pair-unique violation is
-                # a 409 (two tabs, same code redeemed twice concurrently —
-                # the code row was selected FOR-burn by both). An FK
-                # failure (parent account vanished mid-grant) must answer
-                # 404 like the entries/measures/notes paths, not masquerade
-                # as a conflict. Same split the sibling modules enforce.
+                # Report a conflicting grant for a duplicate pair and a missing target if a
+                # parent account disappeared.
                 orig = getattr(exc, "orig", None)
                 sqlstate: str | None = getattr(orig, "pgcode", None) or getattr(
                     orig, "sqlstate", None
@@ -716,8 +645,8 @@ async def rewrap_consent(
     the same key-shape validation.
     """
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
-    # M-B1 (2026-09-26): epoch captured at entry; enforced inside the
-    # patient fence below (the M-2 pattern — see grant_consent).
+    # Save the authenticated epoch before the lock wait for the authorization check inside
+    # the lock.
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -748,8 +677,8 @@ async def rewrap_consent(
         if fresh_user is None or not fresh_user.is_active:
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if fresh_user.token_epoch != expected_epoch:
-            # M-B1 (2026-09-26): pre-rotation bearer+verifier must not swap
-            # key material inside a live share.
+            # A queued request may outlive logout or credential rotation. Recheck before
+            # changing the grant.
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         await ensure_no_rekey(session, user.id)
         row = (
@@ -789,21 +718,13 @@ async def rewrap_consent(
         try:
             await session.commit()
         except StaleDataError:
-            # 2026-09-21 audit A-5: only the patient lock is held here, so a
-            # concurrent therapist deletion can cascade-delete this consent
-            # between the read and the flush — the UPDATE then matches zero
-            # rows and SQLAlchemy raises. The grant vanished server-side;
-            # the honest answer is the same flat 404 the read paths give,
-            # never a 500.
+            # A concurrent therapist deletion can cascade to this consent before the flush.
             raise ApiError(status_code=404, detail="consent not found", code="not_found") from None
         try:
             await session.refresh(consent)
         except ObjectDeletedError:
-            # Final verification 2026-09-22: the commit above can race the
-            # same concurrent therapist deletion — the UPDATE landed, the
-            # cascade then removed the row before this reload. The grant is
-            # gone either way; the honest answer stays the flat 404, never
-            # a 500.
+            # A concurrent therapist deletion can also remove the consent before the
+            # reload.
             raise ApiError(status_code=404, detail="consent not found", code="not_found") from None
         return _consent_out(consent, therapist)
 
@@ -824,8 +745,8 @@ async def revoke_consent(
     x_step_up_proof: str | None = Header(default=None),
 ):
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
-    # M-B1 (2026-09-26): epoch captured at entry; enforced inside the
-    # patient fence below (the M-2 pattern — see grant_consent).
+    # Save the authenticated epoch before the lock wait for the authorization check inside
+    # the lock.
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -843,8 +764,8 @@ async def revoke_consent(
         if fresh_user is None or not fresh_user.is_active:
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if fresh_user.token_epoch != expected_epoch:
-            # M-B1 (2026-09-26): pre-rotation bearer+verifier must not
-            # retire a grant after the session itself was retired.
+            # A queued request may outlive logout or credential rotation. Recheck before
+            # changing the grant.
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         consent = (
             (
@@ -909,9 +830,8 @@ async def revoke_consent(
             try:
                 await session.commit()
             except StaleDataError:
-                # 2026-09-21 audit A-5: same race as the rewrap path — a
-                # concurrent therapist deletion cascade-deleted the consent
-                # between the read and this flush. Flat 404, never a 500.
+                # A concurrent therapist deletion can cascade to this consent before the
+                # flush.
                 raise ApiError(
                     status_code=404, detail="consent not found", code="not_found"
                 ) from None
@@ -933,18 +853,12 @@ async def set_share_voice(
     x_account_verifier: str | None = Header(default=None),
     x_step_up_proof: str | None = Header(default=None),
 ):
-    """Toggle the per-therapist voice-sharing grant (VOICE_PLAN 2026-09-29).
-
-    Same re-auth + fence discipline as revoke: X-Account-Verifier required,
-    patient fence held across the read-modify-write, epoch re-checked
-    inside. Only an ACTIVE consent can widen or narrow a live share — a
-    revoked one has no key material to hear anything with (409). Both
-    transitions are audit-logged as the patient's own actions.
+    """Change the voice-sharing permission on an active therapist grant. Requires an
+    action-bound step-up proof or permitted account verifier. The access log records
+    both enabling and disabling voice sharing.
     """
-    # M1 remediation (audit 2026-09-29): flat 404 while the voice feature
-    # is administratively off, matching the /audio router (a disabled
-    # deployment must not advertise the feature). Checked in the BODY so
-    # the authenticate → role → flag wall order holds.
+    # Check the voice feature after authentication and role checks so disabled deployments
+    # return the same response as a missing route.
     if not bool(getattr(request.app.state.settings, "audio_enabled", False)):
         raise ApiError(status_code=404, detail="not found", code="not_found")
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None

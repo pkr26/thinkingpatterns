@@ -1,27 +1,4 @@
-"""Regression tests for the 2026-09-21 audit, Part 1.1 (brain correctness).
-
-Each test names its finding (audit finding IDs D-1..D-5 from
-docs/archive/audits/AUDIT_2026-09-21.md) and pins the fixed behavior:
-
-* D-1: replication gate bypass via EVIDENCE_DATES_CAP eviction — a
-  same-corpus recompute of a >60-evidence-day pattern must NOT satisfy
-  "independent replication".
-* D-2: Spanish topic mining ran with an English-only eligibility filter;
-  Spanish function words must not become topic cards.
-* D-3: truncated (budget-blanked) entries fabricated neutral 0.0 mood
-  days; they must stay out of the mood series while still counting as
-  writing days.
-* D-4: person anchoring read German-style capitalized nouns as names;
-  person mining is English-only now.
-* D-5: a statistical claim sitting as candidate >= CONFIRM_AGE_DAYS used
-  to jump candidate -> confirmed in one run; the confirm clock restarts
-  at the emerging transition.
-* D-6: a phrase pid anchored on the earliest cluster member churned when
-  that sentence left the 180-day window, restarting a chronic pattern's
-  lifecycle as a fresh candidate; the merge now re-links the rotated
-  cluster to the stored record.
-* D-8: the per-character fold cache is explicitly bounded.
-"""
+"""Regression tests for evidence-based pattern replication and localized journal analysis."""
 
 from __future__ import annotations
 
@@ -38,9 +15,6 @@ ANXIOUS_WORK = "anxious about work"
 
 def consecutive(start: date, count: int) -> list[date]:
     return [start + timedelta(days=i) for i in range(count)]
-
-
-# --- D-1: replication gate vs the evidence-date cap --------------------------------
 
 
 class TestReplicationCapEviction:
@@ -70,9 +44,7 @@ class TestReplicationCapEviction:
         assert record.state == "candidate"
 
     def test_genuinely_new_evidence_still_satisfies_replication(self):
-        # Positive control for the same corpus: >= 2 FRESH work days are
-        # real new evidence and must still promote the candidate (item 5,
-        # 2026-09-26: a single clustered mention no longer counts).
+        # Add two fresh work days as a positive control for replication.
         entries = self._corpus()
         first = brain.update(brain.load_state(None), entries, T0)
         grown = entries + [
@@ -83,9 +55,6 @@ class TestReplicationCapEviction:
             brain.load_state(brain.dump_state(first.new_state)), grown, T0 + timedelta(days=2)
         )
         assert any(p.kind == "mood_correlation" and p.label == "work" for p in result.surfaced)
-
-
-# --- D-2: Spanish topic eligibility -------------------------------------------------
 
 
 class TestSpanishTopicEligibility:
@@ -252,9 +221,6 @@ class TestSpanishTopicEligibility:
         assert all("when" not in p.label.split() for p in result.surfaced if p.kind == "topic")
 
 
-# --- D-3: truncated entries out of the mood series ----------------------------------
-
-
 class TestTruncatedEntries:
     def test_empty_text_entries_never_enter_the_mood_series(self):
         # 30 tagged days at +0.8 followed by 10 textless, untagged days
@@ -296,9 +262,6 @@ class TestTruncatedEntries:
         assert record is None  # one day is not a sustained shift
         # avg_sentiment still reflects the reported -0.9 among the 0.3s.
         assert result.stats["avg_sentiment"] < 0.3
-
-
-# --- D-4: person anchoring is English-only -------------------------------------------
 
 
 class TestPersonLanguageGate:
@@ -371,9 +334,6 @@ class TestPersonLanguageGate:
         )
 
 
-# --- D-5: confirm clock restarts at the emerging transition -------------------------
-
-
 class TestConfirmClockRestart:
     def test_late_replication_surfaces_emerging_not_confirmed(self):
         # The candidate qualifies on T0 with a small (<cap) evidence set,
@@ -417,9 +377,6 @@ class TestConfirmClockRestart:
             )
             == final_day
         )
-
-
-# --- D-6: phrase pid anchor churn at the window edge --------------------------------
 
 
 class TestPhraseAnchorRotation:
@@ -492,9 +449,6 @@ class TestPhraseAnchorRotation:
         assert all(pid != sleep_pid for pid in beach_records), (
             "a below-threshold-similarity phrase must mint its own pid, not adopt the record's"
         )
-
-
-# --- D-8: the fold cache is bounded --------------------------------------------------
 
 
 def test_fold_cache_is_bounded():

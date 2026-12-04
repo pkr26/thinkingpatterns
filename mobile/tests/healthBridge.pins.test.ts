@@ -1,22 +1,12 @@
 /**
- * Source-scan pins for the HealthKit State-of-Mind bridge
- * (2026-09-22 independent-audit round 3, NEW-2 — audit E.1's residual:
- * react-native-health@1.19.0 links but carries NO State of Mind path, so
- * the mirror was permanently "too old" at runtime).
- *
- * The bridge itself is Objective-C compiled into the iOS app target —
- * a JS test runner cannot execute it (and this machine cannot run Xcode
- * at all), so these pins do what the repo's native hardening pins do:
- * assert the shipped FILES carry the exact surface the seam contract
- * (src/healthkit.ts "NATIVE-MODULE CONTRACT") requires, so an accidental
- * deletion or edit fails HERE — in CI — instead of silently reverting
- * the mirror to "unavailable" on devices. verify_native_release.mjs
- * enforces the same facts at the release-preflight level; these pins
- * run in the ordinary mobile suite.
+ * Inspect the native bridge and project configuration from Node so regressions can be caught before
+ * a device build.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readAppBuildPhases } from "../tools/xcodeBuildPhases.mjs";
 
 const root = (...parts: string[]) => join(__dirname, "..", ...parts);
 
@@ -28,7 +18,7 @@ function read(rel: string): string {
   return readFileSync(root(rel), "utf8");
 }
 
-describe("HealthKit State-of-Mind native bridge (NEW-2)", () => {
+describe("HealthKit State-of-Mind native bridge", () => {
   it("ships the bridge category inside the iOS app project", () => {
     expect(existsSync(root(BRIDGE_REL))).toBe(true);
   });
@@ -54,12 +44,10 @@ describe("HealthKit State-of-Mind native bridge (NEW-2)", () => {
 
   it("writes DailyMood samples via the pinned iOS 18 API surface", () => {
     const src = read(BRIDGE_REL);
-    // API facts pinned against Apple's documentation JSON (see the file
-    // header): class factory, daily-mood kind, share type, existing save.
-    expect(src).toContain("stateOfMindWithDate:kind:valence:labels:associations:metadata:");
+    expect(src).toMatch(/\[HKStateOfMind\s+stateOfMindWithDate:\w+\s+kind:HKStateOfMindKindDailyMood\s+valence:\w+\s+labels:nil\s+associations:nil\s+metadata:nil\]/);
     expect(src).toContain("HKStateOfMindKindDailyMood");
     expect(src).toContain("[HKObjectType stateOfMindType]");
-    expect(src).toContain("saveObject:withCompletion:");
+    expect(src).toMatch(/\[\w+\s+saveObject:\w+\s+withCompletion:\^/);
   });
 
   it("keeps the write-only posture: read types are never requested", () => {
@@ -86,14 +74,33 @@ describe("HealthKit State-of-Mind native bridge (NEW-2)", () => {
     expect(src).not.toContain("healthkit.background-delivery");
   });
 
-  it("compiles the bridge into the app target and signs the entitlements", () => {
-    const pbx = read(PBXPROJ_REL);
-    expect(pbx).toContain(
-      "RCTAppleHealthKit+MindPatternStateOfMind.m in Sources */",
-    );
-    expect(pbx).toContain("MindPattern.entitlements */");
-    // CODE_SIGN_ENTITLEMENTS in BOTH target configurations (Debug+Release).
-    expect(pbx.match(/CODE_SIGN_ENTITLEMENTS = MindPattern\/MindPattern\.entitlements;/g)).toHaveLength(2);
+  it("compiles the bridge into the application Sources phase", () => {
+    expect(readAppBuildPhases(root()).get("PBXSourcesBuildPhase")).toContain(BRIDGE_REL);
+  });
+
+  it("ignores display labels after source memberships are removed", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "fathom-health-project-"));
+    try {
+      const projectPath = join(scratch, PBXPROJ_REL);
+      mkdirSync(dirname(projectPath), { recursive: true });
+      const pbx = read(PBXPROJ_REL);
+      // Leave the labeled PBXBuildFile and PBXFileReference records intact.
+      const withoutSources = pbx.replace(
+        /(isa\s*=\s*PBXSourcesBuildPhase;[^{}]*?\bfiles\s*=\s*)\([^)]*\);/g,
+        "$1();",
+      );
+      expect(withoutSources).not.toBe(pbx);
+      writeFileSync(projectPath, withoutSources);
+      expect(readAppBuildPhases(scratch).get("PBXSourcesBuildPhase")).toEqual(new Set());
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("configures HealthKit entitlements for signing both app builds", () => {
+    const settings = read(PBXPROJ_REL).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    expect(settings.match(/^\s*CODE_SIGN_ENTITLEMENTS\s*=\s*"?MindPattern\/MindPattern\.entitlements"?;\s*$/gm))
+      .toHaveLength(2);
   });
 
   it("keeps react-native-health declared (the category rides its module)", () => {
@@ -102,7 +109,7 @@ describe("HealthKit State-of-Mind native bridge (NEW-2)", () => {
   });
 });
 
-describe("healthkit.ts capability gates on iOS 18 (NEW-2)", () => {
+describe("healthkit.ts capability gates on iOS 18", () => {
   it("source pins the version check next to the module probe", () => {
     const src = read("src/healthkit.ts");
     expect(src).toContain('Platform.OS === "ios"');

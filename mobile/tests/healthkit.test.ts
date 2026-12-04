@@ -1,15 +1,13 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * The HealthKit State of Mind seam in src/healthkit.ts (2026-09-19): the
- * capability probe fails closed to unavailable (the module is not linked
- * in this JS-only build, and a linked-but-too-old module gets its own
- * reason), the continuous [-1, 1] valence quantizes onto HealthKit's five
- * discrete levels with clamped bounds, writeStateOfMind is a quiet false
- * when the module is absent / access denied / the native call fails, and
- * the per-account mirrorMoodToHealth preference round-trips with the
- * reminders.ts hygiene (validated reads, per-account isolation, deletion
- * wipe). The module is injected through the seam's dynamic import exactly
- * the way tests/nativeFeatures.test.ts injects @notifee/react-native.
+ * The HealthKit State of Mind seam in src/healthkit.ts: the capability probe fails closed to
+ * unavailable (the module is not linked in this JS-only build, and a linked-but-too-old module gets
+ * its own reason), the continuous [-1, 1] valence quantizes onto HealthKit's five discrete levels
+ * with clamped bounds, writeStateOfMind is a quiet false when the module is absent / access denied
+ * / the native call fails, and the per-account mirrorMoodToHealth preference round-trips with the
+ * reminders.ts hygiene (validated reads, per-account isolation, deletion wipe). The module is
+ * injected through the seam's dynamic import exactly the way tests/nativeFeatures.test.ts injects
+ * @notifee/react-native.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,11 +50,8 @@ beforeEach(() => {
 
 describe("healthKitCapability (fail-closed)", () => {
   it("reads unavailable with an honest reason when the module is not linked (this build)", () => {
-    // The sync require probe cannot resolve the module under a node test
-    // build even with vi.mock registered (vi.mock intercepts import(),
-    // not require()) — which is exactly the "not linked" production state.
-    // Audit 2026-09-28 (LOW): the reason is a catalog KEY now — Settings
-    // resolves it through t() so the line localizes (was raw English prose).
+    // Node cannot resolve the native module through synchronous require, which exercises the
+    // unlinked-module result.
     expect(healthKitCapability()).toEqual({
       available: false,
       reason: "settings.reasonHealthModule",

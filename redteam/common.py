@@ -1,17 +1,4 @@
-"""Red-team campaign shared helpers.
-
-Every audit script prints ``AUDIT|<id>|<VERDICT>|<summary>`` lines and dumps
-a JSON result file under redteam/results/. Verdicts:
-
-  BLOCKED   — attack repelled by an existing control (good)
-  FINDING   — attack succeeded (severity noted in the summary)
-  PARTIAL   — control holds only under assumptions that can break
-  INFO      — structural observation, no runtime vulnerability
-  NOT-RUN   — environment did not permit execution (reason given)
-
-These scripts attack the developers' OWN code, in their own repo, on
-localhost, with throwaway data. Nothing here touches third-party systems.
-"""
+"""Create isolated test data and serialize security-check results."""
 
 from __future__ import annotations
 
@@ -38,18 +25,7 @@ sys.path.insert(0, str(BACKEND / "app"))
 RESULTS = Path(__file__).resolve().parent / "results"
 RESULTS.mkdir(exist_ok=True)
 
-# H.9a (2026-09-21 audit): regenerated corpora (e_crisis's crisis corpus,
-# a_crypto's AAD vectors) are RUNTIME OUTPUT, not verdict rows, so they go
-# in this SUBDIRECTORY of results/ — every results/*.json consumer
-# (run_all.sh's summary and the redteam.yml gate) globs non-recursively
-# and parses each file as a verdict
-# list, so a corpus dropped at results/*.json would crash them with
-# KeyError. The committed redteam/crisis_corpus.json and
-# redteam/aad_corpus.json stay read-only fixtures (replayed by
-# mobile/redteam/f_mobile.test.ts)
-# — a harness run used to clobber them in place, dirtying the git tree on
-# every run. Refresh a fixture deliberately, only when a corpus or engine
-# change is intended, by diffing and copying from here.
+# Keep generated data separate from the committed fixture corpus.
 CORPUS_RESULTS = RESULTS / "corpus"
 CORPUS_RESULTS.mkdir(exist_ok=True)
 
@@ -85,21 +61,13 @@ async def guard(audit_id: str, fn, *args, **kwargs) -> Any:
         return None
 
 
-# ---------------------------------------------------------------------------
 # App construction (mirrors backend/tests/conftest.py)
-# ---------------------------------------------------------------------------
 
 def make_settings(**overrides: Any):
     from app.config import Settings
 
     s = Settings(environment="development")
-    # File-backed temp SQLite (2026-09-18 repair): a bare in-memory URL
-    # gives every new pool connection its OWN empty database, so the
-    # dev-mode startup create_all laid the schema down on one connection
-    # while /auth/register 500'd with "no such table: users" on the next
-    # (found by the round-2 redteam-as-oracle campaign: the harnesses had
-    # silently rotted since the Alembic-first startup change). A per-process
-    # temp FILE persists across connections like any real database.
+    # Use a temporary file so separate SQLite connections see the same database.
     import tempfile
 
     s.database_url = "sqlite+aiosqlite:///" + tempfile.mkdtemp(prefix="redteam-harness-") + "/harness.db"  # noqa: E501
@@ -128,9 +96,7 @@ def make_client(app):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
 
 
-# ---------------------------------------------------------------------------
 # Client-side crypto (the REAL modules — same primitives the mobile app runs)
-# ---------------------------------------------------------------------------
 
 def derive_keys(password: str, salt: bytes, iterations: int = 600_000):
     """Returns (auth_key, data_key) exactly like the mobile client.
@@ -214,9 +180,6 @@ async def direct_insert_entry(app, user_id: str, data_key: bytes, text: str,
     blob_b64 = encrypt_entry(data_key, user_id, cid, text,
                              created_at=entry_date.isoformat(), sentiment=sentiment)
     async with app.state.sessionmaker() as session:
-        # received_at is a tz-aware DateTime column; the direct-insert path
-        # used to hand it a bare date, which the async driver now rejects
-        # (2026-09-18 harness repair, found by the round-2 oracle campaign).
         from datetime import datetime, timezone
 
         row = Entry(user_id=user_id, client_entry_id=cid,

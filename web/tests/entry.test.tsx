@@ -144,10 +144,7 @@ describe("EntryView", () => {
 
 describe("EntryView: a 409 on a direct save is parked, never trusted (audit 2026-09-25)", () => {
   it("a 409 while online queues the entry instead of claiming success", async () => {
-    // The entry id is 72 random bits: a genuine duplicate is practically
-    // impossible, so an unverified 409 is the lying-server case. The
-    // entry must land in the queue where the M-5 GET-verification can
-    // referee it — never be discarded as "sent".
+    // Keep the entry queued until the server confirms it already has the ciphertext.
     stubFetch((url) => {
       if (url.endsWith("/entries")) return jsonResponse({ detail: "exists", code: "conflict" }, { status: 409 });
       return jsonResponse({ detail: "unmatched" }, { status: 404 });
@@ -214,12 +211,12 @@ describe("EntryView sentiment semantics (H-5, audit 2026-09-26)", () => {
   });
 });
 
-/** M-3 (2026-09-28 audit): vault.get()'s key buffers are SHARED, and a lock
- *  landing during the entry-encrypt await zeroizes them. The mood log used
- *  to be recorded under the (now all-zero) buffer — REPLACING the
- *  device-local mood history with ciphertext nothing can open. The
- *  snapshot + post-await re-check (the Measures P1 pattern, one screen
- *  over) close it. */
+/**
+ * vault.get()'s key buffers are SHARED, and a lock landing during the entry-encrypt await zeroizes
+ * them. The mood log used to be recorded under the (now all-zero) buffer — REPLACING the
+ * device-local mood history with ciphertext nothing can open. The snapshot + post-await re-check
+ * (the Measures P1 pattern, one screen over) close it.
+ */
 describe("EntryView zeroized-key race (audit 2026-09-28 M-3)", () => {
   it("a lock landing during the encrypt records NO mood log, sends nothing, and keeps the draft", async () => {
     // Seed the mood history the old bug destroyed, under a STABLE key copy.
@@ -271,16 +268,15 @@ describe("EntryView crisis-prompt cadence (LOW c, audit 2026-09-26)", () => {
   it("prompts once per (account, day): a second crisis entry the same day saves without re-prompting", async () => {
     const mock = stubFetch(() => jsonResponse({ id: "row" }, { status: 201 }));
     const root = await render(<EntryView onSaved={() => undefined} />);
-    // First crisis draft of the day: the support prompt rides the save
-    // (2026-10-01 M3) and the per-day stamp is recorded before the card.
+    // First crisis draft of the day: the support prompt rides the save and the per-day stamp is
+    // recorded before the card.
     await typeArea(root, "How was today?", "I want to kill myself");
     await press(root, "Save entry");
     await settle(40, 4);
     expect(textOf(root)).toContain("sounds heavy");
     expect(mock).toHaveBeenCalledTimes(1);
     expect(await crisisDialogShownOn("user-1", localDateISO())).toBe(true);
-    // The card is dismissed explicitly now (2026-10-01 M3: it rides past
-    // the save instead of being cleared by it).
+    // The card is dismissed explicitly now.
     await press(root, "Not now");
     await settle(40, 2);
     // A SECOND crisis entry the same day: throttled — straight through,
@@ -293,10 +289,11 @@ describe("EntryView crisis-prompt cadence (LOW c, audit 2026-09-26)", () => {
   });
 });
 
-/** 2026-09-28 audit (MEDIUM): the client-side entry cap — the editor
- *  itself refuses an over-cap save (mobile EntryScreen parity). This is
- *  also what keeps entryDraft.ts's silent >100k parse rejection
- *  unreachable: the editor can no longer produce such a draft. */
+/**
+ * The client-side entry cap — the editor itself refuses an over-cap save (mobile EntryScreen
+ * parity). This is also what keeps entryDraft.ts's silent >100k parse rejection unreachable: the
+ * editor can no longer produce such a draft.
+ */
 describe("EntryView length cap (audit 2026-09-28)", () => {
   it("refuses an over-cap entry client-side — nothing sent, nothing queued, the honest copy", async () => {
     const mock = stubFetch(() => jsonResponse({ id: "row" }, { status: 201 }));

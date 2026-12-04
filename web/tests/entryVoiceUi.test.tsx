@@ -1,9 +1,9 @@
-/** EntryView voice-UI render states (2026-09-29 P2 coverage gate): the
- *  mic card, the recording card (timer + level dot + stop), and the
- *  review card (playback, keep-audio toggle, re-record, discard) shipped
- *  with the voice wave and had no test driving their actual UI states —
- *  Entry.tsx sat at 56% functions. Minimal getUserMedia/MediaRecorder
- *  globals drive the real useVoiceRecorder hook through its states. */
+/**
+ * EntryView voice-UI render states: the mic card, the recording card (timer + level dot + stop),
+ * and the review card (playback, keep-audio toggle, re-record, discard) shipped with the voice wave
+ * and had no test driving their actual UI states — Entry.tsx sat at 56% functions. Minimal
+ * getUserMedia/MediaRecorder globals drive the real useVoiceRecorder hook through its states.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EntryView } from "../src/views/Entry";
@@ -15,7 +15,7 @@ import { press, pressSwitch, render, settle, textOf } from "./helpers/rtr";
 const USER = "user-1";
 const DATA_KEY = new Uint8Array(32).fill(9);
 
-// --- the smallest recorder globals the hook needs ---------------------------
+// the smallest recorder globals the hook needs
 class TinyRecorder {
   static instances: TinyRecorder[] = [];
   static isTypeSupported(mime: string): boolean {

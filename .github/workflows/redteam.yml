@@ -1,49 +1,8 @@
 name: Red-team campaigns
 
-# Policy: the executable attack harnesses under redteam/ (crypto, auth,
-# API, multi-worker, fake-LLM egress, crisis, brain, infra, privacy, and
-# the mobile vitest campaign) are the repo's only attack-regression
-# signal, and until this workflow they ran ONLY by hand — the attack
-# surface could rot invisibly (audit finding H-1). Weekly cadence, plus
-# workflow_dispatch for manual runs after touching the harnesses.
-#
-# The run FAILS when any harness records a FINDING verdict (an attack
-# that succeeded) or an ERROR verdict (a harness crashed — a crashed
-# harness certifies nothing), and when any expected per-harness results
-# file is missing (a harness that died before dumping its buffer).
-# run_all.sh fails failed/incomplete campaigns. The gate below additionally
-# rejects new findings using the documented residual register.
-#
-# DOCUMENTED RESIDUALS: the standing FINDING verdicts — enumerated, with
-# their written defenses, in the DOCUMENTED_RESIDUALS set inside the gate
-# below (never counted in prose, so this comment cannot go stale again) —
-# are reviewed attack residuals the 2026-09-21 audit explicitly accepted
-# for v1 (see docs/archive/audits/AUDIT_2026-09-21.md Part C's "documented residuals" and the
-# README security notes). They are allowlisted BELOW THE GATE with their
-# defenses, so the weekly signal is REGRESSION — any NEW finding, or an
-# allowlisted id disappearing (fixed!), fails or flags the run. The list
-# must never grow silently: adding an id requires the written defense in
-# the same block.
-#
-# Environment, stated rather than hidden:
-# - NOTHING is skipped for needing a device. Every campaign runs: the
-#   mobile harness executes the real shipping modules under vitest in
-#   Node (no hardware), c1_multiworker binds a throwaway uvicorn on
-#   loopback :8971, d_llm runs against a fake in-process LLM endpoint.
-# - Dependency/DB inspections may read NOT-RUN in this environment, for
-#   environment-shaped reasons the harnesses themselves report:
-#   G1.dump-contents (a fresh checkout has no dev sqlite DB to inspect)
-#   and G2.npm-audit (g_infra looks for the developers' bundled
-#   .tools/node/bin/npm; CI's node comes from setup-node — the mobile
-#   dependency audit already gates ci.yml's mobile job instead).
-#   G2.pip-audit may be unavailable; its separate CI audit must pass.
-#   No attack scenario may use NOT-RUN; verdict_inventory.json is required.
-# - run_all.sh hardcodes ../.venv/bin/python relative to redteam/, so
-#   this job builds the repo-root venv from the pinned backend dev lock.
-
+# Scheduled security checks use the reviewed exceptions in docs/SECURITY_RESIDUALS.md.
 on:
   schedule:
-    # Saturdays 02:23 UTC — deliberately off the crowded :00/:30 marks.
     - cron: "23 2 * * 6"
   workflow_dispatch:
 
@@ -71,9 +30,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - name: Build the repo-root venv run_all.sh expects
-        # redteam/run_all.sh (and c1_multiworker's spawned uvicorn)
-        # invoke ../.venv/bin/python relative to redteam/ — build exactly
-        # that, pinned and hash-checked like every other install here.
+        # Install locked dependencies at the interpreter path used by the security checks.
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --require-hashes -r backend/requirements.dev.lock.txt
@@ -93,12 +50,7 @@ jobs:
           from collections import Counter
           from pathlib import Path
 
-          # Standing attack residuals, reviewed and accepted for v1 on
-          # 2026-09-21. The authoritative register — one written defense
-          # per id — is docs/SECURITY_RESIDUALS.md; the assert below keeps
-          # this set and that document in sync. Removing an id because it
-          # got fixed is welcome and should update both. Anything NOT here
-          # that reads FINDING fails CI.
+          # Accepted exceptions are documented in docs/SECURITY_RESIDUALS.md.
           DOCUMENTED_RESIDUALS = {
               # Password-equivalent verifier replay until credential rotation;
               # logout revokes bearer sessions, not the underlying credential.
@@ -110,8 +62,7 @@ jobs:
               "H1.metadata-inference",
           }
 
-          # The register is load-bearing: every allowlisted id must carry
-          # its written defense in docs/SECURITY_RESIDUALS.md.
+          # Require each accepted exception to have a corresponding entry in the register.
           residuals_doc = Path("docs/SECURITY_RESIDUALS.md").read_text(encoding="utf-8")
           undocumented = sorted(i for i in DOCUMENTED_RESIDUALS if f"`{i}`" not in residuals_doc)
           assert not undocumented, (
@@ -130,8 +81,7 @@ jobs:
           )
           fixed = sorted(DOCUMENTED_RESIDUALS - set(findings))
           if fixed:
-              # Not a failure — a documented residual stopped reproducing.
-              # Shout so the allowlist gets pruned and the audit updated.
+              # Flag resolved exceptions for removal from the register.
               print(f"::notice::residual(s) no longer reproduce, prune the allowlist: {', '.join(fixed)}")
           assert not errors, f"ERROR verdicts (harness crashes): {', '.join(errors)}"
           counts = Counter(r["status"] for r in rows)

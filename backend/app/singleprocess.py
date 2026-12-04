@@ -1,40 +1,6 @@
-"""Single-process deployment guard.
-
-Every concurrency primitive in this service is deliberately in-process:
-the rate-limit counter (cache.py), the per-user asyncio locks (locks.py),
-and the processing-session keystore (security/enclave.py). Running more
-than one worker per instance fragments all three — the 2026-09-16 red-team
-campaign demonstrated, against a live ``uvicorn --workers 2``: one
-"single-use" session token answering 6 recomputes, a 5/min bucket admitting
-9 of 12 requests, and the entry quota being exceeded (README documents
-single-process as the deployment contract; nothing used to enforce it).
-
-This guard makes the contract load-bearing: the first process to boot holds
-an exclusive file lock keyed by the deployment identity (token secret +
-database URL); any SECOND process serving the same deployment refuses to
-start. Same-process re-entrancy (the test suite creating many apps) is
-allowed via a module-level holder map.
-
-Lock-file placement (2026-09-19 hardening). The file used to sit directly
-in the SHARED temp directory under a predictable name with default
-permissions, which made the guard itself an attack surface for any local
-user: pre-holding the flock permanently blocked boot, the file's existence
-leaked a keyed digest of (token secret, database URL) plus the service PID
-to every reader, and ``open(..., "a+b").truncate(0)`` followed symlinks.
-The file now lives in a private per-uid 0700 subdirectory (or an explicit
-``MINDPATTERN_LOCK_DIR``), is created 0600, and is opened with
-``O_NOFOLLOW`` so a symlink planted at the path fails boot LOUDLY instead
-of truncating the symlink's target. Residual, documented honestly: a
-process running as the SAME uid can still pre-hold the lock (that is what
-an advisory flock is), and if something unlinks the lock file mid-run a
-second boot would create a fresh inode and silently fragment the
-in-process guarantees — bare-metal deployments should point
-``MINDPATTERN_LOCK_DIR`` at a persistent, un-cleaned directory (inside the
-container image the default private /tmp subdir already is one).
-
-Not covered: multiple HOSTS sharing one database — that was never a
-supported topology (the in-memory guarantees do not cross hosts regardless
-of this lock); the README and docker-compose remain the contract for that.
+"""Hold a host-local lock for a deployment whose rate limits, user locks and processing
+keys live in process memory. PostgreSQL deployments also acquire a database advisory
+lock during startup.
 """
 
 from __future__ import annotations
@@ -53,12 +19,8 @@ logger = logging.getLogger("mindpattern")
 
 LOCK_DIR_ENV = "MINDPATTERN_LOCK_DIR"
 
-# path -> (lock file descriptor, reference count). Repeated create_app() in
-# ONE process (the test suite does this constantly, sometimes with
-# OVERLAPPING lifespans) never conflicts with itself, and — since
-# 2026-09-20 (M-27) — the flock is only dropped when the OUTERMOST scope
-# exits: re-entrancy is refcounted, so an early inner release can no longer
-# leave the outer scope serving with no lock held.
+# Track the open descriptor and acquisition count per lock path so overlapping lifespans in
+# one process can safely share the lock.
 _held: dict[str, tuple[int, int]] = {}
 
 
@@ -71,31 +33,7 @@ class LockPathError(RuntimeError):
 
 
 def _normalized_database_url(database_url: str) -> str:
-    """Canonical spelling of the database URL for identity hashing (M-28).
-
-    The deployment identity used to be the literal (secret, URL) string, so
-    ``localhost`` vs ``127.0.0.1``, IPv6 bracket spellings, reordered query
-    parameters, or a ``./``-prefixed SQLite path each derived a DIFFERENT
-    lock path — two processes could then serve one database silently. Parsing
-    through ``sqlalchemy.make_url`` and re-rendering collapses the spelling
-    variants before hashing:
-
-    * query parameters are re-emitted in sorted order
-      (``?a=1&b=2`` == ``?b=2&a=1``),
-    * loopback host spellings (``localhost`` / ``127.0.0.1`` / ``::1``)
-      collapse to ``127.0.0.1`` when no port distinguishes them,
-    * a PostgreSQL URL with no explicit port is materialized as the driver
-      default ``:5432`` (``host/db`` == ``host:5432/db``),
-    * SQLite database paths are ``os.path.normpath``-ed
-      (``./mindpattern.db`` == ``mindpattern.db``).
-
-    Deliberately NOT collapsed: credentials (a different user/password is a
-    different deployment), non-loopback hostname aliases (DNS-level identity
-    is environment knowledge this process must not guess), and ports. A URL
-    sqlalchemy cannot parse falls back to the raw string, preserving the
-    pre-normalization behavior for exotic spellings rather than refusing to
-    boot.
-    """
+    """Normalize equivalent database URLs before deriving the deployment lock identity."""
     try:
         url = make_url(database_url)
     except Exception:
@@ -156,10 +94,7 @@ def acquire_single_process_lock(token_secret: str, database_url: str) -> str:
     path = _lock_path(token_secret, database_url)
     held = _held.get(path)
     if held is not None:
-        # This process already holds the flock: re-entrant acquire just
-        # deepens the reference count. Dropping the lock here (the
-        # pre-2026-09-20 behavior) would leave an OUTER overlapping scope
-        # serving with no flock — exactly what this guard exists to prevent.
+        # Release the process lock only after the last overlapping owner exits.
         _held[path] = (held[0], held[1] + 1)
         return path
     try:

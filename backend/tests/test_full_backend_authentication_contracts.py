@@ -3449,7 +3449,7 @@ async def note_rekey_db(sharing_db, monkeypatch):
                     NoteRekeyRevisionItem(revision_id=db.revision.id, blob=b64(b"r" * len(BLOB)))
                 ],
             )
-        ]
+        ],
     )
     yield db
 

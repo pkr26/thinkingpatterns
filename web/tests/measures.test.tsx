@@ -1,12 +1,12 @@
-/** MeasuresView load-path hardening (audit 2026-09-26): M-W1 — every
- *  terminal failure (500/429/409) must leave the screen honest with the
- *  history emptied, never a permanent "Loading…" wedge; LOW a — the walk's
- *  20-page cap gets the entries-walk terminal probe, so a hostile server
- *  feeding endless continuations surfaces a loud error instead of a
- *  silent stop; LOW (offline gap) — a completed questionnaire that fails
- *  to send persists data-key-encrypted and retries on the next mount
- *  under the SAME client_measure_id; LOW (values, not indexes) — answers
- *  store option VALUES and selection compares values. */
+/**
+ * MeasuresView load-path hardening: M-W1 — every terminal failure (500/429/409) must leave the
+ * screen honest with the history emptied, never a permanent "Loading…" wedge; LOW a — the walk's
+ * 20-page cap gets the entries-walk terminal probe, so a hostile server feeding endless
+ * continuations surfaces a loud error instead of a silent stop; LOW (offline gap) — a completed
+ * questionnaire that fails to send persists data-key-encrypted and retries on the next mount under
+ * the SAME client_measure_id; LOW (values, not indexes) — answers store option VALUES and selection
+ * compares values.
+ */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, createDecipheriv } from "node:crypto";
@@ -285,9 +285,7 @@ describe("MeasuresView offline persistence (audit 2026-09-26 LOW: the offline ga
     });
     const root = await render(<MeasuresView onCrisis={() => undefined} />);
     await settle(60, 6);
-    // Re-audit 2026-09-27: a 409 means "already recorded" (the idempotent
-    // retry of a send that landed) — it does NOT necessarily mean today,
-    // so the copy no longer claims it.
+    // A duplicate measure ID can confirm an earlier successful submission on any date.
     expect(textOf(root)).toContain("Already recorded.");
     expect(await loadPendingMeasure(vault.get().dataKey, USER)).toBeNull();
     await clearPendingMeasure(USER);
@@ -330,11 +328,11 @@ describe("MeasuresView offline persistence (audit 2026-09-26 LOW: the offline ga
   });
 });
 
-/** independent audit 2026-09-27 (P1): vault.get()'s key buffers are
- *  SHARED, and a lock landing during the pre-send persist await zeroizes
- *  them — the questionnaire used to be encrypted under 32 zero bytes,
- *  POSTed, and the pending retry record destroyed. The snapshot + the
- *  post-await re-check close both halves. */
+/**
+ * vault.get()'s key buffers are SHARED, and a lock landing during the pre-send persist await
+ * zeroizes them — the questionnaire used to be encrypted under 32 zero bytes, POSTed, and the
+ * pending retry record destroyed. The snapshot + the post-await re-check close both halves.
+ */
 describe("MeasuresView zeroized-key race (audit 2026-09-27)", () => {
   it("a lock landing during the persist await sends NOTHING, keeps the pending record, and says so honestly", async () => {
     // A STABLE key reference: the record must stay readable under the key
@@ -554,11 +552,11 @@ describe("MeasuresView answer values (audit 2026-09-26 LOW: values, not indexes)
   });
 });
 
-/** The payload contract's item9 field (clinical review 2026-09-27): an
- *  endorsed PHQ-9 item 9 mandates clinical follow-up REGARDLESS of the
- *  total, so the RAW item-9 response rides the phq9 payload next to an
- *  unchanged score. gad7/phq2 never carry it; old payloads without it
- *  stay valid. */
+/**
+ * The payload contract's item9 field: an endorsed PHQ-9 item 9 mandates clinical follow-up
+ * REGARDLESS of the total, so the RAW item-9 response rides the phq9 payload next to an unchanged
+ * score. gad7/phq2 never carry it; old payloads without it stay valid.
+ */
 describe("measure payload item9 (clinical review 2026-09-27)", () => {
   it("a phq9 payload carries the RAW item-9 response after score, before completed_at — the score is unchanged", () => {
     const payload = JSON.parse(measurePayload("phq9", [0, 0, 0, 0, 0, 0, 0, 0, 2], "2026-09-27T10:00:00Z")) as Record<string, unknown>;
@@ -611,10 +609,11 @@ describe("measure payload item9 (clinical review 2026-09-27)", () => {
   });
 });
 
-/** The opt-in check-in cadence (clinical review 2026-09-27): a gentle,
- *  non-shaming banner in the Measures view when the chosen interval has
- *  passed, computed locally from the decrypted history, snoozed for three
- *  days by "Not now". */
+/**
+ * The opt-in check-in cadence: a gentle, non-shaming banner in the Measures view when the chosen
+ * interval has passed, computed locally from the decrypted history, snoozed for three days by "Not
+ * now".
+ */
 describe("check-in cadence banner (2026-09-27)", () => {
   it("cadenceDue is a fact, not a judgment: off never due; unknown history never due; no history yet is due", () => {
     expect(cadenceDue({ ...DEFAULT_CADENCE, enabled: false }, null)).toBe(false);

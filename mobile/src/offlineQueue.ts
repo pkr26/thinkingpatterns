@@ -23,34 +23,38 @@ const LEGACY_QUARANTINE_KEY = "@mindpattern/queue_quarantine";
 const LEGACY_RECOVERY_KEY = "@mindpattern/queue.legacy-unscoped.v1";
 const STORAGE_PREFIX = ACCOUNT_STORAGE_PREFIX.queue;
 export const MAX_QUEUE_LENGTH = 200;
-/** M-13: serialized byte ceiling for one scope's queue value. Android's
- *  AsyncStorage cursor window tops out near 2 MB PER ROW — ~15 max-size
- *  entries (100k chars each) already exceed it, and once a row is oversize
- *  getItem throws on every read, wedging the whole scope (the count cap
- *  alone counts rows, never bytes). 1 MB keeps the row comfortably under
- *  the platform limit while still holding hundreds of typical entries. */
+/**
+ * Serialized byte ceiling for one scope's queue value. Android's AsyncStorage cursor window tops
+ * out near 2 MB PER ROW — ~15 max-size entries (100k chars each) already exceed it, and once a row
+ * is oversize getItem throws on every read, wedging the whole scope (the count cap alone counts
+ * rows, never bytes). 1 MB keeps the row comfortably under the platform limit while still holding
+ * hundreds of typical entries.
+ */
 export const MAX_QUEUE_BYTES = 1_000_000;
-/** 2026-09-26 audit M-M2: the quarantine and rejected stores were UNBOUNDED
- *  — a tamper/reject loop could grow their rows past the same cursor-window
- *  limit and wedge the scope exactly like the pre-M-13 queue. Both stores
- *  are now bounded with the same discipline (drop-oldest). Record count
- *  first (each quarantine record can be a full oversize raw string), then
- *  serialized bytes against the shared per-row ceiling. */
+/**
+ * The quarantine and rejected stores were UNBOUNDED — a tamper/reject loop could grow their rows
+ * past the same cursor-window limit and wedge the scope exactly like the pre-M-13 queue. Both
+ * stores are now bounded with the same discipline (drop-oldest). Record count first (each
+ * quarantine record can be a full oversize raw string), then serialized bytes against the shared
+ * per-row ceiling.
+ */
 export const MAX_QUARANTINE_RECORDS = 50;
 export const MAX_REJECTED_LENGTH = MAX_QUEUE_LENGTH;
 
 const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
-/** L-51: the client's parseRetryAfter already clamps a server advisory to
- *  one hour. This local clamp mirrors it as defense-in-depth for an
- *  ApiError constructed elsewhere — advisories within the upstream ceiling
- *  are honored in full; only values beyond it are cut. */
+/**
+ * The client's parseRetryAfter already clamps a server advisory to one hour. This local clamp
+ * mirrors it as defense-in-depth for an ApiError constructed elsewhere — advisories within the
+ * upstream ceiling are honored in full; only values beyond it are cut.
+ */
 const SERVER_ADVISORY_MAX_MS = 60 * 60_000;
-/** M-14: after a 401 mid-flush the items stay QUEUED (not parked in the
- *  rejected store) with this long notBefore on the attempted row — long
- *  enough that a dead session cannot be hammered item-by-item from every
- *  foreground, short enough that the next healthy flush after re-auth
- *  recovers it automatically. */
+/**
+ * After a 401 mid-flush the items stay QUEUED (not parked in the rejected store) with this long
+ * notBefore on the attempted row — long enough that a dead session cannot be hammered item-by-item
+ * from every foreground, short enough that the next healthy flush after re-auth recovers it
+ * automatically.
+ */
 const SESSION_EXPIRED_RETRY_MS = 15 * 60_000;
 
 /** A process-wide generation fence makes sign-out/origin switch beat every
@@ -73,9 +77,11 @@ export interface QueuedEntry {
 }
 
 export class QueueFullError extends Error {
-  /** The pinned count-cap message stays byte-identical; the byte cap (M-13)
-   *  names its own reason through the same error class so every existing
-   *  caller branch (EntryScreen's queueFull path) keeps working. */
+  /**
+   * The pinned count-cap message stays byte-identical; the byte cap names its own reason through
+   * the same error class so every existing caller branch (EntryScreen's queueFull path) keeps
+   * working.
+   */
   constructor(detail = `${MAX_QUEUE_LENGTH} entries`) {
     super(`offline queue is full (${detail}) — sync before writing more`);
     this.name = "QueueFullError";
@@ -111,14 +117,14 @@ function scopeId(origin: string, userId: string): string {
   return Buffer.from(`${origin}\u0000${userId}`, "utf8").toString("base64url");
 }
 
-/** Localhost, 127.0.0.1 and [::1] address the same loopback interface.
- * Unify their spelling for queue scoping only (the saved server URL itself
- * is untouched): switching between aliases must not strand pending
- * ciphertext behind a different storage key with no recovery surface.
- * The helper is SHARED with client.ts's origin pin (H-1) — the queue passes
- * the canonical form as `expectedOrigin`, so the send-point comparison must
- * canonicalize identically or every pinned upload would refuse to leave the
- * device under a differently-spelled stored base URL. */
+/**
+ * Localhost, 127.0.0.1 and [::1] address the same loopback interface. Unify their spelling for
+ * queue scoping only (the saved server URL itself is untouched): switching between aliases must not
+ * strand pending ciphertext behind a different storage key with no recovery surface. The helper is
+ * SHARED with client.ts's origin pin — the queue passes the canonical form as `expectedOrigin`, so
+ * the send-point comparison must canonicalize identically or every pinned upload would refuse to
+ * leave the device under a differently-spelled stored base URL.
+ */
 // (canonicalOrigin now lives in ./api/client — one implementation, both call sites.)
 
 async function currentOrigin(): Promise<string> {
@@ -230,8 +236,10 @@ function serializeItems(items: QueuedEntry[]): string {
   return JSON.stringify({ v: 1, items });
 }
 
-/** M-13: the queue is bounded by SERIALIZED BYTES, not only row count —
- *  this is the measurement the enqueue/requeue caps gate on. */
+/**
+ * The queue is bounded by SERIALIZED BYTES, not only row count — this is the measurement the
+ * enqueue/requeue caps gate on.
+ */
 function serializedBytes(items: QueuedEntry[]): number {
   return Buffer.byteLength(serializeItems(items), "utf8");
 }
@@ -255,16 +263,8 @@ async function appendQuarantine(scope: QueueScope, raw: string, generation: numb
     }
   })() : [];
   records.push(raw);
-  // 2026-09-26 audit M-M2: bound the quarantine row (drop-oldest) by both
-  // record count and serialized bytes — the preservation promise keeps the
-  // NEWEST records, and an unbounded row would recreate the wedge the caps
-  // exist to prevent.
-  // 2026-09-26 audit follow-up: the byte loop must never drop the LAST
-  // remaining record. When the newest record ALONE exceeds the cap the old
-  // `length > 0` guard emptied the store — silently destroying the newest
-  // quarantined bytes the promise above exists to keep. An oversize retained
-  // record cannot wedge the scope either: readItems' catch already degrades
-  // an unreadable quarantine row to a silent drop without rejecting.
+  // Drop older quarantined records to bound the count and bytes, preserving the newest record even
+  // when it alone exceeds the byte budget.
   records.splice(0, Math.max(0, records.length - MAX_QUARANTINE_RECORDS));
   while (records.length > 1 && quarantineBytes(records) > MAX_QUEUE_BYTES) records.shift();
   await AsyncStorage.setItem(scope.quarantine, JSON.stringify({ v: 1, records }));
@@ -297,12 +297,11 @@ async function readItems(key: string, scope: QueueScope, generation: number): Pr
 }
 
 async function recoverUnreadableItems(key: string, scope: QueueScope, generation: number, raw: string | null): Promise<QueuedEntry[]> {
-    // 2026-09-26 audit M-M2: the quarantine append itself must never escape
-    // readItems. An oversize/unreadable QUARANTINE row made getItem throw
-    // here too, so the recovery catch wedged every queue op for the scope —
-    // the exact failure it exists to prevent. A failed append degrades to a
-    // silent drop (console-free, nothing logged): keeping the scope usable
-    // outranks preserving one more quarantined record.
+    // The quarantine append itself must never escape readItems. An oversize/unreadable QUARANTINE
+    // row made getItem throw here too, so the recovery catch wedged every queue op for the scope —
+    // the exact failure it exists to prevent. A failed append degrades to a silent drop
+    // (console-free, nothing logged): keeping the scope usable outranks preserving one more
+    // quarantined record.
     try {
       await appendQuarantine(
         scope,
@@ -344,15 +343,8 @@ async function appendRejected(scope: QueueScope, items: QueuedEntry[], generatio
       ids.add(item.clientEntryId);
     }
   }
-  // 2026-09-26 audit M-M2: the rejected store is bounded like the queue
-  // (drop-oldest) — an unbounded rejected row could grow past the
-  // cursor-window limit and wedge the scope; recovery keeps the NEWEST
-  // rejections, which are the ones the user can still act on.
-  // 2026-09-26 audit follow-up: same fix as the quarantine byte bound —
-  // never drop the LAST remaining rejection. A newest record that alone
-  // exceeds the cap (possible through a restored/tampered queue row, which
-  // readItems does not re-cap on read) stays recoverable instead of being
-  // silently destroyed by the very loop promising to keep it.
+  // Keep the newest rejected entry available for recovery when trimming the store by count or
+  // bytes.
   existing.splice(0, Math.max(0, existing.length - MAX_REJECTED_LENGTH));
   while (existing.length > 1 && serializedBytes(existing) > MAX_QUEUE_BYTES) existing.shift();
   if (!wipedSince(generation)) await writeItems(scope.rejected, existing);
@@ -387,10 +379,9 @@ export async function enqueue(item: QueuedEntry, source?: LocalWritePermit): Pro
     // Scope owns the account id. Normalize it from the caller so a tampered
     // record cannot poison another account's queue key.
     const candidate = [...queue, { ...item, userId: scope.userId }];
-    // M-13: the count cap alone let ~15 max-size entries grow the single
-    // AsyncStorage value past Android's per-row cursor-window limit, after
-    // which getItem throws and the scope is wedged. Bound the SERIALIZED
-    // bytes of the value too.
+    // The count cap alone let ~15 max-size entries grow the single AsyncStorage value past
+    // Android's per-row cursor-window limit, after which getItem throws and the scope is wedged.
+    // Bound the SERIALIZED bytes of the value too.
     if (serializedBytes(candidate) > MAX_QUEUE_BYTES) throw new QueueFullError("over 1 MB of pending entries");
     if (wipedSince(generation)) throw new QueueAbandonedError();
     await commitLocalWrite(permit, () => writeItems(scope.queue, candidate));
@@ -421,25 +412,13 @@ function classifyError(error: unknown): FlushOutcome {
   if (error.status === 422 && isFutureDateRejection(error)) return { kind: "retry", stop: false };
   if (error.status === 413) return { kind: "reject-and-stop" };
   if (error.status >= 400 && error.status < 500) return { kind: "reject" };
-  // 5xx (and status 0): pass any server advisory through here too —
-  // L-54: client.request parses Retry-After on 503 maintenance responses
-  // as well as 429s, and dropping it on this branch made a 503 advisory
-  // silently fall back to the 30 s+ local exponential backoff. Status 0
-  // (local refusal/network) never carries one, so it is unaffected.
+  // Preserve the server’s retry delay for transient failures, including a 503 maintenance response.
   return { kind: "retry", retryAfterMs: error.retryAfterMs, stop: error.status === 0 };
 }
 
-/** M-5 (2026-09-20): a 409 on a queued upload means "the server already has
- *  this entry" ONLY if the server can PROVE it. The old classifyError
- *  mapped any 409 to duplicate and the commit step deleted the queue item —
- *  the only copy in existence — so a hostile or flaky server answering 409
- *  without persisting silently destroyed queued journals while the UI showed
- *  "synced". Now every 409 is verified with the single-entry GET:
- *    * 200  -> genuine duplicate (the row exists): safe to discard.
- *    * 404  -> the 409 lied: park the item in the REJECTED store for
- *              user-visible recovery instead of deleting it.
- *    * anything else (network, 429, 401) -> retry later; the item stays
- *              queued and the verification happens again on that attempt.
+/**
+ * Verify a conflicting upload by fetching the stored entry. A missing entry goes to the rejected
+ * store for recovery, and transient verification failures leave it queued.
  */
 async function verifyDuplicateOutcome(clientEntryId: string, scope: QueueScope, permit: LocalWritePermit): Promise<FlushOutcome> {
   try {
@@ -493,9 +472,8 @@ export async function flushQueue(currentUserId: string): Promise<number> {
       // Refused locally: the origin moved under us between the check above
       // and the send. Nothing reached the network; leave the queue untouched.
       if (error instanceof OriginPinnedError) return sent;
-      // M-5: a 409 is only a duplicate once the single-entry GET proves the
-      // row exists — see verifyDuplicateOutcome. Every other error keeps its
-      // established classification.
+      // A 409 is only a duplicate once the single-entry GET proves the row exists — see
+      // verifyDuplicateOutcome. Every other error keeps its established classification.
       outcome =
         error instanceof ApiError && error.status === 409
           ? await verifyDuplicateOutcome(item.clientEntryId, scope, permit)
@@ -503,13 +481,11 @@ export async function flushQueue(currentUserId: string): Promise<number> {
     }
 
     if (outcome.kind === "session-expired") {
-      // M-14: a 401 mid-flush (natural token expiry) must NOT park
-      // unattempted entries in the rejected store — after re-login
-      // flushQueueOnReconnect would see an empty queue and the only path
-      // back was the manual Settings "Recover" button. Keep EVERY item
-      // queued: the unattempted ones untouched (they retry on the first
-      // healthy flush after re-auth) and the attempted one under a long
-      // notBefore so a dead session is not hammered item-by-item.
+      // A 401 mid-flush (natural token expiry) must NOT park unattempted entries in the rejected
+      // store — after re-login flushQueueOnReconnect would see an empty queue and the only path
+      // back was the manual Settings "Recover" button. Keep EVERY item queued: the unattempted ones
+      // untouched (they retry on the first healthy flush after re-auth) and the attempted one under
+      // a long notBefore so a dead session is not hammered item-by-item.
       const preserved = await serialized(async () => {
         const queue = await readItems(scope.queue, scope, peek.generation);
         if (wipedSince(peek.generation)) return false;
@@ -555,12 +531,11 @@ export async function flushQueue(currentUserId: string): Promise<number> {
           break;
         case "retry": {
           const attempts = item.attempts ?? 0;
-          // L-51: a server advisory (429/503 Retry-After, already clamped to
-          // one hour in parseRetryAfter) is honored IN FULL — re-clamping it
-          // to RETRY_MAX_MS guaranteed one doomed request per item per pass
-          // for every advisory above 30 minutes. Only the LOCAL exponential
-          // backoff is bounded by RETRY_MAX_MS; the advisory is bounded by
-          // the same upstream one-hour ceiling.
+          // A server advisory (429/503 Retry-After, already clamped to one hour in parseRetryAfter)
+          // is honored IN FULL — re-clamping it to RETRY_MAX_MS guaranteed one doomed request per
+          // item per pass for every advisory above 30 minutes. Only the LOCAL exponential backoff
+          // is bounded by RETRY_MAX_MS; the advisory is bounded by the same upstream one-hour
+          // ceiling.
           const delay =
             outcome.retryAfterMs !== undefined
               ? Math.max(1000, Math.min(outcome.retryAfterMs, SERVER_ADVISORY_MAX_MS))
@@ -607,8 +582,8 @@ export async function requeueRejected(userId?: string): Promise<number> {
     for (const item of rejected) {
       if (ids.has(item.clientEntryId)) continue;
       const { attempts: _attempts, notBefore: _notBefore, ...fresh } = item;
-      // M-13: recovery respects BOTH caps — count and serialized bytes —
-      // so re-filling the queue can never wedge the scope either.
+      // Recovery respects BOTH caps — count and serialized bytes — so re-filling the queue can
+      // never wedge the scope either.
       const candidate = queue.concat(fresh);
       if (queue.length >= MAX_QUEUE_LENGTH || serializedBytes(candidate) > MAX_QUEUE_BYTES) {
         stillRejected.push(item);
@@ -646,11 +621,10 @@ export async function flushQueueOnReconnect(): Promise<void> {
 export async function clearQueue(userId?: string): Promise<void> {
   await migrateUnscopedLegacyData();
   const scope = await scopeFor(await resolveUserId(userId));
-  // 2026-09-26 audit LOW: the generation bump + multiRemove now run INSIDE
-  // the storage mutex (the writeItems idiom). Outside it, an enqueue whose
-  // generation checks had already passed could commit its setItem between
-  // the bump and the multiRemove — resurrecting a queue the wipe had already
-  // promised to empty (account deletion leaving ciphertext behind).
+  // The generation bump + multiRemove now run INSIDE the storage mutex (the writeItems idiom).
+  // Outside it, an enqueue whose generation checks had already passed could commit its setItem
+  // between the bump and the multiRemove — resurrecting a queue the wipe had already promised to
+  // empty (account deletion leaving ciphertext behind).
   return serialized(async () => {
     queueGeneration += 1;
     await AsyncStorage.multiRemove([scope.queue, scope.rejected, scope.quarantine, LEGACY_RECOVERY_KEY]);
@@ -663,13 +637,13 @@ export async function queueLength(userId?: string): Promise<number> {
   return serialized(async () => (await readItems(scope.queue, scope, queueGeneration)).length);
 }
 
-/** independent audit 2026-09-27 (P2, parity with the web fix): the
- *  rotation-time drain. The queue's blobs are sealed under the OLD data
- *  key and were never part of the v1 rotation's rewrap family — after the
- *  server rekey they would upload and become permanently undecryptable.
- *  Best-effort flush FIRST (the user is necessarily online during a
- *  rotation); the returned count is whatever could NOT leave right now,
- *  and the caller aborts honestly on any non-zero value. */
+/**
+ * The rotation-time drain. The queue's blobs are sealed under the OLD data key and were never part
+ * of the v1 rotation's rewrap family — after the server rekey they would upload and become
+ * permanently undecryptable. Best-effort flush FIRST (the user is necessarily online during a
+ * rotation); the returned count is whatever could NOT leave right now, and the caller aborts
+ * honestly on any non-zero value.
+ */
 export async function drainPendingQueueForRotation(userId: string): Promise<number> {
   await flushQueue(userId).catch(() => undefined);
   return queueLength(userId);
@@ -706,13 +680,10 @@ async function rewrapEntryBlob(item: QueuedEntry, oldKey: Buffer, newKey: Buffer
   }
 }
 
-/** Re-seal every locally held blob — queue items AND rejected entries —
- *  from the rotation's old data key to the new one, under the queue's
- *  storage mutex so the read-modify-write cannot interleave with an
- *  enqueue or drain. A blob that fails to rewrap is left EXACTLY as-is
- *  (a rejected item then fails visibly on requeue); nothing here may
- *  block or unwind the completed rotation. independent audit 2026-09-27
- *  (P2, parity with the web fix — same semantics). */
+/**
+ * Under the queue mutex, re-encrypt both pending and rejected entries so a concurrent enqueue or
+ * flush cannot lose a record during rotation.
+ */
 export async function rewrapQueue(userId: string, oldKey: Buffer, newKey: Buffer): Promise<void> {
   await migrateUnscopedLegacyData();
   const scope = await scopeFor(userId);

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check maintained documentation links and the backend error-code reference.
 
-Run from any directory with Python 3.12+. Historical reports retain snapshot
-paths, so only their indexes participate in the link check.
+Run from any directory with Python 3.12+.
 """
 
 from __future__ import annotations
@@ -89,11 +88,6 @@ def maintained_documents(root: Path) -> list[Path]:
     for name in result.stdout.decode().split("\0"):
         path = Path(name)
         if path.suffix != ".md" or not (root / path).is_file():
-            continue
-        if name.startswith(("reports/", "docs/archive/")):
-            if name not in {"reports/README.md", "docs/archive/README.md"}:
-                continue
-        if path.name.startswith("GUI_DRILL_REPORT_"):
             continue
         documents.add(root / path)
     return sorted(documents)

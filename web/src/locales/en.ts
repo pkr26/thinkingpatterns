@@ -1,18 +1,9 @@
 /**
- * The English catalog — the source of truth for every user-visible string
- * in the app (2026-09-19 i18n wave). Keys are namespaced by screen
- * (entry.*, crisis.*, question.*, …) with a small common.* pool for copy
- * shared across screens.
- *
- * Rules carried over from the audit:
- *  - calm, honest, non-shaming copy; no advice, no diagnosis;
- *  - crisis phone numbers and URLs are never translated (identical in
- *    every locale by design);
- *  - "{name}" placeholders are interpolated by t() in src/strings.ts.
+ * Keep keys aligned with the other catalogs. Preserve {name} placeholders, crisis numbers, and
+ * resource URLs across translations. Use neutral, non-prescriptive language.
  */
 
 export const en: Record<string, string> = {
-  // ---------------------------------------------------------------- common
   "common.notNow": "Not now",
   "common.cancel": "Cancel",
   "common.continue": "Continue",
@@ -45,7 +36,6 @@ export const en: Record<string, string> = {
   "common.streakOne": "Writing streak: {count} day",
   "common.streakMany": "Writing streak: {count} days",
 
-  // ---------------------------------------------------------------- errors
   "errors.offline": "Couldn't reach the server — check your connection.",
   "errors.sessionExpired": "Session expired — please unlock again.",
   "errors.forbidden": "The server refused that request.",
@@ -57,7 +47,6 @@ export const en: Record<string, string> = {
   "errors.rejected": "The server didn't accept that request.",
   "errors.generic": "Something went wrong — try again.",
 
-  // ------------------------------------------------------------ nav / buttons
   "nav.today": "Today",
   "nav.history": "History",
   "nav.patterns": "Patterns",
@@ -69,7 +58,6 @@ export const en: Record<string, string> = {
   "nav.skipToContent": "Skip to content",
   "buttons.needHelp": "Need help now? Crisis resources",
 
-  // -------------------------------------------------------------- calendar
   "calendar.a11y": "Calendar, {month}. Dots mark journaled days.",
   "calendar.prevMonth": "Previous month",
   "calendar.nextMonth": "Next month",
@@ -77,8 +65,6 @@ export const en: Record<string, string> = {
   "calendar.dayJournaledSelected": "{date}, journaled, selected",
   "calendar.dayNoEntry": "{date}, no entry",
 
-  // ---------------------------------------------------------------- crisis
-  // SAFETY-CRITICAL copy: numbers and URLs never change per locale.
   "crisis.title": "If you are thinking about harming yourself",
   "crisis.subtitle":
     "Please reach out right now. These services are free, confidential, and staffed by trained people — 24 hours a day.",
@@ -108,7 +94,6 @@ export const en: Record<string, string> = {
   "crisis.disclaimer":
     "Fathom is a journal that shows you your own patterns. It is not therapy, not a medical device, and not an emergency service. Talking to a professional is never a wrong move.",
 
-  // ---------------------------------------------------------------- unlock
   "unlock.title": "Locked",
   "unlock.body":
     "Your journal is encrypted with keys only you hold. Re-enter your password to unlock this device. When you ask for your patterns, the key visits the server once — held in memory, then destroyed. Nothing else ever leaves.",
@@ -121,7 +106,6 @@ export const en: Record<string, string> = {
   "unlock.offlineNotEnabled":
     "offline unlock is not enabled on this device yet — sign in once while online to enable it",
 
-  // ----------------------------------------------------------------- login
   "login.subtitle": "Your patterns, from your words. Encrypted on this device.",
   "login.usernamePlaceholder": "username",
   "login.usernameA11y": "Username",
@@ -159,14 +143,10 @@ export const en: Record<string, string> = {
   "login.signInFailedTitle": "Sign in failed",
   "login.badCredentials": "That username or password didn't match.",
   "login.usernameTaken": "That username is already taken. Try another, or sign in instead.",
-  // L-65: the account WAS created but a later step (session write, unlock
-  // proof) failed — the fix is signing in, not re-registering (which would
-  // 409 on the taken username and strand the user).
   "login.registerPartialTitle": "Account created",
   "login.registerPartialBody":
     "Your account was created, but this device couldn't finish signing you in. Switch to sign-in and use your new username and password.",
 
-  // ------------------------------------------------------------- onboarding
   "onboarding.panel1Title": "Write each day",
   "onboarding.panel1Body":
     "After 30 days of writing, the app shows you patterns too slow to notice on your own — every one with the evidence behind it. Never advice, never a diagnosis.",
@@ -183,7 +163,6 @@ export const en: Record<string, string> = {
   "onboarding.start": "I understand — start writing",
   "onboarding.continueA11y": "Continue to panel {next} of {total}",
 
-  // ---------------------------------------------------------------- privacy
   "privacy.headline": "Privacy, in plain language",
   "privacy.s1Title": "What is encrypted",
   "privacy.s1Body":
@@ -202,7 +181,6 @@ export const en: Record<string, string> = {
     "Deleting your account removes your entries, patterns, and account from the live database. Database backups and server logs expire on the operator's own schedule — deletion cannot reach back into them. An export contains your scoped account content and consent/access history, but excludes security and operational records.",
   "privacy.footnote": "This policy lives inside the app — reading it needs no connection and leaves no trace anywhere.",
 
-  // ------------------------------------------------------------------ entry
   "entry.daysToPatterns": "{active}/{total} days to your patterns",
   "entry.patternsUnlocked": "Patterns unlocked",
   "entry.progressA11y": "Progress toward your patterns: {done} of {total} days",
@@ -259,10 +237,6 @@ export const en: Record<string, string> = {
     "The offline queue was cleared while saving (were you signed out?). Your entry is still on screen.",
   "entry.couldNotSaveTitle": "Could not save",
 
-  // ------------------------------------- check-in vocabulary (audit fix 21)
-  // Display labels keyed by option VALUE; the wire values themselves —
-  // the numbers and the English tag tokens in src/mood.ts — never
-  // localize (the server's engine reads them).
   "mood.option.heavy": "Heavy",
   "mood.option.low": "Low",
   "mood.option.okay": "Okay",
@@ -287,13 +261,9 @@ export const en: Record<string, string> = {
   "activityTag.money": "money",
   "activityTag.travel": "travel",
 
-  // -------------------------------------- reminder notifications (fix 22)
-  // The OS-level copy (notification body, Android channel name) resolves
-  // through the catalog so a Spanish device reads a Spanish nudge.
   "notify.reminderBody": "A quiet moment to write, whenever it suits you.",
   "notify.channelName": "Journal reminders",
 
-  // ---------------------------------------------------------------- history
   "history.snapshotReload": "Your journal changed while older entries were loading. Reloading the latest history from the start.",
   "history.revisionConflict": "Your journal changed while it was loading. Try again to reload the latest history.",
   "history.entryDeleted": "Entry deleted",
@@ -340,7 +310,6 @@ export const en: Record<string, string> = {
   "history.unreadableOne": "{count} entry couldn't be read on this device.",
   "history.unreadableMany": "{count} entries couldn't be read on this device.",
 
-  // --------------------------------------------------------------- insights
   "insights.tryAgainA11y": "Try loading your patterns again",
   "insights.baselineTitle": "Keep writing — {count} {unit} to your patterns",
   "insights.baselineBody":
@@ -536,7 +505,6 @@ export const en: Record<string, string> = {
   "insights.spark.negative": "negative",
   "insights.spark.neutral": "neutral",
 
-  // --------------------------------------------------------------- question
   "question.loadFailedTitle": "Could not load question",
   "question.sessionMismatch": "session and unlocked keys do not match — sign in again",
   "question.noticedMore": "Noted — questions like this will come up more often.",
@@ -559,14 +527,10 @@ export const en: Record<string, string> = {
   "question.refresh": "Refresh",
   "question.showToday": "Show today's question",
   "question.captionBaseline": "Today's question comes from a small built-in set — nothing leaves this device for it.",
-  // 2026-09-20 audit L-57: status-0 is "no response" (offline, timeout,
-  // local refusal) — the phase is UNKNOWABLE, so never caption it as the
-  // baseline program; say what is actually true instead.
   "question.captionOffline": "Can't reach the server right now — here is a general question for today.",
   "question.captionInsight": "Computing your question can send your encryption key to the server once — held in memory for up to 5 minutes, never stored.",
   "question.accountMissingPlain": "Account id missing — please sign in again.",
 
-  // --------------------------------------------------------------- settings
   "settings.reminderMorning": "Morning 9:00",
   "settings.reminderMidday": "Midday 12:00",
   "settings.reminderEvening": "Evening 20:00",
@@ -700,10 +664,6 @@ export const en: Record<string, string> = {
   "settings.serverUrlA11y": "Server URL",
   "settings.saveServerUrl": "Save server URL",
 
-  // --------------------------------------------------------- measures (M-16)
-  // The whole Measures screen resolves through t(): the questionnaire is the
-  // most safety-adjacent string class in the app and was hardcoded English
-  // before the 2026-09-20 audit fix.
   "measures.intro":
     "Standard wellbeing questionnaires (PHQ-9, GAD-7 and PHQ-2), completed by you. Fathom stores the score encrypted and never interprets it — reading it is your clinician's job, and it is shared only through your existing therapist consent.",
   "measures.unmonitored":
@@ -733,7 +693,7 @@ export const en: Record<string, string> = {
     "One answer mentions thoughts of self-harm. Fathom does not monitor this response or alert anyone. If you may be in immediate danger, call 911 or your local emergency number now. Free, confidential support is one tap away.",
   "measures.viewResources": "View support resources",
   // PHQ-9 item wording (public-domain instrument). The structural list and
-  // the option VALUES live in src/phq9.ts; only display copy lives here.
+  // the option VALUES live in src/measures.ts; only display copy lives here.
   "measures.phq9.item1": "Little interest or pleasure in doing things",
   "measures.phq9.item2": "Feeling down, depressed, or hopeless",
   "measures.phq9.item3": "Trouble falling or staying asleep, or sleeping too much",
@@ -747,13 +707,10 @@ export const en: Record<string, string> = {
   "measures.phq9.option1": "Several days",
   "measures.phq9.option2": "More than half the days",
   "measures.phq9.option3": "Nearly every day",
-  // P3 (2026-09-21): the shared 0-3 frequency option labels — GAD-7 and
-  // PHQ-2 ride the same response scale (measures.optionN).
   "measures.option0": "Not at all",
   "measures.option1": "Several days",
   "measures.option2": "More than half the days",
   "measures.option3": "Nearly every day",
-  // P3 (2026-09-21): the instrument selector labels.
   "measures.select.phq9": "PHQ-9 (depression, 9 items)",
   "measures.select.gad7": "GAD-7 (anxiety, 7 items)",
   "measures.select.phq2": "PHQ-2 (brief, 2 items)",
@@ -770,7 +727,6 @@ export const en: Record<string, string> = {
   "measures.phq2.item1": "Little interest or pleasure in doing things",
   "measures.phq2.item2": "Feeling down, depressed, or hopeless",
 
-  // -------------------------------------------------------- therapist share
   "share.codeNotFoundTitle": "Code not found",
   "share.codeNotFoundBody": "Check the code with your therapist — it expires 15 minutes after they generate it.",
   "share.lookupFailedTitle": "Couldn’t look up the code",
@@ -796,9 +752,6 @@ export const en: Record<string, string> = {
   "share.unreachableBody": "Sharing availability could not be confirmed — check your connection and try again. No pairing code or journal data is sent until it is.",
   "share.sharingNowLabel": "Sharing now",
   "share.notSharingNote": "You are not sharing with anyone. Your entries stay visible only to you.",
-  // L-66: a FAILED consents load is unknown status, not "not sharing" —
-  // this screen is where a revoke is verified, so false certainty is the
-  // worst failure direction here.
   "share.listFailedNote":
     "Couldn’t load who you are sharing with just now — check your connection and reopen this screen before relying on this list.",
   "share.sharingSince": "Sharing since {date}",
@@ -811,8 +764,6 @@ export const en: Record<string, string> = {
   "share.findTherapist": "Find my therapist",
   "share.fingerprintNote":
     "Key fingerprint: {fingerprint}\nRead it back to your therapist and check it matches the one their portal shows — a mismatch means the key was substituted in transit.",
-  // C-7 (2026-09-21): the out-of-band fingerprint check is an ACTION —
-  // the grant proceeds only through an explicit "fingerprints match" tap.
   "share.fingerprintsMatch": "Fingerprints match — continue",
   "share.fingerprintsDontMatch": "They don’t match",
   "share.mismatchTitle": "Do not continue",
@@ -823,24 +774,13 @@ export const en: Record<string, string> = {
   "share.shareWithName": "Share with {name}",
   "share.reauthGrantTitle": "Enter your password to share with {name}",
   "share.reauthRevokeTitle": "Enter your password to stop sharing",
-  // M-25: the server reports a sharing-disclosure version this app does not
-  // know (either direction of drift). Calm state: no new grant is offered
-  // until the versions line up. Existing entry/pattern access and revoking
-  // stay intact, but measures remain unavailable until current re-consent.
   "share.termsUpdatedTitle": "Sharing terms updated",
   "share.termsUpdatedBody":
     "What a therapist can read has changed — it now includes your PHQ-9, GAD-7 and PHQ-2 wellbeing questionnaires. Update this app, then share again to see and accept the current terms. Existing entry and pattern access remains and can still be stopped below; the expanded wellbeing-measure scope stays unavailable to the therapist until you re-share under the current terms.",
-  // M-25: the server rejected a grant because the disclosure reviewed on
-  // this screen is no longer the current one (409 disclosure_outdated).
-  // Nothing was shared — the honest next step is to start again.
   "share.grantOutdatedTitle": "Sharing terms updated",
   "share.grantOutdatedBody":
     "The sharing terms changed before this was sent, so nothing was shared. Nothing about you changed on the server. Start again to review the current terms — they now include your PHQ-9, GAD-7 and PHQ-2 wellbeing questionnaires.",
 
-  // ------------------------------------------------- web views (M-W5 wave,
-  // audit 2026-09-26): every remaining hardcoded view string moved behind
-  // the t() seam — English values are the previously shipped copy, kept
-  // verbatim; the es catalog mirrors each key.
 
   "app.starting": "Starting…",
   "app.saved": "Saved.",
@@ -1147,7 +1087,6 @@ export const en: Record<string, string> = {
   "share.webRevokeFailed": "Could not revoke.",
   "share.webLoadFailed": "Could not load sharing.",
 
-  // ------------------------------------------- redesign 2026-09-26 additions
   "nav.more": "More",
   "entry.greetingMorning": "Good morning",
   "entry.greetingAfternoon": "Good afternoon",
@@ -1189,11 +1128,6 @@ export const en: Record<string, string> = {
   "login.strength3": "Good",
   "login.strength4": "Strong",
 
-  // ------------------------------------------ clinical review 2026-09-27
-  // Safety wave: the 988 chat action (crisis.chat existed for mobile
-  // parity — it renders now), the registration age gate (DPIA control),
-  // the opt-in check-in cadence, and the local safety plan. Numbers and
-  // URLs stay untranslated per the rule above.
 
   "crisis.makePlan": "Make a safety plan",
   "crisis.makePlanNote": "Your words, encrypted on this device — never synced or shared.",
@@ -1239,7 +1173,6 @@ export const en: Record<string, string> = {
   "settings.safetyPlanNote":
     "A plan you write yourself — warning signs, what helps, who to reach. Encrypted on this device; never synced, exported, or shared.",
   "settings.openSafetyPlan": "Open my safety plan",
-  // --- voice journaling (VOICE_PLAN 2026-09-29) -----------------------------
   "entry.micRecord": "Record instead",
   "entry.micRecording": "Recording…",
   "entry.micRecordingNote": "Speak in any language — you will review the transcript before anything is saved.",

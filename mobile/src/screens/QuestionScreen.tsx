@@ -42,19 +42,15 @@ type FeedbackRecovery = { scope: number; owner: string | null; keyGeneration: nu
 
 export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.Element {
   const t = useTheme();
-  // Audit 2026-09-28 (INFO): unlockDays rides along for the baseline
-  // caption's fallback (below) — the store's sanitized server value, not a
-  // hardcoded 30 (a server configured for a different threshold rendered
-  // the wrong count whenever dayProgress had not loaded yet).
+  // unlockDays rides along for the baseline caption's fallback (below) — the store's sanitized
+  // server value, not a hardcoded 30 (a server configured for a different threshold rendered the
+  // wrong count whenever dayProgress had not loaded yet).
   const { touchActivity, unlockDays } = useSession();
   const [phase, setPhase] = useState<"unknown" | "baseline" | "insight">("unknown");
-  /** True when the phase is ASSUMED because the server was unreachable
-   *  (status 0: offline, timeout, local refusal — audit L-57). The card
-   *  still renders the on-device generic question, but every caption says
-   *  "can't reach the server" instead of asserting the baseline program:
-   *  an insight-phase user offline must not read "after {days} days your
-   *  questions start coming from your patterns" about an account that
-   *  already unlocked them. */
+  /**
+   * Display an offline prompt when the server cannot confirm the phase. Keep the phase and day
+   * count visibly unverified.
+   */
   const [phaseAssumedOffline, setPhaseAssumedOffline] = useState(false);
   const [dayProgress, setDayProgress] = useState<{ active: number; total: number } | null>(null);
   const [question, setQuestion] = useState<string | null>(null);
@@ -95,8 +91,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
     return { payload: decryptQuestion(vault.get(), userId, direct.for_date, direct.blob), forDate: direct.for_date };
   };
 
-  /** The pattern behind today's question (null on generic days): powers
-   *  the "did this land?" taps (2026-09-17). */
+  /** The pattern behind today's question (null on generic days): powers the "did this land?" taps. */
   const [patternPid, setPatternPid] = useState<string | null>(null);
   const [feedbackGiven, setFeedbackGiven] = useState(false);
   const feedbackLatched = useRef(false);
@@ -247,8 +242,8 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       writePermit = captureLocalWritePermit(userId, keyCopy);
       const assertCurrent = () => { assertOwnership(operation); assertLocalWritePermit(writePermit!); };
       const session = await api.openProcessingSession(keyCopy.toString("base64"), writePermit, current);
-      // Pending question-feedback taps ride along, encrypted like every
-      // other payload (2026-09-17); cleared once the server consumed them.
+      // Pending question-feedback taps ride along, encrypted like every other payload; cleared once
+      // the server consumed them.
       assertCurrent();
       let feedbackReceipt: FeedbackReceipt | undefined;
       const feedbackBlob = await buildFeedbackBlob(keyCopy, userId, receipt => { feedbackReceipt = receipt; }, current);
@@ -263,13 +258,11 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
         if (err instanceof ApiError && err.code === "feedback_blob_invalid" && userId) {
           assertCurrent();
           if (feedbackBlob) await clearFeedback(userId, writePermit, feedbackReceipt ? { dataKey: keyCopy, receipt: feedbackReceipt } : undefined, current).catch(() => {});
-          // M-12: the failed feedback pre-flight already CONSUMED the
-          // single-use processing token server-side (the key is popped
-          // before the pre-flight raises) — replaying it is a guaranteed
-          // 403 processing_session_invalid and the "transparent recovery"
-          // below was dead code. Open a FRESH session — the data key ships
-          // once more under the same consent already given for this flow —
-          // so the retry can actually run.
+          // The failed feedback pre-flight already CONSUMED the single-use processing token
+          // server-side (the key is popped before the pre-flight raises) — replaying it is a
+          // guaranteed 403 processing_session_invalid and the "transparent recovery" below was dead
+          // code. Open a FRESH session — the data key ships once more under the same consent
+          // already given for this flow — so the retry can actually run.
           assertCurrent();
           const fresh = await api.openProcessingSession(keyCopy.toString("base64"), writePermit, current);
           assertCurrent();
@@ -319,9 +312,8 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       } catch (err) {
         if (!ownsOperation(operation)) return;
         if (err instanceof ApiError && err.status === 0) {
-          // Status 0 means NO RESPONSE (offline, timeout, local refusal) —
-          // the phase is unknowable, not "baseline" (audit L-57). The
-          // generic question still renders; the captions say what is true.
+          // Status 0 means NO RESPONSE (offline, timeout, local refusal) — the phase is unknowable,
+          // not "baseline". The generic question still renders; the captions say what is true.
           setPhase("baseline"); // display path only — see phaseAssumedOffline
           setPhaseAssumedOffline(true);
           setDayProgress(null); // unknown offline — the card omits the day counter

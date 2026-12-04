@@ -42,8 +42,7 @@ describe("secureStore pins", () => {
     // A perfectly valid ciphertext — planted under c as JSON numbers.
     const blob = encrypt(key, Buffer.from("array-envelope-secret"));
     await freshStorage.setItem("k", JSON.stringify({ v: 1, c: Array.from(blob) }));
-    // typeof c !== "string" must hold the line: the mutant would feed the
-    // array through Buffer.from(numbers) and return the plaintext.
+    // Reject arrays even when Buffer.from could convert the numbers into plaintext.
     expect(await secureStore.getItem("k")).toBeNull();
   });
 
@@ -69,8 +68,7 @@ describe("secureStore pins", () => {
       "forged-legacy-secret",
     );
     await freshStorage.setItem("k", raw);
-    // The intact catch returns null; the emptied-catch mutant falls through
-    // to the legacy path and returns the forged-looking plaintext.
+    // Reject a malformed encrypted record without entering the legacy plaintext path.
     expect(await secureStore.getItem("k")).toBeNull();
   });
 });
@@ -147,9 +145,8 @@ describe("onboarding pins", () => {
 describe("genericQuestions pins", () => {
   it("the djb2×33 rotation picks the exact pool slot per date", async () => {
     const { genericQuestionForDate } = await import("../src/genericQuestions");
-    // 2026-09-17: the pool grew 8 -> 60, so the same djb2 rotation lands
-    // on new slots — recomputed against the shipped pool (the parity test
-    // pins the pool itself array-for-array).
+    // The pool grew 8 -> 60, so the same djb2 rotation lands on new slots — recomputed against the
+    // shipped pool (the parity test pins the pool itself array-for-array).
     expect(genericQuestionForDate("2026-09-07")).toBe("What did you get through today that felt heavy?");
     expect(genericQuestionForDate("2026-09-08")).toBe("What conversation stayed with you today?");
     expect(genericQuestionForDate("2026-10-01")).toBe("When did you feel understood today?");
@@ -165,9 +162,8 @@ describe("kdf and envelope pins", () => {
 
   it("a supplied nonce of the wrong length fails with the exact message", () => {
     const key = Buffer.alloc(32, 1);
-    // 2026-09-16: the seam moved out of encrypt() — the production
-    // signature takes exactly (key, plaintext, aad) and randomizes the
-    // nonce; only encryptWithFixedNonce accepts one (red-team finding A5).
+    // Production encryption generates its own nonce. The deterministic nonce entry point is for
+    // test vectors.
     expect(encrypt.length).toBe(3);
     expect(encryptWithFixedNonce.length).toBe(4);
     expect(() => encryptWithFixedNonce(key, Buffer.from("x"), undefined, Buffer.alloc(11))).toThrow(/nonce must be 12 bytes/);

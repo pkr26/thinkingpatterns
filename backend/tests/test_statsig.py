@@ -117,13 +117,7 @@ class TestWelchTest:
         assert statsig.welch_test([1.0] * 8, [0.0] * 8) == (0.0, 1.0)
 
     def test_constant_groups_with_floor_fail_closed(self):
-        # Item 7 (2026-09-26 statistical review): EITHER side constant and
-        # the Welch test fails closed — a constant group contributes no
-        # second moment to test with, and letting the variance floor alone
-        # drive |t| manufactured p ~ 1e-22 "separation" from fabricated
-        # variance. Two constant groups AND one-sided constants both fail
-        # closed now; the floor's conservative role survives only in
-        # cohens_d's pooled DENOMINATOR (pinned in TestCohensD).
+        # A constant group has insufficient variance for the Welch test.
         t, p = statsig.welch_test([1.0] * 8, [0.0] * 8, variance_floor=0.05)
         assert t == 0.0 and p == 1.0
         t, p = statsig.welch_test(
@@ -182,9 +176,8 @@ class TestEffectiveSampleSize:
         assert statsig.effective_sample_size(4, 0.5) == 3.0  # floor above n
 
     def test_effective_never_exceeds_n_for_tiny_samples(self):
-        # L-19 (2026-09-19 audit): the old max(3.0, min(n, …)) clamp order
-        # returned 3.0 > n for n < 3 with strong lag-1 — an effective sample
-        # LARGER than the observed one. The cap is applied outermost now.
+        # Keep the effective sample size within the number of actual observations even for
+        # tiny samples.
         assert statsig.effective_sample_size(2, 0.9) == 2.0
         assert statsig.effective_sample_size(1, 0.9) == 1.0
         assert statsig.effective_sample_size(0, 0.9) == 0.0
@@ -243,10 +236,7 @@ def test_determinism_trivially_stable():
 
 
 class TestBrownForsytheUpperTailOnly2026_09_20:
-    """Audit M-7: the former 2*min(upper, 1-upper) doubling manufactured
-    significance exactly when the point estimate said 'no difference' — the
-    lower tail fired on near-identical spreads. The recompute cases from
-    the finding, recomputed against the upper-tail-only return."""
+    """Use the upper tail of the Brown–Forsythe statistic to test for differences in variance."""
 
     def test_near_identical_spreads_are_never_a_claim(self):
         # The finding's case: near-equal spread groups used to yield
@@ -264,8 +254,7 @@ class TestBrownForsytheUpperTailOnly2026_09_20:
         assert statsig.brown_forsythe_upper_p(xs, ys) > 0.5
 
     def test_genuine_threefold_spread_difference_survives(self):
-        # The finding's genuine case (3x spread) measured p ~ 7.6e-12 via
-        # the upper tail: the honest test still sees real instability.
+        # A threefold difference in spread should yield a small upper-tail probability.
         tight = [0.01, -0.01, 0.02, -0.02, 0.015, -0.015, 0.005, -0.005, 0.0, 0.02]
         wide = [0.06, -0.06, 0.05, -0.05, 0.07, -0.07, 0.04, -0.04, 0.065, -0.065]
         assert statsig.brown_forsythe_upper_p(wide, tight) < 1e-4

@@ -1,4 +1,4 @@
-/** Recovery-kit crypto + flow tests (wave 3, 2026-09-30). */
+/** Recovery-kit crypto + flow tests. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 

@@ -29,8 +29,7 @@ def test_bool_env_falsy_forms(monkeypatch, raw):
 
 @pytest.mark.parametrize("raw", ["y", "n", "ture", "flase", "2", "-1", "on_off", "XXtrueXX"])
 def test_bool_env_garbage_refuses_to_boot(monkeypatch, raw):
-    """Audit item 4's fail-closed rule: a typo'd flag is a boot error,
-    never a silent False (or True)."""
+    """Reject unknown boolean settings at startup."""
     monkeypatch.setenv("MINDPATTERN_TEST_BOOL", raw)
     with pytest.raises(ValueError, match=r"^environment variable MINDPATTERN_TEST_BOOL="):
         _bool_env("MINDPATTERN_TEST_BOOL")

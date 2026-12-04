@@ -1,26 +1,6 @@
-"""Patient-recorded wellbeing measures (measurement-based care, 2026-09-19).
-
-One opaque blob per completed questionnaire (e.g. an in-app PHQ-9). The
-server's role is storage and consent-gated relay, exactly like entries:
-it cannot decrypt (no key), never parses the payload, and learns only the
-calendar date, the ciphertext, and its size. The PATIENT decides to share
-by the same therapist-consent machinery as patterns and entries — the
-therapist portal decrypts with the per-consent unwrapped data key.
-
-Why the app never interprets a score: Fathom's charter is
-observations, not diagnosis. A patient-entered measure shared with THEIR
-clinician keeps interpretation where it belongs — the clinician's — while
-giving them trend data between sessions. The sharing disclosure copy
-(SHARING_DISCLOSURE_VERSION "v2", 2026-09-20 audit fix H-14) names
-measures explicitly; grants recorded under the legacy v1 disclosure do
-NOT cover measures — the therapist measures read refuses them with 409
-disclosure_outdated rather than serving data the patient never agreed to
-share in those terms.
-
-Enforced here beyond blob opacity: the same date bounds as entries (no
-pre-account backdating, ≤ server-today+1), a per-account measure count
-quota, duplicate-client-id idempotency (409), and per-user serialization
-so concurrent creates cannot over-consume the quota.
+"""Store encrypted, patient-recorded questionnaire results. The server uses dates and
+ciphertext sizes for listing and quota. Therapist access requires an active grant
+under the current sharing disclosure.
 """
 
 from __future__ import annotations
@@ -36,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..cache import make_rate_limiter
-from ..db import rowcount as db_rowcount
+from ..db import is_unique_violation, rowcount as db_rowcount
 from ..deps import ApiError, ensure_no_rekey, get_session, require_regular_user
 from ..locks import UserLocks, lifecycle_locks
 from ..models import Measure, User
@@ -65,19 +45,11 @@ FORWARD_GRACE_DAYS = 1
 # database. Measures are tiny (scores, not prose).
 MAX_MEASURES_PER_USER = 2000
 
-# Page ceiling for BOTH measure read paths (patient + therapist mirror,
-# 2026-09-20 audit fix M-4). The old 100/200-row cliffs made measure
-# #201+ stored-and-quota-charged but invisible on every read path while
-# the write quota is 2000; the deterministic (measure_date, received_at,
-# id) ordering plus offset paging lets clients walk the whole history.
+# Use the same page limit and stable ordering for patient and therapist reads.
 MEASURE_PAGE_LIMIT = 500
 
-# 2026-09-21 audit A-3: measures join the entries pagination contract.
-# A hard per-response ciphertext budget (a legacy 500-row page of 8 KiB
-# blobs was ~4 MB of base64 on the wire), an explicit page_bytes opt-in
-# with X-Next-Offset continuation, and an optimistic revision marker so
-# a concurrent create can never let an offset continuation duplicate or
-# skip rows silently.
+# Opt-in byte pagination returns a continuation offset. The collection revision detects
+# edits between pages.
 MEASURE_PAGE_BLOB_BYTES = 2 * 1024 * 1024
 MEASURES_REVISION_HEADER = "X-Measures-Revision"
 
@@ -125,22 +97,12 @@ async def _increment_measures_revision(session: AsyncSession, user: User) -> int
 
 
 def _utc_today() -> date_type:
-    """Server-UTC calendar day (2026-09-20 audit fix L-5).
-
-    ``date.today()`` answers in the HOST's local timezone; the grace-day
-    contract ("≤ server-UTC today + 1") and the threshold math both
-    assume UTC. On any non-UTC host the local answer drifts by hours and
-    rejects/accepts the wrong edge entries near midnight.
-    """
+    """Use the UTC day for date bounds and threshold calculations."""
     return datetime.now(timezone.utc).date()
 
 
 def _decode_measure_blob(value: str) -> bytes:
-    """b64 → bytes with the same 4xx discipline as entries: bad base64 is
-    a client bug (422/validation_error — aligned with entries' envelope
-    by 2026-09-20 audit fix L-7; clients branch on `code` and the two
-    modules must not diverge for identical client errors), never a 500,
-    and never echoes the payload."""
+    """Decode the base64 ciphertext and enforce the measure size limit."""
     try:
         blob = base64.b64decode(value, validate=True)
     except (binascii.Error, ValueError) as exc:
@@ -180,13 +142,7 @@ def _validate_measure_date(measure_date: date_type, user: User) -> None:
 async def _fresh_active_measure_user(
     session: AsyncSession, user_id: str, expected_epoch: int
 ) -> User:
-    """Re-check a measure mutation's authorization inside the lifecycle
-    fence (2026-09-20 audit fix M-3, mirroring entries
-    ``_fresh_active_entry_user``): a bearer that authenticated before a
-    logout but acquires the fence afterwards must fail closed — including
-    on ``token_epoch``, so a retired token can never complete a measure
-    insert after the logout commit. 401/unauthorized, the same envelope
-    entries uses (L-7 alignment; the old 410/account_deleted drifted)."""
+    """Recheck session authorization under the account lock before mutating a measure."""
     fresh = await session.get(User, user_id, populate_existing=True)
     if fresh is None or not fresh.is_active or fresh.token_epoch != expected_epoch:
         raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
@@ -219,9 +175,8 @@ async def create_measure(
     session: AsyncSession = Depends(get_session),
 ):
     blob = _decode_measure_blob(body.blob)
-    # Capture the epoch this request authenticated under BEFORE waiting on
-    # the fences (2026-09-20 audit fix M-3): a logout/deletion can commit
-    # while we are queued, and the in-fence re-check below must see it.
+    # Capture the authenticated epoch before queuing so the in-lock recheck can detect a
+    # retired session.
     expected_epoch = user.token_epoch
 
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
@@ -229,12 +184,8 @@ async def create_measure(
             fresh_user = await _fresh_active_measure_user(session, user.id, expected_epoch)
             _validate_measure_date(body.measure_date, fresh_user)
 
-            # Duplicate BEFORE quota (2026-09-20 audit fix L-6, same fix as
-            # entries): an idempotent retry of an already-stored
-            # client_measure_id at the quota boundary used to answer 413,
-            # so an offline queue could not tell "already applied" from
-            # "genuinely full" and would wedge. The duplicate answer (409)
-            # must win — it is the terminal, correct verdict for a retry.
+            # Check duplicate IDs before quota so offline retries can distinguish a
+            # completed create from a full account.
             existing = await session.execute(
                 select(Measure.id).where(
                     Measure.user_id == fresh_user.id,
@@ -244,8 +195,6 @@ async def create_measure(
             if existing.scalar_one_or_none() is not None:
                 raise ApiError(status_code=409, detail="measure already exists", code="conflict")
 
-            # Wave 4 (2026-09-30): O(1) against the maintained counter
-            # (was an O(corpus) COUNT per create).
             count = int(fresh_user.measure_count or 0)
             if count >= MAX_MEASURES_PER_USER:
                 raise ApiError(
@@ -261,10 +210,8 @@ async def create_measure(
                 measure_date=body.measure_date,
             )
             session.add(row)
-            # 2026-09-21 audit A-3: the create advances the measure marker
-            # in the same transaction, so a mid-pagination client sees
-            # collection_changed instead of silently shifted offsets.
-            # Wave 4: the quota counter moves with the write, same transaction.
+            # Commit the revision and usage counter with the new measure so pagination and
+            # quota use the same state.
             await _increment_measures_revision(session, fresh_user)
             await session.execute(
                 update(User)
@@ -275,17 +222,7 @@ async def create_measure(
                 await session.commit()
             except IntegrityError as exc:
                 await session.rollback()
-                orig = getattr(exc, "orig", None)
-                duplicate = (
-                    (
-                        getattr(orig, "pgcode", None) == "23505"
-                        or getattr(orig, "sqlstate", None) == "23505"
-                        or "unique" in str(orig).lower()
-                    )
-                    if orig is not None
-                    else False
-                )
-                if duplicate:
+                if is_unique_violation(exc):
                     # Concurrent sync of the same client_measure_id: the
                     # unique index decides, the pre-check is the fast path.
                     raise ApiError(
@@ -314,19 +251,10 @@ async def list_measures(
     page_bytes: int | None = Query(default=None, ge=1, le=MEASURE_PAGE_BLOB_BYTES),
     expected_revision: str | None = None,
 ):
-    """The patient's own measures, newest completion first.
-
-    The entries pagination contract, ported 2026-09-21 (audit A-3).
-    ``page_bytes`` is the explicit modern-client opt-in to a short page and
-    ``X-Next-Offset`` continuation; a legacy client never receives a
-    silently truncated page — a page over the hard ciphertext budget is an
-    explicit 413. ``X-Measures-Revision`` carries the snapshot marker;
-    passing it back as ``expected_revision`` makes any concurrent create
-    answer 409 collection_changed instead of letting offset paging
-    duplicate or skip rows on the DESC list. Metadata (id + byte length)
-    is selected first; the database never materializes full blobs just to
-    discover a response would be too large. ``id`` breaks
-    (measure_date, received_at) ties for one stable order across pages.
+    """List the patient's encrypted measures, newest first. With page_bytes, follow
+    X-Next-Offset for the next page. Requests without a byte budget return 413 if the
+    full page exceeds the limit. Pass X-Measures-Revision back as expected_revision
+    to detect concurrent changes with 409 collection_changed.
     """
     expected = parse_expected_revision(expected_revision)
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
@@ -404,10 +332,6 @@ async def list_measures(
 @router.delete(
     "/{client_measure_id}",
     response_model=MeasureDeleteResponse,
-    # 2026-09-26 audit item 21: a wrongly-recorded measure previously had NO
-    # correction path — the patient's only recourse was deleting the whole
-    # account. Deletes hit the database like any other write and join the
-    # same bucket family the entry delete uses.
     dependencies=[
         Depends(make_rate_limiter("measures-delete", "read_rate_limit", "read_rate_window"))
     ],
@@ -420,18 +344,9 @@ async def delete_measure(
     session: AsyncSession = Depends(get_session),
     x_account_verifier: str | None = Header(default=None),
 ):
-    """Hard-delete one recorded measure (verifier-gated correction path).
-
-    2026-09-26 audit item 21. A measure is patient-authored content; a
-    mis-recorded questionnaire row is the patient's error to correct, but
-    the correction is DESTRUCTIVE and re-authenticated with the password
-    verifier exactly like every other destructive action (account deletion,
-    credential rotation, rekey): a stolen bearer must not be able to erase
-    a wellbeing history. The same lifecycle/epoch fence as every measure
-    mutation applies, the delete and the measures_revision advance commit
-    atomically (a paged client sees collection_changed instead of silent
-    offset drift), and the deletion is audit-logged through the chained
-    append (action ``delete_measure``) so the trail records the correction.
+    """Permanently delete a measure after password reauthentication. The delete,
+    collection revision and access-log record commit together. The response includes
+    the new revision.
     """
     # Deferred import: account.py imports this module's helpers at module
     # level, so a module-level back-import would cycle.
@@ -444,8 +359,6 @@ async def delete_measure(
             detail="account verifier required (X-Account-Verifier header)",
             code="validation_error",
         )
-    # Same malformed-id guard the entries paths enforce (2026-09-28 deep
-    # audit symmetry fix — identical verdict, one shared shape).
     from ..schemas import CLIENT_ID_PATTERN as _MEASURE_ID_PATTERN
 
     if re.fullmatch(_MEASURE_ID_PATTERN, client_measure_id) is None:
@@ -463,11 +376,8 @@ async def delete_measure(
             )
             if db_rowcount(result) == 0:
                 raise ApiError(status_code=404, detail="measure not found", code="not_found")
-            # 2026-10-01 audit M13: the create path increments measure_count
-            # (line ~271) but delete never decremented it — permanent upward
-            # drift eventually false-413s a patient who deletes and
-            # re-records measures at the 2,000 lifetime cap. Mirror the
-            # entries.py delete: relative decrement in the SAME transaction.
+            # Decrement usage in the deletion transaction so the freed slot is available to
+            # subsequent creates.
             await session.execute(
                 update(User)
                 .where(User.id == fresh_user.id)

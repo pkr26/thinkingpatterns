@@ -1,13 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Accessibility suite (WEB_PLAN P8.4): jest-axe over every view under a
- * REAL DOM. Zero critical violations is the floor. The real-DOM surface
- * also carries two security-adjacent contracts the react-test-renderer
- * suites cannot express (audit 2026-09-25): hostile decrypted journal text
- * must serialize as inert TEXT in an actual DOM, and the sensitive-pattern
- * accessible name (aria-label/title — what a screen reader hears) must
- * never carry the hidden phrase.
- */
+/** Run axe against the rendered DOM and inspect the controls that depend on browser focus behavior. */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,8 +7,6 @@ import { axe } from "jest-axe";
 
 type AxeResult = { violations: { id: string; impact: string | null }[] };
 
-/** The floor is ZERO critical/serious violations (WEB_PLAN P8.4) — asserted
- *  on axe's raw result so no matcher typing is needed. */
 async function expectNoCriticalViolations(html: HTMLElement): Promise<void> {
   const results = (await axe(html)) as unknown as AxeResult;
   const blocking = results.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious");
@@ -117,10 +107,9 @@ describe("jest-axe over the views", () => {
     await expectNoCriticalViolations(html);
   });
 
-  // 2026-09-26 audit follow-up (B-5): the crisis chrome button's label is
-  // now locale-resolved (t("nav.getHelp")) — whatever the active catalog
-  // returns must BE the button's accessible name, and the axe floor still
-  // holds with it.
+  // The crisis chrome button's label is now locale-resolved (t("nav.getHelp")) — whatever the
+  // active catalog returns must BE the button's accessible name, and the axe floor still holds with
+  // it.
   it("the crisis entry point keeps a catalog-resolved accessible name in the chrome", async () => {
     const html = await renderA11y(<App />);
     const button = html.querySelector("header button");

@@ -1,27 +1,7 @@
 /**
- * v1 → v2 key-envelope upgrade (2026-09-26 crypto wave), self-service from
- * Settings after unlock.
- *
- * A v1 account's data key is DERIVED from the password; migrating to v2
- * wraps THAT SAME KEY under a password-derived KEK and uploads the
- * envelope — the account flips to key_scheme="v2", every stored blob keeps
- * decrypting under the unchanged key, and future password changes become
- * O(1) (see rotation.ts's v2 branch).
- *
- * The server demands two independent proofs, and this flow ships both:
- *   1. the password verifier (X-Account-Verifier) — the same gate as every
- *      credential-adjacent action (reauth.ts discipline);
- *   2. POSSESSION of the current data key (X-Processing-Token): a live
- *      owner-bound processing session whose key AUTHENTICATES stored
- *      ciphertext. The server otherwise cannot tell the real data key from
- *      any 32 bytes, and an envelope over the wrong key would brick every
- *      future unlock — its 403 envelope_key_mismatch is surfaced as calm,
- *      honest copy, never auto-retried.
- *
- * Composition with the biometric wrap (biometricUnlock.ts): unchanged by
- * design. The Keychain wrap stores whatever data key the session holds;
- * the upgrade does not rotate that key, so the wrap keeps restoring the
- * right one.
+ * Upgrade a v1 account by wrapping its existing data key with a password-derived KEK. The server
+ * requires the password verifier and proof of possession of the current data key before accepting
+ * the envelope.
  */
 import { api, ApiError } from "./api/client";
 import { defaultKdfParams, envelopeKek, wrapDataKey } from "./crypto/keyEnvelope";
@@ -73,7 +53,7 @@ export async function upgradeKeyProtection(input: {
   const assertCurrent = () => { assertOwner(); assertLocalWritePermit(permit); };
 
 
-  // --- 1. password proof -----------------------------------------------------
+  // 1. password proof
   let verifierB64 = input.verifierB64 ?? null;
   if (verifierB64 === null) {
     const reauth = await verifyPasswordForVault(password);
@@ -90,7 +70,7 @@ export async function upgradeKeyProtection(input: {
     return { ok: false, stage: "verify", reason: "locked" };
   }
 
-  // --- 2. the account's current scheme ----------------------------------------
+  // 2. the account's current scheme
   assertCurrent();
   const fetched = await fetchEnvelope();
   assertCurrent();
@@ -121,7 +101,7 @@ export async function upgradeKeyProtection(input: {
     return { ok: true, already: true };
   }
 
-  // --- 3. wrap the CURRENT data key under the password-derived KEK ------------
+  // 3. wrap the CURRENT data key under the password-derived KEK
   if (!vault.isUnlocked()) return { ok: false, stage: "wrap", reason: "locked" };
   // The vault binding check the key-shipping flows share: the session's key
   // must belong to THIS account before it is wrapped as its envelope.
@@ -155,7 +135,7 @@ export async function upgradeKeyProtection(input: {
     if (master) zeroize(master);
   }
 
-  // --- 4. possession proof + upload --------------------------------------------
+  // 4. possession proof + upload
   try {
     assertCurrent();
     const session = await api.openProcessingSession(dataKeyCopy.toString("base64"), permit);
@@ -195,7 +175,7 @@ export async function upgradeKeyProtection(input: {
     };
   }
 
-  // --- 5. cache the envelope: the next unlock (and offline unlock) is v2 -------
+  // 5. cache the envelope: the next unlock (and offline unlock) is v2
   assertCurrent();
   await cacheEnvelope(username, {
     scheme: "v2",

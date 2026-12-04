@@ -62,11 +62,6 @@ def _prod_settings(**overrides) -> Settings:
     return Settings(**values)
 
 
-# ---------------------------------------------------------------------------
-# auth.py
-# ---------------------------------------------------------------------------
-
-
 async def test_auth_admission_rejects_when_all_kdf_slots_are_reserved():
     limiter = anyio.CapacityLimiter(1)
     other_borrower = object()
@@ -97,11 +92,6 @@ async def test_auth_closes_read_transaction_with_rollback_on_commit_failure():
     session.rollback.assert_awaited_once()
 
 
-# ---------------------------------------------------------------------------
-# cache.py
-# ---------------------------------------------------------------------------
-
-
 def test_cache_falls_back_safely_for_malformed_or_nonstring_forwarded_identity():
     assert _aggregate_host("not:an:ip") == "not:an:ip"
     request = SimpleNamespace(
@@ -124,11 +114,6 @@ def test_cache_keyed_limit_rejects_exactly_at_the_failure_budget():
         check_keyed_limit_without_count(request, "register-name:alice", limit=2, window=60)
 
     assert exc_info.value.status_code == 429
-
-
-# ---------------------------------------------------------------------------
-# config.py
-# ---------------------------------------------------------------------------
 
 
 def test_config_optional_boolean_keeps_explicit_false_distinct_from_absence(monkeypatch):
@@ -155,8 +140,7 @@ def test_config_rejects_remaining_operational_upper_bounds():
 
 
 def test_config_rejects_absurd_resource_knobs_2026_09_21():
-    # 2026-09-21 audit A-8: knobs whose misconfiguration only shows up as
-    # resource exhaustion get explicit ceilings (each 30x+ the default).
+    # Bound settings that control resource consumption.
     for name, ceiling in (
         ("unlock_threshold_days", MAX_UNLOCK_THRESHOLD_DAYS),
         ("max_entries_per_user", MAX_ENTRIES_PER_USER),
@@ -170,8 +154,7 @@ def test_config_rejects_absurd_resource_knobs_2026_09_21():
 
 
 def test_analysis_budget_floor_covers_one_max_entry_2026_09_21():
-    # A budget smaller than one request body can never load the newest
-    # entry — the empty-corpus overwrite the audit flagged. Fail at boot.
+    # The analysis budget must fit at least one maximum-sized entry.
     with pytest.raises(RuntimeError, match="max_body_bytes"):
         _dev_settings(analysis_blob_budget=1024 * 1024)
     _dev_settings(analysis_blob_budget=2 * 1024 * 1024)  # exactly one body: OK
@@ -207,11 +190,6 @@ def test_config_production_pool_and_sharing_enrollment_gates():
         _prod_settings(db_pool_size=1, db_max_overflow=0)
     with pytest.raises(RuntimeError, match="therapist sharing"):
         _prod_settings(therapist_sharing_enabled=True, therapist_enrollment_token="too-short")
-
-
-# ---------------------------------------------------------------------------
-# locks.py / singleprocess.py
-# ---------------------------------------------------------------------------
 
 
 def test_user_lock_capacity_is_positive_and_sharing_keys_are_distinct():
@@ -258,12 +236,7 @@ async def test_user_locks_start_idle_and_overflow_shards_hold_independently():
 
 
 async def test_user_locks_keep_new_keys_on_live_overflow_shard_until_it_drains():
-    """2026-09-26 audit item 7 evolved the overflow contract: fallback locks
-    are SHARDED (16, keyed by crc32 of the key) instead of one global lock,
-    so an adversarial unique-key flood only congests the shards its keys
-    land in. The per-key semantics are unchanged: while a key's shard has a
-    live fallback holder, that key joins the SAME shard lock (never a fresh
-    dedicated entry that could split its own critical section)."""
+    """New keys sharing a live overflow shard must serialize until it drains."""
     import zlib
 
     from app.locks import OVERFLOW_SHARDS
@@ -357,11 +330,6 @@ def test_single_process_guard_is_reentrant_and_handles_no_held_lock(monkeypatch)
         singleprocess.acquire_single_process_lock(f"infra-{uuid.uuid4()}", database_url)
 
 
-# ---------------------------------------------------------------------------
-# middleware.py
-# ---------------------------------------------------------------------------
-
-
 def _http_scope(headers=(), client=("127.0.0.1", 1234), state=None):
     return {
         "type": "http",
@@ -443,11 +411,6 @@ async def test_middleware_never_replaces_an_already_started_response_after_an_ex
     assert [message["status"] for message in sent if message["type"] == "http.response.start"] == [
         204
     ]
-
-
-# ---------------------------------------------------------------------------
-# main.py
-# ---------------------------------------------------------------------------
 
 
 class _GuardResult:

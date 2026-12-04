@@ -1,18 +1,5 @@
-"""Add totp_backup_codes: single-use TOTP recovery codes.
-
-2026-09-26 pentest S-3 (deep-penetration campaign, PENTEST_DEEP_2026-09-26):
-a lost authenticator previously required an operator to clear users.totp_*
-— an out-of-band, social-engineerable recovery path. Enrollment now mints
-a fresh set of 10-char single-use codes (~49.1 bits each, pairing
-alphabet), stored ONLY as HMAC-SHA256 digests under a domain-separated
-HKDF subkey of the token secret; login redeems one in place of the
-six-digit code via an atomic conditional UPDATE on used_at. Rows CASCADE
-with the account and are purged in-transaction on TOTP disable.
-
-Schema parity with app.models.TotpBackupCode (compare_type +
-compare_server_default gate): datetime columns are sa.DateTime(timezone=
-True) exactly like every existing UTCDateTime model column, and there are
-no server defaults anywhere in the table.
+"""Store single-use TOTP recovery-code digests. Conditional redemption allows exactly one
+successful use of each code.
 
 Revision ID: e8b2d6f4a1c7
 Revises: d4e5f6a7b8c9

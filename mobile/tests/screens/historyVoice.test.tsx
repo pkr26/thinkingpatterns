@@ -1,11 +1,9 @@
 import { runTestControl } from "../helpers/testControl";
 /**
- * HistoryScreen.saveEdit voice preservation (VOICE_PLAN remediation M4,
- * 2026-09-29): an edit of a voice entry must re-encrypt with the v3
- * channels — the kept audio attachment survives an edit, so a silent
- * downgrade to v1/v2 strands it. encryptEntry is spied (real behavior
- * preserved) so the re-encrypt's voice argument is asserted directly, and
- * the translations endpoint is watched for the re-translation.
+ * HistoryScreen.saveEdit voice preservation: an edit of a voice entry must re-encrypt with the v3
+ * channels — the kept audio attachment survives an edit, so a silent downgrade to v1/v2 strands it.
+ * encryptEntry is spied (real behavior preserved) so the re-encrypt's voice argument is asserted
+ * directly, and the translations endpoint is watched for the re-translation.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

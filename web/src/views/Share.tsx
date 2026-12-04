@@ -216,9 +216,10 @@ export function ShareView(): React.JSX.Element {
     setPendingSensitive({ kind: "revoke", consent });
   };
 
-  /** Share-voice toggle (VOICE_PLAN 2026-09-29): fresh-step-up-gated like
-   *  every scope change on a live grant; optimistic-failure honest (reload
-   *  on error). */
+  /**
+   * Share-voice toggle: fresh-step-up-gated like every scope change on a live grant;
+   * optimistic-failure honest (reload on error).
+   */
   const toggleShareVoice = (consent: ListedConsent, enabled: boolean): void => {
     if (!vault.isUnlocked()) return;
     setError("");
@@ -271,14 +272,13 @@ export function ShareView(): React.JSX.Element {
         {lookup && (
           <>
             <Note role="status">{t("share.webTherapist", { name: lookup.name })}</Note>
-            {/* SAS out-of-band verification (2026-09-26): the therapist's
-                portal derives the SAME "123 456" for this live pairing
-                session and shows it beside their own code entry. The two
-                humans compare by voice; a mismatch means the key was
-                substituted — do not continue. The patient's own account id
-                rides along: it is the input the therapist's portal needs to
-                pull up the same SAS (an opaque random id, safe to read
-                aloud). */}
+            {/*
+              * SAS out-of-band verification: the therapist's portal derives the SAME "123 456" for
+              * this live pairing session and shows it beside their own code entry. The two humans
+              * compare by voice; a mismatch means the key was substituted — do not continue. The
+              * patient's own account id rides along: it is the input the therapist's portal needs
+              * to pull up the same SAS (an opaque random id, safe to read aloud).
+              */}
             {lookup.sas && (
               <div className="stack" style={{ gap: "var(--space-1)" }}>
                 <span className="fingerprint">{lookup.sas}</span>

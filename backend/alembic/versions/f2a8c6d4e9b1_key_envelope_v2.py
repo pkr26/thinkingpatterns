@@ -1,23 +1,5 @@
-"""Add v2 key-scheme columns: key_scheme, wrapped_data_key, kdf_params.
-
-2026-09-26 crypto-architecture remediation: v1 accounts derive the data
-key directly from the password, so a password change forces an O(corpus)
-server-side rekey. v2 accounts keep a RANDOM 32-byte data key wrapped
-client-side under a password-derived KEK (security/envelope.py); the
-server stores the wrapped blob opaquely (it never holds the KEK), and a
-password change becomes an O(1) salt/verifier/envelope swap.
-
-    key_scheme        "v1" (default, every existing account) | "v2"
-    wrapped_data_key  NULL on v1; the 60-byte AES-GCM envelope on v2
-    kdf_params        NULL on v1; canonical JSON of the versioned client
-                      KDF parameters blob (see security.kdf)
-
-The default keeps every existing row v1 — v1 flows remain fully
-supported; accounts move to v2 only through the explicit client-driven
-paths (v2 registration, POST /account/key-envelope/upgrade, or the
-envelope-carrying password change). Schema parity with app.models.User:
-server_default "'v1'" mirrors the model's so a fresh create_all schema
-and an upgraded one define the same column (the L-33 parity rule).
+"""Add the v2 client key envelope and KDF parameters. Existing accounts remain on v1 until
+a client wraps its current data key and upgrades.
 
 Revision ID: f2a8c6d4e9b1
 Revises: d7f1c5a9b3e0

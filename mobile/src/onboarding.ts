@@ -1,31 +1,6 @@
 /**
- * First-run onboarding state: shown ONCE after a registration, never after
- * a plain login or an unlock.
- *
- * Three pieces of state:
- *  - a MEMORY-ONLY "pending" flag: LoginScreen sets it the moment a
- *    registration succeeds; the navigator consumes it (exactly once) when
- *    the main flow first renders. Login and unlock never set it, so those
- *    paths never see onboarding through this flag.
- *  - a PERSISTED per-account "seen" flag (the components/keyConsent.ts
- *    idiom): written when onboarding completes, wiped on account deletion.
- *    It is the belt-and-braces guard — landing on the onboarding screen
- *    with the flag already set routes straight to the journal instead of
- *    lecturing twice.
- *  - an in-memory MIRROR of the persisted flag (audit M-18, 2026-09-20):
- *    the navigator re-derives its gate on every entry into the main flow,
- *    and the render-time half of that needs a synchronous answer. The
- *    mirror is written by hasSeenOnboarding (on a successful storage read)
- *    and kept live by recordOnboardingSeen/clearOnboardingSeen; storage
- *    remains the source of truth for every async read.
- *
- * M-18 behavior change: backgrounding mid-onboarding locks the vault and
- * consumes the one-shot pending flag; re-deriving from the persisted flag
- * on re-entry restores the remaining panels instead of silently skipping
- * them. A full restart before completion also resumes now (the flag is on
- * disk, not only in memory) — the old "restart lands on the journal" note
- * is superseded; losing the WRITE to a storage error still only costs
- * showing the three short panels once more (fail-safe direction).
+ * Track onboarding separately for each account. Registration marks it pending, and completion
+ * persists so signing in or unlocking can resume at the correct screen.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { accountStorageKey } from "./accountStorage";
@@ -33,11 +8,8 @@ import { commitActiveAccountWrite } from "./localWriteGuard";
 
 const key = accountStorageKey.onboardingSeen;
 
-// E-10 (2026-09-21): M-18's re-entry restored the SCREEN but the panel
-// index still restarted at 1 — a backgrounded user re-read everything
-// they had already dismissed. The index persists beside the seen flag
-// (single global key: only one onboarding runs at a time, and completion
-// or account deletion wipes it).
+// Persist the panel index alongside completion so an interrupted onboarding session resumes where
+// the user left it.
 const LEGACY_PANEL_INDEX_KEY = "@mindpattern/onboarding_panel";
 
 let pending = false;
@@ -100,10 +72,11 @@ export async function hasSeenOnboarding(userId: string): Promise<boolean> {
   return seen;
 }
 
-/** Synchronous read of the in-memory mirror: the persisted answer for THIS
- *  account when it has been resolved this process, else null. This is the
- *  navigator's render-time gate input (M-18) — null means "not known yet",
- *  which the navigator treats as seen rather than guessing. */
+/**
+ * Synchronous read of the in-memory mirror: the persisted answer for THIS account when it has been
+ * resolved this process, else null. This is the navigator's render-time gate input — null means
+ * "not known yet", which the navigator treats as seen rather than guessing.
+ */
 export function onboardingSeenCached(userId: string): boolean | null {
   return seenMemo?.userId === userId ? seenMemo.seen : null;
 }

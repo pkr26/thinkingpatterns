@@ -56,9 +56,8 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
       showStatus(tr("recovery.missingFields"), "neutral");
       return;
     }
-    // 2026-10-01 audit LOW: the FULL registration policy (variety,
-    // common-word, sequence checks — LoginScreen's passwordPolicyError),
-    // not the old length-only gate a recovery-set password slipped under.
+    // The FULL registration policy (variety, common-word, sequence checks — LoginScreen's
+    // passwordPolicyError), not the old length-only gate a recovery-set password slipped under.
     const policy = passwordPolicyError(newPassword);
     if (policy) {
       showStatus(policy, "neutral");
@@ -85,11 +84,10 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
           dataKey: outcome.dataKey,
         },
         outcome.userId,
-        // 2026-10-01 audit M7: the auth-key slot holds a placeholder, so
-        // the vault must NOT claim the password is known — reauth used to
-        // compare every later password against zeros ("Wrong password"
-        // on account deletion, consents, biometric enable, key upgrade
-        // and password rotation until a full sign-out/in).
+        // The auth-key slot holds a placeholder, so the vault must NOT claim the password is known
+        // — reauth used to compare every later password against zeros ("Wrong password" on account
+        // deletion, consents, biometric enable, key upgrade and password rotation until a full
+        // sign-out/in).
         { authKeyKnown: false },
       );
       ownedKey = null;

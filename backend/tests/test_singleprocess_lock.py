@@ -1,13 +1,4 @@
-"""Single-process lock hardening pins (2026-09-19 remediation).
-
-The audit's finding: the deployment guard's flock sat in the SHARED temp
-directory under a predictable name with default permissions — any local
-user could pre-hold it (permanent unprivileged boot DoS), read the keyed
-deployment digest + PID from it, and the acquire path followed symlinks
-(``open("a+b").truncate(0)``). These tests pin the hardened contract:
-private 0700 directory, 0600 lock file, O_NOFOLLOW, and loud failure on a
-planted symlink.
-"""
+"""Test ownership, placement and release of the single-process lock."""
 
 from __future__ import annotations
 

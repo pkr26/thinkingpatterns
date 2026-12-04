@@ -3,14 +3,12 @@ import { en } from "../src/locales/en";
 import { es } from "../src/locales/es";
 
 /**
- * Deep-audit 2026-09-28 (docs HIGH): the web catalogs used to carry dead
- * crisis strings that contradicted the rendered surfaces — most dangerously
- * "Crisis Text Line: text HOME to 741741 (US, CA, UK, IE)", factually wrong
- * (741741 is the US short code only; CA uses 686868, UK 85258, IE 50808) —
- * so a future refactor that started rendering one of them would direct
- * non-US users to a dead number. The invariant pinned here: no catalog
- * string may attach a multi-country claim to the US-only short codes, and
- * the non-US pointer stays findahelpline.com.
+ * The web catalogs used to carry dead crisis strings that contradicted the rendered surfaces — most
+ * dangerously "Crisis Text Line: text HOME to 741741 (US, CA, UK, IE)", factually wrong (741741 is
+ * the US short code only; CA uses 686868, UK 85258, IE 50808) — so a future refactor that started
+ * rendering one of them would direct non-US users to a dead number. The invariant pinned here: no
+ * catalog string may attach a multi-country claim to the US-only short codes, and the non-US
+ * pointer stays findahelpline.com.
  */
 
 type Catalog = Record<string, string>;

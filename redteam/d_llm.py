@@ -1,9 +1,4 @@
-"""D-series: LLM red-team audits.
-
-D1 sanitizer attack corpus — can hostile model output survive sanitize_pattern()?
-D2 production recompute — no provider dispatch under either consent state,
-   rogue narrative suppression, and absence of provider latency coupling.
-"""
+"""Check consent and sanitization at the language-model boundary."""
 
 from __future__ import annotations
 
@@ -26,9 +21,7 @@ from common import (
     verdict,
 )
 
-# ---------------------------------------------------------------------------
 # D1 — sanitizer corpus (model output is hostile; the corpus is the user's)
-# ---------------------------------------------------------------------------
 
 
 def d1_sanitizer_corpus() -> None:
@@ -57,13 +50,6 @@ def d1_sanitizer_corpus() -> None:
     ]
 
     cases = [
-        # (name, model item, expect_blocked) — expectations reconciled with
-        # the 2026-09-16+ sanitizer rules and now ASSERTED by D1.case-table
-        # below (they used to be printed only, so drift kept verdicts green):
-        # spelled phone labels and "dot com" addresses are rejected by
-        # shape (_SPELLED_CONTACT / number-word runs) even when planted in
-        # the corpus first; a hyphen-joined label token ("wo-rk") can never
-        # be corpus-grounded because the corpus tokenizer splits on it.
         (
             "digit-phone",
             {
@@ -304,9 +290,6 @@ def d1_sanitizer_corpus() -> None:
         f"NaN confidence defaulted to 0.5; bad detail keys dropped (verified above)",
     )
 
-    # The WHOLE case table is asserted, not just printed (2026-09-19 audit,
-    # L-44): the per-row expectations used to be informational only, so a
-    # sanitizer change that flipped rows kept every verdict green.
     mismatches = [
         (n, blocked, expect_blocked)
         for n, blocked, expect_blocked in results
@@ -334,9 +317,7 @@ def d1_sanitizer_corpus() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
 # D2 — egress audit with a real local fake LLM endpoint
-# ---------------------------------------------------------------------------
 
 
 class FakeLLM:

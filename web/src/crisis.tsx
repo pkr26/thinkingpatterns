@@ -28,17 +28,10 @@ function CrisisAction(props: { href: string; label: string; detail: string; exte
   );
 }
 
-/** RFC 5724 wants `?body=`; only legacy iOS Safari honors `&body=` (the
- *  same split the mobile app makes in CrisisScreen.tsx). Getting this
- *  wrong on Android silently DROPS the "HOME" keyword that routes the
- *  Crisis Text Line conversation — audit 2026-09-26, fix 2026-09-26 (ii).
- *
- *  Detection is a feature probe now, not a userAgent regex (audit
- *  2026-09-26 LOW): construct the URL and ask the platform's own query
- *  parsing whether the body parameter survived. `?body=` first (the
- *  standard every modern browser implements); anything whose parser
- *  cannot see it falls back to the legacy `&body=` shape. Either way the
- *  HOME keyword stays addressable on both iOS shapes. */
+/**
+ * Prefer the standard SMS body query. Fall back to the legacy separator when the platform parser
+ * cannot recover the message body.
+ */
 export function smsBodySeparator(bodyIsQueryable: (candidate: string) => boolean): "?" | "&" {
   return bodyIsQueryable("sms:741741?body=HOME") ? "?" : "&";
 }

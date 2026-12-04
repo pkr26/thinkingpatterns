@@ -2,15 +2,8 @@ import { createHash } from "node:crypto";
 import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// The patient web client talks only to its own origin (`/api` is proxied
-// locally in dev, by nginx in production — WEB_PLAN D-5), so a
-// credential-bearing page never needs broad HTTPS egress. Keep the CSP
-// aligned with the immutable same-origin API boundary, and with
-// index.html's meta fallback + public/_headers (pinned by
-// tests/securityConfig.test.ts). No 'unsafe-inline' even here: dev serves
-// the same external /app.css, and React's CSSOM inline styles are outside
-// style-src's reach. HSTS stays a production-only header (it is
-// meaningless on plain-HTTP loopback dev servers).
+// All API requests use the app’s origin. Keep the development proxy aligned with the production
+// reverse proxy.
 const securityHeaders = {
   "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; upgrade-insecure-requests",
   "Referrer-Policy": "no-referrer",

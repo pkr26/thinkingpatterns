@@ -1,8 +1,4 @@
-"""Independent failure probes for the last commit's export guarantees.
-
-These use real sessions and the shipping mutation/authentication paths. A
-paused response iterator represents a slow downloader between bounded pages.
-"""
+"""Pause an export between pages to test how it handles concurrent changes and revoked access."""
 
 from __future__ import annotations
 

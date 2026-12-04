@@ -78,7 +78,7 @@ interface PatternDetail {
   sensitive?: boolean;
   /** Server flag: low-confidence presence topic — down-rank visually. */
   presence?: boolean;
-  /** Stable pattern id (2026-09-19): routes mute/unmute and feedback taps. */
+  /** Stable pattern id: routes mute/unmute and feedback taps. */
   pattern_pid?: string;
   /** Server flag: the patient muted this pattern — collapsed section. */
   muted?: boolean;
@@ -92,11 +92,13 @@ interface PatternDetail {
   gap_spread_recent?: number;
   gap_spread_earlier?: number;
   median_gap_recent?: number;
-  /** Structured-channel origin (2026-09-17): user tags / sleep ratings. */
+  /** Structured-channel origin: user tags / sleep ratings. */
   source?: string;
   channel?: string;
-  /** Consent-gated LLM narrative (2026-09-17): one calm sentence the model
-   *  reframed for a deterministic finding — sanitized server-side. */
+  /**
+   * Consent-gated LLM narrative: one calm sentence the model reframed for a deterministic finding —
+   * sanitized server-side.
+   */
   narrative?: string;
 }
 
@@ -169,15 +171,12 @@ function fmt(n: number | undefined, digits = 2): string {
   return typeof n === "number" && Number.isFinite(n) ? n.toFixed(digits) : "—";
 }
 
-// M-36 (2026-09-20 audit): the backend's DAY_NAMES (services/patterns.py)
-// emits ENGLISH weekday words in every locale — "la mayoría de las veces en
-// Monday" was the shipped Spanish sentence. The weekday is localized at
-// RENDER time: the English word is mapped onto the app locale's weekday via
-// Intl with the strings.ts locale tag (2024-01-01 was a Monday, so the
-// array index IS the weekday). Trust-boundary safe: detail.day is
-// attacker-controllable text, and anything that is not exactly one of the
-// seven English names passes through unchanged (never crashes, never
-// invents a date).
+// The backend's DAY_NAMES (services/patterns.py) emits ENGLISH weekday words in every locale — "la
+// mayoría de las veces en Monday" was the shipped Spanish sentence. The weekday is localized at
+// RENDER time: the English word is mapped onto the app locale's weekday via Intl with the
+// strings.ts locale tag. Trust-boundary safe: detail.day is attacker-controllable text, and
+// anything that is not exactly one of the seven English names passes through unchanged (never
+// crashes, never invents a date).
 const ENGLISH_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
 /** The locale's long weekday for a backend English weekday name. */
@@ -592,9 +591,10 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
   const [phase, setPhase] = useState<string>("loading");
   const [remaining, setRemaining] = useState(0);
   const [patterns, setPatterns] = useState<PatternCard[]>([]);
-  /** Honesty signal (2026-09-19): "other" = the engine stepped aside for
-   *  text-derived claims in this journal's language — say so instead of
-   *  rendering an unexplained quiet analysis. */
+  /**
+   * Honesty signal: "other" = the engine stepped aside for text-derived claims in this journal's
+   * language — say so instead of rendering an unexplained quiet analysis.
+   */
   const [languageNote, setLanguageNote] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [techExpanded, setTechExpanded] = useState<string | null>(null);
@@ -602,10 +602,11 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
   const [moods, setMoods] = useState<MoodDay[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Optimistic per-pattern mutes (2026-09-19): the card hides immediately;
-   *  the encrypted event queues for the next recompute, which is when the
-   *  server's muted set (and question generation) catches up. Keyed by
-   *  pattern_pid; a lost queue just means the pattern reappears. */
+  /**
+   * Optimistic per-pattern mutes: the card hides immediately; the encrypted event queues for the
+   * next recompute, which is when the server's muted set (and question generation) catches up.
+   * Keyed by pattern_pid; a lost queue just means the pattern reappears.
+   */
   const [mutedLocal, setMutedLocal] = useState<Record<string, boolean>>({});
   const [mutedOpen, setMutedOpen] = useState(false);
   const [muteNote, setMuteNote] = useState<string | null>(null);
@@ -614,10 +615,11 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
   const isMuted = (p: PatternCard): boolean =>
     p.detail?.muted === true || mutedLocal[pidOf(p)] === true;
 
-  /** Audit fix 24 (2026-09-21): the mute status note is transient like
-   *  every other inline confirmation — EntryScreen's showStatus idiom
-   *  (clear-on-replace, clear-on-unmount) instead of staying on screen
-   *  for the rest of the session. */
+  /**
+   * The mute status note is transient like every other inline confirmation — EntryScreen's
+   * showStatus idiom (clear-on-replace, clear-on-unmount) instead of staying on screen for the rest
+   * of the session.
+   */
   const muteNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(false);
   const showMuteNote = (message: string) => {
@@ -636,13 +638,13 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
     [],
   );
 
-  /** A pattern renders in the main list when it is not muted — EXCEPT a
-   *  sensitive one (audit L-61): its non-quoting support card must stay up
-   *  even when the server's muted set contains it. The UI never offers a
-   *  mute on a sensitive card; if one arrives muted anyway (a mute that
-   *  predates the sensitive flag, or the LLM merge), dropping it would
-   *  remove the support pointer — the one thing this screen must never
-   *  do. Sensitive cards quote nothing, so keeping them up leaks nothing. */
+  /**
+   * A pattern renders in the main list when it is not muted — EXCEPT a sensitive one: its
+   * non-quoting support card must stay up even when the server's muted set contains it. The UI
+   * never offers a mute on a sensitive card; if one arrives muted anyway (a mute that predates the
+   * sensitive flag, or the LLM merge), dropping it would remove the support pointer — the one thing
+   * this screen must never do. Sensitive cards quote nothing, so keeping them up leaks nothing.
+   */
   const rendersInList = (p: PatternCard): boolean => isSensitive(p) || !isMuted(p);
 
   /** Queue mute/unmute and apply it optimistically. The vault must be
@@ -674,13 +676,13 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
     })();
   };
 
-  /** Request sequencing (audit L-60, 2026-09-20): pull-to-refresh and the
-   *  Retry button can overlap a slow in-flight load, and the OLDER
-   *  response used to land last and briefly replace the newer one's
-   *  patterns with stale cards. Every await point re-checks the epoch; a
-   *  superseded load stops writing state entirely (its finally must not
-   *  clear the newer load's busy flag either). Same idiom as
-   *  HistoryScreen's historyLoadEpochRef. */
+  /**
+   * Request sequencing: pull-to-refresh and the Retry button can overlap a slow in-flight load, and
+   * the OLDER response used to land last and briefly replace the newer one's patterns with stale
+   * cards. Every await point re-checks the epoch; a superseded load stops writing state entirely
+   * (its finally must not clear the newer load's busy flag either). Same idiom as HistoryScreen's
+   * historyLoadEpochRef.
+   */
   const loadEpochRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -708,9 +710,9 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
       }
       setPhase(summary.phase);
       setRemaining(typeof summary.days_remaining === "number" && Number.isFinite(summary.days_remaining) ? summary.days_remaining : 0);
-      // The active-days counter applies from THIS response (audit L-59):
-      // refreshActiveDays() here issued a second GET /insights per load —
-      // double latency and double rate budget for data already in hand.
+      // The active-days counter applies from THIS response: refreshActiveDays() here issued a
+      // second GET /insights per load — double latency and double rate budget for data already in
+      // hand.
       applyActiveDays(summary.active_days, progressRead);
       // Baseline-phase value is device-local: streak + mood trend, no
       // server involvement. The log is encrypted under the data key —
@@ -734,10 +736,9 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         const userId = (await api.getUserId()) ?? "";
         if (!current()) return;
         const payload = decryptInsights(vault.get(), userId, summary.blob);
-        // Rollback guard (2026-09-19): the payload's embedded analysis
-        // generation must equal the plaintext echo and never move below
-        // this device's pinned high-water mark — a silent replay of an
-        // older valid-GCM blob otherwise renders as today's truth.
+        // Rollback guard: the payload's embedded analysis generation must equal the plaintext echo
+        // and never move below this device's pinned high-water mark — a silent replay of an older
+        // valid-GCM blob otherwise renders as today's truth.
         await checkAnalysisGeneration(userId, payload.state_seq, summary.state_seq, current);
         if (!current()) return;
         setLanguageNote(payload.stats?.language === "other");
@@ -837,10 +838,11 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
         </View>
       )}
       {muteNote && <Text style={[styles.footnote, { color: t.colors.muted }]}>{muteNote}</Text>}
-      {/* L-58: the MAIN card list now carries the same phase gate every
-          sibling section enforces — "baseline" renders no pattern cards
-          even if a hostile/legacy response shipped a blob alongside the
-          baseline phase (the server-trust-boundary display rule). */}
+      {/*
+        * The MAIN card list now carries the same phase gate every sibling section enforces —
+        * "baseline" renders no pattern cards even if a hostile/legacy response shipped a blob
+        * alongside the baseline phase (the server-trust-boundary display rule).
+        */}
       {phase === "insight" && patterns.filter(rendersInList).map((p, i) => {
         const key = `${p.kind}-${p.label}-${i}`;
         if (isSensitive(p)) {
@@ -889,9 +891,10 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
                 {isOpen ? tr("insights.hideEvidence") : tr("insights.whySeeing")}
               </Text>
             </TouchableOpacity>
-            {/* Per-pattern mute (2026-09-19): quiet, never offered on
-                sensitive cards (their support pointer must stay put), and
-                reversible from the muted section below. */}
+            {/*
+              * Per-pattern mute: quiet, never offered on sensitive cards (their support pointer
+              * must stay put), and reversible from the muted section below.
+              */}
             <TouchableOpacity
               onPress={() => mutePattern(p, true)}
               accessibilityRole="button"
@@ -987,7 +990,6 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
       {phase === "insight" && (
         <Text style={[styles.footnote, { color: t.colors.muted }]}>{tr("insights.footnote")}</Text>
       )}
-      {/* The one screen the audit found without a path to help: fixed. */}
       <CrisisHelpButton onPress={() => navigation?.navigate("Crisis")} />
     </ScrollView>
   );

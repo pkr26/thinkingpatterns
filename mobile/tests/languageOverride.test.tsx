@@ -1,8 +1,9 @@
-/** The in-app language override (deep audit 2026-09-29, P2): a bilingual
- *  user with an English-locale device used to get a forced-English app —
- *  and the two module-load tr() tables froze the import-time locale even
- *  for setLocale callers. Pins the preference round-trip, the immediate
- *  application, and the per-render tables following the locale. */
+/**
+ * The in-app language override: a bilingual user with an English-locale device used to get a
+ * forced-English app — and the two module-load tr() tables froze the import-time locale even for
+ * setLocale callers. Pins the preference round-trip, the immediate application, and the per-render
+ * tables following the locale.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 

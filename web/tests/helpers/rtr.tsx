@@ -1,12 +1,4 @@
-/** Tiny renderer helpers for web view tests (react-test-renderer),
- *  mirroring the portal's helper.
- *
- *  Redesign 2026-09-26: components may wrap their labels in styled spans
- *  and carry decorative SVGs, so label/text matching walks the subtree
- *  recursively instead of reading direct string children only. The
- *  behavioral contracts stay: press() refuses disabled buttons (their
- *  handler is absent by design), and field lookups still require the
- *  control to be wrapped by its <label>. */
+/** Match labels across nested text nodes while ignoring decorative SVGs. */
 import { act } from "react";
 import { afterEach } from "vitest";
 import RTR from "react-test-renderer";
@@ -101,8 +93,7 @@ export async function press(root: ReactTestRenderer, label: string): Promise<voi
   });
 }
 
-/** Whether the labeled button is in its disabled state (the F3 gate
- *  lives here, so tests assert state instead of forcing a click). */
+/** Read the control’s actual disabled state before simulating an interaction. */
 export function isDisabled(root: ReactTestRenderer, label: string): boolean {
   const button = root.root.findAllByType("button").find((n) => joined(n) === label);
   if (!button) throw new Error(`no button labeled ${JSON.stringify(label)}`);
@@ -113,8 +104,7 @@ export function buttonByLabel(root: ReactTestRenderer, label: string): boolean {
   return root.root.findAllByType("button").some((n) => joined(n) === label);
 }
 
-/** Press an icon-only button matched by its aria-label (redesign
- *  2026-09-26: calendar pagers and other icon controls carry no text). */
+/** Press an icon-only button matched by its aria-label. */
 export async function pressAria(root: ReactTestRenderer, ariaLabel: string): Promise<void> {
   const button = root.root.findAllByType("button").find((n) => n.props["aria-label"] === ariaLabel);
   if (!button) throw new Error(`no button with aria-label ${JSON.stringify(ariaLabel)}`);

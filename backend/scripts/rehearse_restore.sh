@@ -1,37 +1,8 @@
 #!/usr/bin/env bash
-# Backup RESTORE rehearsal (2026-09-17).
-#
-# The compose backup service writes encrypted pg_dump -Fc archives; the
-# README says "rehearse pg_restore before you need it" — this script IS
-# the rehearsal. It restores the newest dump into a THROWAWAY postgres
-# container, asserts the expected schema is usable, reports the restored
-# snapshot's row counts beside the live database, decrypts nothing to the
-# HOST (it validates the backup KEY works by restoring an ENCRYPTED dump),
-# and tears everything down. A backup is necessarily older than the live
-# database after ordinary writes, so count differences are evidence of its
-# recovery point — not a false "restore failed" verdict.
-#
-# Usage:
-#   bash backend/scripts/rehearse_restore.sh [--env-file FILE]... [--dev] [--remote]
-#
-# `--env-file` is repeatable and is passed directly to `docker compose` — the
-# script never sources an env artifact.  A production rehearsal can therefore
-# safely combine an owner-only secrets file and the public release image-ref
-# fragment.  `--dev` explicitly adds docker-compose.dev.yml for a local
-# source-built stack.  Without it, the production compose contract is used.
-#
-# `--remote` rehearses the runbook's "Recovery when the HOST is gone" steps
-# instead of the local volume: the off-site ciphertext is FETCHED through the
-# backup-offsite overlay's one-shot mode into a throwaway Docker volume
-# (mounted at /restore, the container-side path of the documented commands),
-# then authenticated, decrypted, and restored from there.  The
-# BACKUP_OFFSITE_REMOTE / BACKUP_OFFSITE_RCLONE_CONFIG values must reach
-# compose via one of the passed --env-file arguments (they are never read by
-# this script itself).
-#
-# Needs Docker. Only a local rehearsal compares counts against the live `db`.
-# Crypto tooling comes from the checked-in backup image; this rehearsal never
-# installs packages at runtime.
+# Restore an encrypted backup and verify its application tables and migration stamp.
+# Local rehearsals compare restored counts with the current database. Remote
+# rehearsals fetch the off-site ciphertext into a private Docker volume.
+# Pass --help for the production, development and quarantine options.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
@@ -145,12 +116,7 @@ if [ "$QUARANTINE" = 0 ]; then
   fi
 fi
 
-# Where the newest backup lives INSIDE the backup-service container, plus the
-# extra `compose run` flags that make that true. Local mode: the compose
-# pgbackups volume, already mounted at /backups (no extra flags). Remote
-# mode: the fetched scratch volume mounted at /restore — the runbook's
-# container-side path, deliberately not the host path (that confusion is the
-# exact class of bug the remote rehearsal exists to catch).
+# Local backups are mounted at /backups. Remote mode mounts the fetched volume at /restore.
 SRC_DIR=/backups
 BACKUP_RUN_ARGS=(--no-deps)
 
@@ -272,21 +238,14 @@ if [ "$ready" -ne 1 ]; then
   exit 1
 fi
 
-# Verify and decrypt inside the checked-in backup image, then pipe straight
-# into pg_restore in the throwaway database (decrypted bytes never touch the
-# host disk). Verify MUST precede EVERY decrypt operation. -iter is pinned to
-# the compose backup service's encryptor — the counts must match exactly or
-# decryption fails closed.
+# Authenticate the archive before streaming decrypted bytes directly into pg_restore.
 "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
   -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" --entrypoint sh backup -ceu '
     mindpattern-backup-mac decrypt "$SRC_DIR/$FILE"
   ' | docker exec -i "$RESTORE_CONTAINER" pg_restore -U postgres -d postgres --no-owner --no-privileges --exit-on-error >/dev/null
 
 echo "==> asserting the restored schema and reporting snapshot row counts"
-# A count of arbitrary public tables is not a useful schema proof: extensions
-# or unrelated application tables could satisfy it while an essential data
-# table is absent. Check the actual application contract and require a
-# stamped migration version before treating pg_restore as successful.
+# Check each required application table and the migration stamp.
 for t in users entries insights access_log alembic_version; do
   PRESENT=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc \
     "select to_regclass('public.$t')")
@@ -303,12 +262,8 @@ RESTORED_VERSION=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc \
 }
 echo "    alembic_version: $RESTORED_VERSION"
 
-# Live counts come from the compose `db` service with the role the
-# compose file defines (POSTGRES_USER=mindpattern; there is no `postgres`
-# role and no mindpattern-db-1 container name to fall back on). Unreadable
-# live counts are a script failure, not a SKIP.  The values are deliberately
-# informational: a daily dump can be perfectly restorable while current
-# production already contains later writes.
+# Compare live counts only in local mode. Later writes can make a valid backup’s counts
+# differ from the current database.
 for t in users entries insights access_log; do
   RESTORED=$(docker exec "$RESTORE_CONTAINER" psql -U postgres -tAc "select count(*) from $t")
   if [ "$REMOTE_MODE" = 1 ]; then

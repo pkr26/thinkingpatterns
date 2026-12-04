@@ -157,15 +157,14 @@ function healthFrom(mod: unknown): HealthModule | null {
   return api as HealthModule;
 }
 
-/** Synchronous capability probe for Settings. The reasons are ordered
- *  most-fundamental first: "not linked" (this build), "requires iOS 18"
- *  (the device — State of Mind shipped with iOS 18, and the local
- *  HealthBridge category answers unavailable there by design), and
- *  "predates State of Mind support" (a react-native-health build without
- *  the bridge category) are three different facts for the person reading
- *  the reason line. Each reason is a LOCALE KEY (audit 2026-09-28, LOW):
- *  Settings resolves them through tr() — raw English prose here leaked
- *  into the localized reason line. */
+/**
+ * Synchronous capability probe for Settings. The reasons are ordered most-fundamental first: "not
+ * linked" (this build), "requires iOS 18" (the device — State of Mind shipped with iOS 18, and the
+ * local HealthBridge category answers unavailable there by design), and "predates State of Mind
+ * support" (a react-native-health build without the bridge category) are three different facts for
+ * the person reading the reason line. Each reason is a LOCALE KEY: Settings resolves them through
+ * tr() — raw English prose here leaked into the localized reason line.
+ */
 export function healthKitCapability(): NativeCapability {
   const mod = probe(HEALTH_MODULE);
   if (mod === null) {
@@ -249,9 +248,7 @@ export async function writeStateOfMind(valence: number, dateISO: string, ownsWri
   }
 }
 
-// --------------------------------------------------------------------------
 // The per-account mirror preference (the reminders.ts idiom).
-// --------------------------------------------------------------------------
 
 interface MirrorPrefs {
   enabled: boolean;

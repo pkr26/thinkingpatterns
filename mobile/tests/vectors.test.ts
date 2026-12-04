@@ -147,12 +147,11 @@ describe("AAD edge-case vectors (promoted 2026-09-17 from redteam/a_crypto.py A6
   });
 });
 
-// --- v2 key-envelope vectors (2026-09-26) ------------------------------------
+// V2 key-envelope vectors
 //
-// Four entries: the version-bound v2 entry AAD (positive + tamper), and the
-// password-wrapped random data key (positive + tamper) — the exact wrap the
-// v2 registration/upgrade/password-change paths emit. All replayed through
-// the REAL shipping modules, like every family above.
+// Four entries: the version-bound v2 entry AAD (positive + tamper), and the password-wrapped random
+// data key (positive + tamper) — the exact wrap the v2 registration/upgrade/password-change paths
+// emit. All replayed through the REAL shipping modules, like every family above.
 describe("shared/vectors.json envelope_vectors against the real v2 key-envelope stack", () => {
   it("has the 4-entry corpus including both tamper negatives", () => {
     expect(envelopeVectors.length).toBeGreaterThanOrEqual(4);

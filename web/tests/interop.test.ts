@@ -1,10 +1,4 @@
-/**
- * Cross-client interop pins (WEB_PLAN P5.6): decrypt BOTH fixture sections
- * — the one this web client generated and the one the MOBILE client
- * generated with its real modules — with the REAL web crypto. If either
- * platform drifts, these pins fail. Also pins the shared fingerprint
- * format (P5.7).
- */
+/** Decrypt both clients’ fixture sections with the web crypto implementation. */
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -82,11 +76,9 @@ for (const [name, section] of [["web_generated", fixtures.web_generated], ["mobi
 }
 
 it("both sections exist once generation has run on both platforms", () => {
-  // Audit 2026-09-25: this guard used to assert only `v === 1` while the
-  // pin describes above used skipIf — deleting either section from the
-  // committed fixtures left both suites silently green. The committed file
-  // carries BOTH platforms' sections; a degraded file must FAIL here, not
-  // skip to green.
+  // This guard used to assert only `v === 1` while the pin describes above used skipIf — deleting
+  // either section from the committed fixtures left both suites silently green. The committed file
+  // carries BOTH platforms' sections; a degraded file must FAIL here, not skip to green.
   expect(fixtures.v).toBe(1);
   expect(fixtures.web_generated).toBeDefined();
   expect(fixtures.mobile_generated).toBeDefined();

@@ -1,6 +1,6 @@
 /**
- * H2: password re-authentication for destructive actions. The verifier is
- * only released when the typed password re-derives the vault's own key.
+ * Password re-authentication for destructive actions. The verifier is only released when the typed
+ * password re-derives the vault's own key.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";

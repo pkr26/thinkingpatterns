@@ -1,34 +1,5 @@
-"""Multi-patient -> one-therapist END-TO-END scenario suite (2026-09-28).
-
-The unit/integration suites pin every primitive in isolation; this module
-runs the REQUESTED product story as coherent end-to-end scenarios against
-one world: several patients linked to the SAME therapist, then everything
-that can happen to that caseload.
-
-  Act 1 — LINKING: pairing codes, SAS agreement on both screens, grants
-          from three patients, the exact caseload list, the patient-side
-          consent lists, and the single-use / verifier gates.
-  Act 2 — VISIBILITY: what the therapist can actually see, per patient —
-          patterns (insight phase) vs baseline gate, the journal
-          drill-down, PHQ-9/GAD-7 measures with the item-9 fact, and the
-          caseload summaries — all decrypted with the therapist's unwrapped
-          per-consent data key (the full E2E crypto path).
-  Act 3 — ISOLATION: cross-patient key/AAD separation and cross-therapist
-          consent separation.
-  Act 4 — NOTES: the therapist's own chart across edits, version
-          conflicts, history — and across a revoke/re-grant cycle.
-  Act 5 — MOVEMENT: revoke -> (new patient data while revoked) -> re-grant
-          restoring visibility on the SAME consent row; patient key
-          rotation (rekey) killing the old wrap, rewrap restoring it.
-  Act 6 — AUDIT: every action above leaving its access-log row, visible
-          from BOTH sides, with an intact tamper-evident chain.
-  Act 7 — the whole story in ONE world, in order.
-
-Every crypto operation mirrors the shipped clients exactly (helpers.py
-emulators + security.sharing reference construction): real ECDH wraps,
-real AADs, real GCM failures. Nothing is mocked except the recompute-day
-shim the statistical patterns need to qualify (the established suite
-idiom).
+"""Exercise sharing, access, measurement history and revocation for multiple patients of one
+therapist.
 """
 
 from __future__ import annotations
@@ -52,9 +23,6 @@ WORK_ANXIOUS = (
     "late meeting. Anxious, stressed, dreading the presentation."
 )
 CALM = "Long walk by the river, felt calm and grateful. Cooked, ate well, slept deeply."
-
-
-# --- world construction ---------------------------------------------------------
 
 
 @dataclass
@@ -211,9 +179,6 @@ async def _world(client, monkeypatch) -> World:
     return world
 
 
-# --- therapist-side decryption (the portal's exact contracts) --------------------
-
-
 def _unwrap(client_http, th: TherapistEmulator, patient: ClientEmulator, row: dict) -> bytes:
     assert row["ephemeral_pub"] and row["wrapped_key"], "active grant must carry key material"
     return th.unwrap_patient_data_key(patient, row["ephemeral_pub"], row["wrapped_key"])
@@ -264,9 +229,6 @@ async def _read_entries(client, th, patient, params: dict | None = None) -> list
     return response.json()
 
 
-# --- ACT 1 — linking multiple patients to one therapist -------------------------
-
-
 class TestAct1Linking:
     async def test_sas_agrees_on_both_screens_and_keys_match(self, client, monkeypatch):
         """The out-of-band pairing check: the patient's lookup response and
@@ -292,8 +254,7 @@ class TestAct1Linking:
         assert sas_body["sas"] == body["sas"], "both screens must show the same SAS"
         assert sas_body["wrap_key_fingerprint"] == body["wrap_key_fingerprint"]
 
-        # The fingerprint the server reports is the honest identity of the
-        # therapist's registered key (the load-bearing substitution check).
+        # Compare the reported fingerprint with the therapist's registered public key.
         assert sas_body["wrap_key_fingerprint"] == sharing_crypto.wrap_key_fingerprint(
             base64.b64decode(world.th.wrap_pub_key)
         )
@@ -362,9 +323,6 @@ class TestAct1Linking:
             client, code, lookup["body"]["wrap_pub_key"], lookup["body"]["therapist_id"]
         )
         assert replay["status"] == 404
-
-
-# --- ACT 2 — what the therapist can see ------------------------------------------
 
 
 class TestAct2Visibility:
@@ -486,9 +444,6 @@ class TestAct2Visibility:
         assert world.row_for(listing, "e2e-bob")["summary_blob"] is None
 
 
-# --- ACT 3 — isolation -----------------------------------------------------------
-
-
 class TestAct3Isolation:
     async def test_patient_keys_cannot_cross(self, client, monkeypatch):
         """The wrap is per-patient: alice's unwrapped key opens alice's blobs
@@ -541,9 +496,6 @@ class TestAct3Isolation:
         # The patient's consent list names only THEIR therapist.
         consents = await world.alice.list_consents(client)
         assert [c["display_name"] for c in consents] == ["Dr. E2E"]
-
-
-# --- ACT 4 — the therapist's own notes -------------------------------------------
 
 
 class TestAct4Notes:
@@ -624,9 +576,6 @@ class TestAct4Notes:
         assert remaining.json() == []
 
 
-# --- ACT 5 — data movement: revoke, re-grant, key rotation ------------------------
-
-
 class TestAct5Movement:
     async def test_revoke_blinds_regrant_restores_same_row(self, client, monkeypatch):
         world = await _world(client, monkeypatch)
@@ -641,7 +590,6 @@ class TestAct5Movement:
         )
         assert created.status_code == 201
 
-        # --- revoke ---------------------------------------------------------
         assert await carol.revoke_consent(client, consent_id) == 204
         listing = await _patients_list(client, th)
         carol_row = world.row_for(listing, "e2e-carol")
@@ -677,7 +625,6 @@ class TestAct5Movement:
             await client.get(f"/api/therapist/patients/{carol.user_id}/entries", headers=th.headers)
         ).status_code == 404
 
-        # --- re-grant: the SAME row revives, visibility returns -------------
         regranted = await _grant(client, carol, th)
         assert regranted["id"] == consent_id, "re-grant must reuse the consent row"
 
@@ -746,9 +693,6 @@ class TestAct5Movement:
             f"/api/therapist/patients/{alice.user_id}/insights", headers=th.headers
         )
         _decrypt_insights(fresh_key, alice.user_id, insights.json()["blob"])
-
-
-# --- ACT 6 — the audit trail ------------------------------------------------------
 
 
 class TestAct6Audit:
@@ -839,9 +783,6 @@ class TestAct6Audit:
             verification = await verify_access_log_chain(session, alice.user_id)
         assert verification.ok, verification
         assert verification.rows_checked == len(stored)
-
-
-# --- ACT 7 — the whole story in one world -----------------------------------------
 
 
 async def test_act7_full_story_sequential(client, monkeypatch):

@@ -91,7 +91,7 @@ class TestInMemoryKeyStore:
         purged = store.purge_expired(now=50.0)
         assert purged == 2
         assert len(store) == 1
-        store.get(keep, now=50.0)  # survivor still works
+        store.get(keep, now=50.0)  # Remaining key.
 
     def test_rejects_bad_key_and_ttl(self):
         store = InMemoryKeyStore()

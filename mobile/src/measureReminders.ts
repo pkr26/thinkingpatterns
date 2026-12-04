@@ -1,29 +1,6 @@
 /**
- * Measure check-in reminders — the MBC cadence preference (2026-09-27).
- *
- * Design contract (rides the 2026-09-19 reminders discipline): LOCAL
- * notifications only, strictly opt-in (Settings), calm non-shaming copy —
- * an invitation to re-run a wellbeing questionnaire, never a debt. This
- * module owns two per-account records:
- *
- *  - The PREFERENCE (plain AsyncStorage, the reminders.ts idiom — an
- *    opt-in flag and an interval choice carry nothing sensitive):
- *    {enabled, intervalWeeks} at @mindpattern/measure_reminders_<userId>.
- *
- *  - The LAST COMPLETED measure date (secureStore, the crisisDialog.ts
- *    idiom — encrypted at rest under the per-install device key, because
- *    unlike an hour-of-day preference a "when did you last complete a
- *    mental-health questionnaire" stamp is health-adjacent metadata a
- *    backup reader must not see): an ISO local date at
- *    @mindpattern/last_measure_<userId>.
- *
- * Failure direction is toward SILENCE: an unreadable or corrupt record
- * reads as the disabled default / no date, and the pure predicates below
- * never fire on hostile input. The nudge itself lives in nativeFeatures.ts
- * under its own STABLE notification id ("mindpattern-measure-reminder" —
- * distinct from the daily reminder's, so the two schedules can never
- * replace or orphan each other); reminderSync.ts reconciles preference,
- * cadence and native schedule.
+ * Schedule opt-in, local questionnaire reminders using the account’s cadence and last completion
+ * date.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { secureStore } from "./secureStore";
@@ -104,9 +81,7 @@ export async function clearMeasureReminderPrefs(userId: string): Promise<void> {
   await AsyncStorage.removeItem(prefKey(userId));
 }
 
-// ---------------------------------------------------------------------------
 // The cadence clock
-// ---------------------------------------------------------------------------
 
 /** A REAL local date, not just date-shaped: "9999-99-99" matches the
  *  regex but is not a day any calendar has — hostile or half-written

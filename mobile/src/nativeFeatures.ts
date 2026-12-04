@@ -328,9 +328,7 @@ export async function migrateOrphanedReminderNotifications(userId: string, suppl
   } catch { /* Keep migration pending for a later valid reconciliation. */ }
 }
 
-// ---------------------------------------------------------------------------
-// Notification-tap routing (2026-09-27)
-// ---------------------------------------------------------------------------
+// Notification-tap routing
 
 /** The notifee event surface this module touches (see notifeeFrom for the
  *  scheduling half — the event API is a DIFFERENT, smaller surface). */

@@ -1,7 +1,8 @@
-/** Voice-journaling contracts on mobile (VOICE_PLAN P4, 2026-09-29):
- *  payload v3 round-trips + back-compatibility, the audio envelope's AAD
- *  binding, and the recorder's pinned constants — mirroring the web suite
- *  so both clients stay pinned to shared/audio_vectors.json together. */
+/**
+ * Voice-journaling contracts on mobile: payload v3 round-trips + back-compatibility, the audio
+ * envelope's AAD binding, and the recorder's pinned constants — mirroring the web suite so both
+ * clients stay pinned to shared/audio_vectors.json together.
+ */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";

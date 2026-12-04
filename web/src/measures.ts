@@ -1,10 +1,7 @@
 /**
- * PHQ-9, GAD-7, and PHQ-2 structure and score calculation.
- *
- * Display copy lives in the locale catalogs; this module owns item counts,
- * option values, score ceilings, and PHQ-9's safety item. Completed responses
- * travel as encrypted measure payloads. The UI presents scores without
- * severity bands, diagnosis, or treatment advice.
+ * Defines questionnaire structure, valid response values, and score ranges. Display text comes from
+ * the locale catalogs. Include the raw PHQ-9 item-9 response in the encrypted payload so a
+ * clinician can review it separately from the total.
  */
 
 export type MeasureId = "phq9" | "gad7" | "phq2";
@@ -81,13 +78,13 @@ export function measureComplete(id: MeasureId, responses: readonly (number | nul
   return responses.length === instrument.items && Array.from(responses).every((r) => typeof r === "number" && instrument.options.includes(r));
 }
 
-/** The chip-selection contract (audit 2026-09-26 LOW): a stored response
- *  is the option's VALUE and selection compares VALUES — correct for any
- *  response scale, contiguous or not. The shipped scale is [0,1,2,3],
- *  where value and index coincide, which is exactly why the index-based
- *  comparison went unnoticed; a hypothetical [0,2,4] scale must never
- *  silently regress to index semantics (the second chip records 2, not 1,
- *  and a stored 1 selects nothing). */
+/**
+ * The chip-selection contract: a stored response is the option's VALUE and selection compares
+ * VALUES — correct for any response scale, contiguous or not. The shipped scale is [0,1,2,3], where
+ * value and index coincide, which is exactly why the index-based comparison went unnoticed; a
+ * hypothetical [0,2,4] scale must never silently regress to index semantics (the second chip
+ * records 2, not 1, and a stored 1 selects nothing).
+ */
 export function optionSelected(
   responses: readonly (number | null)[],
   itemIndex: number,
@@ -118,16 +115,16 @@ export function safetyItemValue(id: MeasureId, responses: readonly (number | nul
   return Math.max(0, Math.min(Math.max(...instrument.options), Math.round(value)));
 }
 
-/** The encrypted-payload contract (consumed by the therapist portal):
- *  {"v":1,"measure":<id>,"score":N,"item9":R,"completed_at":ISO-date}.
+/**
+ * The encrypted-payload contract (consumed by the therapist portal):
+ * {"v":1,"measure":<id>,"score":N,"item9":R,"completed_at":ISO-date}.
  *
- *  item9 (clinical review 2026-09-27) rides ONLY phq9 payloads — the RAW
- *  0-3 response to item 9 — because an endorsed PHQ-9 item 9 mandates
- *  clinical follow-up REGARDLESS of the total score, and the total alone
- *  hid it. gad7/phq2 never carry the field, and payloads written before
- *  the field existed remain exactly as valid (the portal renders nothing
- *  extra for them). The score is byte-identical to the pre-field
- *  contract. */
+ * Item9 rides ONLY phq9 payloads — the RAW 0-3 response to item 9 — because an endorsed PHQ-9 item
+ * 9 mandates clinical follow-up REGARDLESS of the total score, and the total alone hid it.
+ * gad7/phq2 never carry the field, and payloads written before the field existed remain exactly as
+ * valid (the portal renders nothing extra for them). The score is byte-identical to the pre-field
+ * contract.
+ */
 export function measurePayload(
   id: MeasureId,
   responses: readonly (number | null)[],

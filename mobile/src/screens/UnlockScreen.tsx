@@ -46,9 +46,10 @@ import { PrimaryButton, GhostButton, CrisisHelpButton } from "../components/butt
 import { requestFailureCopy } from "../components/errors";
 import { t as tr } from "../strings";
 
-/** S-5 (2026-09-26 pentest): the flat guessing pad moved into
- *  unlockBackoff.ts as BASE_UNLOCK_FAIL_DELAY_MS and now ESCALATES — see
- *  the catch in unlock() for the single record+pause site. */
+/**
+ * The flat guessing pad moved into unlockBackoff.ts as BASE_UNLOCK_FAIL_DELAY_MS and now ESCALATES
+ * — see the catch in unlock() for the single record+pause site.
+ */
 
 export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Element {
   const t = useTheme();
@@ -126,12 +127,10 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
       const dataKey = await wait(() => unwrapBiometricDataKey(userId), key => key?.fill(0));
       ownedDataKey = dataKey;
       if (dataKey === null) throw new Error("biometric unlock declined");
-      // Audit fix 8 (2026-09-21): the unwrapped key runs the SAME sealed
-      // proof check the password path runs. A stale wrap (a rotation or a
-      // re-enrollment left the OLD key sealed) otherwise "unlocks" with the
-      // wrong key and the whole journal reads as tamper failures. A "wrong"
-      // proof deletes the stored wrap; any non-ok proof refuses the unlock
-      // and falls back to the password path below.
+      // The unwrapped key runs the SAME sealed proof check the password path runs. A stale wrap (a
+      // rotation or a re-enrollment left the OLD key sealed) otherwise "unlocks" with the wrong key
+      // and the whole journal reads as tamper failures. A "wrong" proof deletes the stored wrap;
+      // any non-ok proof refuses the unlock and falls back to the password path below.
       const proof = await wait(() => verifyUnlockProof(dataKey, userId));
       if (proof !== "ok") {
         if (proof === "wrong") await wait(() => disableBiometricUnlock(userId).catch(() => {}));
@@ -139,16 +138,13 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
         setBiometricError(true);
         return;
       }
-      // WHY the dummy master/auth keys are honest here: vault.unlock
-      // zeroizes the master key immediately (it exists only to derive the
-      // other two), and the auth key is only ever SENT at password login —
-      // biometric unlock restores local decryption, not server
-      // re-authentication. A 401 later still asks for the password.
-      // authKeyKnown:false (H-2) tells the vault the authKey slot holds
-      // PLACEHOLDER ZEROS: reauth.ts must never compare a real derivation
-      // against them (that reported every correct password as wrong) — it
-      // verifies online via api.login instead, until the real key is
-      // re-adopted.
+      // WHY the dummy master/auth keys are honest here: vault.unlock zeroizes the master key
+      // immediately (it exists only to derive the other two), and the auth key is only ever SENT at
+      // password login — biometric unlock restores local decryption, not server re-authentication.
+      // A 401 later still asks for the password. authKeyKnown:false tells the vault the authKey
+      // slot holds PLACEHOLDER ZEROS: reauth.ts must never compare a real derivation against them
+      // (that reported every correct password as wrong) — it verifies online via api.login instead,
+      // until the real key is re-adopted.
       await wait(() => resumeLocalRekey(userId, dataKey));
       assertCurrent();
       vault.unlock(
@@ -209,9 +205,8 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
       // TS narrowing: the null check above proved `username` non-null, but
       // the unwrapFor closure below would otherwise still see string|null.
       const accountName: string = username;
-      // v2 KEY ENVELOPE (2026-09-26): when set, the session's data key is
-      // the envelope's RANDOM key (unwrapped below), and keys.dataKey — the
-      // unused v1 data label — is zeroized before the vault unlock.
+      // V2 KEY ENVELOPE: when set, the session's data key is the envelope's RANDOM key (unwrapped
+      // below), and keys.dataKey — the unused v1 data label — is zeroized before the vault unlock.
       /** Unwrap a v2 envelope, reusing the master key just derived when it
        *  was derived under this envelope's own salt and cost parameters.
        *  The GCM authentication is the password proof (offline) and a
@@ -226,32 +221,15 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
         }), value => { if (value.ok) zeroize(value.dataKey); });
         if (res.ok) return res.dataKey;
         if (res.reason === "tamper") {
-          // S-5: the envelope did not open under this password — the same
-          // funnel as the sealed proof's "wrong" (401 → escalating pause).
+          // The envelope did not open under this password — the same funnel as the sealed proof's
+          // "wrong" (401 → escalating pause).
           throw new ApiError(401, tr("common.wrongPassword"));
         }
         throw new Error(tr("unlock.envelopeFailed"));
       };
       let verifiedOnline = false;
-      // Re-audit 2026-09-27 (M): the online v2 account whose envelope can be
-      // NEITHER fetched ("invalid" — the server answered with a shape this
-      // client refuses; "unreachable" — the endpoint failed) NOR read from
-      // this device's cache used to fall through to v1 semantics: the vault
-      // unlocked on the v1-DERIVED data key, the sealed proof was refreshed
-      // under it, and every entry written that session became permanently
-      // unreadable. The session is now REFUSED — the copy is set here and
-      // thrown BELOW the try, because this try's catch deliberately swallows
-      // non-401 failures to reach the offline path, and the refusal must
-      // bypass that fall-through.
-      // independent audit 2026-09-27 (P2): the refusal now also covers the
-      // STALE-v1-MARKER case. A definitive server answer ("ok" v1, or
-      // "legacy" — a 404 from a pre-envelope server) or a cached v2 ENVELOPE
-      // with material are the ONLY things that may authorize the v1 path; a
-      // cached v1 marker alone is a scheme hint from an earlier session, and
-      // routing on it after a FAILED fetch re-seals the proof under the
-      // v1-derived key — safe today only because v1→v2 wraps the SAME data
-      // key, and a silent wrong-key write the moment any future scheme
-      // rotation lands. Fail closed with honest retry copy instead.
+      // A v2 account needs a verified envelope from the server or cache before the vault can
+      // unlock.
       let envelopeRefusal: string | null = null;
       if (!offline) {
         try {
@@ -334,10 +312,9 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
             throw new Error(tr("unlock.offlineNotEnabled"));
           }
           if (proof === "wrong") {
-            // S-5 (2026-09-26 pentest): wrong-proof and online-401 both funnel
-            // into the catch's single escalating record+pause — one failure,
-            // one increment, one delay. First failure pays the historical
-            // 500 ms exactly; subsequent ones double up to 30 s, durably.
+            // wrong-proof and online-401 both funnel into the catch's single escalating
+            // record+pause — one failure, one increment, one delay. First failure pays the
+            // historical 500 ms exactly; subsequent ones double up to 30 s, durably.
             throw new ApiError(401, tr("common.wrongPassword"));
           }
         }
@@ -359,7 +336,7 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
       derived = null;
       setPassword(""); // minimize the password's lifetime in memory
       setBiometricError(false); // the promised password path worked — retract the biometric nudge
-      // S-5: an honest success forgives the whole failure count.
+      // An honest success forgives the whole failure count.
       if (username) await wait(() => clearUnlockFailures(username!, owner).catch(() => {}));
       await wait(() => refreshActiveDays());
     } catch (err) {
@@ -370,9 +347,8 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
       // 401 = wrong password (our own sealed proof throws the same). Other
       // ApiErrors map to calm copy; our own local Error text passes through.
       if (err instanceof ApiError && err.status === 401) {
-        // S-5: the ONLINE wrong-password path escalates through the same
-        // durable counter (the server throttles per-IP; this throttles
-        // per-DEVICE, covering the offline oracle's online twin).
+        // The ONLINE wrong-password path escalates through the same durable counter (the server
+        // throttles per-IP; this throttles per-DEVICE, covering the offline oracle's online twin).
         const failures = username && expectedOwner ? await recordUnlockFailure(username, expectedOwner).catch(() => 1) : 1;
         if (!current()) return;
         await new Promise((resolve) => setTimeout(resolve, unlockFailureDelayMs(failures)));

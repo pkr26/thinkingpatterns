@@ -1,10 +1,10 @@
-/** Node-test mock of expo-audio (VOICE_PLAN 2026-09-29): mirrors the REAL
- *  API names the production code touches — AudioModule.requestRecording-
- *  PermissionsAsync, useAudioRecorder's prepareToRecordAsync/record/stop,
- *  useAudioRecorderState, createAudioPlayer. The recorder is a stable fake
- *  whose getStatus() reads a module-level status object tests shape per
- *  case (url, durationMillis, metering) — the same seam the real hook
- *  polls. */
+/**
+ * Node-test mock of expo-audio: mirrors the REAL API names the production code touches —
+ * AudioModule.requestRecording- PermissionsAsync, useAudioRecorder's
+ * prepareToRecordAsync/record/stop, useAudioRecorderState, createAudioPlayer. The recorder is a
+ * stable fake whose getStatus() reads a module-level status object tests shape per case (url,
+ * durationMillis, metering) — the same seam the real hook polls.
+ */
 import { vi } from "vitest";
 
 export type FakeRecorderStatus = {

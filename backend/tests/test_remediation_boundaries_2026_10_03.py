@@ -167,6 +167,7 @@ async def test_translation_malformed_response_keeps_original_and_emits_no_text(
     settings, monkeypatch, response
 ):
     settings.llm_url = "https://synthetic-translation.invalid/v1"
+
     async def provider(self, body):
         return response
 

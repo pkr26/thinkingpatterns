@@ -12,20 +12,18 @@ import { decrypt, encrypt, fromBase64, toBase64, zeroize, type Bytes } from "./c
 import { currentOrigin, withLock } from "./platform";
 import { kv,StorageCommitError,StorageReadError,type WritePermit } from "./kvstore";
 
-/** The single Web Lock name for EVERY queue operation (audit 2026-09-26
- *  MEDIUM): the flush path already serialized drains cross-tab; the
- *  mutation paths (enqueue/requeue/clear) now take the SAME lock, so a
- *  read-modify-write in one signed-in tab can never interleave with a
- *  drain or another mutation in another tab — last-write-wins used to
- *  DROP a queued entry. Same name on purpose: a mutation that held a
- *  different lock could still interleave with a flush's read→commit
- *  window. */
+/**
+ * The single Web Lock name for EVERY queue operation: the flush path already serialized drains
+ * cross-tab; the mutation paths (enqueue/requeue/clear) now take the SAME lock, so a
+ * read-modify-write in one signed-in tab can never interleave with a drain or another mutation in
+ * another tab — last-write-wins used to DROP a queued entry. Same name on purpose: a mutation that
+ * held a different lock could still interleave with a flush's read→commit window.
+ */
 const QUEUE_LOCK_NAME = "queue-flush";
 
 const STORAGE_PREFIX = "mindpattern/queue.v1";
 export const MAX_QUEUE_LENGTH = 200;
-/** Serialized byte ceiling for one scope's queue value (mobile M-13): the
- *  count cap alone let a handful of max-size entries wedge storage. */
+/** Limit serialized bytes per scope as well as the number of queued entries. */
 export const MAX_QUEUE_BYTES = 1_000_000;
 export const MAX_REJECTED_LENGTH = 200;
 export const MAX_REJECTED_BYTES = 1_000_000;
@@ -35,12 +33,12 @@ const MAX_QUARANTINE_RECORD_BYTES = 32_000;
 const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const SERVER_ADVISORY_MAX_MS = 60 * 60_000;
-/** Floor for a server Retry-After advisory (audit 2026-09-25): `Retry-After:
- *  0` is valid HTTP, but a hostile or looping server must not be able to
- *  turn it into a zero-pause in-process re-POST storm — the drain loop
- *  would pick the same item again immediately. One second of honest pause
- *  bounds the loop; anything the server genuinely wanted "now" still gets
- *  effectively-now. */
+/**
+ * Floor for a server Retry-After advisory: `Retry-After: 0` is valid HTTP, but a hostile or looping
+ * server must not be able to turn it into a zero-pause in-process re-POST storm — the drain loop
+ * would pick the same item again immediately. One second of honest pause bounds the loop; anything
+ * the server genuinely wanted "now" still gets effectively-now.
+ */
 const SERVER_ADVISORY_MIN_MS = 1_000;
 /** After a 401 mid-flush the items stay QUEUED (not parked in the rejected
  *  store) with this long notBefore — a dead session cannot be hammered
@@ -158,10 +156,10 @@ function normalizeEntry(raw: unknown): QueuedEntry | null {
   return normalized;
 }
 
-/** parseItems, but the raw serialization of every slot that failed
- * normalization is kept too — readItems quarantines those verbatim instead
- * of silently dropping ciphertext (audit 2026-09-25: custody is
- * quarantine-first everywhere else in this module). */
+/**
+ * parseItems, but the raw serialization of every slot that failed normalization is kept too —
+ * readItems quarantines those verbatim instead of silently dropping ciphertext.
+ */
 function parseItemsWithMalformed(raw: string): { items: QueuedEntry[]; malformedRaw: string[] } | null {
   const parsed: unknown = JSON.parse(raw);
   const slots = Array.isArray(parsed)
@@ -208,11 +206,11 @@ function retainedSuffix<T>(
   return retained.reverse();
 }
 
-/** Quarantine keeps at most this many raw records (audit 2026-09-25): it is
- *  an evidence drawer for inspection, not a parallel queue — a hostile or
- *  corrupt store must not be able to grow it without bound. When full, the
- *  NEWEST records win (they are the ones a human will inspect first); the
- *  oldest are dropped. */
+/**
+ * Quarantine keeps at most this many raw records: it is an evidence drawer for inspection, not a
+ * parallel queue — a hostile or corrupt store must not be able to grow it without bound. When full,
+ * the NEWEST records win (they are the ones a human will inspect first); the oldest are dropped.
+ */
 const QUARANTINE_MAX_RECORDS = 50;
 
 export interface QueueEvictionSummary { rejected: number; quarantine: number }
@@ -394,13 +392,13 @@ export async function quarantinedQueueExists(userId?: string): Promise<boolean> 
   return (await kv.getItem(scope.quarantine)) !== null;
 }
 
-/** independent audit 2026-09-27 (P2): the read APIs below self-heal —
- *  readItems quarantines corrupt shapes and REWRITES the key — so a bare
- *  unlocked read could interleave with a locked enqueue in another tab and
- *  drop it exactly like the mutation race did. Both now take the SAME
- *  queue-flush Web Lock as every mutation (never a different name: a
- *  differently-named lock could still interleave with a flush's
- *  read→commit window). */
+/**
+ * The read APIs below self-heal — readItems quarantines corrupt shapes and REWRITES the key — so a
+ * bare unlocked read could interleave with a locked enqueue in another tab and drop it exactly like
+ * the mutation race did. Both now take the SAME queue-flush Web Lock as every mutation (never a
+ * different name: a differently-named lock could still interleave with a flush's read→commit
+ * window).
+ */
 export async function rejectedEntries(userId?: string): Promise<QueuedEntry[]> {
   const scope = await scopeFor(await resolveUserId(userId));
   return withLock(QUEUE_LOCK_NAME, () => serialized(() => rejectedFor(scope)));
@@ -413,11 +411,9 @@ export async function enqueue(item: QueuedEntry,producerPermit?:WritePermit): Pr
     if(!producerPermit.keyBound || producerPermit.owner!==item.userId)throw new StorageCommitError("A queued entry requires its producer's account-key generation permit.");
     scope.permit=producerPermit;
   }else if(scope.permit.generation!==null)throw new StorageCommitError("An old queued entry cannot be inserted without its encryption generation permit; the ciphertext was retained by its caller.");
-  // Cross-tab serialization FIRST (Web Lock), per-process serialization
-  // second (the mutex): two signed-in tabs used to interleave their
-  // read→write windows — the per-process mutex could not see the other
-  // tab — and last-write-wins silently dropped a queued entry (audit
-  // 2026-09-26 MEDIUM).
+  // Cross-tab serialization FIRST (Web Lock), per-process serialization second (the mutex): two
+  // signed-in tabs used to interleave their read→write windows — the per-process mutex could not
+  // see the other tab — and last-write-wins silently dropped a queued entry.
   return withLock(QUEUE_LOCK_NAME, () => serialized(async () => {
     if(wipedSince(generation))throw new QueueAbandonedError();
     const queue = await readItems(scope.queue, scope, generation);
@@ -433,18 +429,14 @@ export async function enqueue(item: QueuedEntry,producerPermit?:WritePermit): Pr
     if (serializedBytes(candidate) > MAX_QUEUE_BYTES) throw new QueueFullError("over 1 MB of pending entries");
     if (wipedSince(generation)) throw new QueueAbandonedError();
     await writeItems(scope.queue, candidate,scope.permit);
-    // Post-commit fence check (audit 2026-09-25 → corrected 2026-09-28,
-    // H-3): the generation can only have moved here if abortInFlightFlush()
-    // fired during the write — a sign-out/idle/expiry lockDown. Those
-    // deliberately KEEP ciphertext ("sign-out keeps ciphertext for the
-    // account scope"), so the honest response is to fail THIS enqueue's
-    // caller (their session ended) while leaving storage exactly as
-    // committed: every parked entry plus this one. The old "rollback"
-    // deleted the WHOLE queue key — it was written for a clearQueue race
-    // that the shared queue-flush Web Lock has since made unreachable
-    // (clearQueue bumps the generation inside the same lock this enqueue
-    // holds), which left the destructive path triggering ONLY on the
-    // must-not-wipe one.
+    // Post-commit fence check: the generation can only have moved here if abortInFlightFlush()
+    // fired during the write — a sign-out/idle/expiry lockDown. Those deliberately KEEP ciphertext
+    // ("sign-out keeps ciphertext for the account scope"), so the honest response is to fail THIS
+    // enqueue's caller (their session ended) while leaving storage exactly as committed: every
+    // parked entry plus this one. The old "rollback" deleted the WHOLE queue key — it was written
+    // for a clearQueue race that the shared queue-flush Web Lock has since made unreachable
+    // (clearQueue bumps the generation inside the same lock this enqueue holds), which left the
+    // destructive path triggering ONLY on the must-not-wipe one.
     if (wipedSince(generation)) throw new QueueAbandonedError();
   }));
 }
@@ -462,9 +454,10 @@ type FlushOutcome =
   | { kind: "session-expired" }
   | { kind: "retry"; retryAfterMs?: number; stop: boolean };
 
-/** Future-dated entries are the client clock's error, not the entry's:
- *  exported for direct unit tests (the classifier previously had none —
- *  audit 2026-09-25). */
+/**
+ * Future-dated entries are the client clock's error, not the entry's: exported for direct unit
+ * tests.
+ */
 export function isFutureDateRejection(error: ApiError): boolean {
   return (error.code === undefined || error.code === "validation_error") && /future/i.test(error.message);
 }
@@ -482,11 +475,7 @@ function classifyError(error: unknown): FlushOutcome {
   return { kind: "retry", retryAfterMs: error.retryAfterMs, stop: error.status === 0 };
 }
 
-/** A 409 on a queued upload means "the server already has this entry" ONLY
- *  if the server can PROVE it (mobile audit M-5): every 409 is verified
- *  with the single-entry GET — 200 ⇒ genuine duplicate (safe discard),
- *  404 ⇒ the 409 lied (park in the rejected store), anything else ⇒ retry
- *  later with the item still queued. */
+/** Verify a conflicting upload with a single-entry read before removing the queued ciphertext. */
 async function verifyDuplicateOutcome(clientEntryId: string): Promise<FlushOutcome> {
   try {
     await api.getEntry(clientEntryId);
@@ -502,15 +491,15 @@ async function verifyDuplicateOutcome(clientEntryId: string): Promise<FlushOutco
   }
 }
 
-/** Upload due items for exactly one origin/account scope.
+/**
+ * Upload due items for exactly one origin/account scope.
  *
- *  2026-09-26 audit LOW: the drain used to re-read and re-parse the whole
- *  queue for EVERY item — O(n²) in queued entries. It now reads the batch
- *  ONCE, drains it in memory (network I/O outside the storage mutex, so an
- *  enqueue in this tab never blocks on a slow server), and commits every
- *  item's outcome with ONE write-back — still under the per-process mutex
- *  + generation fence, and cross-tab under the queue-flush Web Lock that
- *  flushQueueOnReconnect holds around this call. */
+ * The drain used to re-read and re-parse the whole queue for EVERY item — O(n²) in queued entries.
+ * It now reads the batch ONCE, drains it in memory (network I/O outside the storage mutex, so an
+ * enqueue in this tab never blocks on a slow server), and commits every item's outcome with ONE
+ * write-back — still under the per-process mutex + generation fence, and cross-tab under the
+ * queue-flush Web Lock that flushQueueOnReconnect holds around this call.
+ */
 export async function flushQueue(currentUserId: string): Promise<number> {
   // Storage scope identifies the ciphertext owner, not the bearer that a
   // later API call will capture. Retain the starting session across every
@@ -629,8 +618,8 @@ export function abortInFlightFlush(): void {
 
 export async function requeueRejected(userId?: string): Promise<number> {
   const scope = await scopeFor(await resolveUserId(userId));
-  // The same cross-tab Web Lock discipline as enqueue (audit 2026-09-26):
-  // a rejected-store drain is a read-modify-write over the same keys.
+  // The same cross-tab Web Lock discipline as enqueue: a rejected-store drain is a
+  // read-modify-write over the same keys.
   return withLock(QUEUE_LOCK_NAME, () => serialized(async () => {
     const generation = queueGeneration;
     const [queue, rejected] = await Promise.all([
@@ -666,10 +655,9 @@ let lastReconnectFlushAt = 0;
 
 export async function flushQueueOnReconnect(): Promise<void> {
   const now = Date.now();
-  // Throttle only within a real, forward-looking window: a clock step
-  // BACKWARDS (NTP correction, or a faked clock in tests) must not leave
-  // the flusher throttled until the wall clock catches up to a stale
-  // future timestamp (audit 2026-09-25).
+  // Throttle only within a real, forward-looking window: a clock step BACKWARDS (NTP correction, or
+  // a faked clock in tests) must not leave the flusher throttled until the wall clock catches up to
+  // a stale future timestamp.
   if (now >= lastReconnectFlushAt && now - lastReconnectFlushAt < RECONNECT_FLUSH_MIN_INTERVAL_MS) return;
   lastReconnectFlushAt = now;
   const userId = sessionUserId();
@@ -677,8 +665,10 @@ export async function flushQueueOnReconnect(): Promise<void> {
   await withLock(QUEUE_LOCK_NAME, () => flushQueue(userId)).catch(() => {});
 }
 
-/** Delete only this account's data for this origin. Cross-tab serialized
- *  with every other queue mutation (audit 2026-09-26). */
+/**
+ * Delete only this account's data for this origin. Cross-tab serialized with every other queue
+ * mutation.
+ */
 export async function clearQueue(userId?: string): Promise<void> {
   const scope = await scopeFor(await resolveUserId(userId));
   await withLock(QUEUE_LOCK_NAME, async () => {
@@ -693,13 +683,13 @@ export async function queueLength(userId?: string): Promise<number> {
     serialized(async () => (await readItems(scope.queue, scope, queueGeneration)).length));
 }
 
-/** independent audit 2026-09-27 (P1): a v1 password rotation rekeys the
- *  SERVER corpus but never touched THIS queue — blobs sealed under the old
- *  data key uploaded after the rekey and became permanently undecryptable
- *  ("N entries hidden"). The two halves below close it: a best-effort
- *  drain BEFORE the rotation's server steps (the user is necessarily
- *  online to rotate), and a rewrap of anything still held locally AFTER
- *  the credential rotation. */
+/**
+ * A v1 password rotation rekeys the SERVER corpus but never touched THIS queue — blobs sealed under
+ * the old data key uploaded after the rekey and became permanently undecryptable ("N entries
+ * hidden"). The two halves below close it: a best-effort drain BEFORE the rotation's server steps
+ * (the user is necessarily online to rotate), and a rewrap of anything still held locally AFTER the
+ * credential rotation.
+ */
 
 /** Best-effort upload of every due queued item for one account, under the
  *  same cross-tab Web Lock a reconnect flush takes. Returns the number of

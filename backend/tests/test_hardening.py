@@ -24,9 +24,6 @@ from tests.helpers import ClientEmulator, production_secret_settings
 TODAY = date.today()
 
 
-# --- tokens: hostile input must 401, never 500 -------------------------------
-
-
 def test_verify_token_rejects_non_ascii():
     with pytest.raises(TokenError):
         verify_token("nøn-åscii-body.sig", "secret")
@@ -44,9 +41,6 @@ async def test_hostile_bearer_tokens_are_401_not_500(client):
     for bad in ("a" * 100_000, "....", "===.===", "...."):
         response = await client.get("/api/entries", headers={"Authorization": f"Bearer {bad}"})
         assert response.status_code == 401
-
-
-# --- request-size ceilings ----------------------------------------------------
 
 
 async def test_oversized_blob_rejected_by_schema(client):
@@ -89,9 +83,6 @@ async def test_oversized_register_fields_rejected(client):
     assert response.status_code == 422
 
 
-# --- disabled accounts --------------------------------------------------------
-
-
 async def test_inactive_user_cannot_login_or_use_api(client, app):
     emu = ClientEmulator("suspended", "p")
     await emu.register(client)
@@ -115,9 +106,6 @@ async def test_inactive_user_cannot_login_or_use_api(client, app):
 
     stale = await client.get("/api/entries", headers=emu.headers)
     assert stale.status_code == 401
-
-
-# --- rate limits on the newly protected endpoints -----------------------------
 
 
 async def test_salt_lookup_rate_limited(client, settings):
@@ -149,9 +137,6 @@ async def test_recompute_rate_limited(client, settings):
     assert statuses[2:] == [429, 429]
 
 
-# --- keystore: owner binding + memory hygiene ---------------------------------
-
-
 def test_keystore_binds_owner():
     store = InMemoryKeyStore()
     key_a = crypto.generate_key()
@@ -173,13 +158,8 @@ def test_keystore_purges_expired_on_create():
     assert len(store) == 2
 
 
-# --- SlidingWindowCounter: time-based windows -----------------------------------
-
-
 def test_counter_resets_after_window():
-    # 2026-09-26 audit item 2: windows now SLIDE — a hit ages out exactly
-    # `window` after it landed, so the fixed-window 2x boundary burst is
-    # gone (a fresh full budget never rides on a previous window's tail).
+    # Each hit expires relative to its own timestamp.
     counter = SlidingWindowCounter()
     assert counter.hit("k", 60, now=100.0).count == 1
     assert counter.hit("k", 60, now=100.5).count == 2
@@ -198,9 +178,7 @@ def test_counter_resets_after_window():
 
 
 def test_sliding_window_admits_no_2x_burst_at_a_boundary():
-    """The honest pin of the NEW semantics (audit item 2): a full budget at
-    the end of one fixed window plus a full budget at the start of the next
-    used to fit inside one sliding span (2x the limit). It no longer does."""
+    """A full budget just before a window boundary remains charged just after it."""
     counter = SlidingWindowCounter()
     # Five hits at t≈0 (a full "first window" budget for a limit of 5) ...
     for _ in range(5):
@@ -219,8 +197,7 @@ def test_counter_keys_are_independent_across_window_sizes():
     counter = SlidingWindowCounter()
     assert counter.hit("a:short", 10, now=0.0).count == 1
     assert counter.hit("a:short", 10, now=9.0).count == 2
-    # Sliding (audit item 2): the hit at 9.0 is only 1s old at 10.0 — it
-    # still counts; only the hit at 0.0 aged out.
+    # The hit at 9.0 is one second old at 10.0 and still consumes capacity.
     assert counter.hit("a:short", 10, now=10.0).count == 2
     # Past 10.0 + 10 every retained hit is beyond the window: fresh count.
     assert counter.hit("a:short", 10, now=20.1).count == 1
@@ -240,9 +217,6 @@ def test_counter_reports_usable_retry_after():
 def test_counter_rejects_bad_window():
     with pytest.raises(ValueError):
         SlidingWindowCounter().hit("k", 0)
-
-
-# --- config: production fail-fast ----------------------------------------------
 
 
 def test_production_refuses_insecure_secret(monkeypatch):
@@ -369,9 +343,6 @@ def test_settings_default_environment_is_production():
         Settings()
 
 
-# --- config: LLM endpoint must be TLS ------------------------------------------
-
-
 def test_llm_url_http_rejected_in_production():
     with pytest.raises(RuntimeError, match="LLM_URL"):
         Settings(
@@ -448,9 +419,6 @@ def test_llm_url_rejects_malformed_or_ambiguous_endpoint_urls(url):
         Settings(environment="development", llm_url=url)
 
 
-# --- config: CORS defaults to no origins ---------------------------------------
-
-
 def test_cors_origins_default_to_empty():
     assert Settings(environment="development").cors_origins == []
 
@@ -505,9 +473,6 @@ async def test_configured_cors_origin_is_echoed(settings):
     assert "access-control-allow-origin" not in denied.headers
 
 
-# --- app factory: create_all is a development-only convenience -----------------
-
-
 async def test_create_all_only_runs_in_development(monkeypatch):
     # Outside development the schema comes from `alembic upgrade head` (image
     # entrypoint); startup must NOT create_all an unstamped schema.
@@ -545,9 +510,6 @@ async def test_create_all_only_runs_in_development(monkeypatch):
     assert len(inited) == 1
 
 
-# --- app factory: docs/schema hidden outside development ----------------------
-
-
 @pytest.mark.parametrize("env", ["production", "staging", "prod"])
 async def test_docs_hidden_in_any_non_development_env(monkeypatch, env):
     # The docs gate must match the config gates: any MINDPATTERN_ENV value
@@ -572,9 +534,6 @@ async def test_docs_hidden_in_any_non_development_env(monkeypatch, env):
             assert (await c.get("/openapi.json")).status_code == 404
 
 
-# --- cache: eviction is batched, semantics unchanged ----------------------------
-
-
 def test_counter_eviction_is_batched_under_cap_pressure():
     from app.cache import EVICTION_BATCH, MAX_TRACKED_KEYS
 
@@ -584,9 +543,6 @@ def test_counter_eviction_is_batched_under_cap_pressure():
     # One eviction event clears a whole batch below the cap instead of
     # trimming a single key per over-cap hit.
     assert len(counter._hits) <= MAX_TRACKED_KEYS - EVICTION_BATCH + 1  # noqa: SLF001
-
-
-# --- offline-queue duplicate race: second sync is a 409, not a 500 ------------
 
 
 async def test_duplicate_entry_after_queue_flush_is_409(client):

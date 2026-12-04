@@ -1,13 +1,7 @@
 import {localWriteScopeEpoch} from "../../src/localWriteGuard";
 /**
- * RecoveryScreen (wave 3, 2026-09-30; reworked 2026-10-01): the recovery-
- * key flow's UI contract — validation never leaves the device, the vault
- * unlocks with the M7 authKeyKnown:false marker (the auth-key slot holds a
- * placeholder until a full sign-in), success lands on the Entry screen,
- * and every failure path stays calm. The screen rework shipped without a
- * suite while CI was quota-blocked; this is the coverage that goes with
- * it. The crypto/flow logic itself is pinned by tests/recoveryFlow.test.ts
- * — here recoverAccountWithKey is the seam.
+ * Verify the recovery-key flow unlocks without claiming that the password-derived auth key is
+ * known.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -167,8 +161,8 @@ describe("RecoveryScreen", () => {
     const call = vi.mocked(vault.unlock).mock.calls[0]!;
     expect(call[1]).toBe("u-77");
     expect(call[0].dataKey).toEqual(DATA_KEY);
-    // M7 (2026-10-01): the auth-key slot holds a placeholder during this
-    // unlock — the vault must not claim the password is known.
+    // The auth-key slot holds a placeholder during this unlock — the vault must not claim the
+    // password is known.
     expect(call[2]).toEqual({ authKeyKnown: false });
     expect(markLoggedIn).toHaveBeenCalledTimes(1);
     expect(allText(root).join(" ")).toContain("Recovered. Your journal is unlocked");

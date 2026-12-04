@@ -25,10 +25,6 @@ from app.security import crypto
 from app.security.tokens import TokenError, _b64url_encode, verify_token
 from tests.helpers import ClientEmulator, daterange
 
-# ---------------------------------------------------------------------------
-# middleware: raw ASGI edges the HTTP-level tests cannot express
-# ---------------------------------------------------------------------------
-
 
 class _Sentinel(Exception):
     pass
@@ -364,21 +360,11 @@ async def test_middleware_unhandled_exception_is_headered_500():
     assert "boom with internals" not in body_text
 
 
-# ---------------------------------------------------------------------------
-# tokens: valid signature over a non-JSON body
-# ---------------------------------------------------------------------------
-
-
 def test_verify_token_rejects_signed_but_non_json_body():
     body = _b64url_encode(b"definitely not json")
     signature = _b64url_encode(hmac.new(b"secret", body.encode("ascii"), hashlib.sha256).digest())
     with pytest.raises(TokenError, match="^malformed payload$"):
         verify_token(f"{body}.{signature}", "secret")
-
-
-# ---------------------------------------------------------------------------
-# cache: stale eviction under the tracked-key cap; client identity fallback
-# ---------------------------------------------------------------------------
 
 
 def test_counter_evicts_stale_windows_when_capped():
@@ -408,22 +394,12 @@ def test_counter_evicts_oldest_when_nothing_is_stale():
 
 
 def test_client_key_falls_back_when_request_has_no_client():
-    # 2026-09-26 audit item 5: a transport with NO socket peer no longer
-    # folds every request into one shared "unknown-client" bucket (one
-    # client could 429 the whole socketless surface). The identity is
-    # UNAVAILABLE (None) and every consumer refuses the request instead —
-    # fail closed, because the alternatives are a shared bucket (denial by
-    # one client) or a per-request fresh key (limiting disabled).
+    # Reject socketless requests that lack an authenticated client identity.
     from starlette.requests import Request
 
     scope = {"type": "http", "headers": [], "method": "GET", "path": "/"}
     request = Request(scope)
     assert client_key(request) is None
-
-
-# ---------------------------------------------------------------------------
-# config / db: environment parsing branch and engine selection
-# ---------------------------------------------------------------------------
 
 
 def test_bool_env_defaults_when_unset_and_parses_when_set(monkeypatch):
@@ -455,11 +431,7 @@ def test_build_engine_selects_pooling_by_database_kind(monkeypatch):
 
     monkeypatch.setattr(db_module, "create_async_engine", fake_create_engine)
     db_module.build_engine("postgresql+asyncpg://u:p@host:5432/db")
-    # Pool sizing is explicit and env-fed (MINDPATTERN_DB_POOL_*) — the
-    # deployment tunes it instead of inheriting SQLAlchemy's defaults.
-    # server_settings timeouts (2026-09-21 audit B-3): asyncpg wants
-    # STRING milliseconds; statement_timeout bounds each query and
-    # idle_in_transaction_session_timeout is the vacuum guard.
+    # Read the pool limits from deployment configuration.
     assert calls[0][1] == {
         "hide_parameters": True,
         "echo": False,
@@ -498,11 +470,6 @@ def test_build_engine_selects_pooling_by_database_kind(monkeypatch):
     assert "pool_size" not in calls[2][1] and "max_overflow" not in calls[2][1]
     assert calls[2][1]["connect_args"] == {"check_same_thread": False}
     assert calls[2][1]["echo"] is False  # no SQL echo in either branch
-
-
-# ---------------------------------------------------------------------------
-# entries / auth / account API: decode failures, byte quotas, commit races
-# ---------------------------------------------------------------------------
 
 
 async def test_create_entry_rejects_non_base64_blob(client):
@@ -637,11 +604,6 @@ async def test_delete_account_for_deactivated_account_is_404(client, app):
             )
     assert excinfo.value.status_code == 404
     assert excinfo.value.detail == "account not found"
-
-
-# ---------------------------------------------------------------------------
-# insights: hostile decrypted payloads and wrong-key processing sessions
-# ---------------------------------------------------------------------------
 
 
 async def _seed_threshold_corpus(client, emu) -> None:

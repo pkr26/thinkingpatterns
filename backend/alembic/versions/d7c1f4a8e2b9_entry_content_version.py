@@ -1,12 +1,5 @@
-"""Add entries.content_version (2026-09-20 audit fix M-2).
-
-A monotonic per-row content generation: 1 on create, +1 on every replaced
-blob. Clients bind it into the v2 entry AAD ("entry", user, id, version) so
-a compromised server can no longer pair a stale-but-valid ciphertext with a
-truthful version echo, and they keep a per-id high-water mark client-side.
-Existing rows backfill to 1 (the only generation a pre-versioning row can
-be at: every prior replace overwrote in place, and clients treat the first
-version-bearing observation as the baseline).
+"""Add the entry content version used in authenticated data. Existing entries start at
+version one, and replacements advance it.
 
 Revision ID: d7c1f4a8e2b9
 Revises: b1c7f2e9a4d6

@@ -1,10 +1,4 @@
 import { runTestControl } from "../helpers/testControl";
-/**
- * OnboardingScreen: three calm panels shown once after registration, the
- * privacy-policy link on the encryption panel, the no-reset + 13+
- * acknowledgments, the completion write, the already-seen escape hatch, and
- * the E-10 panel-resume position.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { Switch } from "react-native";

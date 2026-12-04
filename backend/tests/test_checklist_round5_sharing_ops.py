@@ -1,19 +1,5 @@
-"""External verification checklist 2026-09-23, round 5: sharing, consent,
-deletion cascade, races, and the mute-across-recompute journey.
-
-Closes the mapped gaps:
-
-* pairing-code expiry at the exact boundary (just-valid vs one-second-past)
-  and the lazy purge of dead code rows;
-* the therapist route SHAPE: no mutating route touches patient data
-  (notes are the therapist's own, and that is the only POST);
-* deletion cascade verified across EVERY table (the mapped suite checked
-  a subset), with only the access audit log surviving;
-* a genuinely CONCURRENT pair on the local-recompute escrow endpoint —
-  exactly one winner per state_seq generation;
-* the register → 30 days → pattern → MUTE → recompute journey at the API
-  level: the mute survives a later recompute and the card carries
-  detail.muted=true.
+"""Test therapist sharing, consent changes, deletion cascades and mute persistence across
+recomputes.
 """
 
 from __future__ import annotations
@@ -39,9 +25,6 @@ WORK_ANXIOUS = (
     "late meeting. Anxious, stressed, dreading the presentation."
 )
 CALM = "Long walk by the river, felt calm and grateful. Cooked, ate well, slept deeply."
-
-
-# --- 7a: pairing expiry boundary + purge ------------------------------------------
 
 
 class TestPairingExpiryBoundary:
@@ -148,9 +131,6 @@ class TestPairingExpiryBoundary:
         assert len(remaining) == 1, "the retention-expired row must be purged"
 
 
-# --- 7e: therapist route shape — read-only by construction --------------------------
-
-
 class TestTherapistRouteShape:
     def test_no_therapist_route_mutates_patient_data(self, app):
         from app.main import _resolve_api_routes
@@ -179,9 +159,6 @@ class TestTherapistRouteShape:
             if route.path.startswith("/api/v1/therapist/patients/") and "POST" in route.methods
         ]
         assert posts == ["/api/v1/therapist/patients/{user_id}/notes"]
-
-
-# --- 8d: deletion cascade across EVERY table -----------------------------------------
 
 
 class TestDeletionCascadeEveryTable:
@@ -270,9 +247,6 @@ class TestDeletionCascadeEveryTable:
             assert not any(c.therapist_id == th.user_id for c in codes)
 
 
-# --- 9e: a genuinely concurrent local-recompute pair ----------------------------------
-
-
 class TestConcurrentLocalRecompute:
     async def test_two_in_flight_submissions_produce_exactly_one_winner(self, client):
         from tests.test_local_recompute import _blob, _insight_phase_user
@@ -299,9 +273,6 @@ class TestConcurrentLocalRecompute:
         )
 
 
-# --- 10a: mute survives a later recompute (API journey) --------------------------------
-
-
 class TestMuteAcrossRecomputeJourney:
     async def test_muted_pattern_stays_flagged_through_a_plain_recompute(self, client, monkeypatch):
         emu = ClientEmulator("mute-journey", "pw")
@@ -315,10 +286,8 @@ class TestMuteAcrossRecomputeJourney:
                 client_entry_id=f"mj-{day.isoformat()}",
             )
 
-        # First qualification day (candidate; nothing surfaces yet), run two
-        # days back so the fixture can then add >= 2 fresh REAL-DAY work
-        # entries (item 5, 2026-09-26) on whatever weekdays TODAY-1/TODAY
-        # are — weekday-independent by construction.
+        # Start two days earlier so the fixture can add two new work days before
+        # recomputing.
         monkeypatch.setattr("app.api.insights._utc_today", lambda: date.today() - timedelta(days=2))
         await emu.recompute(client)
         # Independent second observation: two fresh work entries on new

@@ -1,18 +1,9 @@
-"""therapist sharing: roles, consents, pairing codes, notes, access log
-
-The therapist portal feature (2026-09-16). users grows a role + therapist
-key material (public wrap key in the clear, private key only as a
-password-encrypted blob); four new tables broker zero-knowledge sharing:
-consents (patient->therapist grants carrying the wrapped data key),
-pairing_codes (short-lived HMAC-stored single-use codes), therapist_notes
-(therapist-private encrypted notes, optionally pattern-attached), and
-access_log (who read whose shared data when — plain-string ids, no FK, so
-the audit trail outlives account deletion).
+"""Add account roles, therapist sharing keys, pairing codes, consent records, encrypted
+notes and the access log. Existing accounts retain the patient role.
 
 Revision ID: c41f8a92d5e7
 Revises: a7c91e4b2d03
 Create Date: 2026-09-16 16:00:00.000000
-
 """
 
 from __future__ import annotations
@@ -22,7 +13,6 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-# revision identifiers, used by Alembic.
 revision: str = "c41f8a92d5e7"
 down_revision: str | Sequence[str] | None = "a7c91e4b2d03"
 branch_labels: str | Sequence[str] | None = None

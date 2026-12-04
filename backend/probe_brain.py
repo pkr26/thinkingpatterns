@@ -1,33 +1,6 @@
-"""Empirical probe: what does the mini-brain ACTUALLY surface on a realistic
-journal with planted ground truth?
-
-Design: the mood STREAM (continuous, planted structure) is injected through
-JournalEntry.sentiment — exactly how a client-supplied mood tag behaves —
-while the TEXT carries only themes and phrases. This decouples mood from
-vocabulary so false-positive checks are meaningful (v2 failed here: five
-false mood correlations at p <= 1e-6, driven purely by a mood trend).
-
-Uniform standard (2026-09-26 statistical review, item 13): EVERY check
-asserts SURFACING — store membership is not a verdict, a candidate that
-never earned a card must not pass ground truth. F and G run on their own
-MIXED corpora (realistic filler text, several themes, no isolated
-sentiment-only series): the main corpus's planted dips (A/E) and decline
-(C) cap the measured carryover/spread there, so each dynamic gets a clean
-but realistic journal of its own.
-
-Ground truth:
-  A. 'work' text on Sundays (temporal) + scattered weekday work days
-     whose mood dips WITHIN their weekday -> temporal + mood_correlation
-     (lower). The scattered dips are the honest mood tie: under the
-     weekly-cycle deconfounding (item 1) a Sunday-only dip is a calendar
-     fact, not a work association, and is correctly absorbed.
-  B. "can't sleep, my mind won't stop" on 10 days   -> rumination
-  C. stream decline in the final 3 weeks            -> mood_shift(lower)
-  D. 'guitar' phrased differently, RISING late     -> topic (only discovery can catch it)
-  E. family-visit days -> stream forced low next day -> link(family, lower)
-  F. mixed corpus: stream carryover (AR coefficient) rises late -> inertia
-  G. mixed corpus: stream swing amplitude rises late -> instability
-  H. NO other theme-mood association exists         -> no other mood_correlation/link
+"""Compare surfaced insight cards with planted signals in deterministic journals. The main
+journal varies mood independently of theme wording. Separate mixed journals isolate mood
+carryover and changes in swing amplitude.
 """
 
 from __future__ import annotations
@@ -85,12 +58,8 @@ FILLERS = [
     "trimmed the hedge before the rain came in",
     "measured the hallway for the new shelf",
 ]
-# 2026-09-20 audit H-20: the bare "can't sleep, my mind won't stop" scored
-# +0.222 — VADER's damped negation flips the negative "stop" ("won't stop")
-# POSITIVE — so the cluster never classified as rumination and check B
-# passed only via the WORK rumination. The perseveration phrasing now
-# carries its own negative valence ("so tired"), which the classifier's
-# negativity path (or its <=0 + negators path) honestly reads.
+# Include a clearly negative sleep entry so negation alone cannot lift its sentiment above
+# the rumination threshold.
 SLEEP_VARIANTS = [
     "i can't sleep, my mind won't stop, i am so tired of it",
     "i can't sleep, my mind just won't stop tonight, i am so tired of it",
@@ -112,15 +81,6 @@ FAMILY_DAYS = {
     date(2026, 8, 25),
     date(2026, 9, 1),
 }
-# Recalibrated 2026-09 (10 → 14 visit days, all four additions Tuesdays):
-# the honest engine — full-family Benjamini-Hochberg over PRE-gate
-# p-values, Welch n deflated for residual autocorrelation — needs more
-# exposed transitions than the anti-conservative pre-fix engine did.
-# Tuesdays keep the dipped follower days (Wed is skipped; Thu) clear of
-# the EWMA baseline quarter (June) and away from Sundays, so A's work
-# mood tie and C's shift survive. Side effect accepted as honest: visits
-# now genuinely cluster on Tuesdays, so a true temporal:family pattern
-# may also store.
 SLEEP_PHRASE_DAYS = {
     date(2026, 6, 20),
     date(2026, 6, 30),
@@ -157,8 +117,8 @@ while day <= end:
         phi, amplitude = 0.05, 0.15
     carry = phi * carry + (1 - phi) * rng.uniform(-amplitude, amplitude)
     value = 0.05 + carry
-    if day >= date(2026, 8, 15):  # C: sustained decline (deepened 2026-09-26 so the
-        value -= 0.75  # excursion clears the recalibrated ±3.1-sigma limits cleanly)
+    if day >= date(2026, 8, 15):  # Sustained decline near the end of the journal.
+        value -= 0.75
     mood[day] = max(-1.0, min(1.0, value))
     day += timedelta(days=1)
 
@@ -287,10 +247,8 @@ check(
         for p in surfaced
     ),
 )
-# B pins the SLEEP cluster specifically (audit H-20): the old check
-# accepted ANY rumination and passed via the work cluster while the sleep
-# phrase never classified. Surfaced-only (L-39): the probe's ground truth
-# is what the brain ACTUALLY surfaces.
+# Check the sleep cluster specifically because this corpus also contains recurring work
+# language.
 check(
     "B rumination (THE sleep cluster, surfaced)",
     any(p.kind == "rumination" and "sleep" in p.label for p in surfaced),
@@ -347,30 +305,19 @@ def _mixed_corpora() -> tuple[list[JournalEntry], list[JournalEntry]]:
 
 
 _f_entries, _g_entries = _mixed_corpora()
-# Surfaced-only (audit L-39 + item 13): store membership is not surfacing —
-# a candidate that never earned a card must not pass the ground truth.
-# Both kinds are WINDOW-STAT: their qualification days must span >= 2
-# calendar days, so the retries run two days on (a next-day recompute
-# re-scores the same sliding window).
+# Compare the visible cards with the planted outcomes.
 _f_state = update(load_state(None), _f_entries, end)
 _f_ok = any(p.kind == "inertia" for p in _f_state.surfaced)
 if not _f_ok:  # a marginal day can miss the gates; the next recompute lands it
-    # 2026-09-29: window-stat replication needs qualification days >= 7
-    # apart (the EWMA-family memory makes a 2-day spread re-score the same
-    # excursion).
+    # Space qualification days at least a week apart for the window-stat replication
+    # check.
     _f_state = update(_f_state.new_state, _f_entries, end + timedelta(days=7))
     _f_ok = any(p.kind == "inertia" for p in _f_state.surfaced)
 check("F inertia (mixed corpus, surfaced)", _f_ok)
 _g_state = update(load_state(None), _g_entries, end)
 _g_ok = any(p.kind == "instability" for p in _g_state.surfaced)
 if not _g_ok:  # candidate on first qualification; a later recompute surfaces it
-    # (The retry must thread .new_state — update() takes the state dict,
-    # not the BrainUpdate envelope. The pre-replication-gate probe never
-    # noticed: STRONG_EVIDENCE surfaced it on first contact. The retry is
-    # SEVEN days on, not one or two: window-stat kinds replicate only when
-    # the qualification days span >= WINDOW_STAT_REPLICATION_MIN_SPREAD_
-    # DAYS (7) — a shorter gap re-scores the same sliding excursion
-    # (2026-09-29 deep audit).)
+    # Carry the returned state into the next update.
     _g_state = update(_g_state.new_state, _g_entries, end + timedelta(days=7))
     _g_ok = any(p.kind == "instability" for p in _g_state.surfaced)
 check("G instability (mixed corpus, surfaced)", _g_ok)
@@ -394,18 +341,9 @@ check(
 )
 false_pos = unexpected_associations(pats.values())
 false_topics = [p for p in pats.values() if p.kind == "topic" and p.label != "guitar"]
-# Independent audit 2026-09-27: the old first clause contained a dead
-# disjunct (str(list) is never ""), so the condition silently reduced to
-# `not false_pos` — which IS the intended check; stated plainly now.
 check("H no confound/false associations", not false_pos and not false_topics)
 
-# I and J (deep audit 2026-09-29): the TAG-LESS path — the probe always
-# planted mood via client tags, so the default user's text-scored mood was
-# never ground-truthed. I: a genuine tie (theme days also carry real
-# non-theme negative content) MUST surface. J: pure lexical overlap (the
-# theme words ARE the only mood content) must mint NOTHING — the audit
-# measured this firing pre-fix at mood_delta=0.408, a "personalized
-# discovery" that was a population-level lexical identity.
+# Exercise the untagged path where the engine derives mood from text.
 _TAGLESS_NEUTRALS = (
     "ordinary day notes, chores and paperwork",
     "errands and laundry day, ordinary notes",

@@ -1,14 +1,13 @@
 """Voice journaling API (P1): flag, consent gate, transcription, translation.
 
-docs/plans/voice-plan.md gates for this phase:
-  * fail-closed flag (flat 404, no code advertising)
-  * Art. 7 consent flow (verifier re-auth, fingerprint currency)
-  * audio bytes never persisted anywhere (there is no storage path in P1 —
-    the route is stateless by construction; P2's attachment tests pin the
-    storage boundary explicitly)
-  * route-scoped body cap vs the global cap
-  * provider output normalization (language map pinned to
-    shared/audio_vectors.json)
+* fail-closed flag (flat 404, no code advertising)
+* Art. 7 consent flow (verifier re-auth, fingerprint currency)
+* audio bytes never persisted anywhere (there is no storage path in P1 —
+  the route is stateless by construction; P2's attachment tests pin the
+  storage boundary explicitly)
+* route-scoped body cap vs the global cap
+* provider output normalization (language map pinned to
+  shared/audio_vectors.json)
 """
 
 from __future__ import annotations
@@ -73,9 +72,6 @@ async def _register_and_consent(client, emu) -> ClientEmulator:
     return emu
 
 
-# --- flag & configuration ------------------------------------------------------
-
-
 async def test_audio_routes_are_404_when_flag_off(client, settings):
     # Development defaults the flag ON (the sharing convention); production
     # posture is what this pins: an explicit opt-out hides the router.
@@ -120,7 +116,7 @@ async def test_meta_reports_audio_availability(client, voice_settings):
     blank = (await client.get("/api/meta")).json()
     assert blank["stt_provider_name"] is None
     assert blank["stt_data_retention"] is None
-    # L-31 discipline: with the flag off, every stt_* field is falsy.
+    # Hide transcription provider details when voice journaling is disabled.
     voice_settings.audio_enabled = False
     response = await client.get("/api/meta")
     body = response.json()
@@ -129,9 +125,6 @@ async def test_meta_reports_audio_availability(client, voice_settings):
     assert body["stt_data_retention"] is None
     assert body["stt_disclosure_version"] is None
     assert body["stt_policy_fingerprint"] is None
-
-
-# --- consent flow --------------------------------------------------------------
 
 
 async def test_transcription_requires_consent(client, voice_settings, monkeypatch):
@@ -225,9 +218,6 @@ async def test_policy_change_makes_consent_inert(client, voice_settings):
     )
     assert transcription.status_code == 403
     assert transcription.json()["code"] == "voice_consent_required"
-
-
-# --- transcription happy path & validation -------------------------------------
 
 
 def _json(value: dict):
@@ -371,9 +361,6 @@ async def test_therapist_token_cannot_transcribe(client, voice_settings):
     assert response.status_code == 403
 
 
-# --- re-translation endpoint ----------------------------------------------------
-
-
 async def test_translation_endpoint(client, voice_settings, monkeypatch):
     voice_settings.llm_url = "https://translation.example.test/v1"
     emu = await _register_and_consent(
@@ -402,9 +389,6 @@ async def test_translation_endpoint(client, voice_settings, monkeypatch):
     )
     assert denied.status_code == 403
     assert denied.json()["code"] == "voice_consent_required"
-
-
-# --- route-scoped body cap -------------------------------------------------------
 
 
 async def test_audio_routes_get_their_own_body_cap(client, settings):
@@ -455,9 +439,6 @@ async def test_audio_body_over_route_cap_is_413_at_the_edge(client, settings):
     assert response.status_code == 413
 
 
-# --- settings boot gates ----------------------------------------------------------
-
-
 def test_production_stt_url_must_be_https():
     with pytest.raises(RuntimeError, match="https"):
         Settings(
@@ -505,9 +486,6 @@ def test_buffer_budget_accounts_for_audio_cap():
         )
 
 
-# --- shared contract pins ----------------------------------------------------------
-
-
 def test_shared_audio_vectors_pin_the_server_contract():
     vectors = json.loads(SHARED_VECTORS.read_text(encoding="utf-8"))
     assert vectors["mime_types"] and "notes" in vectors["mime_types"]
@@ -540,9 +518,6 @@ def test_fingerprint_excludes_key_and_tracks_policy_terms(voice_settings):
     assert stt_service.processing_policy_fingerprint(voice_settings) != first
     voice_settings.stt_url = ""
     assert stt_service.processing_policy_fingerprint(voice_settings) is None
-
-
-# --- payload v3 analysis-text routing (P5) --------------------------------------
 
 
 async def test_recompute_corpus_routes_voice_languages():
@@ -598,7 +573,7 @@ async def test_recompute_corpus_routes_voice_languages():
         [day, day, day],
     )
     assert [e.text for e in entries] == [
-        "Hard day",  # fr → English translation (D-7)
+        "Hard day",  # French input with English translation.
         "Día difícil",  # es → native text, the ES lexicon path
         "Jour sans traduction",  # degraded: no translation → original
     ]

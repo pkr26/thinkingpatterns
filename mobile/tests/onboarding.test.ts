@@ -1,8 +1,3 @@
-/**
- * src/onboarding.ts: the memory-only pending flag (one-shot per
- * registration) and the persisted per-account seen flag (the keyConsent
- * idiom — wiped on account deletion), plus the E-10 panel-resume position.
- */
 import { beforeEach, describe, expect, it } from "vitest";
 
 const storage = (await import("./helpers/storageMock")).default;

@@ -1,13 +1,4 @@
-"""Regression tests for the Spanish theme lexicon (2026-09-21).
-
-docs/archive/audits/AUDIT_2026-09-21.md Phase 2 workstream 1 demanded "ES theme lexicon
-(temporal/mood_correlation/link cards in Spanish)" — delivered by the
-independent verification follow-up (finding V-2). The engine's nine
-canonical themes now carry a Spanish word set, and theme lookups are
-LANGUAGE-GATED: "es" corpora read the Spanish map only (a union would let
-English theme words misread Spanish text — "son las cinco" would mint a
-family theme off "son"), and Spanish words never fire on English corpora.
-"""
+"""Verify that Spanish and English journal entries use their corresponding theme vocabulary."""
 
 from __future__ import annotations
 

@@ -102,14 +102,14 @@ export function useRecorder(i18n: {
   /** Guard against stop() racing the auto-stop timer. */
   const finishingRef = useRef(false);
 
-  /** Shared resource teardown. `assemble` (the finalize path) leaves the
-   *  recorder's onstop/ondataavailable attached — recorder.stop() has
-   *  already queued the events that assemble the kept blob, and detaching
-   *  them here would lose the take the user asked to KEEP. Every other
-   *  caller (reset, unmount) detaches FIRST: stopping the tracks makes the
-   *  browser fire the recorder's async stop event, and a discarded take
-   *  must stay discarded — reset()/unmount may not resurrect it through a
-   *  handler that outlived the decision (audit 2026-09-29 H1). */
+  /**
+   * Shared resource teardown. `assemble` (the finalize path) leaves the recorder's
+   * onstop/ondataavailable attached — recorder.stop() has already queued the events that assemble
+   * the kept blob, and detaching them here would lose the take the user asked to KEEP. Every other
+   * caller (reset, unmount) detaches FIRST: stopping the tracks makes the browser fire the
+   * recorder's async stop event, and a discarded take must stay discarded — reset()/unmount may not
+   * resurrect it through a handler that outlived the decision.
+   */
   const teardown = useCallback((assemble = false): void => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -156,9 +156,8 @@ export function useRecorder(i18n: {
     teardown(true);
   }, [i18n.failed, teardown]);
 
-  // Unmount is a hard teardown: no dangling mic indicator, no rAF loop.
-  // The body lives in the CLEANUP (audit 2026-09-29 H1): the effect used
-  // to run it at MOUNT with a no-op cleanup, so leaving the view kept the
+  // Unmount is a hard teardown: no dangling mic indicator, no rAF loop. The body lives in the
+  // CLEANUP: the effect used to run it at MOUNT with a no-op cleanup, so leaving the view kept the
   // stream and the timers alive.
   useEffect(() => () => {
     const recorder = recorderRef.current;
@@ -179,9 +178,8 @@ export function useRecorder(i18n: {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; acquisition.current += 1; pendingAcquisition.current = false; }; }, []);
   const start = useCallback(async (): Promise<void> => {
-    // Re-entrancy guard (M-1, audit 2026-09-29): a second press while a
-    // recorder or stream is already live would build a SECOND recorder
-    // over a second mic hold and orphan the first — bail instead.
+    // Re-entrancy guard: a second press while a recorder or stream is already live would build a
+    // SECOND recorder over a second mic hold and orphan the first — bail instead.
     if (!alive.current || pendingAcquisition.current || recorderRef.current !== null || streamRef.current !== null) return;
     setError(null);
     const mime = pickRecorderMime();
@@ -219,9 +217,8 @@ export function useRecorder(i18n: {
       if (!alive.current || operation !== acquisition.current) return;
       if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
     };
-    // L-6 (audit 2026-09-29): a failed recorder surfaces honestly and
-    // finalizes immediately — finalize's guarded stop() means teardown
-    // always runs, so the mic never stays live behind a dead take.
+    // A failed recorder surfaces honestly and finalizes immediately — finalize's guarded stop()
+    // means teardown always runs, so the mic never stays live behind a dead take.
     recorder.onerror = (): void => {
       if (recorderRef.current !== recorder) return;
       setError(i18n.failed);

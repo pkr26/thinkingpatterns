@@ -1,14 +1,13 @@
-"""Voice journaling endpoints (docs/plans/voice-plan.md, 2026-09-29, P1).
+"""Voice journaling endpoints for transcription, translation and encrypted attachments.
 
-Transcription + text translation only — attachments arrive in P2. The
-privacy contract of this router, enforced here and pinned by tests:
+Transcription and translation enforce the following controls:
 
   * The whole router is behind the fail-closed MINDPATTERN_AUDIO_ENABLED
     flag (flat 404 when off, the deps.require_sharing_enabled posture —
     a disabled deployment must not advertise that the feature exists).
   * Journal-owner accounts only: a therapist token is a 403 (the role
     gate is require_regular_user, same as /entries).
-  * Every route requires a CURRENT voice-transcription consent record
+  * Provider requests require a current voice-transcription consent record
     (the Art. 7 fingerprint check in services/stt.py). Consent is judged
     per-request from the live settings, so an operator policy change
     makes stale consent inert immediately.
@@ -149,23 +148,10 @@ async def transcribe_recording(
     _flag: None = Depends(require_audio_enabled),
     session: AsyncSession = Depends(get_session),
 ):
-    """Transcribe one recording in its spoken language, then translate.
-
-    The response carries the original transcript, the detected language
-    (ISO 639-1 when recognized, plus the raw provider string), and an
-    English translation when a recognized non-English source language
-    and current translation consent are present. The original text is
-    returned even when translation is skipped or unavailable. Audio
-    bytes never outlive this request.
-
-    2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle
-    fence): consent withdrawal and account deletion take the same
-    ``llm-lifecycle`` lock, so holding it across BOTH provider round
-    trips makes "withdrawal returned" linearize BEFORE any dispatch that
-    starts after it — the same property the recompute path and account
-    deletion docstring already promise. The consent check re-reads the
-    user fresh INSIDE the fence (the dependency-loaded object can be
-    stale by the time the slow call starts).
+    """Transcribe a recording in its spoken language. Return the original transcript,
+    detected language and provider language label. Include an English translation
+    when the source language is eligible, current consent allows it and the
+    translation succeeds.
     """
     settings = request.app.state.settings
     engine = stt.get_stt(settings)
@@ -260,21 +246,9 @@ async def translate_text(
     _flag: None = Depends(require_audio_enabled),
     session: AsyncSession = Depends(get_session),
 ):
-    """Re-translate an edited transcript before saving (payload v3).
-
-    The stored entry's ``english_text`` must always correspond to the
-    SAVED text, so a patient who edits their transcript calls this once
-    before encryption. Shares the transcription rate bucket: it is the
-    same user action (one recording → one transcription + at most a few
-    re-translations while editing).
-
-    A null translation means the text was ineligible, current translation
-    consent was absent, or the translation provider was unavailable.
-
-    2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same
-    ``llm-lifecycle`` fence as transcription, with the consent re-read
-    on a fresh user row — withdrawal/deletion that returned before this
-    request started can never race a dispatch out the door.
+    """Translate an edited transcript before encrypting the entry. A null translation
+    indicates an ineligible text, absent translation consent or an unavailable
+    provider.
     """
     settings = request.app.state.settings
     # Fail fast (same precedence as before the fence); re-checked under it.

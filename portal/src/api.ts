@@ -8,9 +8,10 @@
 
 const API_PREFIX = "/api/v1";
 
-/** Request deadline (2026-09-17 audit): without one, a hung backend parks
- * the UI forever on a fetch that will never answer — the mobile client has
- * had the same 15 s cap since v1. */
+/**
+ * Request deadline: without one, a hung backend parks the UI forever on a fetch that will never
+ * answer — the mobile client has had the same 15 s cap since v1.
+ */
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
@@ -120,38 +121,21 @@ function message(detail: unknown, status: number): string {
   return detailToMessage(detail, status);
 }
 
-/** Server-provided detail is attacker-controllable text (a hostile or
- * compromised backend): cap length, strip URLs (ANY scheme — tel:,
- * custom-app schemes, not just http), scheme-less domains, phone-like
- * digit runs, and invisible/bidi characters so the role=alert banner can
- * never be turned into a phishing surface ("contact
- * mindpattern-support.example.com or call 555-0134" aimed at clinicians).
- * Ported from web/src/api/client.ts — FE-1, pentest 2026-09-29; that copy
- * was itself ported from the mobile client's F2 sanitizer, so all three
- * clients now sanitize identically. The corpus lives in tests/api.test.ts. */
+/** Sanitize and bound server error detail before displaying it to the clinician. */
 const MAX_ERROR_MESSAGE_CHARS = 200;
 
 export function sanitizeDetail(text: string): string {
   const stripped = text
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, " ")
-    // Bidi overrides / isolates and zero-width characters: invisible
-    // homoglyph tricks that can flip or disguise error-dialog text.
-    // U+2060-U+206F (word joiner, invisible math/operators) and U+FEFF
-    // are in the strip set because the 2026-09-19 mobile audit smuggled a
-    // word joiner INSIDE a domain ("bit\u2060.ly") so the domain rules
-    // below never matched it. Invisibles go FIRST so the domain regexes
-    // see the cleaned text.
+    // Strip invisible characters before checking for links so hidden separators cannot disguise a
+    // domain.
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
     .replace(/https?:\/\/\S+/gi, "")
     // Any other scheme://… (evilapp://pay, ftp://…) — same phishing class;
     // the scheme AND its payload go, like the http case above.
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "")
-    // Scheme-less domains ("go to evil.com/support") — ANY alpha TLD of
-    // 2-24 chars, never an allowlist: the 2026-09-19 mobile audit walked
-    // bit.ly / mindpattern-support.de / discord.gg straight through the
-    // old com|net|org|… list. Over-stripping ("node.js" in a stack
-    // trace) is the safe direction for attacker-controlled text.
+    // Remove scheme-less domains across top-level domains when displaying untrusted text.
     .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,24}\b(?::\d+)?(?:\/\S*)?/gi, "")
     // Phone-like digit runs ("call 555-0134") — separators included.
     .replace(/\d[\d\s().-]{2,}\d/g, " ")
@@ -343,10 +327,11 @@ async function fetchWithTimeout(
   }
 }
 
-/** Session-expiry hook (2026-09-17): any 401 fires this ONCE per session
- *  (setSession re-arms it) — App swaps the whole UI to an explicit
- *  "session expired" sign-in instead of a cryptic banner while keys sit
- *  in memory. */
+/**
+ * Session-expiry hook: any 401 fires this ONCE per session (setSession re-arms it) — App swaps the
+ * whole UI to an explicit "session expired" sign-in instead of a cryptic banner while keys sit in
+ * memory.
+ */
 let unauthorizedHandler: (() => void) | null = null;
 let unauthorizedFired = false;
 export function setUnauthorizedHandler(fn: (() => void) | null): void {
@@ -431,7 +416,7 @@ async function request<T>(
   return (await requestWithResponse<T>(method, path, body, extraHeaders)).data;
 }
 
-// --- unauthenticated auth flow (uses the same request core, no token) ------
+// unauthenticated auth flow (uses the same request core, no token)
 
 async function authRequest<T>(
   baseUrl: string,
@@ -475,18 +460,20 @@ export interface TokenResponse {
   user_id: string;
   expires_in: number;
   role: string;
-  /** The account's key scheme (2026-09-26 wave). OPTIONAL and ignored by
-   *  this client: therapist accounts stay v1 (the envelope is a patient-
-   * side scheme), and the portal treats the bearer as an opaque string —
-   *  unknown response fields must never break session adoption. */
+  /**
+   * The account's key scheme. OPTIONAL and ignored by this client: therapist accounts stay v1 (the
+   * envelope is a patient- side scheme), and the portal treats the bearer as an opaque string —
+   * unknown response fields must never break session adoption.
+   */
   key_scheme?: string;
   /** Clinician data routes remain blocked until mandatory MFA enrollment. */
   mfa_enrollment_required?: boolean;
 }
 
-/** The therapist-side pairing SAS read (2026-09-26): the SAME "123 456"
- *  the patient's app shows for this live pairing session, plus the wrap
- *  key's coarse fingerprint. Both humans compare them out of band. */
+/**
+ * The therapist-side pairing SAS read: the SAME "123 456" the patient's app shows for this live
+ * pairing session, plus the wrap key's coarse fingerprint. Both humans compare them out of band.
+ */
 export interface TherapistPairingSas {
   sas: string;
   wrap_key_fingerprint: string;
@@ -541,12 +528,12 @@ export const auth = {
         : {},
     ),
 
-  /** S-12 (pentest 2026-09-26): revoke a JUST-MINTED bearer the portal is
-   *  about to throw away — the patient-role rejection path used to drop the
-   *  token locally while it stayed live server-side for its full TTL. Same
-   *  hardening and keepalive contract as api.logout(), but on explicit
-   *  credentials (the session is not installed yet, and must never be).
-   *  Best-effort like logout(): callers swallow failures. */
+  /**
+   * Revoke a JUST-MINTED bearer the portal is about to throw away — the patient-role rejection path
+   * used to drop the token locally while it stayed live server-side for its full TTL. Same
+   * hardening and keepalive contract as api.logout(), but on explicit credentials (the session is
+   * not installed yet, and must never be). Best-effort like logout(): callers swallow failures.
+   */
   logoutBearer: async (baseUrl: string, token: string): Promise<null> => {
     let response: Response;
     try {
@@ -574,7 +561,7 @@ export const auth = {
   },
 };
 
-// --- authenticated therapist endpoints (backend schemas) ----------------------
+// authenticated therapist endpoints (backend schemas)
 
 export interface TherapistMe {
   notes_keyring_blob?: string | null;
@@ -583,13 +570,14 @@ export interface TherapistMe {
   display_name: string;
   wrap_pub_key: string;
   wrap_key_blob: string;
-  /** Additive (2026-09-22): honest TOTP state for the security panel. */
+  /** Additive: honest TOTP state for the security panel. */
   totp_enabled?: boolean;
 }
 
-/** One row of the therapist's own action history (2026-09-21 audit B-4):
- *  every portal read/write, newest first. `patient_name` is null on
- *  self-lifecycle rows (e.g. wrap-key rotation). */
+/**
+ * One row of the therapist's own action history: every portal read/write, newest first.
+ * `patient_name` is null on self-lifecycle rows (e.g. wrap-key rotation).
+ */
 export interface AccessLogRow {
   at: string;
   action: string;
@@ -604,16 +592,17 @@ export interface Patient {
   revoked_at: string | null;
   ephemeral_pub: string | null;
   wrapped_key: string | null;
-  /** Voice-sharing grant (VOICE_PLAN 2026-09-29, audit M-8): whether the
-   *  patient lets this therapist fetch kept voice recordings. OPTIONAL
-   *  and additive — a backend whose consent listing predates the field
-   *  omits it, and every consumer FAILS CLOSED (undefined reads as "no
-   *  grant"; the server enforces the identical wall with 403
-   *  consent_voice_share_required on the audio fetch). */
+  /**
+   * Voice-sharing grant: whether the patient lets this therapist fetch kept voice recordings.
+   * OPTIONAL and additive — a backend whose consent listing predates the field omits it, and every
+   * consumer FAILS CLOSED (undefined reads as "no grant"; the server enforces the identical wall
+   * with 403 consent_voice_share_required on the audio fetch).
+   */
   share_voice?: boolean;
-  /** Caseload summary (2026-09-19): ECIES-wrapped to this therapist at the
-   *  patient's last recompute; null until that first recompute and after a
-   *  revoke. Decrypted locally with decryptCaseloadSummary. */
+  /**
+   * Caseload summary: ECIES-wrapped to this therapist at the patient's last recompute; null until
+   * that first recompute and after a revoke. Decrypted locally with decryptCaseloadSummary.
+   */
   summary_blob?: string | null;
   summary_eph_pub?: string | null;
   summary_updated_at?: string | null;
@@ -645,21 +634,16 @@ export interface InsightsSummary {
   streak: number;
   days_remaining: number;
   blob: string | null;
-  /** Analysis generation echoed OUTSIDE the ciphertext (backend
-   *  schemas.InsightsResponse): "must equal the ``state_seq`` inside the
-   *  decrypted payload and must never decrease" — the rollback-replay
-   *  sentinel the patient clients verify (web/src/stateSeqGuard.ts) and
-   *  that PatientView consumes after decrypting the blob (2026-09-26
-   *  audit L: the field used to be dropped here entirely, so the guard
-   *  could never fire on the therapist path). */
+  /** Compare this response field with the generation authenticated inside the encrypted payload. */
   state_seq: number;
 }
 
-/** 2026-09-26 audit L: the insights `state_seq` echo is a security
- *  sentinel, so it is validated like every other numeric wire field — a
- *  canonical non-negative safe integer. A float, string, NaN, or negative
- *  value must never reach the equality check in the view, where it could
- *  silently pass (NaN !== NaN) or be coerced into a "match". */
+/**
+ * The insights `state_seq` echo is a security sentinel, so it is validated like every other numeric
+ * wire field — a canonical non-negative safe integer. A float, string, NaN, or negative value must
+ * never reach the equality check in the view, where it could silently pass (NaN !== NaN) or be
+ * coerced into a "match".
+ */
 function validatedStateSeq(value: unknown, resource: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new ApiError(
@@ -676,18 +660,19 @@ export interface PortalEntry {
   blob: string;
   entry_date: string;
   received_at: string;
-  /** Additive (backend EntryOut, 2026-09-20 M-2): the row's content
-   * generation — v2 entries bind it into the four-part entry AAD. Older
-   * serialized shapes without the field still decode (additive rule). */
+  /**
+   * Additive: the row's content generation — v2 entries bind it into the four-part entry AAD. Older
+   * serialized shapes without the field still decode (additive rule).
+   */
   content_version?: number;
-  /** Unexpired kept-recording metadata (VOICE_PLAN 2026-09-29); absent on
-   *  entries without audio and on pre-voice backends. */
+  /** Unexpired kept-recording metadata; absent on entries without audio and on pre-voice backends. */
   audio?: { attachment_id: string; expires_at: string } | null;
 }
 
-/** GET /therapist/patients/{id}/audio/{attachmentId} (VOICE_PLAN): the
- *  encrypted recording + playback metadata. Requires the consent's
- *  share_voice grant; every fetch is audit-logged server-side. */
+/**
+ * GET /therapist/patients/{id}/audio/{attachmentId}: the encrypted recording + playback metadata.
+ * Requires the consent's share_voice grant; every fetch is audit-logged server-side.
+ */
 export interface PortalAudioAttachment {
   id: string;
   client_entry_id: string;
@@ -712,18 +697,15 @@ export interface PortalMeasure {
   received_at: string;
 }
 
-/** One measures page request (audit L-76 / M-4, 2026-09-20): the backend
- *  serves this many rows per request at most (its own cap is 500) over the
- *  deterministic order measure_date DESC, received_at DESC, id DESC.
- *  100 stays well under the server cap on every backend generation,
- *  keeping each response small while the caller pages. */
+/**
+ * One measures page request: the backend serves this many rows per request at most (its own cap is
+ * 500) over the deterministic order measure_date DESC, received_at DESC, id DESC. 100 stays well
+ * under the server cap on every backend generation, keeping each response small while the caller
+ * pages.
+ */
 export const THERAPIST_MEASURE_PAGE_SIZE = 100;
 
-/** 2026-09-26 audit L: the measures byte budget — the identical A-3
- *  contract entries and notes already run. The server byte-truncates a
- *  page to this many raw ciphertext bytes when the caller opts in with
- *  `page_bytes`, and answers an explicit 413 to a legacy unopted request
- *  that would exceed it (backend read_patient_measures). */
+/** Bound each encrypted measure page by raw ciphertext bytes as well as record count. */
 export const THERAPIST_MEASURE_PAGE_BYTES = 2 * 1024 * 1024;
 
 export interface PatientMeasuresPage {
@@ -851,15 +833,18 @@ export interface Note {
   blob: string;
   created_at: string;
   updated_at: string;
-  /** Additive (backend NoteOut, 2026-09-26 audit item 15): the note's
-   * optimistic-concurrency version — 1 on create, +1 on every changing
-   * PATCH. The portal echoes it back as base_version on edits; older
-   * serialized shapes without the field still decode (additive rule). */
+  /**
+   * Additive: the note's optimistic-concurrency version — 1 on create, +1 on every changing PATCH.
+   * The portal echoes it back as base_version on edits; older serialized shapes without the field
+   * still decode (additive rule).
+   */
   version?: number;
 }
 
-/** One superseded revision of a note (P3, 2026-09-21): the prior blob
- *  (same AAD as the live note) and when it was superseded. */
+/**
+ * One superseded revision of a note: the prior blob (same AAD as the live note) and when it was
+ * superseded.
+ */
 export interface NoteRevision {
   id: string;
   blob: string;
@@ -880,26 +865,10 @@ export interface PatientNotesPage {
 }
 
 export const api = {
-  /** 2026-09-26 audit M-P1: server-side revocation for every lock boundary
-   *  (sign-out button, 10-minute idle lock, 401 expiry latch, bfcache
-   *  restore). Since the 2026-09-26 remediation wave the server revokes
-   *  THIS bearer's jti (per-device sign-out — other sessions of the same
-   *  account stay live); a legacy jti-less bearer still falls back to the
-   *  account-wide epoch bump server-side. The default token TTL is 24h,
-   *  so without this call a bearer copied off a shared clinic machine
-   *  stayed valid long after "sign out".
-   *
-   *  Deliberately does NOT ride the session's AbortController (the same
-   *  contract as the web client's logout): the caller fires this
-   *  immediately before clearSession(), whose abort would cancel the very
-   *  revocation the request exists to perform. Every other hardening stays
-   *  — 15 s deadline, no ambient credentials, redirect refusal, response
-   *  origin recheck — and the request runs on the token captured at call
-   *  time. Callers MUST treat it as best-effort: a failure (offline
-   *  backend, already-dead token) is theirs to swallow, never to block the
-   *  local lockdown with. The 401 latch is intentionally not wired here —
-   *  logout is fired from inside lockDown, and re-entering the handler
-   *  from it would recurse into a second teardown mid-lockdown. */
+  /**
+   * Revoke the current bearer independently of the session AbortController so clearing local
+   * session state cannot cancel revocation.
+   */
   logout: async (): Promise<null> => {
     const activeSession = session;
     if (!activeSession) throw new ApiError(0, "not signed in");
@@ -913,10 +882,7 @@ export const api = {
             "Content-Type": "application/json",
             Authorization: `Bearer ${activeSession.token}`,
           },
-          // 2026-09-26 audit follow-up (portal N-2): the audit doc's
-          // keepalive requirement — a logout fired at sign-out must
-          // survive the tab being closed/navigated inside the fetch
-          // window (no body, so the 64 KiB keepalive cap is irrelevant).
+          // Keep the revocation request alive across tab closure or navigation.
           keepalive: true,
         },
         activeSession.baseUrl,
@@ -958,7 +924,7 @@ export const api = {
     wrap_key_blob: string;
     notes_keyring_blob: string;
   }) => request<null>("PUT", "/therapist/password", payload),
-  /** The newest 100 of this therapist's own audited actions (B-4). */
+  /** The newest 100 of this therapist's own audited actions. */
   accessLog: () =>
     request<AccessLogRow[]>("GET", "/therapist/access-log?limit=100"),
   patientsPage: async (
@@ -1074,23 +1040,14 @@ export const api = {
     if (summary === null || typeof summary !== "object") {
       throw new ApiError(0, "server returned an invalid insights summary");
     }
-    // 2026-09-26 audit L: surface the echoed generation as a validated
-    // integer — PatientView compares it against the seq embedded in the
-    // decrypted blob (rollback-replay detection).
+    // Surface the echoed generation as a validated integer — PatientView compares it against the
+    // seq embedded in the decrypted blob (rollback-replay detection).
     return {
       ...summary,
       state_seq: validatedStateSeq(summary.state_seq, "insights"),
     };
   },
-  /** 2026-09-26 audit L: the measures traversal now runs the IDENTICAL
-   *  snapshot-revision contract as entries and notes (backend
-   *  read_patient_measures, ported A-3): byte-bounded pages opt in via
-   *  `page_bytes`, continuation comes from the validated X-Next-Offset
-   *  header, and every page after the first carries the pinned
-   *  `expected_revision` — a concurrent patient create answers 409
-   *  collection_changed instead of letting offset paging over the DESC
-   *  list duplicate or silently drop rows. The legacy limit/offset-only
-   *  shape (and the caller-side id-dedupe heuristic it forced) is gone. */
+  /** Traverse bounded pages with a fixed measures revision so one result cannot mix snapshots. */
   patientMeasures: async (
     userId: string,
     params: { offset?: number; expectedRevision?: string } = {},
@@ -1135,9 +1092,10 @@ export const api = {
       ),
     };
   },
-  /** Fetch one kept voice recording for playback (VOICE_PLAN 2026-09-29).
-   *  The consent must carry share_voice; the server audit-logs every
-   *  access. Returns the encrypted blob — decryption stays client-side. */
+  /**
+   * Fetch one kept voice recording for playback. The consent must carry share_voice; the server
+   * audit-logs every access. Returns the encrypted blob — decryption stays client-side.
+   */
   patientAudio: (
     userId: string,
     attachmentId: string,
@@ -1261,16 +1219,16 @@ export const api = {
       "GET",
       `/therapist/notes/${encodeURIComponent(noteId)}/revisions`,
     ),
-  /** Deep-audit 2026-09-28 HIGH fix: the backend made base_version
-   * REQUIRED on PATCH (2026-09-26 audit item 15 — fail-closed optimistic
-   * concurrency for clinical notes); sending {blob} alone 400'd every
-   * note edit. baseVersion is the version of the note this edit was
-   * based on (Note.version); the server answers 409 version_conflict
-   * when a colleague's edit landed first. */
-  /** 2026-10-01 audit C3: one-time batch re-seal of legacy note blobs
-   *  (and their revision history) under the v2 identity key, during a
-   *  password change while both keys are available. Verifier-gated like
-   *  every credential move; all-or-nothing per request. */
+  /**
+   * The backend made base_version REQUIRED on PATCH; sending {blob} alone 400'd every note edit.
+   * baseVersion is the version of the note this edit was based on (Note.version); the server
+   * answers 409 version_conflict when a colleague's edit landed first.
+   */
+  /**
+   * one-time batch re-seal of legacy note blobs (and their revision history) under the v2 identity
+   * key, during a password change while both keys are available. Verifier-gated like every
+   * credential move; all-or-nothing per request.
+   */
   rekeyNotes: (
     verifierB64: string,
     items: Array<{
@@ -1313,16 +1271,15 @@ export const api = {
       "POST",
       "/therapist/pairing-codes",
     ),
-  /** The therapist-side SAS read (2026-09-26): the patient reads their
-   *  verification code (and their account id) back after entering this
-   *  session's pairing code; entering that id here pulls the SAS the
-   *  SERVER derived for the same (code, wrap key, patient) triple, so the
-   *  two humans can compare by voice before the grant is confirmed. The
-   *  code rides the X-Pairing-Code HEADER (never the URL — a live
-   *  single-use credential must not sit on request lines that generic
-   *  proxies and logs capture); the account id rides the query string (an
-   *  opaque random id the patient reads aloud). Unknown/expired/consumed
-   *  codes answer the flat 404 — indistinguishable by design. */
+  /**
+   * The therapist-side SAS read: the patient reads their verification code (and their account id)
+   * back after entering this session's pairing code; entering that id here pulls the SAS the SERVER
+   * derived for the same (code, wrap key, patient) triple, so the two humans can compare by voice
+   * before the grant is confirmed. The code rides the X-Pairing-Code HEADER (never the URL — a live
+   * single-use credential must not sit on request lines that generic proxies and logs capture); the
+   * account id rides the query string (an opaque random id the patient reads aloud).
+   * Unknown/expired/consumed codes answer the flat 404 — indistinguishable by design.
+   */
   pairingSas: (patientUserId: string, pairingCode: string) =>
     request<TherapistPairingSas>(
       "GET",
@@ -1330,14 +1287,14 @@ export const api = {
       undefined,
       { "X-Pairing-Code": pairingCode },
     ),
-  /** Audit NEW-3 / F.4 (2026-09-22): PUT /account/credential — rotate the
-   *  LOGIN credential (backend schemas.CredentialRotateRequest). Verifier-
-   *  gated on the CURRENT password's derived verifier, so a stolen bearer
-   *  cannot swap the credential and lock the real user out; new_salt and
-   *  new_verifier carry the register payload's shapes (16 and 32 raw
-   *  bytes, base64). The server bumps the token epoch on success, so every
-   *  bearer — this session's included — dies with the 204: the caller must
-   *  sign the user out immediately after and say why. */
+  /**
+   * PUT /account/credential — rotate the LOGIN credential (backend
+   * schemas.CredentialRotateRequest). Verifier- gated on the CURRENT password's derived verifier,
+   * so a stolen bearer cannot swap the credential and lock the real user out; new_salt and
+   * new_verifier carry the register payload's shapes (16 and 32 raw bytes, base64). The server
+   * bumps the token epoch on success, so every bearer — this session's included — dies with the
+   * 204: the caller must sign the user out immediately after and say why.
+   */
   rotateCredential: (
     verifierB64: string,
     newSaltB64: string,
@@ -1348,15 +1305,15 @@ export const api = {
       new_salt: newSaltB64,
       new_verifier: newVerifierB64,
     }),
-  /** Audit NEW-3 / F.4 (2026-09-22): PUT /therapist/wrap-key — re-publish
-   *  the sharing keypair (backend schemas.WrapKeyRotateRequest). The proof
-   *  of password knowledge rides the X-Account-Verifier header (the body
-   *  stays the register payload's {wrap_pub_key, wrap_key_blob} shape).
-   *  Three callers: the password change re-seals the SAME private key
-   *  under the new password-derived KEK (ordering contract: this FIRST,
-   *  while both passwords are derivable, THEN rotateCredential), the
-   *  recovery form undoes that window, and the compromise rotation
-   *  publishes a genuinely fresh keypair. */
+  /**
+   * PUT /therapist/wrap-key — re-publish the sharing keypair (backend
+   * schemas.WrapKeyRotateRequest). The proof of password knowledge rides the X-Account-Verifier
+   * header (the body stays the register payload's {wrap_pub_key, wrap_key_blob} shape). Three
+   * callers: the password change re-seals the SAME private key under the new password-derived KEK
+   * (ordering contract: this FIRST, while both passwords are derivable, THEN rotateCredential), the
+   * recovery form undoes that window, and the compromise rotation publishes a genuinely fresh
+   * keypair.
+   */
   rotateWrapKey: (
     verifierB64: string,
     wrapPubKeyB64: string,
@@ -1387,10 +1344,11 @@ export const api = {
       "/account/totp/setup",
       { verifier: verifierB64 },
     ),
-  /** S-3 (pentest 2026-09-26): enable now answers 200 with the one-time
-   *  recovery-code set — the ONLY time these codes exist in the clear.
-   *  Each is a single-use 10-char code redeemable at sign-in in place of
-   *  the 6-digit authenticator code. */
+  /**
+   * Enable now answers 200 with the one-time recovery-code set — the ONLY time these codes exist in
+   * the clear. Each is a single-use 10-char code redeemable at sign-in in place of the 6-digit
+   * authenticator code.
+   */
   totpEnable: (verifierB64: string, code: string) =>
     request<{ backup_codes: string[]; session: TokenResponse }>("POST", "/account/totp/enable", {
       verifier: verifierB64,

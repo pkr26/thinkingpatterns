@@ -249,7 +249,7 @@ async def test_local_inventory_scans_tree_once_per_cursor_cycle(tmp_path, monkey
 
 
 async def test_sqlite_indexes_close_every_connection_without_resource_warnings(tmp_path):
-    """RVI-071: both derived SQLite indexes own and close every handle."""
+    """Close all database handles for both derived SQLite indexes."""
     journal = tmp_path / "resource-audit.journal"
     owner = "c" * 32
     at = datetime(2026, 1, 2, tzinfo=timezone.utc)

@@ -1,21 +1,4 @@
 import { runTestControl } from "./helpers/testControl";
-/**
- * Security pins from the 2026-09-20 remediation wave (fourth-pass
- * fixes; originally test file auditFixes2026b.test.ts).
- *
- *   M-1  — stateSeqGuard fails closed once a high-water mark exists; the
- *          in-memory mirror survives storage tampering and self-heals it.
- *   M-2  — entry content-version AAD (v2 binding, v1 fallback) and the
- *          per-entry high-water store (rollback detection, delete-forget,
- *          rotation rebind).
- *   M-3  — the first-origin pin: login warns when the selected server
- *          differs from the pinned origin; setSession refuses non-server
- *          account ids.
- *   H-1  — rotatePassword orchestration against a mocked server.
- *   F-4  — rotation failure paths self-clean (audit round 2, 2026-09-21):
- *          a credential- or relogin-stage failure after the server rekeyed
- *          still locks the vault and drops the biometric wrap.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = new Map<string, string>();
@@ -32,7 +15,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
-// --- shared mocks for the rotation flow -------------------------------------
+// shared mocks for the rotation flow
 
 const apiState = {
   baseUrl: "https://real.example.test",
@@ -41,8 +24,10 @@ const apiState = {
   rekeyResult: { entries: 2, insights: 2, measures: 1 },
   consentsRewrapped: undefined as number | undefined,
   failAt: null as null | "rekey" | "credential" | "relogin" | "verify",
-  /** Audit 2026-09-28: make rotateCredential answer 409 key_scheme_conflict
-   *  (the account upgraded to the v2 envelope from another device). */
+  /**
+   * Make rotateCredential answer 409 key_scheme_conflict (the account upgraded to the v2 envelope
+   * from another device).
+   */
   credentialConflict: false,
 };
 
@@ -68,10 +53,8 @@ vi.mock("../src/api/client", async (importOriginal) => {
       getCachedSalt: async () => apiState.cachedSalt,
       saltFor: async () => ({ salt: apiState.cachedSalt }),
       cacheSalt: vi.fn(async () => {}),
-      // v2 key-scheme routing (2026-09-26): default v1 so the H-1 pins below
-      // keep exercising the resumable rekey ladder; the v2 branch (O(1)
-      // rewrap via PUT /account/password) has its own suite in
-      // tests/rotationV2.test.ts.
+      // Default to v1 for the resumable rekey tests. The v2 cases specify their envelope
+      // explicitly.
       keyEnvelope: async () => ({ key_scheme: "v1", salt: apiState.cachedSalt, kdf_params: null, wrapped_data_key: null }),
       openProcessingSession: async (key: string) => ({ session_token: `tok-${key.slice(0, 6)}` }),
       rekeyStoredData: vi.fn(async (_old, _next, _proof, body) => {
@@ -100,9 +83,8 @@ vi.mock("../src/api/client", async (importOriginal) => {
       },
       listEntriesPage: vi.fn(async () => ({ entries: [], nextOffset: null, revision: null })),
       listMeasuresPage: vi.fn(async () => []),
-      // independent audit 2026-09-27 (P2): the rotation's offline-queue drain
-      // uploads through this seam (default success; per-test overrides make
-      // the drain fail to pin the abort).
+      // The rotation's offline-queue drain uploads through this seam (default success; per-test
+      // overrides make the drain fail to pin the abort).
       createQueuedEntry: vi.fn(async () => ({})),
       getEntry: async () => {
         throw new ApiError(404, "entry not found", "not_found");
@@ -120,10 +102,9 @@ vi.mock("../src/reauth", () => ({
       : { ok: false as const, reason: "wrong-password" as const },
 }));
 
-// 2026-09-26 audit H-2: controllable derivation seam. The default delegates
-// to the REAL deriveKeysAsync (every other rotation test runs the real
-// PBKDF2 path); the typed-catch test rejects once to prove a local throw
-// before the server flow becomes {ok:false} instead of an escaped rejection.
+// Controllable derivation seam. The default delegates to the REAL deriveKeysAsync (every other
+// rotation test runs the real PBKDF2 path); the typed-catch test rejects once to prove a local
+// throw before the server flow becomes {ok:false} instead of an escaped rejection.
 const deriveKeysAsync = vi.hoisted(() => vi.fn());
 vi.mock("../src/crypto/journalCrypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/crypto/journalCrypto")>();
@@ -133,12 +114,11 @@ vi.mock("../src/crypto/journalCrypto", async (importOriginal) => {
 });
 
 import { checkAnalysisGeneration, FRESHNESS_ERROR, forgetAnalysisGeneration } from "../src/stateSeqGuard";
-// 2026-09-26 audit LOW: the state-seq mark persists through the sealed
-// secureStore lane now — assertions about the stored copy round-trip
-// through the same facade the guard uses.
+// The state-seq mark persists through the sealed secureStore lane now — assertions about the stored
+// copy round-trip through the same facade the guard uses.
 import { secureStore } from "../src/secureStore";
-// M-3/L-7 client-shape tests live in tests/client.rotation.test.ts against
-// the REAL client module (this file mocks it for the rotation flow).
+// Use the real client in client.rotation.test.ts for session binding. This suite mocks the API to
+// exercise rotation.
 import {
   forgetAllEntryVersions,
   knownEntryVersion,
@@ -175,16 +155,14 @@ beforeEach(async () => {
   apiState.consentsRewrapped = undefined;
   keychainMock.__reset();
   vault.lock();
-  // independent audit 2026-09-27 (P2): the queue-drain seam resets to
-  // success like every other server spy.
+  // The queue-drain seam resets to success like every other server spy.
   vi.mocked(api.createQueuedEntry).mockReset();
   vi.mocked(api.createQueuedEntry).mockImplementation(async () => ({}));
-  // H-2 seam: clear call history/queued rejections, keep the delegating
-  // default implementation.
+  // Clear call history/queued rejections, keep the delegating default implementation.
   deriveKeysAsync.mockClear();
 });
 
-// --- M-1: rollback guard -----------------------------------------------------
+// Rollback guard
 
 describe("stateSeqGuard fail-closed (M-1)", () => {
   it("passes absent values only while NO high-water mark exists", async () => {
@@ -204,10 +182,7 @@ describe("stateSeqGuard fail-closed (M-1)", () => {
     store.delete("mindpattern.stateSeq.m1b");
     // ...but the mirror remembers: a both-copies rollback still throws.
     await expect(checkAnalysisGeneration("m1b", 4, 4)).rejects.toThrow(FRESHNESS_ERROR);
-    // And the persisted copy was rewritten (self-heal), so the defense
-    // survives a process restart too. 2026-09-26: the rewrite is sealed
-    // (secureStore envelope, GCM-verified under the Keychain-held key) —
-    // read it back through the same facade, never the raw slot.
+    // Verify that the repaired, encrypted marker also survives a process restart.
     expect(await secureStore.getItem("mindpattern.stateSeq.m1b")).toBe("9");
   });
 
@@ -216,7 +191,7 @@ describe("stateSeqGuard fail-closed (M-1)", () => {
   });
 });
 
-// --- M-2: entry version binding + high-water store ---------------------------
+// Entry version binding + high-water store
 
 describe("entry content-version binding (M-2)", () => {
   it("encrypts under the v2 AAD and decrypts through the ladder (v2 first, v1 fallback)", () => {
@@ -231,14 +206,8 @@ describe("entry content-version binding (M-2)", () => {
     expect(() => decryptEntry({ dataKey: DATA_KEY }, USER, "e-1", v2blob, 3)).toThrow();
   });
 
-  // Audit 2026-09-28 (MEDIUM): the 2026-09-26 M-M1 gating (legacy fallback
-  // for declared version 1 ONLY) failed closed on rows the SERVER itself
-  // legally produces — entries.py bumps content_version when a legacy
-  // client edits while keeping the legacy blob bytes, so those rows
-  // vanished from the app as TamperError. The mobile ladder now mirrors
-  // the server's crypto.entry_aad_candidates (v2 then v1 for ANY version).
-  // A stale-blob-with-fresh-echo replay is still caught by the high-water
-  // marks pinned below — that is where the rollback protection lives.
+  // Legacy clients may update an entry under the old binding while the server advances its version.
+  // Preserve that read path and detect stale versions with the high-water mark.
   it("a legacy-bound blob decrypts at ANY declared version (server-legitimate rows, audit 2026-09-28)", () => {
     const legacyBlob = encryptEntry({ dataKey: DATA_KEY }, USER, "e-stale", "stale text", "2026-09-19", null).blobB64;
     expect(decryptEntry({ dataKey: DATA_KEY }, USER, "e-stale", legacyBlob, 1).text).toBe("stale text");
@@ -297,7 +266,7 @@ describe("entry content-version binding (M-2)", () => {
   });
 });
 
-// --- H-1: rotation orchestration ----------------------------------------------
+// Rotation orchestration
 
 describe("rotatePassword (H-1/M-3)", () => {
   beforeEach(() => unlockRotationOwner());
@@ -440,11 +409,10 @@ describe("rotatePassword (H-1/M-3)", () => {
     expect(api.rotateCredential).not.toHaveBeenCalled();
   });
 
-  // 2026-09-26 audit H-2: the flow used to draw its fresh salt from
-  // globalThis.crypto.getRandomValues — React Native ships no Web Crypto
-  // global, so the call crashed on device. The rotation must run end-to-end
-  // with that global deleted, proving the engine seam (quick-crypto on
-  // device / node:crypto here) is the only entropy source.
+  // The flow used to draw its fresh salt from globalThis.crypto.getRandomValues — React Native
+  // ships no Web Crypto global, so the call crashed on device. The rotation must run end-to-end
+  // with that global deleted, proving the engine seam (quick-crypto on device / node:crypto here)
+  // is the only entropy source.
   it("rotates successfully when globalThis.crypto does not exist (no Web Crypto dependency)", async () => {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
     const hadGlobalCrypto = descriptor !== undefined;
@@ -467,9 +435,8 @@ describe("rotatePassword (H-1/M-3)", () => {
     }
   });
 
-  // H-2: an unexpected LOCAL throw (derivation/seam failure) must surface as
-  // a typed outcome, never an escaped rejection — the old code called
-  // freshSalt() outside the try block entirely.
+  // An unexpected LOCAL throw (derivation/seam failure) must surface as a typed outcome, never an
+  // escaped rejection — the old code called freshSalt() outside the try block entirely.
   it("maps an unexpected pre-flow throw to a typed outcome instead of escaping", async () => {
     deriveKeysAsync.mockRejectedValueOnce(new Error("boom"));
     await expect(
@@ -483,7 +450,7 @@ describe("rotatePassword (H-1/M-3)", () => {
   });
 });
 
-// --- Audit round 2 (2026-09-21) F-4: failure paths must self-clean -----------
+// Failure paths must self-clean
 
 describe("rotatePassword failure-path cleanup (audit round 2, 2026-09-21, F-4)", () => {
   // Constraint under test: stages 5/6 fail only AFTER the server rekeyed the
@@ -529,12 +496,7 @@ describe("rotatePassword failure-path cleanup (audit round 2, 2026-09-21, F-4)",
     expect(await hasBiometricUnlock(USER)).toBe(false);
   });
 
-  // Audit 2026-09-28 (MEDIUM): the key_scheme_conflict branch used to
-  // return WITHOUT the lock + biometric-wrap drop, on the strength of a
-  // comment claiming "NOTHING moved yet" — false: stage 3's
-  // api.rekeyStoredData had already committed the rekey, so the vault's
-  // OLD data key was dead for every stored blob exactly as in the generic
-  // branch above. Same F-4 self-clean, same observable contract.
+  // A scheme conflict also retires stale vault and biometric material.
   it("a key_scheme_conflict credential failure also locks the vault and drops the wrap (audit 2026-09-28)", async () => {
     await unlockWithWrap();
     apiState.credentialConflict = true; // rotateCredential rejects (409 key_scheme_conflict)
@@ -556,12 +518,11 @@ describe("rotatePassword failure-path cleanup (audit round 2, 2026-09-21, F-4)",
   });
 });
 
-// --- rotation × offline queue (independent audit 2026-09-27, P2) ---------------
+// Rotation × offline queue
 //
-// The v1 ladder's queue discipline, parity with the web fix: drain FIRST
-// (abort honestly if anything cannot leave), rewrap whatever is still held
-// locally AFTER the server rotation (rejected entries + racing writes), and
-// never let a rewrap failure unwind a completed rotation.
+// The v1 ladder's queue discipline, parity with the web fix: drain FIRST (abort honestly if
+// anything cannot leave), rewrap whatever is still held locally AFTER the server rotation (rejected
+// entries + racing writes), and never let a rewrap failure unwind a completed rotation.
 describe("rotatePassword × offline queue (P2, 2026-09-27)", () => {
   beforeEach(() => unlockRotationOwner());
   const OLD_PASSWORD = "correct old password";

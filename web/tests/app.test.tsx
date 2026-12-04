@@ -1,6 +1,7 @@
-/** App state machine (P3): booting → login → onboarding → home, sign-out,
- *  privacy, the epoch-death funnel, and the crisis overlay from every
- *  state. Sign-in drives REAL crypto against fetch stubs. */
+/**
+ * App state machine: booting → login → onboarding → home, sign-out, privacy, the epoch-death
+ * funnel, and the crisis overlay from every state. Sign-in drives REAL crypto against fetch stubs.
+ */
 import { act } from "react";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,8 +100,8 @@ describe("App", () => {
     await flush();
     expect(textOf(root)).toContain("Today's entry");
 
-    // Sign out (W-6): every mindpattern.* localStorage flag goes with the
-    // session — a shared browser keeps no trace an account used it.
+    // Sign out: every mindpattern.* localStorage flag goes with the session — a shared browser
+    // keeps no trace an account used it.
     await press(root, "More");
     await press(root, "Sign out (this device)");
     await flush();
@@ -241,11 +242,7 @@ describe("App", () => {
     expect(textOf(root)).toContain("Sign in");
   });
 
-  // Audit 2026-09-25: sessionActive had drifted to miss the later-phase
-  // views — the idle lock (and bfcache guard) was disarmed exactly where
-  // decrypted data and exports live. Every in-app view must lock.
-  // (2026-09-27: the safety-plan view joins the loop — it renders
-  // decrypted plan text, so it must lock like the rest.)
+  // Exercise idle and back-forward-cache locks on every authenticated view.
   for (const navLabel of ["Measures", "Safety plan", "Share", "Settings"]) {
     it(`the idle lock stays armed on the ${navLabel} view`, async () => {
       authStubs();

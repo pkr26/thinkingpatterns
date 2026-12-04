@@ -1,19 +1,6 @@
 /**
- * Cross-tab session lockdown (audit 2026-09-28, M-4).
- *
- * A v1 password rotation rekeys the SERVER corpus but could not see
- * another signed-in tab: that tab still held the OLD data key and a valid
- * bearer, and its direct online save (or its own reconnect flush)
- * uploaded old-key-sealed blobs to an already-rekeyed corpus — rows the
- * server has no possession check to refuse, permanently undecryptable.
- * The rotation therefore BROADCASTS a lockdown before its first server
- * step, and every live tab of this origin funnels the message into the
- * same lockDown the idle/hidden-tab locks use (clearSession + vault.lock
- * + queue fence — the ciphertext itself stays parked, D-9).
- *
- * BroadcastChannel when the browser has it. Browsers without it (the same
- * old-Safari population as the Web Locks fallback) keep the per-tab
- * drain protection only — disclosed here rather than silently claimed.
+ * Broadcast lock events to the account’s other tabs and leave queued ciphertext available for its
+ * owner.
  */
 const CHANNEL_NAME = "mindpattern-session-lockdown";
 // BroadcastChannel excludes the sending CHANNEL OBJECT, not its whole page.

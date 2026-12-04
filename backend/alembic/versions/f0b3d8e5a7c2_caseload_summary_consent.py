@@ -1,12 +1,5 @@
-"""Add the encrypted caseload-summary columns to consents (2026-09-19).
-
-At every patient recompute the server writes a small per-consent summary
-(pattern count, sensitive-card presence, newest first-seen) wrapped to the
-therapist's public key — same ECIES construction as the data-key wrap,
-AAD context "caseload-summary". The portal decrypts N small blobs instead
-of N full insight blobs when triaging, and a sensitive card becomes
-discoverable without opening every chart. All three columns are nullable:
-absent until the patient's first post-grant recompute, cleared on revoke.
+"""Store encrypted caseload summaries on consent records. Each summary is wrapped for the
+receiving therapist.
 
 Revision ID: f0b3d8e5a7c2
 Revises: a3f8d1e6c942

@@ -1,11 +1,10 @@
-/** The v2 key envelope (2026-09-26 crypto-architecture wave): the shared
- *  cross-platform vectors in shared/vectors.json `envelope_vectors` pin the
- *  wrap/unwrap construction byte-for-byte (KEK derivation, canonical AAD,
- *  the 60-byte wire format) — including BOTH tamper negatives, which must
- *  raise TamperError and never a wrong key. The entry-aad-v2 pair pins the
- *  other half of the contract: a v2 account's data key still opens the
- *  shared entry corpus unchanged (the scheme changes where the key LIVES,
- *  not what it encrypts). */
+/**
+ * The v2 key envelope: the shared cross-platform vectors in shared/vectors.json `envelope_vectors`
+ * pin the wrap/unwrap construction byte-for-byte (KEK derivation, canonical AAD, the 60-byte wire
+ * format) — including BOTH tamper negatives, which must raise TamperError and never a wrong key.
+ * The entry-aad-v2 pair pins the other half of the contract: a v2 account's data key still opens
+ * the shared entry corpus unchanged (the scheme changes where the key LIVES, not what it encrypts).
+ */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -188,8 +187,7 @@ describe("kdf_params canonicalization (backend kdf.validate_kdf_params)", () => 
     expect(() => validateKdfParams(null)).toThrow("JSON object");
   });
 
-  // independent audit 2026-09-27 (P3): the backend caps argon2id
-  // iterations at 10_000_000 (kdf.py ARGON2_MAX_ITERATIONS) — the client
+  // The backend caps argon2id iterations at 10_000_000 (kdf.py ARGON2_MAX_ITERATIONS) — the client
   // only checked the floor, so validation did NOT mirror the server.
   it("argon2id iterations mirror the server on BOTH bounds (audit 2026-09-27)", () => {
     const shape = { algorithm: "argon2id", version: 1, memory_kib: 65536, parallelism: 1 } as const;

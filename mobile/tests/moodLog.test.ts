@@ -1,11 +1,4 @@
-/**
- * The device-local mood log that powers the baseline-phase trend view.
- * Invariants: per-account isolation (by key AND by AAD), upsert-by-date,
- * clamped values, bounded history, streak grace — and, since the privacy
- * audit: the stored bytes are ENCRYPTED under the data key, a tampered or
- * wrong-key blob degrades to empty, and the legacy plaintext format
- * migrates transparently.
- */
+/** Verify account isolation and encrypted storage for the mood history used in the local trend. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 
@@ -78,8 +71,8 @@ describe("moodLog", () => {
     expect(all.map((m) => m.value)).toEqual([0.3, -0.2]);
   });
 
-  // M5: a read-only user (the Insights baseline view) must not keep a
-  // plaintext mood log on disk forever — the read itself migrates it.
+  // A read-only user (the Insights baseline view) must not keep a plaintext mood log on disk
+  // forever — the read itself migrates it.
   it("read-through migration: a successful READ already re-stores encrypted bytes (M5)", async () => {
     await storage.setItem(
       "mindpattern.moodlog.u1",
@@ -194,13 +187,11 @@ describe("moodLog", () => {
 });
 
 describe("localDateISO", () => {
-  // M9: entry dates and mood-log days must be the DEVICE-LOCAL calendar day;
-  // toISOString().slice(0,10) is the UTC day and is wrong in the evening for
-  // every non-UTC timezone.
+  // Entry dates and mood-log days must be the DEVICE-LOCAL calendar day; toISOString().slice(0,10)
+  // is the UTC day and is wrong in the evening for every non-UTC timezone.
   //
-  // Derive the expected day from getTimezoneOffset(), which uses the same
-  // ambient timezone as Date. This works in both Vitest worker pools, as
-  // worker threads ignore changes to process.env.TZ.
+  // Derive the expected day from getTimezoneOffset(), which uses the same ambient timezone as Date.
+  // This works in both Vitest worker pools, as worker threads ignore changes to process.env.TZ.
   const localDay = (d: Date): string =>
     new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 

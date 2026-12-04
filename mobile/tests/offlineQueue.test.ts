@@ -5,9 +5,9 @@ import storage from "./helpers/storageMock";
 let baseUrl = "https://one.example.test";
 
 vi.mock("../src/api/client", async (importOriginal) => {
-  // canonicalOrigin is the REAL shared helper (H-1): the queue's scoping
-  // and the send-point origin pin must never drift apart, so the mock keeps
-  // the production implementation while stubbing the network surface.
+  // canonicalOrigin is the REAL shared helper: the queue's scoping and the send-point origin pin
+  // must never drift apart, so the mock keeps the production implementation while stubbing the
+  // network surface.
   const { canonicalOrigin } = await importOriginal<typeof import("../src/api/client")>();
   class ApiError extends Error {
     constructor(public status: number, message: string, public code?: string, public retryAfterMs?: number) {
@@ -28,8 +28,8 @@ vi.mock("../src/api/client", async (importOriginal) => {
       createEntry: vi.fn(async () => ({})),
       createQueuedEntry: vi.fn(async () => ({})),
       getUserId: vi.fn(async () => "alice"),
-      // M-5 (2026-09-20): the 409-verification primitive. Default 404 —
-      // an unverified 409 parks the item (per-test overrides flip it).
+      // The 409-verification primitive. Default 404 — an unverified 409 parks the item (per-test
+      // overrides flip it).
       getEntry: vi.fn(async () => {
         throw new ApiError(404, "entry not found", "not_found");
       }),
@@ -156,10 +156,9 @@ describe("offline queue scope", () => {
     vi.mocked(api.createQueuedEntry).mockRejectedValue(new ApiError(401, "expired"));
 
     await expect(flushQueue("alice")).rejects.toBeInstanceOf(SessionExpiredError);
-    // M-14: nothing is parked in the rejected store anymore — after a
-    // re-login the next flush (e.g. flushQueueOnReconnect) sees a NON-empty
-    // queue and uploads automatically, instead of requiring the manual
-    // Settings "Recover" button.
+    // Nothing is parked in the rejected store anymore — after a re-login the next flush (e.g.
+    // flushQueueOnReconnect) sees a NON-empty queue and uploads automatically, instead of requiring
+    // the manual Settings "Recover" button.
     expect(await rejectedEntries("alice")).toEqual([]);
     expect(await queueLength("alice")).toBe(2);
     expect(await queueLength("bob")).toBe(1);
@@ -531,8 +530,7 @@ describe("flush retry semantics (restored 2026-09-18)", () => {
   it("drops the item on a VERIFIED 409 duplicate (single-entry GET proves the row exists)", async () => {
     await enqueue(entry("alice", "a-dup"));
     vi.mocked(api.createQueuedEntry).mockRejectedValueOnce(new ApiError(409, "already exists"));
-    // M-5 (2026-09-20): the 409 is only believed once the idempotency GET
-    // confirms the server really holds the row.
+    // The 409 is only believed once the idempotency GET confirms the server really holds the row.
     vi.mocked(api.getEntry).mockResolvedValueOnce({ id: "x", client_entry_id: "a-dup", blob: "b", entry_date: "2026-09-20", received_at: "2026-09-20T00:00:00Z", content_version: 1 } as never);
 
     expect(await flushQueue("alice")).toBe(0);
@@ -677,8 +675,7 @@ describe("mutation hardening (2026-09-18)", () => {
       { userId: 7, clientEntryId: "x", blobB64: "y", entryDate: "2026-09-01" },
       { clientEntryId: "no-user" },
       { userId: "alice" },
-      // Wrong-typed fields ON a scope-matching entry: each must be dropped
-      // on its own, or the per-field validation has a mutant-shaped hole.
+      // Use a matching scope to isolate validation of the individual fields.
       { userId: "alice", clientEntryId: 7, blobB64: "y", entryDate: "2026-09-01" },
       { userId: "alice", clientEntryId: "c", blobB64: false, entryDate: "2026-09-01" },
       { userId: "alice", clientEntryId: "d", blobB64: "y", entryDate: {} },
@@ -880,8 +877,8 @@ describe("mutation hardening (2026-09-18)", () => {
     vi.mocked(api.createQueuedEntry).mockRejectedValue(new ApiError(401, "expired"));
 
     await expect(flushQueue("alice")).rejects.toMatchObject({ name: "SessionExpiredError" });
-    // M-14: session expiry neither merges into nor drains the rejected
-    // store — both stores keep exactly what they held before the 401.
+    // Session expiry neither merges into nor drains the rejected store — both stores keep exactly
+    // what they held before the 401.
     const rejected = (await stored(rejectedKey)).items.map((i: any) => i.clientEntryId);
     expect(rejected).toEqual(["a-earlier-reject"]);
     expect(await queueLength("alice")).toBe(2);
@@ -892,8 +889,7 @@ describe("mutation hardening (2026-09-18)", () => {
     const { abortInFlightFlush } = await import("../src/offlineQueue");
     const original = storage.setItem.bind(storage);
     const spy = vi.spyOn(storage, "setItem").mockImplementation(async (key: string, value: string) => {
-      // The long-notBefore queue write is the first setItem inside the 401
-      // commit under M-14 semantics (no rejected-store append anymore).
+      // Intercept the queue write that defers a 401 retry.
       abortInFlightFlush();
       return original(key, value);
     });
@@ -982,8 +978,7 @@ describe("mutation hardening (2026-09-18)", () => {
   });
 });
 
-// --- 2026-09-26 audit M-M2: the quarantine/rejected stores are bounded, and
-// the recovery catch can never wedge the scope --------------------------------
+// The quarantine/rejected stores are bounded, and the recovery catch can never wedge the scope
 
 describe("quarantine and rejected store bounds (M-M2, 2026-09-26)", () => {
   // Sibling keys are derived from the (existing) items key — the quarantine
@@ -1030,12 +1025,11 @@ describe("quarantine and rejected store bounds (M-M2, 2026-09-26)", () => {
     );
   });
 
-  // 2026-09-26 audit follow-up: when the NEWEST quarantine record alone
-  // exceeds MAX_QUEUE_BYTES, the drop-oldest loop used to keep shifting
-  // until the store was EMPTY — destroying the newest record and breaking
-  // the "keeps the NEWEST" preservation promise. The loop must stop at the
-  // last remaining record, keeping it even oversize (readItems' catch
-  // already tolerates an unreadable quarantine row without wedging).
+  // When the NEWEST quarantine record alone exceeds MAX_QUEUE_BYTES, the drop-oldest loop used to
+  // keep shifting until the store was EMPTY — destroying the newest record and breaking the "keeps
+  // the NEWEST" preservation promise. The loop must stop at the last remaining record, keeping it
+  // even oversize (readItems' catch already tolerates an unreadable quarantine row without
+  // wedging).
   it("never drops the LAST quarantine record even when it alone exceeds the byte cap", async () => {
     await enqueue(entry("alice", "a-oversize-newest"));
     const quarantineKey = await quarantineKeyOf();
@@ -1092,12 +1086,10 @@ describe("quarantine and rejected store bounds (M-M2, 2026-09-26)", () => {
     expect(ids).not.toContain("old-rej-0"); // the oldest dropped
   });
 
-  // 2026-09-26 audit follow-up: the rejected byte bound had the same hole
-  // as the quarantine one — a NEWEST rejection that alone exceeds
-  // MAX_QUEUE_BYTES emptied the store. Such an item cannot pass enqueue's
-  // own cap, but a restored/tampered queue row (never re-capped on read)
-  // can carry one into the flush, so the rejection path must honor the
-  // same keep-the-last promise.
+  // The rejected byte bound had the same hole as the quarantine one — a NEWEST rejection that alone
+  // exceeds MAX_QUEUE_BYTES emptied the store. Such an item cannot pass enqueue's own cap, but a
+  // restored/tampered queue row (never re-capped on read) can carry one into the flush, so the
+  // rejection path must honor the same keep-the-last promise.
   it("never drops the LAST rejected entry even when it alone exceeds the byte cap", async () => {
     await enqueue(entry("alice", "a-seed-for-keys"));
     const queueKey = await itemsKey();
@@ -1156,12 +1148,11 @@ describe("clearQueue mutual exclusion (2026-09-26 audit LOW)", () => {
   });
 });
 
-// --- rotation parity (independent audit 2026-09-27, P2) ------------------------
+// Rotation parity
 //
-// The v1 password rotation drains the queue BEFORE any server-side step and
-// re-seals whatever is still held locally (rejected entries, or items queued
-// by a racing write mid-rotation) old→new data key afterwards. These pin the
-// queue-side halves; the rotation orchestration is pinned in
+// The v1 password rotation drains the queue BEFORE any server-side step and re-seals whatever is
+// still held locally (rejected entries, or items queued by a racing write mid-rotation) old→new
+// data key afterwards. These pin the queue-side halves; the rotation orchestration is pinned in
 // tests/securityPins.test.ts.
 describe("drainPendingQueueForRotation + rewrapQueue", () => {
   const OLD_KEY = Buffer.alloc(32, 1);

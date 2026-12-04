@@ -1,37 +1,10 @@
-"""Spanish graded sentiment assets (2026-09-19).
-
-The engine's first non-English lexicon: graded valences on the same -4..+4
-scale as the English VADER-style base, plus the Spanish function-word/negator/
-intensifier/contrast/absolutist sets. Design rules:
-
-  * CURATED CONSERVATIVELY — ambiguous words (cognates whose meaning flips
-    between the languages, or sense-ambiguous Spanish words) are omitted
-    rather than guessed. A missed word delays a pattern; a wrong valence
-    fabricates one.
-  * Gender/number variants are listed explicitly (cansado/cansada/cansados/
-    cansadas) — the English morphological rules only approximate Spanish
-    plurals, and Spanish morphology deserves its own weight, not a hack.
-  * Merged into the engine with ENGLISH WINS on collision (see brain.py):
-    shared short words ("no", "sin" as negators) are unioned; graded
-    entries never silently override an English reading.
-  * Emoji are language-neutral and shared with the English engine.
-
-Curation grounding: standard Spanish affect vocabulary aligned to the
-VADER register (informal, first-person journal prose).
+"""Spanish graded sentiment vocabulary and grammatical word sets for journal analysis.
+Valences use the same -4 to +4 scale as the English lexicon.
 """
 
 from __future__ import annotations
 
-# Graded sentiment, -4..+4 (the engine's SENTIMENT_SCALE maps ±4 → ±1).
-#
-# CONSTRAINT (audit round 2, 2026-09-21, F-5): both consumers of this map
-# are PER-TOKEN lookups (the engine's `_word_valence` / topic eligibility
-# consult single tokens and their word forms), so a key must never contain
-# whitespace — a multi-word key can never match and is dead weight shipped
-# to the on-device port. Phrase-level readings belong to the negation /
-# intensifier window mechanisms, not to the key. A test pins this
-# invariant; "eterno es", "por eso" and "darme cuenta" were removed for
-# exactly this reason by the round-1 audit.
+# Scores use VADER's -4 to +4 range. Both lookup paths consume one token at a time.
 VADER_BASE_ES: dict[str, float] = {
     # --- positive: happiness/contentment ---
     "feliz": 2.8,
@@ -120,10 +93,8 @@ VADER_BASE_ES: dict[str, float] = {
     "amor": 3.2,
     "amo": 3.0,
     "amar": 2.8,
-    # 0.3, matching EN "want" exactly (2026-09-20 audit H-8): "quiero" is
-    # the highest-frequency Spanish verb and the old +2.2 read every
-    # ideation phrase built on it ("quiero morir", "me quiero morir") as
-    # strongly positive.
+    # Keep "quiero" close to neutral so it cannot outweigh the feeling the speaker
+    # describes.
     "quiero": 0.3,
     "querido": 2.2,
     "querida": 2.2,
@@ -240,13 +211,8 @@ VADER_BASE_ES: dict[str, float] = {
     "abatida": -2.6,
     "apagado": -2.2,
     "apagada": -2.2,
-    # 2026-09-28 deep audit: bare "solo"/"sola" REMOVED — "solo" is the
-    # RAE-preferred spelling of the ADVERB "only/just" ("solo fui al
-    # supermercado" scored -0.45 before this), and "sola" carries the same
-    # ambiguity ("una sola vez"). Both are simultaneously classified as
-    # function words in LANGUAGE_FUNCTION_WORDS_ES. The module's curation
-    # contract is "ambiguous words are omitted rather than guessed"; the
-    # unambiguous loneliness family below still carries the signal.
+    # Omit ambiguous standalone uses of "solo" and "sola". They need context to indicate
+    # loneliness.
     "soledad": -2.8,
     "solitario": -2.4,
     "solitaria": -2.4,
@@ -314,14 +280,6 @@ VADER_BASE_ES: dict[str, float] = {
     "frustrada": -2.6,
     "frustración": -2.6,
     "frustracion": -2.6,
-    # --- negative: death/self-harm ideation vocabulary (2026-09-20 audit
-    # H-8: the class was absent — "pienso en el suicidio" scored 0.0 and
-    # "quiero morir" scored POSITIVE via the old high "quiero" valence).
-    # Values anchor to the English engine's own anchors (suicidal -3.8,
-    # die/death -2.9, cut -1.1, disappear -0.9) so ES/EN ideation text
-    # lands in the same band. "vivir" is deliberately POSITIVE: it is the
-    # thing negators flip ("no quiero vivir" → mildly negative), which is
-    # how the English engine reads "live".
     "suicidio": -3.8,
     "suicidios": -3.6,
     "suicida": -3.2,
@@ -406,11 +364,7 @@ VADER_BASE_ES: dict[str, float] = {
     "cabreada": -2.6,
     "harto": -2.6,
     "harta": -2.6,
-    # 2026-09-26 audit M-B4: fold-invariance — token lookups run on
-    # diacritic-FOLDED text, so "hartó" always resolves through the folded
-    # twin "harto" below the fold. The accented twin's stale -2.4
-    # contradicted the folded canonical -2.6; aligned (the folded spelling
-    # is what scoring actually hits).
+    # Use the same score as the diacritic-folded spelling used during lookup.
     "hartó": -2.6,
     "hartar": -2.2,
     "disgustado": -2.2,
@@ -519,9 +473,7 @@ VADER_BASE_ES: dict[str, float] = {
     "perder": -1.8,
     "perdido": -2.0,
     "perdida": -2.0,
-    # 2026-09-26 audit M-B4: aligned to the folded twin "perdida" (-2.0)
-    # — the accented spelling's -2.4 was unreachable post-fold and
-    # contradicted the canonical folded value lookups actually hit.
+    # Use the same score as the diacritic-folded spelling used during lookup.
     "pérdida": -2.0,
     "fallo": -2.0,
     "fallé": -2.2,
@@ -564,9 +516,7 @@ NEGATORS_ES: frozenset[str] = frozenset(
     }
 )
 
-# Spanish intensifiers (scale the next sentiment word). Same per-token
-# constraint as VADER_BASE_ES above: the walk consults the PREVIOUS TOKEN,
-# so keys containing whitespace can never match (F-5).
+# Intensifiers scale the next sentiment word, so each key must be a single token.
 INTENSIFIERS_ES: dict[str, float] = {
     "muy": 1.4,
     "tan": 1.2,
@@ -589,11 +539,6 @@ INTENSIFIERS_ES: dict[str, float] = {
     "algo": 0.75,
     "ligeramente": 0.75,
     "medio": 0.8,
-    # 2026-09-26 audit M-B4: "medía" REMOVED — dead key. Tokenization folds
-    # it to "media", which was never a key, so it could not match anything;
-    # the intended intensifier is "medio" (already present above), and
-    # adding a graded "media" would collide with the noun/verb readings
-    # (media = "sock"/"I measure", not "half"). Dropped, not renamed.
 }
 
 # Contrast words ("pero" re-weighting, the English BUT_WORDS mechanism).
@@ -634,10 +579,6 @@ SENSE_WORDS_ES: frozenset[str] = frozenset(
     {
         # causal
         "porque",
-        # 2026-09-26 audit M-B4: "razón" was a dead accented key — tokens
-        # are diacritic-folded before every lookup, so it never matched;
-        # the folded spelling "razon" now carries the entry ("razones" is
-        # already fold-invariant).
         "razon",
         "razones",
         "causa",
@@ -689,9 +630,6 @@ SENSE_WORDS_ES: frozenset[str] = frozenset(
         "reflexioné",
         "reflexione",
         "entero",
-        # 2026-09-26 audit M-B4: "memoricé" was a dead accented key (the
-        # folded spelling never existed); renamed to "memorice" like the
-        # "expliqué"/"explique" and "reflexioné"/"reflexione" pairs above.
         "memorice",
     }
 )
@@ -880,13 +818,6 @@ LANGUAGE_FUNCTION_WORDS_ES: frozenset[str] = frozenset(
         "cuánto",
         "cuanto",
         "dónde",
-        # 2026-09-26 audit M-B4: "quées" was not a word (an accidental
-        # concatenation of "qué es") — its components "que" and "es" are
-        # both already in this set, so it is removed outright. "quiénes"
-        # was a dead accented key: tokens are diacritic-folded before the
-        # detection lookup, so the folded spelling "quienes" carries the
-        # entry now (the same both-spellings convention as "cuánto"/
-        # "cuanto" and "dónde"/"donde").
         "quienes",
     }
 )

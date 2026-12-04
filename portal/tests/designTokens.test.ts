@@ -1,13 +1,4 @@
-/** Design-token integrity (2026-09-26 audit, P3): the JS palette in
- *  src/ui.tsx must mirror the CSS custom properties in public/portal.css
- *  — the views draw inline-styled accents (charts, code text) with the JS
- *  values while the chrome renders through the CSS classes, and drift
- *  between the two quietly splits the visual language. Modeled on the
- *  patient web app's web/tests/designTokens.test.ts: plain file reads +
- *  regex parsing, no DOM. This suite also pins the WCAG-grade contrast
- *  the audit demanded — every ratio is computed FROM the parsed CSS
- *  values, never from hardcoded copies, so a palette regression fails
- *  here even if the mirror table is updated to match it. */
+/** Compare the JS palette with the CSS tokens and calculate contrast from the values that ship. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -79,10 +70,7 @@ describe("design tokens: JS mirrors CSS", () => {
   });
 
   it("the token set this suite depends on exists (guards against silent renames)", () => {
-    // 2026-09-26 audit P3: --body (renamed from --body-c to match web)
-    // and --info-accent (the de-hardcoded info accent) are load-bearing.
-    // 2026-10-02 wave: --primary-contrast/--danger-contrast are the
-    // button label colors (the dark-theme fill inversion).
+    // Verify the text, information, and button-label tokens against both themes.
     for (const name of [
       "body", "info-accent", "primary", "primary-hover", "primary-strong",
       "primary-focus", "primary-contrast", "danger", "danger-hover",
@@ -102,11 +90,9 @@ function cssTokenPx(name: string): string {
 }
 
 describe("design tokens: WCAG contrast floors (computed from the parsed CSS)", () => {
-  // 2026-10-02 palette wave (ported from the patient web app's dark
-  // theme): buttons are LIGHT sage/coral fills carrying DARK
-  // *-contrast labels — the label color is itself a resolved token
-  // pair, exactly like web/tests/designTokens.test.ts's
-  // "primary button label" cases.
+  // Buttons are LIGHT sage/coral fills carrying DARK -contrast labels — the label color is itself a
+  // resolved token pair, exactly like web/tests/designTokens.test.ts's "primary button label"
+  // cases.
   const cases: { fg: string; bg: string; min: number; label: string }[] = [
     // The four button pairs (rest AND hover states).
     { fg: cssToken("primary-contrast"), bg: cssToken("primary"), min: 4.5, label: "btn label on --primary" },
@@ -120,13 +106,7 @@ describe("design tokens: WCAG contrast floors (computed from the parsed CSS)", (
     { fg: cssToken("warn-strong"), bg: cssToken("warn-soft"), min: 4.5, label: "warn text on --warn-soft" },
     { fg: cssToken("danger-strong"), bg: cssToken("danger-soft"), min: 4.5, label: "danger banner text on --danger-soft" },
     { fg: cssToken("info-accent"), bg: cssToken("primary-soft"), min: 4.5, label: "info banner text on --primary-soft" },
-    // 2026-09-28 palette wave: the gold success tone as text on every
-    // dark surface it renders on (notes, pw-meter label). 2026-09-29
-    // teal wave: the focus indicator is now held ≥3:1 against EVERY
-    // dark surface INCLUDING the banner softs (it was 4.2–5.0:1 and
-    // only measured on the three mains), and it doubles as the checkbox
-    // accent-color — so the floor is enforced where the checkbox renders
-    // too (WCAG 1.4.11 non-text, applied with margin).
+    // Check that text and focus indicators meet contrast targets on every relevant dark surface.
     { fg: cssToken("ok-strong"), bg: cssToken("bg"), min: 4.5, label: "ok text on --bg" },
     { fg: cssToken("ok-strong"), bg: cssToken("surface"), min: 4.5, label: "ok text on card (--surface)" },
     { fg: cssToken("primary-focus"), bg: cssToken("surface-deep"), min: 3, label: "focus ring on --surface-deep (non-text)" },
@@ -135,10 +115,9 @@ describe("design tokens: WCAG contrast floors (computed from the parsed CSS)", (
     { fg: cssToken("primary-focus"), bg: cssToken("primary-soft"), min: 3, label: "focus ring on --primary-soft (non-text)" },
     { fg: cssToken("primary-focus"), bg: cssToken("warn-soft"), min: 3, label: "focus ring on --warn-soft (non-text)" },
     { fg: cssToken("primary-focus"), bg: cssToken("danger-soft"), min: 3, label: "focus ring on --danger-soft (non-text)" },
-    // 2026-09-29 audit follow-up: the checkbox fill must not ride the
-    // base accent (the violet wave regressed it to 2.77:1 on --surface)
-    // — accent-color is pinned to --primary-focus, whose floor on
-    // --surface is enforced just above.
+    // The checkbox fill must not ride the base accent (the violet wave regressed it to 2.77:1 on
+    // --surface) — accent-color is pinned to --primary-focus, whose floor on --surface is enforced
+    // just above.
     { fg: cssToken("primary-strong"), bg: cssToken("surface"), min: 3, label: "sparkline/trend stroke on card (non-text)" },
     // Ghost-button label and the select chevron.
     { fg: cssToken("primary-strong"), bg: cssToken("bg"), min: 4.5, label: "ghost btn label on --bg" },

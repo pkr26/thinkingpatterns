@@ -1,7 +1,4 @@
-"""Deterministic analysis behavior and bounded scanner progress contracts.
-
-Imports occur inside calls so broken analysis code fails the oracle itself.
-"""
+"""Test deterministic analysis behavior and bounded scanner progress."""
 
 from __future__ import annotations
 

@@ -1,33 +1,8 @@
 #!/bin/sh
-# Backup freshness check — cron-friendly, no Prometheus required.
-#
-# The compose backup service exports NO metrics and deliberately so (the
-# production contract is untouched); the honest staleness mechanism is the
-# filesystem itself: this script checks the mtime of the newest encrypted
-# dump in the pgbackups volume and exits nonzero once it is older than
-# BACKUP_MAX_AGE_HOURS. Wire it into any cron-alerting wrapper:
-#
-#   17 * * * * root BACKUP_MAX_AGE_HOURS=26 \
-#     /srv/mindpattern/deploy/monitoring/check-backup-freshness.sh \
-#     || /usr/local/bin/alert-operator "mindpattern backups stale"
-#
-# Usage: check-backup-freshness.sh [backups-dir]
-#   backups-dir  defaults to $BACKUP_DIR, else auto-detected from the
-#                compose volume `${MINDPATTERN_COMPOSE_PROJECT:-mindpattern}_pgbackups`
-#                via `docker volume inspect` (needs a readable docker socket;
-#                on Linux the volume directory is root-only, so run as root).
-#
-# Env:
-#   BACKUP_MAX_AGE_HOURS   freshness window, default 26 (one daily dump plus
-#                          2h slack; keep equal to the heartbeat alert's 26h
-#                          in alerts.yml if you use that variant)
-#   BACKUP_TEXTFILE_DIR    if set (and the check passes), the newest dump's
-#                          mtime is also written as the node_exporter
-#                          textfile heartbeat via backup-heartbeat.sh
-#
-# Exit codes: 0 fresh pair, 1 stale or incomplete pair, 2 misconfiguration.
-# Full HMAC verification happens in the restore
-# rehearsal: bash backend/scripts/rehearse_restore.sh.
+# Check the newest encrypted dump and its HMAC sidecar in the supplied directory or the Compose
+# backup volume. Exit 0 for a fresh pair, 1 for a stale or incomplete pair, and 2 for
+# configuration errors. Match BACKUP_MAX_AGE_HOURS to the alert threshold. Set
+# BACKUP_TEXTFILE_DIR to publish a heartbeat on success.
 set -eu
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
@@ -57,7 +32,6 @@ if [ -z "$dir" ] || [ ! -d "$dir" ]; then
   exit 2
 fi
 
-# Select only dump files and preserve the path as a single value.
 newest=
 for dump in "$dir"/mindpattern-*.dump.enc; do
   [ -f "$dump" ] || continue
@@ -70,22 +44,18 @@ if [ -z "$newest" ]; then
   exit 1
 fi
 
-# A newest dump without its HMAC sidecar is not a restorable backup
-# (backup/README.md: a missing or mismatched .hmac is a hard stop).
+# Check for nonempty ciphertext and a well-formed HMAC sidecar before reporting freshness.
 if ! sh "$SCRIPT_DIR/check-backup-pair.sh" "$newest"; then
   echo "check-backup-freshness: STALE — newest dump $(basename "$newest") requires nonempty ciphertext and a well-formed .hmac sidecar" >&2
   exit 1
 fi
 
-# -mmin -N = modified less than N minutes ago. Supported by GNU, BusyBox and
-# BSD find; avoids the GNU/BSD `stat` format split for the decision itself.
+# Use minute resolution for the freshness boundary on both BSD and GNU find.
 if find "$newest" -mmin "-$max_age_min" 2>/dev/null | grep -q .; then
   echo "check-backup-freshness: OK — newest dump $(basename "$newest") has its sidecar and is younger than ${max_age_h}h ($dir)"
   if [ -n "${BACKUP_TEXTFILE_DIR:-}" ]; then
     if ! "$SCRIPT_DIR/backup-heartbeat.sh" "$newest"; then
-      # The freshness verdict stands; a failed textfile write must be loud
-      # but not reported as data staleness (the absent-metric alert in
-      # alerts.yml catches a persistently broken heartbeat instead).
+      # Report a heartbeat write failure separately from the archive freshness result.
       echo "check-backup-freshness: warning — backup-heartbeat.sh failed for BACKUP_TEXTFILE_DIR=$BACKUP_TEXTFILE_DIR" >&2
     fi
   fi

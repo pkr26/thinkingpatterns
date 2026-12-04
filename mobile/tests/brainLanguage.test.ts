@@ -1,9 +1,8 @@
 /**
- * L-3 (2026-09-26 audit) parity pins: the on-device engine's
- * language-gated scoring mirrors brain.py's SENTIMENT_LEXICON_ES /
- * _negators_for / detection heuristic. The DEFAULT (no language) stays
- * byte-identical to the pre-change walk — that is separately pinned by
- * the shared brain vectors; these pins cover the new surface.
+ * The on-device engine's language-gated scoring mirrors brain.py's SENTIMENT_LEXICON_ES /
+ * _negators_for / detection heuristic. The DEFAULT (no language) stays byte-identical to the
+ * pre-change walk — that is separately pinned by the shared brain vectors; these pins cover the new
+ * surface.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -39,24 +38,20 @@ describe("language detection (brain heuristic port)", () => {
     expect(detectLanguage(ENGLISH_PARAGRAPH)).toBe("en");
   });
 
-  // Audit 2026-09-28 (brain parity): the server retired the min-token
-  // English default (2026-09-26 statistical review) — short Spanish windows
-  // now classify "es" via the share rule, matching the corpus verdict.
-  // This pin asserted the historical EN default below the floor; it now
-  // asserts the share rule applies at ANY token count.
+  // The server retired the min-token English default — short Spanish windows now classify "es" via
+  // the share rule, matching the corpus verdict. This pin asserted the historical EN default below
+  // the floor; it now asserts the share rule applies at ANY token count.
   it("applies the share rule below the old min-token floor (2026-09-28 audit)", () => {
     expect(detectLanguage("me siento fatal hoy")).toBe("es");
     expect(detectLanguage("feeling great today")).toBe("en");
-    // The audit's sign-flip corpus: EN default scored +0.40, ES tables -0.296.
+    // The same phrase receives a different sentiment sign with Spanish scoring enabled.
     expect(detectLanguage("nunca estoy bien")).toBe("es");
   });
 
   it("keeps the English default ONLY for a fully empty corpus (2026-10-01 parity)", () => {
     expect(detectLanguage("")).toBe("en");
-    // Emoji-only text exists but scored nothing — the honest verdict is
-    // "other" (the server's rule, and the web twin's since 2026-09-26);
-    // the old unconditional "en" scored CJK/emoji corpora against the EN
-    // lexicon from nothing.
+    // Emoji-only text exists but scored nothing — the honest verdict is "other"; the old
+    // unconditional "en" scored CJK/emoji corpora against the EN lexicon from nothing.
     expect(detectLanguage("😊😊")).toBe("other");
   });
 
@@ -82,8 +77,7 @@ describe("language detection (brain heuristic port)", () => {
 
 describe("language-gated sentiment scoring (L-3)", () => {
   it("scores Spanish text with the ES-winning merge (perfecto unmuted)", () => {
-    // "perfecto" carries 2.8 in the ES merge vs 1.3 in the EN-winning
-    // default — the shared word the audit found muted for ES writers.
+    // The shared word has different weights in the English and Spanish lexicons.
     const es = sentimentScore("el día fue perfecto", "es");
     const def = sentimentScore("el día fue perfecto");
     expect(es).toBeGreaterThan(def);

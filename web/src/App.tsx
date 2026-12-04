@@ -53,10 +53,11 @@ type View =
 
 /** Brief boot beat so the first paint is never a flash of the wrong state. */
 const BOOT_MS = 40;
-/** How often a live session re-attempts the offline queue. Bounds the
- *  stranding window for entries parked while the browser still believed it
- *  was online (audit 2026-09-25); the flush itself is throttled further and
- *  Web-Locks-serialized inside flushQueueOnReconnect. */
+/**
+ * How often a live session re-attempts the offline queue. Bounds the stranding window for entries
+ * parked while the browser still believed it was online; the flush itself is throttled further and
+ * Web-Locks-serialized inside flushQueueOnReconnect.
+ */
 const QUEUE_FLUSH_INTERVAL_MS = 30_000;
 /** Gentle toast lifetime — enough to read, never in the way. */
 const TOAST_MS = 4200;
@@ -84,10 +85,8 @@ const PRIMARY_VIEWS: { kind: View["kind"]; labelKey: string; icon: IconName }[] 
 ];
 const MORE_VIEWS: { kind: View["kind"]; labelKey: string; icon: IconName; danger?: boolean }[] = [
   { kind: "measures", labelKey: "nav.measures", icon: "clipboard" },
-  // The local safety plan (clinical review 2026-09-27): reachable from
-  // the More menu AND from the crisis dialog / Settings — and listed here
-  // so the idle/hidden-tab lock stays armed on the view (the audit
-  // 2026-09-25 rule: every live-session view must lock).
+  // The local safety plan: reachable from the More menu AND from the crisis dialog / Settings — and
+  // listed here so the idle/hidden-tab lock stays armed on the view.
   { kind: "safetyplan", labelKey: "nav.safetyPlan", icon: "heart" },
   { kind: "share", labelKey: "nav.share", icon: "share" },
   { kind: "settings", labelKey: "nav.settings", icon: "sliders" },
@@ -124,34 +123,30 @@ export function App(): React.JSX.Element {
     setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), TOAST_MS);
   }, []);
 
-  // Boot: this client has no persisted session (D-4) — after the beat, the
-  // only honest state is sign-in.
+  // Boot: this client has no persisted session — after the beat, the only honest state is sign-in.
   useEffect(() => {
     const timer = setTimeout(() => setView({ kind: "login" }), BOOT_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  // L-8 (2026-09-28 audit): sweep the pre-2026-09-27 plaintext crisis
-  // stamps for EVERY visitor at mount — the module-scoped trigger only
-  // fired when a crisis-flagged save first consulted it.
+  // Remove legacy plaintext crisis-prompt timestamps on mount, including for visitors who never
+  // save an entry.
   useEffect(() => {
     sweepLegacyCrisisStamps();
   }, []);
 
   const lockDown = useCallback((notice: string | null): void => {
     adoptionGeneration.current += 1;
-    // FIRST, seal the in-progress journal draft under the data key while it
-    // still exists (audit 2026-09-26, MEDIUM user-data-loss): the hidden-
-    // tab/idle locks unmount the editor, and the draft used to die with it.
-    // Fire-and-forget by contract — the key bytes are snapshotted
-    // synchronously and a failed seal never blocks the lock.
+    // FIRST, seal the in-progress journal draft under the data key while it still exists: the
+    // hidden- tab/idle locks unmount the editor, and the draft used to die with it. Fire-and-forget
+    // by contract — the key bytes are snapshotted synchronously and a failed seal never blocks the
+    // lock.
     void preserveActiveDraft();
-    // 2026-10-01 audit M11: the safety plan rides the same lock path —
-    // half-written Stanley-Brown text must survive the lock, not die with
-    // the unmounted view.
+    // The safety plan rides the same lock path — half-written Stanley-Brown text must survive the
+    // lock, not die with the unmounted view.
     void preserveSafetyPlan();
-    // Fence any in-flight queue commit; the ciphertext itself stays parked
-    // for the account (sign-out keeps it, D-9).
+    // Fence in-flight queue commits at sign-out and preserve this account’s parked ciphertext for
+    // its next session.
     abortInFlightFlush();
     clearSession();
     vault.lock();
@@ -159,9 +154,8 @@ export function App(): React.JSX.Element {
     setView({ kind: "login", ...(notice ? { notice } : {}) });
   }, []);
 
-  // Language preference (audit 2026-09-26 LOW): a change in Settings
-  // applies LIVE — the strings seam notifies and the shell re-renders, so
-  // every t() on screen re-resolves without waiting for the next load.
+  // Language preference: a change in Settings applies LIVE — the strings seam notifies and the
+  // shell re-renders, so every t() on screen re-resolves without waiting for the next load.
   const [, setLanguageTick] = useState(0);
   useEffect(() => subscribeLanguage(() => setLanguageTick((tick) => tick + 1)), []);
 
@@ -190,9 +184,7 @@ export function App(): React.JSX.Element {
     return () => setSessionExpiredHandler(null);
   }, [lockDown]);
 
-  // The views that hold a live session: everything past login. This is ONE
-  // list on purpose (audit 2026-09-25: it had drifted to miss measures/
-  // share/settings, leaving keys in memory with no idle lock there).
+  // Apply the idle lock and back-forward cache cleanup to every view that holds a session.
   const inApp = PRIMARY_KINDS.has(view.kind) || MORE_KINDS.has(view.kind);
   const sessionActive = inApp || view.kind === "onboarding" || view.kind === "privacy";
   useEffect(() => {
@@ -212,15 +204,13 @@ export function App(): React.JSX.Element {
   const onLock = useCallback((reason: LockReason) => lockDown(noticeFor(reason)), [lockDown]);
   useIdleLock(sessionActive, onLock);
   useBfcacheGuard(sessionActive, onLock);
-  // W-1 (audit 2026-09-25): mobile locks the vault the moment the app is
-  // backgrounded; the web equivalent — the tab going hidden — must do the
-  // same, or decrypted text stays rendered (and readable in tab previews)
+  // Mobile locks the vault the moment the app is backgrounded; the web equivalent — the tab going
+  // hidden — must do the same, or decrypted text stays rendered (and readable in tab previews)
   // indefinitely while the user is elsewhere.
   useHiddenTabLock(sessionActive, onLock);
-  // M-4 (2026-09-28 audit): another tab starting a password rotation
-  // broadcasts a lockdown BEFORE its first server step — this tab's old
-  // key + live bearer must not upload old-key blobs to a rekeyed corpus.
-  // Same funnel as every other lock, with the rotated-elsewhere copy.
+  // Another tab starting a password rotation broadcasts a lockdown BEFORE its first server step —
+  // this tab's old key + live bearer must not upload old-key blobs to a rekeyed corpus. Same funnel
+  // as every other lock, with the rotated-elsewhere copy.
   useEffect(() => {
     if (!sessionActive) return;
     return subscribeTabLockdown(() => lockDown(t("app.noticeRotatedElsewhere")));
@@ -233,11 +223,10 @@ export function App(): React.JSX.Element {
     return onWindowEvent("online", () => void flushQueueOnReconnect());
   }, [sessionActive]);
 
-  // The `online` event only fires on an offline→online TRANSITION: entries
-  // parked while the browser still believed it was online (server 5xx,
-  // timeouts — audit 2026-09-25) would otherwise wait forever. A periodic
-  // flush attempt while a session exists bounds that wait; it is free when
-  // the queue is empty (flushQueueOnReconnect checks the length first).
+  // The `online` event only fires on an offline→online TRANSITION: entries parked while the browser
+  // still believed it was online would otherwise wait forever. A periodic flush attempt while a
+  // session exists bounds that wait; it is free when the queue is empty (flushQueueOnReconnect
+  // checks the length first).
   useEffect(() => {
     if (!sessionActive) return;
     const timer = setInterval(() => {
@@ -246,8 +235,8 @@ export function App(): React.JSX.Element {
     return () => clearInterval(timer);
   }, [sessionActive]);
 
-  // Multi-device reconciliation (P5/S-1): pull fresh truth on regained
-  // focus and connectivity. The outcomes are honest funnels, not banners.
+  // Multi-device reconciliation: pull fresh truth on regained focus and connectivity. The outcomes
+  // are honest funnels, not banners.
   const onReconcile = useCallback((outcome: ReconcileOutcome): void => {
     if (outcome.kind === "credentialRotated") {
       lockDown(t("app.noticeRotatedElsewhere"));
@@ -300,15 +289,11 @@ export function App(): React.JSX.Element {
     } finally { keyCopy.fill(0); }
     if (!current()) return;
     setUsername(success.username);
-    // Sign-in is an honest moment to drain anything this browser parked
-    // earlier (D-9 keeps ciphertext across sign-out) — one entry point of
-    // the anti-stranding contract alongside the periodic flush above.
+    // Retry the account’s queued ciphertext at sign-in as well as during periodic flushes.
     void flushQueueOnReconnect();
-    // 2026-09-26 audit follow-up (B-6): adopt any pre-fix plaintext mute
-    // list the moment the vault holds THIS account's keys — the plaintext
-    // copy must not survive until the user happens to visit Patterns (the
-    // idempotent Patterns mount call stays). Best-effort by contract: it
-    // never blocks app start.
+    // Adopt any pre-fix plaintext mute list the moment the vault holds THIS account's keys — the
+    // plaintext copy must not survive until the user happens to visit Patterns (the idempotent
+    // Patterns mount call stays). Best-effort by contract: it never blocks app start.
     if (vault.ownerUserId() === success.userId && vault.isUnlocked()) {
       void adoptLegacyPlaintextMutes(vault.get().dataKey, success.userId).catch(() => undefined);
     }
@@ -331,17 +316,12 @@ export function App(): React.JSX.Element {
   }, []);
 
   const signOut = useCallback(() => {
-    // Logout is PER-DEVICE since the 2026-09-26 wave: the server records
-    // this bearer's jti and only this session's token dies — other signed-
-    // in devices stay live (the button copy says exactly that). Legacy
-    // jti-less bearers still trigger the account-wide epoch bump
-    // server-side; this client always holds a jti-bearing token.
+    // Revoke the current device’s bearer while leaving other device sessions active.
     void api.logout().catch(() => undefined);
     const owner = vault.ownerUserId();
-    // W-6 (audit 2026-09-25): sign-out wipes this browser's non-content
-    // mindpattern.* flags (onboarding/mute/threshold stamps) like mobile
-    // wipes its origin-bound state — a shared computer keeps no trace that
-    // an account used it. Idle/expiry locks deliberately keep them.
+    // sign-out wipes this browser's non-content mindpattern.* flags (onboarding/mute/threshold
+    // stamps) like mobile wipes its origin-bound state — a shared computer keeps no trace that an
+    // account used it. Idle/expiry locks deliberately keep them.
     localStore.removePrefix("mindpattern.");
     lockDown(null);
     if (!owner) return;
@@ -376,9 +356,8 @@ export function App(): React.JSX.Element {
       signOut();
       return;
     }
-    // 2026-10-01 audit M10/M11: seal the live entry draft AND safety plan
-    // BEFORE the view unmounts — plain navigation used to destroy both
-    // (the draft's own copy promised "until you save or discard it").
+    // Seal the live entry draft AND safety plan BEFORE the view unmounts — plain navigation used to
+    // destroy both (the draft's own copy promised "until you save or discard it").
     void preserveActiveDraft().catch(() => undefined);
     void preserveSafetyPlan().catch(() => undefined);
     setView({ kind: id as View["kind"] });
@@ -431,11 +410,12 @@ export function App(): React.JSX.Element {
             <NavTabs items={navItems} activeId={PRIMARY_KINDS.has(view.kind) ? view.kind : null} onSelect={onNavSelect} />
             <MoreMenu label={t("nav.more")} items={moreItems} activeIds={activeMore} onSelect={onNavSelect} />
           </div>
-          {/* 2026-09-29 audit HIGH: one view crashing must not take the
-              whole app with it — the boundary keeps the frame, nav and the
-              crisis overlay alive, and seals the on-screen draft before
-              showing the calm panel. Keyed by view so navigating away from
-              a crashed view recovers without a reload. */}
+          {/*
+            * One view crashing must not take the whole app with it — the boundary keeps the frame,
+            * nav and the crisis overlay alive, and seals the on-screen draft before showing the
+            * calm panel. Keyed by view so navigating away from a crashed view recovers without a
+            * reload.
+            */}
           <ViewBoundary resetKey={view.kind}>
           <Suspense fallback={<Note role="status">{t("common.loading")}</Note>}>
           {view.kind === "today" ? (

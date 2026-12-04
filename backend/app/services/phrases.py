@@ -22,14 +22,8 @@ from datetime import date
 NUM_PERM = 64
 BANDS = 16
 ROWS = 4  # BANDS * ROWS == NUM_PERM
-# Accepted recall: 16 bands x 4 rows proposes a candidate pair with
-# probability 1 - (1 - s^4)^16 ≈ 0.64 at the s = 0.5 confirmation
-# threshold (and ≈ 0.9998 at s = 0.8 — 1 - (1 - 0.8^4)^16; corrected
-# 2026-09-20 audit L-21, the old comment understated it as ≈ 0.995).
-# Clustering is a recall device for
-# recurring-thought hints, not an exact index: a missed pair delays a
-# pattern, it never invents one — and tighter banding would cost the
-# (near-)linear runtime that keeps recompute cheap.
+# With sixteen bands of four rows, candidate probability is 1 - (1 - s^4)^16 for similarity
+# s. Exact confirmation still decides whether candidates match.
 MERSENNE = (1 << 61) - 1
 DEFAULT_JACCARD = 0.5
 DEFAULT_MIN_SIZE = 3
@@ -42,20 +36,8 @@ DEFAULT_MIN_DISTINCT_DAYS = 3
 # hundred KB of crafted near-identical text costs minutes of CPU.
 MAX_SENTENCE_TOKENS = 120
 MAX_BUCKET_SIGNATURES = 256
-# Two further ceilings from the 2026-09-19 pen-test round, closing the
-# quadratic-work gap the caps above left open.  A candidate pair sharing
-# all 16 band buckets used to be confirmed 16 times — the SAME union,
-# purchased 16 times.  And the per-bucket cap alone bounds one bucket, not
-# the sum: ~14 disjoint near-identical clusters, each just under the cap,
-# drove ~4.3M pair comparisons (~11s CPU) per recompute while respecting
-# every per-bucket limit.  A pair is now compared at most once per RUN
-# (union is idempotent, so cluster output is unchanged), and the run may
-# spend at most this many signature comparisons in total.  Past the
-# budget, later candidates are simply not confirmed — an adversarial
-# corpus degrades to fewer links, never to unbounded CPU.  Degradation is
-# deterministic: buckets are visited in insertion order and the budget
-# decrements identically on every platform, so the same corpus always
-# yields the same clusters.
+# Bound both duplicate candidate checks across bands and total comparisons so common
+# shingles cannot cause unbounded work.
 MAX_PAIRWISE_COMPARISONS = 200_000
 # The dedupe set lookup happens once per PROPOSAL, and a crafted corpus
 # proposes the same pairs from all 16 bands: ~4.3M proposals walked ~3s of
@@ -100,18 +82,8 @@ def _splitmix64(seed: int):
 _HASH_PARAMS: list[tuple[int, int]] = []
 _gen = _splitmix64(0x4D696E64506174)  # "MindPat"
 for _ in range(NUM_PERM):
-    # "(next | 1) % p" is odd ONLY while next|1 < p: when next|1 == p (p is
-    # odd, so p|1 == p), the modulo wraps it to a = 0 — even and degenerate
-    # (a*h + b == b for every shingle; that permutation collapses to a
-    # constant). The 2026-09-26 statistical review (item 17) flagged the
-    # old "# odd, non-degenerate multipliers" comment as inaccurate. The
-    # DRAW IS DELIBERATELY UNCHANGED: this stream is pinned by
-    # shared/brain_vectors.json and mirrored by the cross-platform TS
-    # ports — a fixed (x|1)%p draw cannot be "repaired" (e.g. to
-    # 1 + 2*(x % ((p-1)/2))) without breaking every pin, and one
-    # degenerate permutation out of 64 costs at most a sliver of MinHash
-    # discrimination, never determinism. Comment corrected; bytes
-    # identical.
+    # Keep the multiplier nonzero after modular reduction. A zero multiplier would give
+    # every shingle the same hash.
     a = (next(_gen) | 1) % MERSENNE
     b = next(_gen) % MERSENNE
     _HASH_PARAMS.append((a, b))

@@ -1,8 +1,9 @@
-/** The local safety plan (clinical review 2026-09-27): the encrypted
- *  round-trip through the per-account kvstore slot (ciphertext at rest,
- *  wrong key reads as absent, rotation re-seals), the editor's save +
- *  restore, and the crisis dialog's unlocked-only link. Real WebCrypto,
- *  memory kv backend, no network — the plan is local by design. */
+/**
+ * The local safety plan: the encrypted round-trip through the per-account kvstore slot (ciphertext
+ * at rest, wrong key reads as absent, rotation re-seals), the editor's save + restore, and the
+ * crisis dialog's unlocked-only link. Real WebCrypto, memory kv backend, no network — the plan is
+ * local by design.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { act, StrictMode } from "react";

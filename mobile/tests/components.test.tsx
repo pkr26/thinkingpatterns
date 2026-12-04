@@ -1,9 +1,7 @@
 /**
- * Shared UI components: the calm error-copy mapper (no raw server text in
- * dialogs), the button family (roles, states, ≥44pt targets), the transient
- * inline status, and the crisis-help action with its unmistakable surface.
- * (The dead NavRow component and its block were deleted — audit 2026-09-28
- * INFO: it was referenced only by this file; BottomNav superseded it.)
+ * Shared UI components: the calm error-copy mapper (no raw server text in dialogs), the button
+ * family (roles, states, ≥44pt targets), the transient inline status, and the crisis-help action
+ * with its unmistakable surface.
  */
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -168,8 +166,10 @@ describe("components under the light theme", () => {
       const root = await render(
         <View>
           <PrimaryButton label="Go" onPress={() => {}} />
-          {/* NavRow was deleted (audit 2026-09-28); CrisisHelpButton carries
-              the same helpBg surface for the light-palette pin. */}
+          {/*
+            * NavRow was deleted; CrisisHelpButton carries the same helpBg surface for the
+            * light-palette pin.
+            */}
           <CrisisHelpButton onPress={() => {}} />
         </View>,
       );

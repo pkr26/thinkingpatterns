@@ -148,18 +148,7 @@ class SlidingWindowCounter:
         return max(1, int(state.oldest_activity() + window_seconds - now) + 1)
 
     def _evict_locked(self, now: float) -> None:
-        # 2026-09-26 audit item 3: prefer reclaiming buckets that are IDLE
-        # beyond their own window — such a key cannot influence any future
-        # count, so dropping it is free. Only when the stale sweep is not
-        # enough do ACTIVE keys go, smallest total first then oldest
-        # activity, in one batch down to MAX_TRACKED_KEYS - EVICTION_BATCH
-        # so the next batch of over-cap hits does not each pay a full scan.
-        # An attacker rotating identities mints thousands of single-hit
-        # buckets; a real user's multi-hit bucket must be the LAST active
-        # key evicted (evicting by activity alone let 10k fresh garbage keys
-        # reset a victim's count mid-window). Uses the same clock the hits
-        # were recorded under — a synthetic now from hit(now=...) must not
-        # be judged against wall-clock time.
+        # Reclaim idle buckets first. Their expired counts can no longer affect a request.
         stale = [
             k
             for k, state in self._hits.items()
@@ -197,34 +186,8 @@ def _aggregate_host(host: str) -> str:
 
 
 def client_key(request: Request, trust_proxy_headers: bool = False) -> str | None:
-    """Best-effort client identity for rate limiting (FastAPI call sites).
-
-    Reads the request's ``state``/``client`` attributes directly (rather
-    than delegating through ``request.scope``) because call sites — and the
-    suite's duck-typed request doubles — promise exactly those two fields.
-    :func:`client_key_from_scope` implements the same rules over a raw ASGI
-    scope for the middleware's pre-dispatch gate; the two are pinned
-    to agree by test.
-
-    Behind a reverse proxy every request appears to come from the proxy's
-    IP. Forwarding metadata is used only when HardeningMiddleware has
-    established that the direct socket peer belongs to the explicit
-    MINDPATTERN_TRUSTED_PROXY_IPS allowlist, which it records as
-    ``state.mindpattern_trusted_proxy`` plus the sanitized
-    ``state.mindpattern_forwarded_client`` address. This function
-    intentionally never treats a raw X-Forwarded-For header as proof: a
-    direct client can freely forge one.
-
-    2026-09-26 audit item 5: a transport that exposes NO socket peer used to
-    fold every request into one shared "unknown-client" bucket — a single
-    client could 429 that entire surface for everyone. There is no honest
-    identity to rate limit by in that case, and a per-request unique id
-    would be fail-OPEN (the limiter would never bind), so the identity is
-    reported as UNAVAILABLE (None) and every consumer refuses the request
-    (429) instead: fail closed, loudly, matching the module's philosophy.
-    A correct deployment always has a TCP peer (uvicorn populates it); a
-    socketless frontend is a topology bug this surfaces instead of silently
-    degrading either availability or the limits.
+    """Resolve the rate-limit identity from the socket peer and the configured trusted
+    proxy chain.
     """
     if trust_proxy_headers and getattr(request.state, "mindpattern_trusted_proxy", False):
         forwarded = getattr(request.state, "mindpattern_forwarded_client", None)
@@ -238,17 +201,8 @@ def client_key(request: Request, trust_proxy_headers: bool = False) -> str | Non
 def client_key_from_scope(
     scope: Mapping[str, Any], trust_proxy_headers: bool = False
 ) -> str | None:
-    """The same identity :func:`client_key` computes, from a raw ASGI scope.
-
-    HardeningMiddleware needs the rate-limit key BEFORE the request enters
-    the app (see middleware.py's malformed-body counting): at that point
-    there is no ``Request`` wrapper yet, but the middleware itself has
-    already recorded the proxy-trust decision and the sanitized forwarded
-    address in ``scope["state"]`` — exactly the fields ``client_key`` reads
-    through ``request.state`` — so both paths MUST agree on the key or the
-    edge counter and the dependency counter would silently split buckets.
-    Returns None under the same no-peer condition as ``client_key``
-    (audit item 5): callers refuse rather than share one bucket.
+    """Resolve the client from the socket peer and forwarded chain. A missing peer has
+    no usable rate-limit identity.
     """
     state = scope.get("state") or {}
     if trust_proxy_headers and state.get("mindpattern_trusted_proxy"):
@@ -285,14 +239,8 @@ def _no_identity_response() -> HTTPException:
 
 
 class RateLimitCheck:
-    """The dependency ``make_rate_limiter`` returns, as a callable object.
-
-    Carrying the (bucket, limit_attr, window_attr) spec as ATTRIBUTES (rather
-    than burying it in closure cells) lets app wiring enumerate every
-    rate-limited route and its bucket at build time — the input
-    HardeningMiddleware needs to count malformed-JSON 422s into the same
-    buckets the route dependencies use (M-1, 2026-09-20). Pure bookkeeping:
-    the runtime behavior is the check below, unchanged.
+    """Carry the route's rate-limit bucket and settings names so middleware can apply
+    the same rule before body parsing.
     """
 
     def __init__(self, bucket: str, limit_attr: str, window_attr: str) -> None:
@@ -346,24 +294,6 @@ def record_keyed_failure(request: Request, key: str, window: int) -> None:
     counter.hit(key, window)
 
 
-# --- single-token revocation (2026-09-26 remediation wave) ----------------------
-#
-# Logout now kills ONLY the presented token: its 128-bit ``jti`` is recorded
-# here with a ttl equal to the token's own expiry, and deps.require_user
-# refuses any bearer whose jti is resident. The account-wide epoch bump
-# remains the GLOBAL revocation primitive (credential rotation, deletion).
-# In-process by the same standing as the rate counter and the processing
-# keystore: exact for the single-process deployment topology this server
-# documents (one host per database, enforced at boot); a multi-host
-# deployment must move the table to shared state along with those.
-#
-# Wall-clock TTLs on purpose: a revoked jti must expire exactly when its
-# token does (``exp`` is wall-clock), and the store is pruned lazily on
-# every mutation plus a size cap with oldest-expiry eviction so an
-# attacker spamming logout on minted tokens cannot grow it unboundedly
-# (every revocation requires a VALID bearer, so growth is bounded by
-# legitimate logins per 24h in practice).
-
 MAX_TRACKED_REVOCATIONS = 100_000
 
 
@@ -377,12 +307,8 @@ class TokenRevocationStore:
         self._by_expiry: dict[str, float] = {}
         self._lock = threading.Lock()
         self._max_entries = max_entries
-        # Independent audit 2026-09-27: set the first time the cap forces an
-        # eviction. Before that moment the in-memory map is provably a
-        # complete mirror of the durable table (boot hydration + insert on
-        # every revoke), so a miss is authoritative "not revoked" with no
-        # database round-trip. Once entries have been evicted, a miss is
-        # ambiguous and is_revoked_checked falls back to a point query.
+        # After the first live eviction, cache misses must consult the durable revocation
+        # table.
         self._overflowed = False
         self._hydrated = False
 
@@ -436,16 +362,6 @@ class TokenRevocationStore:
             self._prune_locked(time.time())
             return len(self._by_expiry)
 
-    # --- durable backing (independent audit 2026-09-27) -----------------------
-    #
-    # The in-process map died with the process: a deploy or crash emptied
-    # it and every logged-out bearer resurrected until its own exp. The
-    # table-backed methods below keep the in-memory map as a cache (no DB
-    # round-trip per request) while making the revocation itself durable:
-    # logout writes through, boot re-hydrates, and once the cap has evicted
-    # entries the checked lookup falls back to a point query so eviction
-    # pressure can never resurrect a token either.
-
     async def revoke_durable(self, session, jti: str, expires_at_epoch: float) -> None:
         """Write the revocation to the durable table AND the memory cache.
 
@@ -490,12 +406,8 @@ class TokenRevocationStore:
             self._prune_locked(current)
             for row in rows:
                 self._by_expiry[row.jti] = row.expires_at.timestamp()
-            # 2026-09-28 audit L-1: a table larger than the cap truncates
-            # the hydration — the loaded map is then NOT a complete mirror,
-            # so a memory miss must fall back to the durable point query
-            # exactly as it does after a runtime eviction. Without this
-            # flag a boot-time truncation silently honored revoked tokens
-            # that did not fit the newest-expiry-first window.
+            # A full hydration page may omit recorded revocations. Check the durable store
+            # on subsequent misses.
             if len(rows) == self._max_entries:
                 self._overflowed = True
             self._hydrated = True

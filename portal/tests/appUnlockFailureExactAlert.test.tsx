@@ -159,10 +159,7 @@ it.each(["profile-503-after-MFA", "authenticated-wrap-tamper-after-MFA", "valid-
       if (scenario === "valid-wrap-positive-control") {
         await producerCompletion("real App adopts the independent valid identity envelope", () => textOf(root).includes("Patients — Dr. Synthetic"));
       } else {
-        // For MFA finish the two possible completed public branches are
-        // ordinary sign-in or explicit handoff refusal. Either is a real
-        // completion; the subsequent exact-surface assertion distinguishes
-        // them without turning mutant completion into a watchdog failure.
+        // Wait for either completed MFA branch before checking the final alert.
         await producerCompletion("real Login completes the actual App handoff", () => enrollment
           ? buttons(root, "Sign in").length === 1 || buttons(root, "I saved the codes — return to sign in").length === 1
           : buttons(root, "Verify code").length === 1);

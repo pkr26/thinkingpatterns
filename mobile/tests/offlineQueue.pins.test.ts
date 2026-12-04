@@ -4,8 +4,8 @@ import storage from "./helpers/storageMock";
 
 let baseUrl = "https://queue.example.test";
 vi.mock("../src/api/client", async (importOriginal) => {
-  // canonicalOrigin stays the REAL shared helper (H-1) — queue scoping and
-  // the client's origin pin must not drift between mock and production.
+  // canonicalOrigin stays the REAL shared helper — queue scoping and the client's origin pin must
+  // not drift between mock and production.
   const { canonicalOrigin } = await importOriginal<typeof import("../src/api/client")>();
   class ApiError extends Error {
     constructor(public status: number, message: string, public code?: string, public retryAfterMs?: number) {
@@ -26,7 +26,7 @@ vi.mock("../src/api/client", async (importOriginal) => {
       createEntry: vi.fn(async () => ({})),
       createQueuedEntry: vi.fn(async () => ({})),
       getUserId: vi.fn(async () => "alice"),
-      // M-5 (2026-09-20): default 404; the verified-duplicate pin overrides.
+      // Default 404; the verified-duplicate pin overrides.
       getEntry: vi.fn(async () => {
         throw new ApiError(404, "entry not found", "not_found");
       }),

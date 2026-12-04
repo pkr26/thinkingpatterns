@@ -1,18 +1,16 @@
 /**
- * v2 key-scheme session glue (2026-09-26 crypto wave).
+ * V2 key-scheme session glue.
  *
- * The account's key scheme decides where the session data key comes from:
- *   v1 — derived directly from the password (HKDF "mindpattern/data/v1"
- *        over the PBKDF2 master key), exactly as before;
- *   v2 — a RANDOM 32-byte key, stored server-side as a password-wrapped
- *        envelope; the client fetches /auth/key-envelope after login and
- *        unwraps LOCALLY (crypto/keyEnvelope.ts). The GCM authentication
- *        doubles as the offline password proof — a wrong password fails
- *        the tag, not a server round-trip.
+ * The account's key scheme decides where the session data key comes from: v1 — derived directly
+ * from the password (HKDF "mindpattern/data/v1" over the PBKDF2 master key), exactly as before; v2
+ * — a RANDOM 32-byte key, stored server-side as a password-wrapped envelope; the client fetches
+ * /auth/key-envelope after login and unwraps LOCALLY (crypto/keyEnvelope.ts). The GCM
+ * authentication doubles as the offline password proof — a wrong password fails the tag, not a
+ * server round-trip.
  *
- * This module holds the screen-facing orchestration (sanitize the server's
- * answer, build the registration envelope, resolve the session data key,
- * cache the envelope for offline unlock). The bytes live in crypto/.
+ * This module holds the screen-facing orchestration (sanitize the server's answer, build the
+ * registration envelope, resolve the session data key, cache the envelope for offline unlock). The
+ * bytes live in crypto/.
  */
 import { api, ApiError, type KeyEnvelopeCacheRecord, type KeyEnvelopeResponse } from "./api/client";
 import { deriveMasterKeyAsync, zeroize } from "./crypto/kdf";
@@ -68,8 +66,7 @@ export function sanitizeEnvelopeResponse(raw: unknown): EnvelopeInfo | null {
 
 export type EnvelopeFetch =
   | { status: "ok"; envelope: EnvelopeInfo }
-  /** 404: the endpoint does not exist — a pre-2026-09-26 server. No v2
-   *  account can live there, so v1 semantics hold without an extra flag. */
+  /** A missing endpoint identifies a legacy server that supports only v1 keys. */
   | { status: "legacy" }
   /** No answer: offline or a server error. Retryable. */
   | { status: "unreachable" }
@@ -91,11 +88,12 @@ export async function fetchEnvelope(): Promise<EnvelopeFetch> {
   return envelope === null ? { status: "invalid" } : { status: "ok", envelope };
 }
 
-/** The registration envelope: a FRESH random data key wrapped under the
- *  password-derived KEK. Every NEW account is v2 (the 2026-09-26 default);
- *  the derived auth key still authenticates the login, the random data key
- *  encrypts everything, and the unused v1 data label never protects
- *  storage. All key material except the returned data key is zeroized. */
+/**
+ * The registration envelope: a FRESH random data key wrapped under the password-derived KEK. Every
+ * NEW account is v2; the derived auth key still authenticates the login, the random data key
+ * encrypts everything, and the unused v1 data label never protects storage. All key material except
+ * the returned data key is zeroized.
+ */
 export interface RegistrationEnvelope {
   dataKey: Buffer;
   kdfParams: KdfParams;

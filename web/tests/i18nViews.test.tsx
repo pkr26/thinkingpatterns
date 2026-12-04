@@ -1,8 +1,8 @@
-/** Locale-flip CONSUMPTION test (M-W5, audit 2026-09-26): this is the test
- *  that would have caught the drift — the full en/es catalogs existed and
- *  passed key-parity while every view rendered hardcoded English. Flip the
- *  locale and assert Spanish copy (and Spanish chips/questions) actually
- *  reach the rendered tree. */
+/**
+ * Locale-flip CONSUMPTION test: this is the test that would have caught the drift — the full en/es
+ * catalogs existed and passed key-parity while every view rendered hardcoded English. Flip the
+ * locale and assert Spanish copy (and Spanish chips/questions) actually reach the rendered tree.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntryView } from "../src/views/Entry";
 import { MeasuresView } from "../src/views/Measures";
@@ -63,13 +63,11 @@ describe("views consume the active locale (M-W5, audit 2026-09-26)", () => {
     // localized label/placeholder through their props instead.
     const area = root.root.findAllByType("textarea")[0]!;
     expect(String(area.props.placeholder)).toContain("Escriba con libertad");
-    // The label wraps its text in a styled span (redesign 2026-09-26) —
-    // assert the localized label through the subtree's text.
+    // The label wraps its text in a styled span — assert the localized label through the subtree's
+    // text.
     const label = area.parent;
     expect(label).not.toBeNull();
     expect(textOfNode(label).includes("¿Cómo estuvo hoy?")).toBe(true);
-    // The chips follow the locale (E-3 parity): today's Spanish starters
-    // are exactly what renders.
     const { promptChipsFor } = await import("../src/promptChips");
     for (const chip of promptChipsFor(new Date(), 3, "es")) {
       expect(textOf(root)).toContain(chip);
@@ -110,9 +108,8 @@ describe("views consume the active locale (M-W5, audit 2026-09-26)", () => {
     expect(textOf(root)).toContain("La pregunta de hoy");
   });
 
-  // 2026-09-26 audit follow-up (B-5): the chrome is on EVERY screen — the
-  // crisis entry point and the skip link must follow the locale too, not
-  // just the view bodies.
+  // The chrome is on EVERY screen — the crisis entry point and the skip link must follow the locale
+  // too, not just the view bodies.
   it("the chrome's crisis button and skip link are Spanish under es", async () => {
     __setLocaleForTests("es");
     const root = await render(<AppFrame title="Fathom" onCrisis={() => undefined}><p>content</p></AppFrame>);

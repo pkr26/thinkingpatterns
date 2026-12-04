@@ -375,9 +375,8 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         acknowledgedPreferences.current.voice = true;
         displayConsentState("voice", result);
       } else if (pending.kind === "bio") {
-        // The password proof just ran: enabling the biometric wrap now
-        // proves the enabler knows the password, not merely that they hold
-        // the foregrounded unlocked session (M-4).
+        // The password proof just ran: enabling the biometric wrap now proves the enabler knows the
+        // password, not merely that they hold the foregrounded unlocked session.
         const userId = await api.getUserId().catch(() => null);
         assertSensitiveOwnership(operation);
         if (!userId) {
@@ -540,9 +539,11 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     void syncReminderSchedule(userId).catch(() => {});
   };
 
-  /** Check-in reminders (2026-09-27): the same persist-first-then-sync
-   *  contract as the daily reminder — the preference is real whatever this
-   *  build can schedule, and the sync decides whether a nudge is due. */
+  /**
+   * Check-in reminders: the same persist-first-then-sync contract as the daily reminder — the
+   * preference is real whatever this build can schedule, and the sync decides whether a nudge is
+   * due.
+   */
   const toggleMeasureReminders = async (on: boolean) => {
     touchActivity();
     const intent = beginReminderIntent("measure-enabled");
@@ -579,11 +580,12 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     void syncMeasureReminderSchedule(userId).catch(() => {});
   };
 
-  /** Health mirror opt-in (2026-09-19): persist first (the preference is
-   *  readable whatever this build can write), then — on enabling, with the
-   *  module linked — ask for Health WRITE access HERE, where the user just
-   *  flipped the switch, so the OS prompt never surprises them at a future
-   *  check-in and a denial is reported instead of silently skipping. */
+  /**
+   * Health mirror opt-in: persist first (the preference is readable whatever this build can write),
+   * then — on enabling, with the module linked — ask for Health WRITE access HERE, where the user
+   * just flipped the switch, so the OS prompt never surprises them at a future check-in and a
+   * denial is reported instead of silently skipping.
+   */
   const toggleHealthMirror = async (on: boolean) => {
     touchActivity();
     const intent = beginReminderIntent("health-mirror");
@@ -656,10 +658,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     }
   };
 
-  /** H-1/M-3: rotate the credential AND the data key. Runs the full server
-   *  flow (rekey -> re-wrap grants -> retire old credential -> re-login);
-   *  on success the vault is locked so the next unlock uses the new
-   *  password, and the user is signed out to re-verify on this device. */
+  /** Rotate the credential and re-encrypt the data before locking the vault for the next unlock. */
   const runRotate = async () => {
     if (!sensitiveRequestCurrent(renderedSensitiveOwnership)) return;
     if (busy || !rotateCurrentPassword || !newPassword || sensitiveSubmission.current || !vault.canReauthenticate()) return;
@@ -1056,11 +1055,12 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
           {llmAvailable && !llmReview && <Text style={themed.footnote}>{tr("settings.consentReviewUnavailable")}</Text>}
         </>
       )}
-      {/* Voice journaling (VOICE_PLAN 2026-09-29): the mic's consent, the
-          same re-authenticated standing as the LLM toggle — this is where
-          recordings leave the device. Hidden entirely while meta is
-          unreachable (null ≠ "not offered"); a server that answers but
-          offers no transcription says so honestly. */}
+      {/*
+        * Voice journaling: the mic's consent, the same re-authenticated standing as the LLM toggle
+        * — this is where recordings leave the device. Hidden entirely while meta is unreachable
+        * (null ≠ "not offered"); a server that answers but offers no transcription says so
+        * honestly.
+        */}
       {(voiceAvailable === true || voiceEnabled || voiceStale) && (
         <>
           <Text style={themed.label}>{tr("settings.voiceLabel")}</Text>
@@ -1142,8 +1142,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         </View>
       )}
 
-      {/* Language (2026-09-29 deep audit P2): in-app override of the
-          device locale — device-level preference, applied immediately. */}
+      {/*
+        * Language: in-app override of the device locale — device-level preference, applied
+        * immediately.
+        */}
       <Text style={themed.label}>{tr("settings.languageTitle")}</Text>
       <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg }]}>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -1189,9 +1191,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         </Text>
       </View>
 
-      {/* Recovery kit (wave 3, 2026-09-30): the honest escape hatch from a
-          forgotten password — opt-in, on-device key generation, shown
-          exactly once. */}
+      {/*
+        * Recovery kit: the honest escape hatch from a forgotten password — opt-in, on-device key
+        * generation, shown exactly once.
+        */}
       {audioStatus.total > 0 && <View style={{ gap: 8 }}>
         <Text style={{ color: t.colors.body }}>{tr("settings.savedAudioQueue", { count: audioStatus.total, attention: audioStatus.needsAttention })}</Text>
         <GhostButton label={tr("settings.retryAudio")} disabled={busy} onPress={() => {
@@ -1276,7 +1279,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         <Text style={{ color: t.colors.muted, fontSize: 12 }}>{tr("settings.recoveryNote")}</Text>
       </View>
 
-      {/* Appearance & feel (2026-09-17): theme override + haptics. */}
+      {/* Appearance & feel: theme override + haptics. */}
       <Text style={themed.label}>{tr("settings.appearanceLabel")}</Text>
       <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg, gap: 8 }]}>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -1327,8 +1330,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         </View>
       </View>
 
-      {/* Local journaling reminders (2026-09-19): the preference is always
-          real; the native schedule follows what this build can do. */}
+      {/*
+        * Local journaling reminders: the preference is always real; the native schedule follows
+        * what this build can do.
+        */}
       <Text style={themed.label}>{tr("settings.reminderLabel")}</Text>
       <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg, gap: 8 }]}>
         <Text style={themed.footnote}>{tr("settings.reminderNote")}</Text>
@@ -1388,17 +1393,19 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         )}
         {!reminders.available && (
           <Text style={themed.footnote}>
-            {/* Audit 2026-09-28 (LOW): the reason is a catalog KEY from the
-                capability seam — resolve it through tr() so the line speaks
-                the app language, never raw English prose. */}
+            {/*
+              * The reason is a catalog KEY from the capability seam — resolve it through tr() so
+              * the line speaks the app language, never raw English prose.
+              */}
             {tr("settings.reminderUnavailableNote", { reason: reminders.reason ? tr(reminders.reason) : "" })}
           </Text>
         )}
       </View>
 
-      {/* MBC check-in reminders (2026-09-27): an opt-in nudge to re-run a
-          wellbeing questionnaire when the last one is older than the chosen
-          cadence — local only, gentle by contract. */}
+      {/*
+        * MBC check-in reminders: an opt-in nudge to re-run a wellbeing questionnaire when the last
+        * one is older than the chosen cadence — local only, gentle by contract.
+        */}
       <Text style={themed.label}>{tr("settings.measureReminderLabel")}</Text>
       <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg, gap: 8 }]}>
         <Text style={themed.footnote}>{tr("settings.measureReminderNote")}</Text>
@@ -1449,9 +1456,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         )}
       </View>
 
-      {/* HealthKit State of Mind mirror (2026-09-19): WRITE-ONLY — the
-          honest disclosure rides with the row; the preference is always
-          real, the switch only works where the module is linked. */}
+      {/*
+        * HealthKit State of Mind mirror: WRITE-ONLY — the honest disclosure rides with the row; the
+        * preference is always real, the switch only works where the module is linked.
+        */}
       <Text style={themed.label}>{tr("settings.healthMirrorLabel")}</Text>
       <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg, gap: 8 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 40 }}>
@@ -1468,14 +1476,13 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         <Text style={themed.footnote}>{tr("settings.healthMirrorNote")}</Text>
         {!health.available && (
           <Text style={themed.footnote}>
-            {/* Same reason-KEY resolution as the reminder note above
-                (audit 2026-09-28). */}
+            {/* Same reason-KEY resolution as the reminder note above. */}
             {tr("settings.healthMirrorUnavailableNote", { reason: health.reason ? tr(health.reason) : "" })}
           </Text>
         )}
       </View>
 
-      {/* Biometric unlock (2026-09-19): shown only where it can work. */}
+      {/* Biometric unlock: shown only where it can work. */}
       {bioSupported && (
         <>
           <Text style={themed.label}>{tr("settings.biometricLabel")}</Text>
@@ -1513,9 +1520,10 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         onPress={() => navigation.navigate("Measures")}
         accessibilityLabel={tr("settings.measuresA11y")}
       />
-      {/* The local safety plan (2026-09-27): encrypted on this device,
-          never sent anywhere — one tap from Settings, one tap from crisis
-          help. */}
+      {/*
+        * The local safety plan: encrypted on this device, never sent anywhere — one tap from
+        * Settings, one tap from crisis help.
+        */}
       <GhostButton
         label={tr("common.makeSafetyPlan")}
         center={false}
@@ -1528,10 +1536,11 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
         onPress={explainExportUnavailable}
         accessibilityLabel={tr("settings.whyExportA11y")}
       />
-      {/* v1→v2 key-envelope upgrade (2026-09-26): shown only for accounts the
-          SERVER says are v1 — the copy is honest that nothing is re-encrypted
-          and the benefit is instant password changes. Unknown scheme (old or
-          unreachable server) shows nothing rather than guessing. */}
+      {/*
+        * v1→v2 key-envelope upgrade: shown only for accounts the SERVER says are v1 — the copy is
+        * honest that nothing is re-encrypted and the benefit is instant password changes. Unknown
+        * scheme (old or unreachable server) shows nothing rather than guessing.
+        */}
       {keyScheme === "v1" && (
         <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg, gap: 8 }]}>
           <Text style={{ color: t.colors.text, fontSize: 15, fontWeight: "600" }}>{tr("settings.upgradeTitle")}</Text>
@@ -1555,13 +1564,17 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
           <Text style={[styles.reauthTitle, { color: t.colors.text }]}>
             {tr("settings.changePasswordTitle")}
           </Text>
-          {/* 2026-09-26: v2 accounts get the honest O(1) copy — no rekey,
-              grants keep working; v1 accounts keep the rekey disclosure. */}
+          {/*
+            * V2 accounts get the honest O(1) copy — no rekey, grants keep working; v1 accounts keep
+            * the rekey disclosure.
+            */}
           <Text style={themed.footnote}>
             {tr(keyScheme === "v2" ? "settings.changePasswordBodyV2" : "settings.changePasswordBody")}
           </Text>
-          {/* 2026-09-26 audit LOW: bound to rotateCurrentPassword — the
-              rotation card's own state, never the re-auth card's. */}
+          {/*
+            * Bound to rotateCurrentPassword — the rotation card's own state, never the re-auth
+            * card's.
+            */}
           <TextInput
             style={themed.input}
             placeholder={tr("common.passwordPlaceholder")}

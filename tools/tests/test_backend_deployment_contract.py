@@ -1,8 +1,4 @@
-"""Released deployment values and startup privacy/validation contracts.
-
-Imports happen inside calls so a settings failure is an assertion outcome,
-rather than a backend conftest collection failure.
-"""
+"""Test deployment settings and startup checks for privacy and configuration."""
 
 from __future__ import annotations
 

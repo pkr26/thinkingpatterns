@@ -59,9 +59,9 @@ beforeEach(async () => {
   navigationStub.popToTop.mockClear();
   navigationStub.replace.mockClear();
   takePendingOnboarding(); // drain any leftover so tests cannot leak into each other
-  // M-18: the navigator's onboarding gate is derived from the persisted
-  // per-account flag — every test starts from a clean, unseen account and
-  // seeds "seen" explicitly where it simulates a settled one.
+  // The navigator's onboarding gate is derived from the persisted per-account flag — every test
+  // starts from a clean, unseen account and seeds "seen" explicitly where it simulates a settled
+  // one.
   await clearOnboardingSeen("user-1");
   vault.lock();
   sessionState = { authStatus: "loading", unlocked: false };
@@ -97,10 +97,9 @@ describe("AppNavigator", () => {
     expect(screenNames(root)).toEqual(["Booting", "Crisis"]);
     expect(root.root.findAllByType(ActivityIndicator)).toHaveLength(1);
     expect(screenOptions(root, "Booting")).toEqual({ headerShown: false });
-    // Branded splash (design-system pass): name + calm tagline, themed bg.
-    // The tagline is honest copy (audit fix): "Your patterns. Your keys.
-    // Nobody else's." overstated it — the key visits server memory once
-    // during a consented analysis.
+    // Branded splash (design-system pass): name + calm tagline, themed bg. The tagline is honest
+    // copy: "Your patterns. Your keys. Nobody else's." overstated it — the key visits server memory
+    // once during a consented analysis.
     expect(textOf(root)).toContain("Fathom");
     expect(textOf(root)).toContain("Your patterns, from your words. Encrypted on this device.");
     const { expectStyle } = await import("./helpers/rtr");
@@ -117,7 +116,7 @@ describe("AppNavigator", () => {
     expect(screenNames(root)).toEqual(["Login", "Recovery", "Crisis"]);
     expect(textOf(root)).toContain("Fathom");
     expect(screenOptions(root, "Login")).toEqual({ headerShown: false });
-    // Crisis is a first-class screen even before sign-in (M7).
+    // Crisis is a first-class screen even before sign-in.
     expect(screenOptions(root, "Crisis")).toEqual({ title: "Get help" });
   });
 
@@ -131,8 +130,8 @@ describe("AppNavigator", () => {
     expect(screenOptions(root, "Crisis")).toEqual({ title: "Get help" });
   });
 
-  // M7: the locked state is when users most need help — the affordance is
-  // one tap away and never requires unlocking.
+  // The locked state is when users most need help — the affordance is one tap away and never
+  // requires unlocking.
   it("the locked state's 'Get help' affordance navigates to Crisis without unlocking", async () => {
     sessionState = { authStatus: "loggedIn", unlocked: false };
     const root = await render(<AppNavigator />);
@@ -202,9 +201,8 @@ describe("AppNavigator", () => {
     }
   });
 
-  // 2026-09-26 audit M-M4: the navigator's screen titles resolve through
-  // tr() (nav.* keys) — they were hardcoded English. Under the es locale
-  // every mounted title must come back Spanish (catalog parity is enforced
+  // The navigator's screen titles resolve through tr() (nav.* keys) — they were hardcoded English.
+  // Under the es locale every mounted title must come back Spanish (catalog parity is enforced
   // separately in tests/i18n.test.tsx).
   it("screen titles resolve in Spanish under the es locale (M-M4)", async () => {
     const { __setLocaleForTests } = await import("../src/strings");
@@ -270,9 +268,8 @@ describe("AppNavigator", () => {
     // journal directly (the persisted flag agrees).
   });
 
-  // M-18 regression: backgrounding mid-onboarding locks the vault and
-  // consumes the one-shot pending flag — the gate used to re-enter main on
-  // the journal with the privacy/13+ panels never shown or completed. The
+  // Backgrounding mid-onboarding locks the vault and consumes the one-shot pending flag — the gate
+  // used to re-enter main on the journal with the privacy/13+ panels never shown or completed. The
   // fix re-derives the gate from the persisted hasSeenOnboarding flag.
   it("re-entering main mid-onboarding RESTORES the panels (persisted-flag re-derivation)", async () => {
     const { queueOnboarding } = await import("../src/onboarding");

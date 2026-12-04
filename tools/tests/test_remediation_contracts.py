@@ -1,8 +1,4 @@
-"""Behavioral regression checks for delivery/recovery audit findings.
-
-Run: python -m unittest discover -s tools/tests -v
-All credentials and input records here are synthetic.
-"""
+"""Test delivery and recovery controls using synthetic credentials and records."""
 
 from __future__ import annotations
 

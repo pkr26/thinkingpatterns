@@ -137,8 +137,8 @@ describe("consent list", () => {
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Dr. Active");
-    // 2026-09-26 audit LOW: the granted-at timestamp renders through the
-    // locale date format (en-US long form), not a raw ISO slice.
+    // The granted-at timestamp renders through the locale date format (en-US long form), not a raw
+    // ISO slice.
     expect(textOf(root)).toContain("Sharing since September 1, 2026");
     expect(textOf(root)).toContain("Dr. Past");
     expect(textOf(root)).toContain("Stopped September 10, 2026");
@@ -189,8 +189,7 @@ describe("grant", () => {
     await pressLabel(root, "Share with Dr. Real");
     await flush();
     expect(lastAlert()[0]).toBe("Share with Dr. Real?");
-    // C-7 (2026-09-21): the password card unlocks only through the
-    // explicit fingerprint attestation tap.
+    // The password card unlocks only through the explicit fingerprint attestation tap.
     await pressAlertButton("Fingerprints match — continue");
     await flush();
   }
@@ -548,8 +547,8 @@ describe("M-25: sharing-disclosure version gate (v3)", () => {
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Dr. Active");
-    // 2026-09-26 audit LOW: the granted-at timestamp renders through the
-    // locale date format (en-US long form), not a raw ISO slice.
+    // The granted-at timestamp renders through the locale date format (en-US long form), not a raw
+    // ISO slice.
     expect(textOf(root)).toContain("Sharing since September 1, 2026");
     expect(touchableByLabel(root, "Stop sharing")).toBeTruthy();
   });
@@ -625,12 +624,11 @@ describe("L-66: a failed consents load is unknown status, not 'not sharing'", ()
   });
 });
 
-// --- SAS (2026-09-26) ---------------------------------------------------------
+// SAS
 //
-// The pairing-lookup answer now carries the server-computed match code
-// ("123 456") and the wrap-key fingerprint. The match code renders beside
-// the pairing flow with compare-out-of-band copy; malformed or absent
-// values NEVER render (an older server predates the fields).
+// The pairing-lookup answer now carries the server-computed match code ("123 456") and the wrap-key
+// fingerprint. The match code renders beside the pairing flow with compare-out-of-band copy;
+// malformed or absent values NEVER render (an older server predates the fields).
 describe("SAS display (out-of-band pairing verification)", () => {
   const FINGERPRINT = "0123456789abcdef";
 
@@ -657,7 +655,6 @@ describe("SAS display (out-of-band pairing verification)", () => {
     expect(textOf(root)).toContain("Match code: 123 456");
     expect(textOf(root)).toContain("Read it back to your therapist");
 
-    // The confirmation repeats BOTH out-of-band values (the C-7 discipline).
     await pressLabel(root, "Share with Dr. Real");
     await flush();
     expect(lastAlert()[1]).toContain("Match code: 123 456");
@@ -707,11 +704,10 @@ describe("SAS display (out-of-band pairing verification)", () => {
     expect(textOf(root)).toContain("Do not continue");
   });
 
-  // --- independent audit 2026-09-27: the cross-check must actually pass on
-  // an honest server. The old inline compare held the server's 16-lowercase
-  // hex value against therapistKeyFingerprint's 32-uppercase space-grouped
-  // format — they could NEVER be equal, so the mismatch alert fired on every
-  // honest pairing and trained users to ignore it.
+  // The cross-check must actually pass on an honest server. The old inline compare held the
+  // server's 16-lowercase hex value against therapistKeyFingerprint's 32-uppercase space-grouped
+  // format — they could NEVER be equal, so the mismatch alert fired on every honest pairing and
+  // trained users to ignore it.
 
   /** The server-format fingerprint of the test keypair: exactly what the
    *  backend computes — sha256(der).hexdigest()[:16], lowercase. */
@@ -776,7 +772,7 @@ describe("SAS display (out-of-band pairing verification)", () => {
   });
 });
 
-// independent audit 2026-09-27: unit pins for the crypto-side cross-check.
+// Unit pins for the crypto-side cross-check.
 const { serverFingerprintMatches, therapistKeyFingerprint } = await import("../../src/crypto/sharing");
 describe("serverFingerprintMatches (crypto/sharing)", () => {
   const honest = nodeCrypto

@@ -124,7 +124,7 @@ underlying phrase and are excluded from reflective question generation.
 
 Observations carry supporting evidence. Repeated qualification over overlapping
 windows is not independent statistical replication or clinical validation.
-The [research guide](research.md) and [validation plan](VALIDATION_TO_90.md)
+The [research guide](research.md) and [validation plan](validation.md)
 describe the evidence and its limits.
 
 The server retains metadata including account names, dates, ciphertext sizes,

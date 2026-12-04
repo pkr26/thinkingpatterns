@@ -1,15 +1,14 @@
-/** Design-token integrity (redesign 2026-09-26, hardened 2026-09-26 ii):
- *  the JS palette in src/tokens.ts must mirror the CSS custom properties
- *  in public/app.css for both themes — SVG charts draw with the JS
- *  values, the chrome with the CSS ones, and drift between them would
- *  quietly split the visual language.
+/**
+ * Design-token integrity: the JS palette in src/tokens.ts must mirror the CSS custom properties in
+ * public/app.css for both themes — SVG charts draw with the JS values, the chrome with the CSS
+ * ones, and drift between them would quietly split the visual language.
  *
- *  Hardening: every WCAG case now DERIVES its colors from the parsed CSS
- *  (the first version hardcoded hex copies, so a palette could drift to
- *  something unreadable while the test kept blessing the old values),
- *  and the two tables the old test ignored are pinned too — the
- *  per-fill calendar inks (MOOD_INKS) and the theme-aware check-in face
- *  colors (MOOD_FACES), both of which had real AA failures before. */
+ * Hardening: every WCAG case now DERIVES its colors from the parsed CSS (the first version
+ * hardcoded hex copies, so a palette could drift to something unreadable while the test kept
+ * blessing the old values), and the two tables the old test ignored are pinned too — the per-fill
+ * calendar inks (MOOD_INKS) and the theme-aware check-in face colors (MOOD_FACES), both of which
+ * had real AA failures before.
+ */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

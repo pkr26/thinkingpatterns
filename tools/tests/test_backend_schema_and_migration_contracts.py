@@ -1,7 +1,7 @@
 """Executable ORM, migration and offline-bootstrap contracts.
 
-Imports stay inside test calls so an unusable mutated model or revision is a
-behavioral failure, rather than a failure to collect the oracle itself.
+Import models and revisions inside each test so a broken import is reported
+against the contract that requires it.
 """
 
 from __future__ import annotations
@@ -1103,7 +1103,6 @@ def test_consent_backfill_processes_all_pages_and_voice_only_history(
 
 
 def test_models_pass_the_existing_backend_static_typecheck_gate(tmp_path):
-    """Static evidence is reported separately from runtime mutation kills."""
     completed = subprocess.run(
         [
             sys.executable,

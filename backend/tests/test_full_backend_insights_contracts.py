@@ -272,6 +272,7 @@ def test_malformed_analysis_payload_errors_share_the_supported_error_matcher():
 
 
 def test_chosen_question_retains_localized_pattern_ownership_after_deduplication(monkeypatch):
+    monkeypatch.setattr(questions, "_DAY_PINNED_QUESTIONS", {})
     pattern = Pattern("recurring_phrase", "quiet", 3, 0.9, {"pattern_pid": "quiet"})
     question = questions.GENERIC_QUESTIONS_ES[0]
     monkeypatch.setattr(questions, "GENERIC_QUESTIONS_ES", (question, "¿Cómo fue su día?"))
@@ -286,6 +287,7 @@ def test_chosen_question_retains_localized_pattern_ownership_after_deduplication
 
 
 def test_chosen_generic_question_has_no_owner_when_rendered_items_are_filtered(monkeypatch):
+    monkeypatch.setattr(questions, "_DAY_PINNED_QUESTIONS", {})
     today = NOW.date()
     monkeypatch.setattr(questions.crisis, "matches_suppress", lambda text: True)
     monkeypatch.setattr(questions, "user_rotation_offset", lambda owner: -today.toordinal())

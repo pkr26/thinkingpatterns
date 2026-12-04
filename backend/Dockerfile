@@ -1,12 +1,9 @@
-# Pin the multi-architecture base used by the builder and runtime. The wheel
-# build also depends on the Debian repository and upstream PEP-517 inputs.
+# Use the same pinned base for compiled wheels and their runtime.
 FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS wheels
 
 WORKDIR /wheels
 
-# asyncpg does not publish a CPython 3.14 wheel yet.  Build its verified
-# source distribution in an isolated stage so a production image remains
-# small and contains neither a compiler nor apt metadata.
+# Build locked source distributions in a separate stage to keep the compiler out of the runtime.
 COPY requirements.lock.txt ./
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
@@ -26,16 +23,9 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# The builder verifies every *runtime requirement* sdist/wheel against the
-# locked upstream hashes before producing this private wheelhouse. Locally
-# built wheels (notably asyncpg on CPython 3.14) necessarily have a NEW hash,
-# so a second --require-hashes install would correctly reject them against the
-# sdist hash. asyncpg's isolated PEP-517 build dependencies are upstream
-# build inputs rather than entries in the runtime lock; this is therefore a
-# hermetic final-stage install, not a claim of a bit-reproducible compiler
-# build. Install only the builder's closed wheelhouse with no resolver;
-# `pip check` verifies the installed dependency graph. Remove the installer
-# and its separate vendored dependencies before shipping the runtime.
+# The builder verifies the locked distributions before producing wheels. A locally built
+# wheel has a different hash from its source distribution. Install only the builder’s
+# wheels and verify their dependency graph before removing pip.
 COPY requirements.lock.txt ./
 COPY --from=wheels /wheels/out /wheels
 RUN pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
@@ -50,12 +40,8 @@ COPY alembic ./alembic
 COPY docker-entrypoint.sh provision_db_roles.py ./
 COPY bootstrap_entry_guards.py ./
 
-# Run as an unprivileged user; the API never needs root.
-# /var/lib/mindpattern/audit is the audit journal's mount point: the named
-# volume compose mounts there inherits THIS directory's ownership on first
-# use, so the app user can append the out-of-DB tail anchor (2026-09-28
-# audit H-2 — the anchor shipped claimed-but-unwired, silently disabling
-# tail-truncation detection in every deployment).
+# The Compose volume inherits this directory’s ownership on first use, allowing
+# the service account to append audit-chain anchors outside the database.
 RUN useradd --system --no-create-home --uid 10001 mindpattern \
     && mkdir -p /var/lib/mindpattern/audit \
     && chown mindpattern:root /var/lib/mindpattern/audit \
@@ -64,23 +50,9 @@ USER mindpattern
 
 EXPOSE 8000
 
-# Slim image has no curl; python + urllib is always present. Readiness, not
-# liveness, is the container health signal: a live process with a failed
-# database connection or an unapplied migration must be removed from service.
+# Readiness requires a reachable database with the expected migration applied.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4)"]
 
-# --no-access-log (inside docker-entrypoint.sh): default access logs record
-# every URL path (usernames on auth lookups) and every journal write/delete
-# timestamp — exactly the "state-reconstructing" metadata this product
-# promises not to keep. The username also moved out of the URL
-# (POST /api/auth/salt) so proxies in front must be configured to not log
-# request bodies either.
-# Uvicorn proxy-header rewriting stays explicitly off, even behind a proxy:
-# HardeningMiddleware must see the raw socket peer before it can decide
-# whether MINDPATTERN_TRUSTED_PROXY_IPS authorizes forwarding metadata. Set
-# MINDPATTERN_TRUST_PROXY_HEADERS=1 plus that exact direct-peer allowlist
-# only for a controlled reverse-proxy topology; never use Uvicorn's
-# --proxy-headers as a substitute.
-# The Compose API checks the migration job's schema head before it accepts traffic.
+# The entrypoint checks the schema before starting the API.
 CMD ["./docker-entrypoint.sh"]

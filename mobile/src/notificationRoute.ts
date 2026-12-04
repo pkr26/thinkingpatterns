@@ -1,16 +1,14 @@
 /**
- * Notification-tap routing (2026-09-27): the seam between a tapped LOCAL
- * notification and the screen the app should open on.
+ * Notification-tap routing: the seam between a tapped LOCAL notification and the screen the app
+ * should open on.
  *
- * The daily journaling reminder has never routed anywhere — a tap just
- * opened the app on the journal. The measure check-in reminder is
- * different: its promise is "tapping opens the Measures screen", so a tap
- * must carry a DESTINATION. Native notifee events cannot be exercised in
- * the node test environment (and the module is unlinked in this build),
- * so the mapping and the queue live HERE as pure state that the native
- * seam (nativeFeatures.ts) feeds and the navigator (navigation.tsx)
- * consumes when the main flow is entered — the takePendingOnboarding()
- * idiom: queued before React mounts, consumed exactly once.
+ * The daily journaling reminder has never routed anywhere — a tap just opened the app on the
+ * journal. The measure check-in reminder is different: its promise is "tapping opens the Measures
+ * screen", so a tap must carry a DESTINATION. Native notifee events cannot be exercised in the node
+ * test environment (and the module is unlinked in this build), so the mapping and the queue live
+ * HERE as pure state that the native seam (nativeFeatures.ts) feeds and the navigator
+ * (navigation.tsx) consumes when the main flow is entered — the takePendingOnboarding() idiom:
+ * queued before React mounts, consumed exactly once.
  */
 
 /** The measure reminder's stable notification id (mirrored from

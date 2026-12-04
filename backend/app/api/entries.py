@@ -29,7 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..cache import make_rate_limiter
-from ..db import rowcount as db_rowcount
+from ..db import is_unique_violation as _is_unique_violation, rowcount as db_rowcount
 from ..deps import (
     ApiError,
     ensure_no_rekey,
@@ -109,11 +109,9 @@ async def current_entries_revision(session: AsyncSession, user_id: str) -> int:
 async def audio_meta_map(
     session: AsyncSession, user_id: str, client_entry_ids: list[str]
 ) -> dict[str, AudioAttachmentMeta]:
-    """Unexpired kept-recording metadata for a page of entries
-    (VOICE_PLAN 2026-09-29). One bounded metadata join — no blobs, no
-    decryption; shared by the patient listing and the portal's patient
-    listing so the two can never disagree about which entries carry
-    audio."""
+    """Return unexpired recording metadata for the selected entry IDs without fetching
+    audio objects.
+    """
     if not client_entry_ids:
         return {}
     rows = (
@@ -138,10 +136,9 @@ async def audio_meta_map(
 async def delete_attachment_for_entry(
     session: AsyncSession, settings, user_id: str, client_entry_id: str
 ) -> None:
-    """Cascade half of entry deletion (VOICE_PLAN): the entry's kept
-    recording pointer and a durable object-deletion tombstone are committed
-    with the entry deletion. Provider failure leaves a retryable tombstone
-    rather than advertising the recording or losing cleanup work."""
+    """Remove the entry's recording pointer and enqueue durable object deletion in the
+    entry transaction, allowing storage failures to be retried.
+    """
     from ..services.audio_store import get_audio_store_cached
 
     row = (
@@ -186,21 +183,6 @@ async def _increment_entries_revision(session: AsyncSession, user: User) -> int:
     return user.entries_revision
 
 
-def _is_unique_violation(exc: IntegrityError) -> bool:
-    """Only a duplicate (user_id, client_entry_id) is a 409; every other
-    integrity error (e.g. a FK failure against a just-deleted account on
-    SQLite-with-FKs-on or Postgres) must surface as itself, not masquerade
-    as 'entry already exists'."""
-    orig = getattr(exc, "orig", None)
-    if orig is None:
-        return False
-    # 23505 unique_violation: psycopg-style drivers call it pgcode, asyncpg
-    # calls it sqlstate.
-    if getattr(orig, "pgcode", None) == "23505" or getattr(orig, "sqlstate", None) == "23505":
-        return True
-    return "unique" in str(orig).lower()
-
-
 def _blob_length(session: AsyncSession):
     """Byte length of a LargeBinary column, per dialect. Postgres's
     octet_length is the unambiguous bytea size function (length() DOES
@@ -214,9 +196,7 @@ def _blob_length(session: AsyncSession):
 
 
 async def _assert_within_quota(session: AsyncSession, user: User, incoming: int, settings) -> None:
-    # Wave 4 (2026-09-30): O(1) — the counters are maintained in the same
-    # transaction as every write (this used to be an O(corpus) COUNT+SUM
-    # scan per POST/PUT).
+    # Writes maintain these usage counters in the same transaction as the entry.
     count = int(user.entry_count or 0)
     total_bytes = int(user.entry_blob_bytes or 0)
     if count >= settings.max_entries_per_user:
@@ -236,8 +216,9 @@ async def _assert_within_quota(session: AsyncSession, user: User, incoming: int,
 async def _assert_replacement_within_quota(
     session: AsyncSession, user: User, old_size: int, incoming: int, settings
 ) -> None:
-    """The entry count is unchanged by PUT; enforce only the adjusted bytes
-    (O(1) against the maintained counter — wave 4)."""
+    """Check the replacement's change in ciphertext size against the account's
+    maintained byte counter.
+    """
     total = int(user.entry_blob_bytes or 0)
     if total - old_size + incoming > settings.max_user_blob_bytes:
         raise ApiError(
@@ -264,13 +245,7 @@ def _decode_entry_blob(value: str) -> bytes:
 
 
 def _validate_entry_date(entry_date: date_type, user: User) -> None:
-    """Shared create/replace calendar boundary enforcement.
-
-    ``today`` is server-UTC (2026-09-20 audit fix L-5): ``date.today()``
-    answers in the host's local timezone, so on any non-UTC host the
-    forward-grace bound drifted by hours from the "server-UTC today + 1"
-    contract the grace-day reasoning (and the threshold math) assumes.
-    """
+    """Validate create and replacement dates against the server's UTC day."""
     today = datetime.now(timezone.utc).date()
     if entry_date > today + timedelta(days=FORWARD_GRACE_DAYS):
         raise ApiError(
@@ -293,13 +268,8 @@ def _validate_entry_date(entry_date: date_type, user: User) -> None:
 async def _fresh_active_entry_user(
     session: AsyncSession, user_id: str, expected_epoch: int
 ) -> User:
-    """Re-check an entry mutation's authorization inside the lifecycle fence.
-
-    Authentication necessarily happens before a route can acquire its
-    per-account locks. Account deletion or logout can therefore win while a
-    request waits; using the stale ORM user would turn create into an FK 500
-    or let a retired bearer write after logout. This returns only a current,
-    active account at the same token epoch.
+    """Recheck the account under its lifecycle lock before writing, so an intervening
+    logout or credential change is observed.
     """
     fresh = await session.get(User, user_id, populate_existing=True)
     if fresh is None or not fresh.is_active or fresh.token_epoch != expected_epoch:
@@ -336,12 +306,8 @@ async def create_entry(
             await ensure_session_not_revoked(request, session)
             _validate_entry_date(body.entry_date, fresh_user)
 
-            # Duplicate BEFORE quota (2026-09-20 audit fix L-6): an
-            # idempotent retry of an already-stored client_entry_id at the
-            # quota boundary used to answer 413, so an offline queue could
-            # not distinguish "already applied" from "genuinely full" and
-            # wedged on an unretryable error. The 409 is the terminal,
-            # correct verdict for a retry — it must win the race.
+            # Check the stable client ID before quota so offline retries can recognize a
+            # successful earlier create.
             existing = await session.execute(
                 select(Entry.id).where(
                     Entry.user_id == fresh_user.id, Entry.client_entry_id == body.client_entry_id
@@ -349,9 +315,7 @@ async def create_entry(
             )
             if existing.scalar_one_or_none() is not None:
                 raise ApiError(status_code=409, detail="entry already exists", code="conflict")
-            # A create is always the FIRST content generation (M-2): the
-            # client bound this version into its v2 AAD, so any other value
-            # would store a row whose ciphertext and version echo disagree.
+            # The client's authenticated data binds the first content version on creation.
             if body.content_version != 1:
                 raise ApiError(
                     status_code=422,
@@ -370,11 +334,8 @@ async def create_entry(
             seal_entry_guard(row, request.app.state.settings, v2_bound=False)
             session.add(row)
             try:
-                # The insert, the revision advance and the quota counters
-                # must commit together: a page reader can only trust its
-                # marker if every collection mutation is represented by it,
-                # and the quota check can only trust counters that moved
-                # with every write (wave 4).
+                # Commit the row, revision and quota counters together so readers observe
+                # the same collection state.
                 await _increment_entries_revision(session, fresh_user)
                 await session.execute(
                     update(User)
@@ -457,12 +418,8 @@ async def replace_entry(
                     detail="entry blob failed authentication",
                     code="entry_blob_invalid",
                 ) from None
-            # Version binding (M-2): a modern client sends the version it
-            # bound into the replacement blob's v2 AAD; it must be exactly
-            # the successor of the stored version. A mismatch is a retryable
-            # 409 (another device edited first — refetch and retry), never a
-            # silent overwrite of the AAD/version contract. Legacy clients
-            # omit the field; the stored version still advances monotonically.
+            # Accept only the next version bound into the replacement ciphertext. Competing
+            # edits must refetch the current row.
             if body.content_version is not None and body.content_version != row.content_version + 1:
                 raise ApiError(
                     status_code=409,
@@ -482,7 +439,6 @@ async def replace_entry(
                 seal_entry_guard(row, request.app.state.settings, v2_bound=v2_bound)
                 await _increment_entries_revision(session, fresh_user)
                 if len(blob) != old_size:
-                    # Wave 4: keep the byte counter moving with the write.
                     await session.execute(
                         update(User)
                         .where(User.id == fresh_user.id)
@@ -507,10 +463,8 @@ async def list_entries(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
     since: date_type | None = Query(default=None),
-    # 2026-09-30 wave 1 (mobile history date-jump): the exclusive upper
-    # bound pairing with `since`, so a client can fetch ONE month of a
-    # multi-year journal without walking every newer page first. Additive:
-    # absent on old clients, exactly like `since`.
+    # This exclusive upper bound pairs with the inclusive lower bound for calendar-range
+    # queries.
     until: date_type | None = Query(default=None),
     offset: int = Query(default=0, ge=0, le=100_000),
     limit: int = Query(default=100, ge=1, le=500),
@@ -582,11 +536,8 @@ async def list_entries(
                     .scalars()
                     .all()
                 )
-                # 2026-09-26 audit item 22: the shared page verifier. The
-                # in-process entry lock makes its checks a defensive
-                # backstop for a multi-process deployment accidentally
-                # started despite the documented one-worker model; the
-                # drift answer is the canonical 409 collection_changed.
+                # Detect a page change between metadata sizing and the final ciphertext
+                # fetch.
                 ordered_rows = verify_fetched_page(
                     selected_ids,
                     rows,
@@ -595,8 +546,7 @@ async def list_entries(
                     header_name=ENTRIES_REVISION_HEADER,
                     revision=revision,
                 )
-            # VOICE_PLAN (2026-09-29): play-button/expiry metadata joins the
-            # page (bounded ids-only query; no blobs touched).
+            # Fetch recording metadata for the selected page without reading audio objects.
             audio_meta = await audio_meta_map(
                 session, fresh_user.id, [row.client_entry_id for row in ordered_rows]
             )
@@ -629,14 +579,8 @@ async def get_entry(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """One entry by its stable client id (2026-09-20, audit fix M-5).
-
-    The idempotency-verification primitive: an offline queue that receives
-    409 "already exists" on a replayed upload can prove the server really
-    holds the row before discarding its only local copy — a hostile or flaky
-    server answering 409 without persisting is exposed as a 404 here, and
-    the queue parks the item for user-visible recovery instead of silently
-    deleting the sole ciphertext.
+    """Return one encrypted entry by its stable client ID so an offline uploader can
+    verify the result of an earlier create.
     """
     if _CLIENT_ENTRY_ID_RE.fullmatch(client_entry_id) is None:
         raise ApiError(status_code=404, detail="entry not found", code="not_found")
@@ -672,9 +616,6 @@ async def delete_entry(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    # Same malformed-id guard as get/replace (2026-09-28 deep audit: the
-    # DELETE skipped it for no reason — behavior identical, a malformed id
-    # matches no rows either way, but the three paths now read as one).
     if _CLIENT_ENTRY_ID_RE.fullmatch(client_entry_id) is None:
         raise ApiError(status_code=404, detail="entry not found", code="not_found")
     # Use the same fence as create/replace.  A set-based DELETE is atomic by
@@ -686,9 +627,7 @@ async def delete_entry(
         async with _user_locks.hold(f"entries:{user.id}"):
             fresh_user = await _fresh_active_entry_user(session, user.id, expected_epoch)
             await ensure_session_not_revoked(request, session)
-            # Wave 4: the counter decrement needs the row's byte size — one
-            # indexed read before the delete (the blob itself is never
-            # materialized).
+            # Read only the stored byte length to adjust quota when the entry is deleted.
             doomed_size = (
                 await session.execute(
                     select(_blob_length(session)).where(
@@ -712,16 +651,10 @@ async def delete_entry(
                     entry_blob_bytes=User.entry_blob_bytes - int(doomed_size or 0),
                 )
             )
-            # VOICE_PLAN (2026-09-29): a kept recording dies with its entry
-            # — object first, then row, inside the same transaction/lock.
             await delete_attachment_for_entry(
                 session, request.app.state.settings, fresh_user.id, client_entry_id
             )
-            # 2026-09-26 audit item 23: a bare 204 forced a paged-sync client
-            # that had just deleted an entry to issue an extra GET just to
-            # learn the new snapshot marker. Echo the post-delete revision
-            # exactly as the GET collection exposes it, so the client can
-            # resume paged sync from this response alone.
+            # Echo the revision after deletion so clients can continue paged sync.
             new_revision = await _increment_entries_revision(session, fresh_user)
             response.headers[ENTRIES_REVISION_HEADER] = str(new_revision)
             await session.commit()

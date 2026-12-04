@@ -1,9 +1,4 @@
-/**
- * Real api client (no module mock): the 2026-09-20 audit-fix surfaces —
- * L-7 account-id validation on setSession, the M-3 first-origin pin, the
- * M-5 single-entry fetch (URL shape + origin pin), and the H-1 rotation
- * endpoints' request shapes.
- */
+/** Use the real API client to check account identity, origin binding, and rotation requests. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import storage from "./helpers/storageMock";

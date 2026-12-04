@@ -1,10 +1,4 @@
-"""Regression tests for Phase 3 (2026-09-21): the note edit history.
-
-Every CHANGING note update preserves the superseded blob as an immutable
-revision; the endpoint serves them newest-first, ownership-scoped, and
-the portal decrypts them with the live note's AAD (client_note_id is
-stable across revisions).
-"""
+"""Test retention of immutable revisions when an encrypted note changes."""
 
 from __future__ import annotations
 
@@ -96,13 +90,7 @@ async def test_no_change_no_revision(client):
 
 
 async def test_changing_retry_conflicts_and_patch_preserves_history(client):
-    # Independent audit V-4 (2026-09-21) then the 2026-09-27 independent
-    # audit: a POST retry carrying DIFFERENT content used to rewrite the
-    # blob in place (V-4 made it preserve a revision; the final contract
-    # closes the inconsistency entirely — the create channel is
-    # idempotent for the SAME bytes only, and a changed blob is a 409 the
-    # client resolves via PATCH + base_version, where the superseded text
-    # is preserved as an immutable revision).
+    # A create retry may acknowledge only the ciphertext already stored for that pattern.
     therapist, patient, note = await _shared_note(client)
     aad = crypto.build_aad("note", therapist.user_id or "", patient.user_id or "", "nh-1")
 

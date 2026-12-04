@@ -99,15 +99,13 @@ export async function derivePortalKeys(
     hkdf(master, ZERO_SALT, PORTAL_WRAP_INFO, KEY_SIZE),
     hkdf(master, ZERO_SALT, PORTAL_NOTES_INFO, KEY_SIZE),
   ]);
-  // Audit fix P-1 (2026-09-20): the auth verifier is password-equivalent, so
-  // it must not persist as an immutable base64 string on an object that
-  // outlives the flow. It is returned as zeroizable raw bytes; callers derive
-  // the base64 form only at the moment of the network send and wipe the raw
-  // bytes right after.
+  // The auth verifier is password-equivalent, so it must not persist as an immutable base64 string
+  // on an object that outlives the flow. It is returned as zeroizable raw bytes; callers derive the
+  // base64 form only at the moment of the network send and wipe the raw bytes right after.
   return { authKey, wrapKek, noteKey };
 }
 
-// --- AES-256-GCM envelope: nonce(12) || ct || tag — backend crypto.py ------
+// AES-256-GCM envelope: nonce(12) || ct || tag — backend crypto.py
 
 export const NONCE_SIZE = 12;
 export const MIN_BLOB_SIZE = NONCE_SIZE + 16;
@@ -157,7 +155,7 @@ export async function decrypt(key: Bytes, blob: Bytes, aad?: Bytes): Promise<Byt
   }
 }
 
-// --- therapist key custody ---------------------------------------------------
+// therapist key custody
 
 export const THERAPIST_KEY_CONTEXT = "therapist-key";
 export const NOTE_CONTEXT = "note";
@@ -175,9 +173,10 @@ export async function unlockWrapPrivateKey(
   return (await unlockWrapPrivateKeyWithNotesKey(wrapKek, keyBlobB64, username)).privateKey;
 }
 
-/** unlockWrapPrivateKey + the v2 notes key, derived in the same instant the
- *  raw PKCS#8 exists (2026-10-01 audit C3): the session holds both, and
- *  the raw bytes still never outlive this call. */
+/**
+ * unlockWrapPrivateKey + the v2 notes key, derived in the same instant the raw PKCS#8 exists: the
+ * session holds both, and the raw bytes still never outlive this call.
+ */
 export async function unlockWrapPrivateKeyWithNotesKey(
   wrapKek: Bytes,
   keyBlobB64: string,
@@ -255,15 +254,15 @@ export async function unwrapPatientDataKey(
   }
 }
 
-// --- measures (MBC, 2026-09-19) --------------------------------------------------
+// measures
 
 export interface MeasureReading {
   measure: string;
   score: number;
-  /** The RAW 0-3 response to the PHQ-9's item 9 (self-harm), when the
-   *  payload carries one — clinical review 2026-09-27. Absent (undefined
-   *  or null) for gad7/phq2 and for pre-field phq9 payloads, which render
-   *  exactly as before; NEVER interpreted here beyond range validation. */
+  /**
+   * An optional raw PHQ-9 item-9 response in the range 0–3. Other instruments and older payloads
+   * omit it.
+   */
   item9?: number | null;
   completedAt: string | null;
   measureDate: string;
@@ -326,12 +325,11 @@ export async function decryptMeasure(
     ) {
       return null;
     }
-    // item9 (2026-09-27): parsed ONLY for phq9, and only as an integer
-    // 0-3 — anything else (a gad7 carrying the field, a 7, a string, a
-    // negative) is not a fact this portal may render, so it reads as
-    // absent. For PHQ-9, a PRESENT malformed item9 invalidates the whole
-    // row: selectively dropping a self-harm response while retaining its
-    // total would create a dangerously incomplete clinical display.
+    // item9: parsed ONLY for phq9, and only as an integer 0-3 — anything else (a gad7 carrying the
+    // field, a 7, a string, a negative) is not a fact this portal may render, so it reads as
+    // absent. For PHQ-9, a PRESENT malformed item9 invalidates the whole row: selectively dropping
+    // a self-harm response while retaining its total would create a dangerously incomplete clinical
+    // display.
     const rawItem9 = payload.item9;
     if (
       rawItem9 !== undefined
@@ -357,7 +355,7 @@ export async function decryptMeasure(
   }
 }
 
-// --- caseload summaries --------------------------------------------------------
+// caseload summaries
 
 export interface CaseloadSummary {
   patterns: number;
@@ -428,16 +426,15 @@ export async function decryptCaseloadSummary(
     // Tamper/relocation/wrong key: no summary, rendered as "—".
     return null;
   } finally {
-    // The decrypted summary plaintext is zeroized like every sibling
-    // decrypt (audit L-73): a caseload overview left in the heap after a
-    // failed JSON.parse would be the one unscrubbed plaintext in the
-    // module. ephDer/thDer/salt are public inputs; shared/kek are secret;
-    // wipe all module-owned buffers to keep the lifecycle auditable.
+    // The decrypted summary plaintext is zeroized like every sibling decrypt: a caseload overview
+    // left in the heap after a failed JSON.parse would be the one unscrubbed plaintext in the
+    // module. ephDer/thDer/salt are public inputs; shared/kek are secret; wipe all module-owned
+    // buffers to keep the lifecycle auditable.
     zeroize(ephDer, thDer, wrapped, salt, shared, kek, plain);
   }
 }
 
-// --- notes ---------------------------------------------------------------------
+// notes
 
 export interface NoteSealed {
   clientNoteId: string;
@@ -505,10 +502,12 @@ export async function decryptNote(
   }
 }
 
-// --- shared payload decryption ---------------------------------------------------
+// shared payload decryption
 
-/** 2026-10-01 audit M1: session-lifetime set of (userId:clientEntryId)
- *  pairs that authenticated under the version-bound v2 entry AAD. */
+/**
+ * session-lifetime set of (userId:clientEntryId) pairs that authenticated under the version-bound
+ * v2 entry AAD.
+ */
 const v2BoundEntries = new Set<string>();
 
 const decodeJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
@@ -526,16 +525,11 @@ export async function decryptInsights(
   userId: string,
   blobB64: string,
 ): Promise<{
-  /** Analysis generation embedded INSIDE the encrypted payload (backend
-   *  insights.py seals {"v":2,"state_seq":N,"stats":…}). The rollback-replay
-   *  sentinel: PatientView checks it against the response's plaintext echo
-   *  (2026-09-26 audit L). Absent on pre-2026-09-19 payloads — the guard
-   *  treats absence as unverifiable and fails closed. */
+  /** Compare the authenticated generation with the response metadata before using insights. */
   state_seq?: number;
   stats: {
     patterns: PatternPayload[];
-    /** Aggregate account stats the backend already packs into the same
-     *  blob (2026-09-17: the portal stopped discarding them). */
+    /** Aggregate account stats the backend already packs into the same blob. */
     avg_sentiment?: number | null;
     mood_summary?: MoodSummary;
     total_entries?: number;
@@ -555,13 +549,13 @@ export async function decryptInsights(
   }
 }
 
-/** The only entry payload schema versions this portal understands — the
- *  web client's guard (web/src/crypto/patient.ts ENTRY_PAYLOAD_VERSIONS)
- *  mirrored (M-8b, audit 2026-09-29): v1 is the base shape, v2 the
- *  structured check-in channels, v3 the voice channels. An unknown
- *  version must throw LOUDLY, never be silently miscast as today's shape
- *  — a future v4 misread is how a schema roll corrupts the clinical
- *  chart with wrong-typed fields. */
+/**
+ * The only entry payload schema versions this portal understands — the web client's guard
+ * (web/src/crypto/patient.ts ENTRY_PAYLOAD_VERSIONS) mirrored: v1 is the base shape, v2 the
+ * structured check-in channels, v3 the voice channels. An unknown version must throw LOUDLY, never
+ * be silently miscast as today's shape — a future v4 misread is how a schema roll corrupts the
+ * clinical chart with wrong-typed fields.
+ */
 export const ENTRY_PAYLOAD_VERSIONS: readonly number[] = [1, 2, 3];
 
 export async function decryptEntry(
@@ -572,8 +566,7 @@ export async function decryptEntry(
   text: string;
   created_at?: string;
   sentiment?: number | null;
-  /** Voice channels (payload v3, VOICE_PLAN 2026-09-29): absent on every
-   *  pre-voice entry. */
+  /** Voice channels: absent on every pre-voice entry. */
   input_mode?: "typed" | "voice";
   transcript_lang?: string;
   english_text?: string | null;
@@ -582,14 +575,7 @@ export async function decryptEntry(
   let plain: Bytes | null = null;
   try {
     encrypted = fromBase64(entry.blob);
-    // Deep-audit 2026-09-28 CRITICAL fix: since M-2 (2026-09-20) every
-    // patient client writes entries under the four-part v2 AAD and the
-    // server-side rekey upgrades every row to v2 — a v1-only attempt
-    // failed GCM for every current entry, rendering the therapist
-    // evidence drill-down permanently undecryptable. Mirror the server's
-    // entry_aad_candidates order exactly: v2 first, legacy v1 fallback
-    // for every generation (a legacy client's edit bumps content_version
-    // while still sealing the legacy binding).
+    // Try the version-bound entry AAD before the legacy binding.
     const version =
       entry.content_version !== undefined &&
       Number.isSafeInteger(entry.content_version) &&
@@ -601,11 +587,9 @@ export async function decryptEntry(
       buildAad("entry", userId, entry.client_entry_id),
     ];
     let failure: unknown = null;
-    // 2026-10-01 audit M1: within this session, an id that has EVER
-    // authenticated under the v2 binding may no longer use the legacy
-    // fallback — a blob that now fails v2 is a stale-ciphertext replay
-    // (the read-only portal re-fetches per session, so session scope
-    // covers every render this viewer makes).
+    // Within this session, an id that has EVER authenticated under the v2 binding may no longer use
+    // the legacy fallback — a blob that now fails v2 is a stale-ciphertext replay (the read-only
+    // portal re-fetches per session, so session scope covers every render this viewer makes).
     const boundKey = `${userId}:${entry.client_entry_id}`;
     for (const aad of candidates) {
       try {
@@ -648,15 +632,15 @@ export interface PatternPayload {
   };
 }
 
-// --- registration keypair ---------------------------------------------------------
+// registration keypair
 
-/** Seal the RAW PKCS#8 private-key bytes for upload under the wrap KEK.
- * Takes bytes, never a base64 string (audit fix P-1, 2026-09-20): the base64
- * form of the raw private key must not exist as an immutable string at any
- * point, so this consumes the DER directly and zeroizes it before returning.
- * The envelope is unchanged: nonce||ct||tag AES-256-GCM under AAD
- * ("therapist-key", username) — byte-identical uploads to the previous
- * string-round-tripping flow. */
+/**
+ * Seal the RAW PKCS#8 private-key bytes for upload under the wrap KEK. Takes bytes, never a base64
+ * string: the base64 form of the raw private key must not exist as an immutable string at any
+ * point, so this consumes the DER directly and zeroizes it before returning. The envelope is
+ * unchanged: nonce||ct||tag AES-256-GCM under AAD ("therapist-key", username) — byte-identical
+ * uploads to the previous string-round-tripping flow.
+ */
 export async function sealPrivateKeyForUpload(
   wrapKek: Bytes,
   pkcs8: Bytes,
@@ -674,19 +658,17 @@ export async function sealPrivateKeyForUpload(
   }
 }
 
-/** Open a sealed wrap_key_blob back to the RAW PKCS#8 bytes — the decrypt
- * counterpart of sealPrivateKeyForUpload, added with the verifier-gated
- * rotation surface (audit NEW-3 / F.4, 2026-09-22). unlockWrapPrivateKey
- * deliberately returns a NON-extractable handle, which is right for
- * unwrapping grants and wrong for re-wrapping custody: a password change
- * must re-seal the SAME private key under the new password-derived KEK,
- * and a non-extractable handle cannot be re-exported. This function
- * returns the DER bytes and makes the caller their custodian — feed them
- * straight into sealPrivateKeyForUpload (which consumes and wipes them)
- * and fill(0) them on every failure path. A wrong KEK, a blob sealed for
- * another username (AAD binds the account), or a corrupt/truncated
- * envelope fails CLOSED to null: never a throw, and never plaintext the
- * caller did not ask to own. */
+/**
+ * Open a sealed wrap_key_blob back to the RAW PKCS#8 bytes — the decrypt counterpart of
+ * sealPrivateKeyForUpload, added with the verifier-gated rotation surface. unlockWrapPrivateKey
+ * deliberately returns a NON-extractable handle, which is right for unwrapping grants and wrong for
+ * re-wrapping custody: a password change must re-seal the SAME private key under the new
+ * password-derived KEK, and a non-extractable handle cannot be re-exported. This function returns
+ * the DER bytes and makes the caller their custodian — feed them straight into
+ * sealPrivateKeyForUpload (which consumes and wipes them) and fill(0) them on every failure path. A
+ * wrong KEK, a blob sealed for another username (AAD binds the account), or a corrupt/truncated
+ * envelope fails CLOSED to null: never a throw, and never plaintext the caller did not ask to own.
+ */
 export async function openSealedPrivateKey(
   wrapKek: Bytes,
   keyBlobB64: string,
@@ -710,14 +692,14 @@ export async function openSealedPrivateKey(
   }
 }
 
-/** Generate this therapist's P-256 wrap keypair AND seal the private half
- * for upload in the same call (audit fix P-1, 2026-09-20). The raw PKCS#8
- * exists only as a zeroized byte buffer inside this function — its base64
- * form is never materialized, and no long-lived object field carries
- * extractable private material. The returned object holds public material
- * (the SPKI toBase64 — public, safe as a string) and the sealed blob only; the
- * bytes uploaded are exactly what the previous generate-then-seal flow
- * produced (same KEK, same AAD, same envelope). */
+/**
+ * Generate this therapist's P-256 wrap keypair AND seal the private half for upload in the same
+ * call. The raw PKCS#8 exists only as a zeroized byte buffer inside this function — its base64 form
+ * is never materialized, and no long-lived object field carries extractable private material. The
+ * returned object holds public material (the SPKI toBase64 — public, safe as a string) and the
+ * sealed blob only; the bytes uploaded are exactly what the previous generate-then-seal flow
+ * produced (same KEK, same AAD, same envelope).
+ */
 export async function generateTherapistKeyPair(
   wrapKek: Bytes,
   username: string,
@@ -740,16 +722,16 @@ export async function generateTherapistKeyPair(
   }
 }
 
-/** Human-verifiable fingerprint of a P-256 SPKI public key: SHA-256 over
- * the DER, first 16 bytes as eight spaced hex groups ("A1B2 C3D4 E5F6
- * 0718 …"). The patient's app derives the SAME string from the key the
- * pairing lookup returned, so the two humans can read it to each other
- * and notice a substituted key (the 2026-09-17 audit's out-of-band
- * check). Formatting is pinned identical to the mobile implementation.
+/**
+ * Human-verifiable fingerprint of a P-256 SPKI public key: SHA-256 over the DER, first 16 bytes as
+ * eight spaced hex groups ("A1B2 C3D4 E5F6 0718 …"). The patient's app derives the SAME string from
+ * the key the pairing lookup returned, so the two humans can read it to each other and notice a
+ * substituted key. Formatting is pinned identical to the mobile implementation.
  *
- * L-5 (2026-09-20): widened from 8 to 16 bytes — the old 32-bit prefix let
- * a determined attacker grind a colliding P-256 key (~2^32) and defeat the
- * read-back. Both platforms changed together (cross-platform contract). */
+ * Widened from 8 to 16 bytes — the old 32-bit prefix let a determined attacker grind a colliding
+ * P-256 key (~2^32) and defeat the read-back. Both platforms changed together (cross-platform
+ * contract).
+ */
 export async function keyFingerprint(spkiB64: string): Promise<string> {
   const digest = new Uint8Array(await subtle().digest("SHA-256", fromBase64(spkiB64)));
   let hex = "";
@@ -758,15 +740,14 @@ export async function keyFingerprint(spkiB64: string): Promise<string> {
   return hex.match(/.{4}/g)?.join(" ") ?? hex;
 }
 
-/** independent audit 2026-09-27: the SHORT server-format wrap-key
- *  fingerprint — first 16 hex chars of SHA-256 over the SPKI DER,
- *  lowercase, no separators — byte-identical to backend
- *  sharing.wrap_key_fingerprint(der). Running the portal's OWN wrap
- *  public key through this function yields the value the pairing-SAS
- *  response's `wrap_key_fingerprint` must be cross-checked against: the
- *  server computes BOTH pairing SAS strings, so the SAS alone proves
- *  nothing against a malicious server; this locally computed digest is
- *  the actual key-substitution check. */
+/**
+ * The SHORT server-format wrap-key fingerprint — first 16 hex chars of SHA-256 over the SPKI DER,
+ * lowercase, no separators — byte-identical to backend sharing.wrap_key_fingerprint(der). Running
+ * the portal's OWN wrap public key through this function yields the value the pairing-SAS
+ * response's `wrap_key_fingerprint` must be cross-checked against: the server computes BOTH pairing
+ * SAS strings, so the SAS alone proves nothing against a malicious server; this locally computed
+ * digest is the actual key-substitution check.
+ */
 export async function serverWrapKeyFingerprint(spkiB64: string): Promise<string> {
   const digest = new Uint8Array(await subtle().digest("SHA-256", fromBase64(spkiB64)));
   let hex = "";
@@ -775,11 +756,12 @@ export async function serverWrapKeyFingerprint(spkiB64: string): Promise<string>
 }
 
 
-/** Decrypt one kept voice recording (VOICE_PLAN 2026-09-29): the same
- *  AES-GCM envelope as entries under the patient's data key, AAD context
- *  "audio" bound to (userId, clientEntryId, audio version 1). Called only
- *  for consents carrying share_voice; the fetched bytes stay in memory and
- *  the object URL the caller mints is revoked after playback. */
+/**
+ * Decrypt one kept voice recording: the same AES-GCM envelope as entries under the patient's data
+ * key, AAD context "audio" bound to (userId, clientEntryId, audio version 1). Called only for
+ * consents carrying share_voice; the fetched bytes stay in memory and the object URL the caller
+ * mints is revoked after playback.
+ */
 export const AUDIO_PAYLOAD_VERSION = 1;
 
 export async function decryptAudio(

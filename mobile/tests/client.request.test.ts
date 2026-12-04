@@ -56,8 +56,8 @@ describe("stored base URL policy", () => {
     expect(DEFAULT_BASE_URL).toBe("http://localhost:8000");
   });
 
-  // 2026-09-26 audit LOW: the default is __DEV__-selected — a release
-  // build must never silently default to the device-local dev server.
+  // The default is __DEV__-selected — a release build must never silently default to the
+  // device-local dev server.
   it("selects the default by build: release builds get the loud HTTPS placeholder", async () => {
     const originalDevDescriptor = Object.getOwnPropertyDescriptor(globalThis, "__DEV__");
     try {
@@ -115,9 +115,8 @@ describe("stored base URL policy", () => {
     expect(await isInsecureHttpAllowed("http://nas.lan:8000")).toBe(false);
   });
 
-  // 2026-09-26 audit LOW: a corrupt persisted base URL (restored backup,
-  // tampering) used to hit `new URL(base)` BEFORE the graceful refusal —
-  // callers received a raw TypeError instead of the typed ApiError(0) every
+  // A corrupt persisted base URL (restored backup, tampering) used to hit `new URL(base)` BEFORE
+  // the graceful refusal — callers received a raw TypeError instead of the typed ApiError(0) every
   // failure branch is written against.
   it("a corrupt persisted base URL is a typed ApiError refusal, never a raw TypeError", async () => {
     await storage.setItem("@mindpattern/base_url", "::::not a url");
@@ -145,7 +144,7 @@ describe("stored base URL policy", () => {
     expect(await isInsecureHttpAllowed()).toBe(false);
   });
 
-  // M1: a live session token must never travel to a newly configured origin.
+  // A live session token must never travel to a newly configured origin.
   it("clears the stored session when the base URL changes origin", async () => {
     await setBaseUrl("https://old.example.com");
     await api.setSession("tok-secret", "abababababababababababababababab", "alice");
@@ -159,11 +158,8 @@ describe("stored base URL policy", () => {
     expect(await api.isLoggedIn()).toBe(false);
     expect(await api.getUserId()).toBeNull();
     expect(await api.getUsername()).toBeNull();
-    // Origin-bound local state is wiped too: another server's salt/proof/
-    // stamp/mood-log must never leak into the new origin's account.
-    // Audit 2026-09-28: the salt cache keys are now base64url-encoded per
-    // username (offlineQueue's scopeId discipline) — the purge covers BOTH
-    // the encoded form and any legacy raw-username key.
+    // Check that switching origins clears cached account data under both the legacy and encoded
+    // storage keys.
     expect(await storage.getItem("@mindpattern/salt_YWxpY2U")).toBeNull();
     expect(await storage.getItem("@mindpattern/salt_alice")).toBeNull();
     expect(await storage.getItem("@mindpattern/last_recompute_user-1")).toBeNull();
@@ -341,7 +337,6 @@ describe("401 session-death hook", () => {
     (setUnauthorizedHandler as (handler: () => void) => void)(() => calls.push("locked"));
     vi.mocked(fetch).mockImplementation(async () => jsonResponse({ detail: "invalid token" }, 401));
 
-    // Insights fetch and question fetch — the audit's inconsistent pair.
     await expect(api.insights()).rejects.toMatchObject({ status: 401 });
     await expect(api.questionToday()).rejects.toMatchObject({ status: 401 });
     expect(calls).toEqual(["locked", "locked"]);
@@ -689,8 +684,8 @@ describe("endpoint wiring", () => {
 });
 
 describe("persisted storage keys", () => {
-  // H3: session material must be ENCRYPTED at rest — a device backup must
-  // not contain a greppable bearer token.
+  // Session material must be ENCRYPTED at rest — a device backup must not contain a greppable
+  // bearer token.
   it("never stores the token, user id or username in plaintext", async () => {
     await api.setSession("tok-2", "abababababababababababababababab", "bob");
     expect(await storage.getItem("@mindpattern/token")).not.toBe("tok-2");
@@ -719,8 +714,8 @@ describe("persisted storage keys", () => {
 
   it("caches the KDF salt per username, bound to the origin it came from", async () => {
     await api.cacheSalt("alice", "c2FsdA==");
-    // Audit 2026-09-28: the key no longer embeds the raw username — it is
-    // base64url-encoded (offlineQueue's scopeId discipline).
+    // The key no longer embeds the raw username — it is base64url-encoded (offlineQueue's scopeId
+    // discipline).
     expect(await storage.getItem("@mindpattern/salt_alice")).toBeNull();
     expect(await storage.getItem("@mindpattern/salt_YWxpY2U")).not.toBe("c2FsdA=="); // origin-bound record
     expect(await api.getCachedSalt("alice")).toBe("c2FsdA==");
@@ -745,9 +740,8 @@ describe("persisted storage keys", () => {
   it("migrates a legacy bare { o, s } salt record to the v1 envelope on read", async () => {
     await storage.setItem("@mindpattern/salt_carol", JSON.stringify({ o: DEFAULT_BASE_URL, s: "c2FsdA==" }));
     expect(await api.getCachedSalt("carol")).toBe("c2FsdA==");
-    // Audit 2026-09-28: the read-through KEY migration moved the record to
-    // the encoded username key and retired the legacy raw-username one; the
-    // v1-envelope rewrite then refreshed it in place there.
+    // The read-through KEY migration moved the record to the encoded username key and retired the
+    // legacy raw-username one; the v1-envelope rewrite then refreshed it in place there.
     expect(await storage.getItem("@mindpattern/salt_carol")).toBeNull();
     // A later public reader must still receive the salt after the legacy
     // slot was retired; do not use private record-byte equality as an oracle.
@@ -762,9 +756,8 @@ describe("persisted storage keys", () => {
   it("a failed salt-migration rewrite never fails the read", async () => {
     await storage.setItem("@mindpattern/salt_eve", JSON.stringify({ o: DEFAULT_BASE_URL, s: "c2FsdA==" }));
     const originalSetItem = storage.setItem.bind(storage);
-    // Audit 2026-09-28: the key migration writes to the ENCODED key — the
-    // simulated disk failure must target that key for the rewrite to fail
-    // (the legacy read path below still serves the value honestly).
+    // The key migration writes to the ENCODED key — the simulated disk failure must target that key
+    // for the rewrite to fail (the legacy read path below still serves the value honestly).
     (storage as { setItem: typeof storage.setItem }).setItem = async (key: string, value: string) => {
       if (key === "@mindpattern/salt_ZXZl") throw new Error("disk full");
       return originalSetItem(key, value);
@@ -780,11 +773,11 @@ describe("persisted storage keys", () => {
 });
 
 describe("error-detail sanitization", () => {
-  // M12: invisible bidi / zero-width characters must not survive sanitizing.
+  // Invisible bidi / zero-width characters must not survive sanitizing.
   it("strips bidi overrides and zero-width characters (RLO/RTO attack)", async () => {
     const detail = "\u202Eev\u2066il\u2069.example.com \u200Bkeep\u200Dme";
-    // The invisible marks are gone AND (2026-09-16 fix) the bare domain is
-    // stripped too — scheme-less domains no longer survive the sanitizer.
+    // The invisible marks are gone AND the bare domain is stripped too — scheme-less domains no
+    // longer survive the sanitizer.
     expect(detailToMessage(detail, 403)).toBe("keepme");
     // And none of the invisible codepoints remain anywhere in the output.
     expect(detailToMessage(detail, 403)).not.toMatch(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/);
@@ -796,8 +789,8 @@ describe("error-detail sanitization", () => {
 });
 
 describe("redirect origin validation", () => {
-  // M13: RN fetch follows redirects and re-sends headers — a redirect to a
-  // foreign origin must surface as an error instead of a trusted response.
+  // RN fetch follows redirects and re-sends headers — a redirect to a foreign origin must surface
+  // as an error instead of a trusted response.
   const redirectedResponse = (url: string): unknown => ({
     ok: true,
     status: 200,
@@ -826,9 +819,9 @@ describe("redirect origin validation", () => {
 
 describe("sensitive-request redirect hardening", () => {
   beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
-  // H1: requests that ship a verifier or the data key must never accept a
-  // response whose final URL cannot be verified (some network stacks leave
-  // response.url empty) — that silence is exactly where a redirect hides.
+  // Requests that ship a verifier or the data key must never accept a response whose final URL
+  // cannot be verified (some network stacks leave response.url empty) — that silence is exactly
+  // where a redirect hides.
   const unverifiable = (): unknown => ({ ok: true, status: 200, url: "", json: async () => ({}) });
 
   it("refuses sensitive requests when the final URL is unverifiable", async () => {
@@ -841,8 +834,8 @@ describe("sensitive-request redirect hardening", () => {
     await expect(api.register("a", "c2FsdA==", "dg==", "minimum_age_confirmed_v1")).rejects.toMatchObject({ status: 0 });
     await expect(api.deleteAccount("dg==")).rejects.toMatchObject({ status: 0 });
     await expect(api.setLlmConsent(true, "dg==")).rejects.toMatchObject({ status: 0 });
-    // 2026-09-26 audit LOW: the account export ships the bearer too — it
-    // must be refused on an unverifiable final URL like its siblings.
+    // The account export ships the bearer too — it must be refused on an unverifiable final URL
+    // like its siblings.
     await expect(api.exportAccount()).rejects.toMatchObject({
       status: 0,
       message: expect.stringContaining("could not verify"),
@@ -880,8 +873,8 @@ describe("sensitive-request redirect hardening", () => {
 
 describe("listEntries hostile-server cap", () => {
   beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
-  // M1: a server that always returns valid-looking continuations must not loop the client
-  // forever (unbounded memory + battery drain).
+  // A server that always returns valid-looking continuations must not loop the client forever
+  // (unbounded memory + battery drain).
   it("aborts loudly after the page cap instead of looping forever", async () => {
     const fullPage = Array.from({ length: 500 }, (_, i) => ({ client_entry_id: `e-${i}` }));
     vi.mocked(fetch).mockImplementation(
@@ -1049,9 +1042,8 @@ describe("v1 error envelope", () => {
     await expect(api.meta()).rejects.toMatchObject({ retryAfterMs: undefined });
   });
 
-  // L-54: the backend emits Retry-After on 503 maintenance responses too;
-  // parsing only 429 left the offline queue on its 30 s+ local backoff
-  // while the server had explicitly asked for longer.
+  // The backend emits Retry-After on 503 maintenance responses too; parsing only 429 left the
+  // offline queue on its 30 s+ local backoff while the server had explicitly asked for longer.
   it("honors Retry-After on a 503, and only on 429/503", async () => {
     const withRetryAfter = (status: number, value: string | null): Response => {
       const response = jsonResponse({ detail: "unavailable" }, status);
@@ -1107,11 +1099,10 @@ describe("origin-pinned queue uploads", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  // H-1: the queue canonicalizes loopback aliases before pinning; request()
-  // must canonicalize its side of the comparison too, or the SHIPPED
-  // DEFAULT base URL (http://localhost:8000) makes every pinned upload
-  // throw OriginPinnedError before the network — the queue could never
-  // flush at all. No setBaseUrl here: the default storage state IS the bug.
+  // The queue canonicalizes loopback aliases before pinning; request() must canonicalize its side
+  // of the comparison too, or the SHIPPED DEFAULT base URL (http://localhost:8000) makes every
+  // pinned upload throw OriginPinnedError before the network — the queue could never flush at all.
+  // No setBaseUrl here: the default storage state IS the bug.
   it("accepts a loopback-alias pin against the default localhost base URL (H-1)", async () => {
     await api.setSession("test-session", "a".repeat(32), "alice");
     expect(await getBaseUrl()).toBe("http://localhost:8000");
@@ -1179,10 +1170,9 @@ describe("measures paging (M-4/L-55)", () => {
 
   it("stops at the quota bound even if a lying server always answers full pages", async () => {
     await api.setSession("tok-1", "abababababababababababababababab", "alice");
-    // Audit 2026-09-28: listMeasures now sends page_bytes + revision
-    // pinning (the entries paging contract) — parse the offset out of the
-    // query instead of splitting on "offset=" (a suffix like
-    // "&page_bytes=…" used to make Number() answer NaN).
+    // listMeasures now sends page_bytes + revision pinning (the entries paging contract) — parse
+    // the offset out of the query instead of splitting on "offset=" (a suffix like "&page_bytes=…"
+    // used to make Number() answer NaN).
     vi.mocked(fetch).mockImplementation(
       (async (input: unknown) => {
         const url = new URL(String(input));
@@ -1196,10 +1186,9 @@ describe("measures paging (M-4/L-55)", () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(4);
   });
 
-  // --- Audit 2026-09-28 (LOW): the entries paging contract, mirrored ------
-  // listMeasuresPage/listMeasures used to ignore page_bytes and
-  // expected_revision — a byte-heavy page answered 413 instead of
-  // continuing, and a concurrent create shifted offset windows silently.
+  // The entries paging contract, mirrored listMeasuresPage/listMeasures used to ignore page_bytes
+  // and expected_revision — a byte-heavy page answered 413 instead of continuing, and a concurrent
+  // create shifted offset windows silently.
 
   it("listMeasuresPage requests the 2 MiB opt-in and surfaces the measures paging headers", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(

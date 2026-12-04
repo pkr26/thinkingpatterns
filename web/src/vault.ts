@@ -1,15 +1,6 @@
 /**
- * Session-scoped key vault (ported from mobile's vault.ts). Holds the
- * unlocked keys in memory only — never localStorage/sessionStorage/
- * IndexedDB, never disk (WEB_PLAN D-4). Zeroized on lock/sign-out.
- *
- * The vault is observable: React subscribes and re-renders on lock/unlock,
- * so navigation can never race key state.
- *
- * The vault also records WHICH account the keys belong to (ownerUserId).
- * Every operation that ships a key to the server (processing sessions)
- * must check that binding: without it, a session/vault desync would
- * deliver one account's data key into another account's session.
+ * Keep unlocked keys in memory for the session. Notify subscribers when the vault is locked and its
+ * buffers are cleared.
  */
 import { zeroize, type Bytes } from "./crypto/core";
 

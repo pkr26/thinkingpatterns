@@ -12,9 +12,10 @@ import { onWindowEvent, pageHidden } from "./platform";
  *  same 5-minute inactivity window.) */
 export const IDLE_LOCK_MS = 5 * 60 * 1000;
 
-/** Interaction events that reset the idle timer. Deliberately excludes
- *  `mousemove` (W-1): a mouse jiggler must not defeat the lock — only
- *  events that can actually operate the app count as activity. */
+/**
+ * Interaction events that reset the idle timer. Deliberately excludes `mousemove`: a mouse jiggler
+ * must not defeat the lock — only events that can actually operate the app count as activity.
+ */
 const ACTIVITY_EVENTS = ["click", "keydown", "scroll", "touchstart"] as const;
 
 export type LockReason = "idle" | "bfcache" | "hidden";

@@ -1,15 +1,10 @@
-# Dependabot: weekly bumps for every ecosystem this repo pins.
-# Runtime and CI Python closures are hash-pinned in backend/requirements*.lock.txt
-# and are load-bearing (the suite verifies against those exact sets) — review
-# pip PRs against a full local test run, not just CI green.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /backend
     schedule:
       interval: weekly
-    # requirements.in / requirements.dev.in are the reviewable sources;
-    # regenerate both hash locks after accepting a Dependabot update.
+    # Regenerate both hash-locked requirements files after updating their .in sources.
     groups:
       python-deps:
         update-types: ["minor", "patch"]
@@ -43,9 +38,8 @@ updates:
     schedule:
       interval: weekly
 
-  # Backend Dockerfile base image (digest-pinned python:3.14-slim).
-  # Note: dependabot has no docker-compose ecosystem; the postgres digest in
-  # docker-compose.yml is bumped manually (comment there explains how).
+  # This entry tracks the backend Dockerfile. deploy/monitoring/check-image-drift.sh also
+  # checks images pinned in Compose.
   - package-ecosystem: docker
     directory: /backend
     schedule:

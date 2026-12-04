@@ -1,15 +1,4 @@
-"""2026-10-01 deep audit, stats M5: negated perseverative distress must
-never score positive.
-
-The valence walk's negation flip (VADER's x-0.74) used to turn "can't stop
-crying" into +0.444: "crying" (-2.4) sits below the 2.5 strong-negation
-guard, so the flip applied — a direction inversion of the module's own
-stated invariant (brain.py's lexicon note: "'won't stop' phrasing lands at
-<= 0"). A perseverative frame (stop/quit/dejar) in the negator window now
-suppresses BOTH the flip and the strong-absence zero: the state is ongoing,
-so the word keeps its own valence — in both directions ("can't stop
-smiling" keeps its positive valence too; the old flip scored it negative).
-"""
+"""Check that negation preserves distress when phrasing describes a continuing state."""
 
 from __future__ import annotations
 
@@ -34,8 +23,7 @@ def test_perseverative_joy_scores_positive():
 
 
 def test_strong_absence_guard_still_zeroes():
-    # The perseverative suppression must not weaken the 2026-09-29 guard:
-    # plain negation of a strong negative is still the ABSENCE of the state.
+    # Plain negation of a strong negative still conveys absence.
     assert _score("i am not suicidal") == 0.0
     assert _score("i am not depressed") == 0.0
 

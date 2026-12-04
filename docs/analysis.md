@@ -8,8 +8,7 @@ prior state, and date produce the same result. Patterns become available after
 The [research reference](research.md) records citations, design rationale, and
 scientific limitations. These methods support reflective observations; they do
 not establish diagnostic accuracy, clinical benefit, or a user-level false
-positive rate. Citation-to-bibliography checking remains a documented validation
-task in [security residuals](SECURITY_RESIDUALS.md).
+positive rate. Review the source citations when changing a detector or its user-facing explanation.
 
 ## Pattern kinds
 
@@ -25,7 +24,7 @@ task in [security residuals](SECURITY_RESIDUALS.md).
 | `sense_making` | "your writing has leaned more on sense-making words" | causal+insight word density per day (LIWC-style dictionary), recent vs your earlier norm (Welch's t + density gates) | rising causal/insight word use tracks benefit in expressive writing: Pennebaker & Francis 1996; Campbell & Pennebaker 2003; Hevey 2014 |
 | `activity_diversity` | "the variety in your tagged activities has narrowed/widened" | weekly Shannon entropy over activity tags with **Miller–Madow bias correction** (raw plug-in entropy under-estimates by more than the effect gate), low-volume weeks excluded (≥2 tagged days and ≥2 distinct tags to count), recent vs earlier weeks (≥4 weekly observations per side; Welch's t + change gate); both directions surface | variety of pleasant activities tracks symptoms: Ong et al. 2023; Miller 1955/Madow (bias correction) |
 | `instability` | "bigger daily swings than usual" | spread of within-person residuals, recent vs earlier | affective instability literature |
-| `mood_shift` | "entries read lower than your baseline lately" | EWMA control chart (λ=0.18, ±3.1σ, personal baseline, AR(1)-inflated limits). The latest point and at least two of the other four recent points must cross the same limit. See the [validation plan](VALIDATION_TO_90.md#analysis-calibration-and-language-safety) for simulated alarm frequencies and their scope. | Snippe et al. 2023; Smit, Schat & Ceulemans 2023 (methods) |
+| `mood_shift` | "entries read lower than your baseline lately" | EWMA control chart (λ=0.18, ±3.1σ, personal baseline, AR(1)-inflated limits). The latest point and at least two of the other four recent points must cross the same limit. See the [validation plan](validation.md#analysis-calibration-and-language-safety) for calibration procedures and interpretation. | Snippe et al. 2023; Smit, Schat & Ceulemans 2023 (methods) |
 | `rumination` | "the worry 'X' keeps returning" | near-duplicate **negative** phrase clusters + negation-heavy phrasing + absolutist-word density | Ehring & Watkins 2008 (RNT); Al-Mosaiwi & Johnstone 2018 (absolutist words) |
 | `topic` | "'guitar' has been taking up more space in your writing" | emergent topic discovery: recurring content n-grams beyond the fixed lexicon (function/theme/sentiment words excluded); RISING topics tested against your own earlier entries (exact binomial, BH) or persistent presence (≥30% of entries — a direct measurement requiring ≥4 distinct following-token contexts, suppressed when ≥80% covered by the run's own recurring-phrase clusters; carries `detail.presence=true`) | bursty recurring topics are a standard diary-analysis signal |
 | `recurring_phrase` | "the phrase 'X' keeps returning" | MinHash (64-perm) + LSH (16×4 bands) near-duplicate clustering | — |

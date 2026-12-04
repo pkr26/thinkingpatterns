@@ -25,11 +25,12 @@ import { vault } from "../vault";
 import { moodFill, moodInk, currentPalette, usePaletteVersion } from "../tokens";
 import { Button, Card, Chip, ErrorBanner, Field, Icon, Note, Skeleton, TextArea } from "../ui";
 
-/** The client-side entry length cap (2026-09-28 audit MEDIUM): the
- *  server's blob ceiling is far higher, so without a client gate a
- *  pathological paste could park a megabyte of ciphertext in the queue
- *  and silently die against entryDraft.ts's 100k parse bound. Mobile's
- *  EntryScreen.tsx contract — the same constant, the same honest copy. */
+/**
+ * The client-side entry length cap: the server's blob ceiling is far higher, so without a client
+ * gate a pathological paste could park a megabyte of ciphertext in the queue and silently die
+ * against entryDraft.ts's 100k parse bound. Mobile's EntryScreen.tsx contract — the same constant,
+ * the same honest copy.
+ */
 const MAX_ENTRY_CHARS = 100_000;
 
 interface DecodedEntry {
@@ -37,15 +38,14 @@ interface DecodedEntry {
   entryDate: string;
   contentVersion: number;
   payload: EntryPayload;
-  /** Unexpired kept-recording metadata from the listing (VOICE_PLAN
-   *  2026-09-29); null/absent on entries without audio. */
+  /** Unexpired kept-recording metadata from the listing; null/absent on entries without audio. */
   audio?: { attachment_id: string; expires_at: string } | null;
 }
 
 /** Locale-aware weekday initials (Mon..Sun order, matching monthGrid). */
 function weekdayLabels(): string[] {
   const formatter = new Intl.DateTimeFormat(dateLocaleTag(), { weekday: "short", timeZone: "UTC" });
-  // 2023-01-02 was a Monday — walk one full week from it.
+  // Walk one full week from it.
   const monday = new Date(Date.UTC(2023, 0, 2));
   return Array.from({ length: 7 }, (_, index) => {
     const day = new Date(monday.getTime() + index * 86_400_000);
@@ -53,17 +53,14 @@ function weekdayLabels(): string[] {
   });
 }
 
-/** How many entry cards render before the "Show more" sentinel (audit
- *  2026-09-26 LOW): a whole decrypted journal must not hit the DOM at
- *  once — a plain growing slice, the Settings access-log idiom, not a
- *  virtualization dependency. */
+/**
+ * How many entry cards render before the "Show more" sentinel: a whole decrypted journal must not
+ * hit the DOM at once — a plain growing slice, the Settings access-log idiom, not a virtualization
+ * dependency.
+ */
 const HISTORY_WINDOW = 30;
 
-/** Coarse UI yield while decrypting (same audit item): decrypt-every-row
- *  stays sequential by design (WebCrypto has no batch API), but the loop
- *  hands the host a beat every so often — requestIdleCallback where the
- *  platform has it, a macrotask otherwise — so a long account does not
- *  freeze painting. */
+/** Yield periodically while decrypting the page so the browser can update the UI. */
 const DECRYPT_YIELD_EVERY = 25;
 
 function yieldToHost(): Promise<void> {
@@ -78,9 +75,10 @@ function yieldToHost(): Promise<void> {
   });
 }
 
-/** Localized voice-playback failures (audit 2026-09-29): TamperError
- *  details and ApiError messages are implementation English — the voice
- *  path surfaces honest, localized copy instead. */
+/**
+ * Localized voice-playback failures: TamperError details and ApiError messages are implementation
+ * English — the voice path surfaces honest, localized copy instead.
+ */
 function playbackErrorText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "audio_expired") return t("history.playbackExpired");
@@ -93,9 +91,10 @@ function playbackErrorText(err: unknown): string {
   return t("history.playbackFailed");
 }
 
-/** Whole days left on a kept recording's retention window (L-3, audit
- *  2026-09-29): ceil, floored at 0 — "0 more day(s)" is the honest last
- *  day, and a negative never renders. */
+/**
+ * Whole days left on a kept recording's retention window: ceil, floored at 0 — "0 more day(s)" is
+ * the honest last day, and a negative never renders.
+ */
 function recordingDaysLeft(expiresAt: string): number {
   const ms = Date.parse(expiresAt) - Date.now();
   if (!Number.isFinite(ms)) return 0;
@@ -117,11 +116,7 @@ export function HistoryView(): React.JSX.Element {
   const [editText, setEditText] = useState("");
   const [conflict, setConflict] = useState<{ theirs: DecodedEntry; mine: string } | null>(null);
   const [armedDelete, setArmedDelete] = useState<string | null>(null);
-  // Kept-recording playback (VOICE_PLAN 2026-09-29): fetch → decrypt in
-  // memory → revocable object URL; nothing cached at rest, one at a time.
-  // H2 (audit 2026-09-29): the <audio> element renders ONLY on the entry
-  // whose attachment id is playing — the old `playing &&` gate mounted one
-  // AUTOPLAYING element per audio entry, all sharing one URL.
+  // Keep one audio element mounted for the active recording.
   const [playing, setPlaying] = useState<PlayingAudio | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [audioBusyId, setAudioBusyId] = useState<string | null>(null);
@@ -146,8 +141,8 @@ export function HistoryView(): React.JSX.Element {
     }
     const patient = beginOperation();
     if (!patient) return;
-    // Pressing play on B while A plays stops A FIRST (H2): exactly one
-    // element may ever be mounted, so the switch is stop-then-start.
+    // Pressing play on B while A plays stops A FIRST: exactly one element may ever be mounted, so
+    // the switch is stop-then-start.
     stopPlayback();
     const operation = playbackGeneration.current;
     setAudioBusyId(attachmentId);
@@ -179,8 +174,8 @@ export function HistoryView(): React.JSX.Element {
     try {
       await api.deleteAudioAttachment(entry.audio.attachment_id);
       if (!operation.current()) return;
-      // Only the PLAYING entry's delete stops playback (H2): deleting one
-      // recording must not silence another that is mid-play.
+      // Only the PLAYING entry's delete stops playback: deleting one recording must not silence
+      // another that is mid-play.
       if (playingId === entry.audio.attachment_id) stopPlayback();
       setEntries((list) =>
         (list ?? []).map((item) => (item.clientEntryId === entry.clientEntryId ? { ...item, audio: null } : item)),
@@ -192,14 +187,11 @@ export function HistoryView(): React.JSX.Element {
     }
   };
   const [busy, setBusy] = useState(false);
-  // H-6 (audit 2026-09-28, mobile parity): the edit path's post-save
-  // crisis prompt card — the same tier the Entry tab runs pre-save.
+  // The edit path's post-save crisis prompt card — the same tier the Entry tab runs pre-save.
   const [crisisPrompt, setCrisisPrompt] = useState(false);
-  // The windowed-render count (audit 2026-09-26 LOW): how many of the
-  // filtered entries are actually on screen.
+  // The windowed-render count: how many of the filtered entries are actually on screen.
   const [shownCount, setShownCount] = useState(HISTORY_WINDOW);
-  // The device-local mood log's day values — the calendar's fallback source
-  // (H-5: payload pick first, log value second), like mobile's logMoods.
+  // Use the local mood log only when an entry has no explicit mood pick.
   const [logMoods, setLogMoods] = useState<Record<string, number>>({});
   const generation = useRef(0);
 
@@ -215,10 +207,9 @@ export function HistoryView(): React.JSX.Element {
     setEntries(null);
     setError("");
     try {
-      // Immediate re-check inside the try (audit 2026-09-26 LOW, the
-      // Patterns guard pattern): a lock landing between the owner check
-      // and the key fetch — or between any two awaits below — must be a
-      // quiet no-op, never vault.get()'s throw as an unhandled rejection.
+      // Immediate re-check inside the try: a lock landing between the owner check and the key fetch
+      // — or between any two awaits below — must be a quiet no-op, never vault.get()'s throw as an
+      // unhandled rejection.
       if (!vault.isUnlocked()) return;
       const keys = vault.get();
       const listed = await listEntriesWalk(undefined, operation.current);
@@ -234,12 +225,10 @@ export function HistoryView(): React.JSX.Element {
           await yieldToHost();
           if (generation.current !== run || !operation.current()) return;
         }
-        // 2026-09-28 audit (LOW): re-check the lock inside the per-row
-        // loop — keys.dataKey is the vault's SHARED buffer, and a lock
-        // landing mid-walk zeroizes it, so every remaining row would
-        // fail GCM and be COUNTED TAMPERED. A locked vault stops the
-        // walk with the honest locked message instead; the rows already
-        // decrypted still render.
+        // re-check the lock inside the per-row loop — keys.dataKey is the vault's SHARED buffer,
+        // and a lock landing mid-walk zeroizes it, so every remaining row would fail GCM and be
+        // COUNTED TAMPERED. A locked vault stops the walk with the honest locked message instead;
+        // the rows already decrypted still render.
         if (!operation.current()) return;
         try {
           const payload = await decryptEntry(
@@ -249,9 +238,8 @@ export function HistoryView(): React.JSX.Element {
             row.blob,
             row.content_version ?? undefined,
             {
-              // 2026-10-01 audit M1: once an id has EVER authenticated under
-              // the v2 binding, a blob that fails it is a stale replay — the
-              // legacy fallback is refused for that id forever after.
+              // Once an id has EVER authenticated under the v2 binding, a blob that fails it is a
+              // stale replay — the legacy fallback is refused for that id forever after.
               forbidLegacyAad: bindings.has(row.client_entry_id),
               onV2Bound: () => { newlyBound.add(row.client_entry_id); },
             },
@@ -293,8 +281,7 @@ export function HistoryView(): React.JSX.Element {
       }
     } catch (err) {
       if (generation.current !== run || !operation.current()) return;
-      // Every terminal failure leaves the screen honest — never a permanent
-      // "Loading…" (audit 2026-09-25: only status-0 used to surface).
+      // Every terminal failure leaves the screen honest — never a permanent "Loading…".
       setEntries([]);
       if (!vault.isUnlocked()) {
         setError(t("common.sessionLocked"));
@@ -313,9 +300,8 @@ export function HistoryView(): React.JSX.Element {
 
   const visible = useMemo(() => {
     if (!entries) return null;
-    // Map<id, entry> built ONCE per source (audit 2026-09-26 LOW): mapping
-    // the search hits back used entries.find per hit — O(n²) over the whole
-    // decrypted journal on every keystroke.
+    // Map<id, entry> built ONCE per source: mapping the search hits back used entries.find per hit
+    // — O(n²) over the whole decrypted journal on every keystroke.
     const byId = new Map(entries.map((entry) => [entry.clientEntryId, entry]));
     let pool = entries;
     if (selectedDay) pool = pool.filter((entry) => entry.entryDate === selectedDay);
@@ -336,9 +322,8 @@ export function HistoryView(): React.JSX.Element {
     return monthGrid(cursor.year, cursor.month).map((day) => ({
       iso: day.iso, // null = leading blank
       day: day.day,
-      // H-5 (audit 2026-09-26): the explicit payload pick wins; days
-      // without one fall back to the mood log's device-local estimate
-      // (mobile MoodCalendar parity — the log is recorded on every save).
+      // The explicit payload pick wins; days without one fall back to the mood log's device-local
+      // estimate (mobile MoodCalendar parity — the log is recorded on every save).
       value: day.iso !== null ? (byDate.get(day.iso)?.payload.sentiment ?? logMoods[day.iso] ?? null) : null,
       hasEntry: day.iso !== null && byDate.has(day.iso),
     }));
@@ -354,53 +339,44 @@ export function HistoryView(): React.JSX.Element {
     setEditing(entry);
     setEditText(entry.payload.text);
     setConflict(null);
-    // A fresh edit starts the crisis tier over (H-6): the prompt that
-    // closed with the previous edit must not suppress the next one's.
+    // A fresh edit starts the crisis tier over: the prompt that closed with the previous edit must
+    // not suppress the next one's.
     setCrisisPrompt(false);
   };
 
   const submitEdit = async (theirsOverride?: DecodedEntry): Promise<void> => {
     const target = theirsOverride ?? editing;
     if (!target) return;
-    // Empty-text parity with mobile (HistoryScreen.tsx, 2026-09-28 audit
-    // MEDIUM): an edit that says nothing must be refused client-side —
-    // the server would accept the ciphertext, and the row would render
-    // as a saved blank day.
+    // Empty-text parity with mobile: an edit that says nothing must be refused client-side — the
+    // server would accept the ciphertext, and the row would render as a saved blank day.
     if (!editText.trim()) {
       setError(t("entry.empty"));
       return;
     }
-    // The same client-side length cap as the create path (2026-09-28
-    // audit MEDIUM): MAX_ENTRY_CHARS gates the editor, not just the
-    // server's blob ceiling.
+    // The same client-side length cap as the create path: MAX_ENTRY_CHARS gates the editor, not
+    // just the server's blob ceiling.
     if (editText.length > MAX_ENTRY_CHARS) {
       setError(t("entry.tooLongBody", { max: MAX_ENTRY_CHARS.toLocaleString(dateLocaleTag()) }));
       return;
     }
     const operation = beginOperation();
     const owner = operation?.owner;
-    // Guarded like load() (audit 2026-09-26 LOW): a lock that raced the
-    // press is a quiet no-op, never vault.get()'s throw.
+    // Guarded like load(): a lock that raced the press is a quiet no-op, never vault.get()'s throw.
     if (!owner || !operation) return;
     const keys = operation.keys;
-    // 2026-10-01 audit L-4: snapshot the data key BEFORE the awaits below
-    // (translate/encrypt/upload) — vault.get()'s buffers are SHARED, and a
-    // lock landing mid-await zeroizes them (the M-3/P1/FE-4 idiom every
-    // sibling path already carried; today this is saved only incidentally
-    // because lockDown also clears the session, which no soft lock may).
+    // Copy the data key before awaiting translation or upload. A vault lock clears its shared
+    // buffers.
     const dataKey = new Uint8Array(new ArrayBuffer(keys.dataKey.length));
     dataKey.set(keys.dataKey);
     setBusy(true);
     try {
       const nextVersion = target.contentVersion + 1;
-      // M-7 (audit 2026-09-29): a voice entry must stay payload v3 through
-      // an edit — re-translate the edited text (only when the payload
-      // carried an english_text) and pass the voice channels to
-      // encryptEntry, exactly like the Entry tab's save. Without this the
-      // edit silently re-encrypted as v1/v2 while the audio attachment
-      // survived, splitting the entry from its own voice metadata. A
-      // failed/offline re-translation degrades to null (the edited text
-      // stands alone), never a silent stale translation.
+      // A voice entry must stay payload v3 through an edit — re-translate the edited text (only
+      // when the payload carried an english_text) and pass the voice channels to encryptEntry,
+      // exactly like the Entry tab's save. Without this the edit silently re-encrypted as v1/v2
+      // while the audio attachment survived, splitting the entry from its own voice metadata. A
+      // failed/offline re-translation degrades to null (the edited text stands alone), never a
+      // silent stale translation.
       let voiceFields: VoiceFields | undefined;
       if (target.payload.input_mode === "voice") {
         let englishForSave = target.payload.english_text ?? null;
@@ -444,14 +420,12 @@ export function HistoryView(): React.JSX.Element {
       setConflict(null);
       await load();
       if (!operation.current()) return;
-      // H-6 (2026-09-28 audit, mobile HistoryScreen parity): the EDIT path
-      // runs the same on-device crisis detection as a new entry. The server
-      // only ever sees ciphertext, so this detector is the only net for a
-      // user who edits yesterday's entry into crisis language — the same
-      // text as a NEW entry gets the dialog, an edited one must too. Never
-      // before or instead of saving: the replacement is already committed
-      // server-side at this point. Same per-day throttle stamp (session-
-      // scoped, fail toward showing) and calm copy as the Entry tab.
+      // The EDIT path runs the same on-device crisis detection as a new entry. The server only ever
+      // sees ciphertext, so this detector is the only net for a user who edits yesterday's entry
+      // into crisis language — the same text as a NEW entry gets the dialog, an edited one must
+      // too. Never before or instead of saving: the replacement is already committed server-side at
+      // this point. Same per-day throttle stamp (session- scoped, fail toward showing) and calm
+      // copy as the Entry tab.
       if (detectCrisisLanguage(editText) && !crisisPrompt) {
         const today = localDateISO();
         const shownToday = await crisisDialogShownOn(owner, today).catch(() => false);
@@ -497,8 +471,8 @@ export function HistoryView(): React.JSX.Element {
           if (operation.current()) setError(t("history.conflictReloadFailed"));
         }
       } else if (err instanceof ApiError && err.status === 404) {
-        // Deleted on another device (S-4): the pending edit is quarantined
-        // for review — shown verbatim, never resurrected silently.
+        // Deleted on another device: the pending edit is quarantined for review — shown verbatim,
+        // never resurrected silently.
         setConflict({
           theirs: { ...target, payload: { ...target.payload, text: t("history.deletedElsewhere") } },
           mine: editText,
@@ -524,10 +498,9 @@ export function HistoryView(): React.JSX.Element {
     const owner = operation?.owner;
     if (!owner || !operation) return; // guarded like submitEdit
     setBusy(true);
-    // independent audit 2026-09-27 (P2): snapshot the data key BEFORE the
-    // delete await — the old code reused the vault's SHARED buffer after
-    // it, so a lock mid-delete zeroized it and the local maintenance below
-    // ran under an all-zero key. The copy is zeroized in finally.
+    // Snapshot the data key BEFORE the delete await — the old code reused the vault's SHARED buffer
+    // after it, so a lock mid-delete zeroized it and the local maintenance below ran under an
+    // all-zero key. The copy is zeroized in finally.
     const keys = vault.get();
     const dataKey = new Uint8Array(new ArrayBuffer(keys.dataKey.length));
     dataKey.set(keys.dataKey);
@@ -561,9 +534,10 @@ export function HistoryView(): React.JSX.Element {
 
   return (
     <>
-      {/* H-6 (2026-09-28 audit): the edit path's crisis tier — the same
-          calm card the Entry tab shows, surfaced AFTER the replacement
-          committed server-side (mobile Alert parity). */}
+      {/*
+        * The edit path's crisis tier — the same calm card the Entry tab shows, surfaced AFTER the
+        * replacement committed server-side (mobile Alert parity).
+        */}
       {crisisPrompt && (
         <Card title={t("entry.crisisPromptTitle")} tone="sensitive">
           <Note tone="danger">{t("entry.crisisPromptBody")}</Note>
@@ -591,9 +565,10 @@ export function HistoryView(): React.JSX.Element {
             <Icon name="chevron-right" size={17} />
           </button>
         </div>
-        {/* role=group, not grid: the cells are independent day buttons
-            (no rows/roving cells), and a mis-announced "grid" is worse
-            than an honest group (audit 2026-09-26 fix). */}
+        {/*
+          * role=group, not grid: the cells are independent day buttons (no rows/roving cells), and
+          * a mis-announced "grid" is worse than an honest group.
+          */}
         <div className="cal-grid" role="group" aria-label={t("history.calendarTitle")} tabIndex={0}>
           {weekdays.map((label) => (
             <span key={label} className="cal-weekday" aria-hidden="true">{label}</span>
@@ -605,11 +580,9 @@ export function HistoryView(): React.JSX.Element {
             const filled = day.hasEntry || day.value !== null;
             const fill = filled ? moodFill(day.value) : undefined;
             const selected = selectedDay === day.iso;
-            // 2026-09-29 deep audit (a11y HIGH): the mood level was
-            // color-ONLY (WCAG 1.4.1 failure — colorblind and screen-
-            // reader users got a heatmap with no data in it). The level
-            // now rides the accessible name AND a non-color underline
-            // ramp (1-3px by intensity bucket).
+            // The mood level was color-ONLY (WCAG 1.4.1 failure — colorblind and screen- reader
+            // users got a heatmap with no data in it). The level now rides the accessible name AND
+            // a non-color underline ramp (1-3px by intensity bucket).
             const moodText = day.value !== null ? moodLabel(day.value) : null;
             const moodEdge =
               day.value !== null && Math.abs(day.value) >= 0.5
@@ -710,10 +683,11 @@ export function HistoryView(): React.JSX.Element {
                   />
                 </div>
                 <Note tone="muted">{t("history.recordingExpires", { days: recordingDaysLeft(entry.audio.expires_at) })}</Note>
-                {/* H2 (audit 2026-09-29): the element mounts ONLY on the
-                    entry whose attachment is playing — exactly one <audio>
-                    can ever be in the tree, so N audio entries can no
-                    longer autoplay over one URL. */}
+                {/*
+                  * The element mounts ONLY on the entry whose attachment is playing — exactly one
+                  * <audio> can ever be in the tree, so N audio entries can no longer autoplay over
+                  * one URL.
+                  */}
                 {playingId === entry.audio.attachment_id && playing && (
                   <audio
                     controls
@@ -742,9 +716,10 @@ export function HistoryView(): React.JSX.Element {
             </div>
           </article>
         ))}
-        {/* The windowed-render sentinel (audit 2026-09-26 LOW): one more
-            window per press, the Settings access-log idiom — the rest of
-            the journal stays off-DOM until asked for. */}
+        {/*
+          * The windowed-render sentinel: one more window per press, the Settings access-log idiom —
+          * the rest of the journal stays off-DOM until asked for.
+          */}
         {visible !== null && visible.length > shownCount && (
           <Button
             label={t("settings.showMore")}

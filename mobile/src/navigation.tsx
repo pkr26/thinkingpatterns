@@ -23,9 +23,11 @@ import { api } from "./api/client";
 import { t as tr } from "./strings";
 import { MainShell, NavDestination } from "./components/BottomNav";
 
-/** Wrap a main screen with the persistent bottom navigation (2026-09-17):
- *  reaching History after typing a long entry must not require scrolling
- *  past the text. EntryScreen hosts its own shell (keyboard behavior). */
+/**
+ * Wrap a main screen with the persistent bottom navigation: reaching History after typing a long
+ * entry must not require scrolling past the text. EntryScreen hosts its own shell (keyboard
+ * behavior).
+ */
 function withShell(current: NavDestination) {
   // ComponentType<any>: the wrapped screens declare navigation as required
   // (they are only ever mounted by this navigator, which always provides it).
@@ -86,10 +88,10 @@ function BootSplash(): React.JSX.Element {
         Fathom
       </Text>
       <Text style={{ color: t.colors.muted, fontSize: t.type.bodySmall.fontSize }}>
-        {/* 2026-09-26 audit M-M4: the tagline was hardcoded English while
-            the identical copy already lives in the catalog as
-            login.subtitle — resolve it through tr() like every other
-            user-visible string. */}
+        {/*
+          * The tagline was hardcoded English while the identical copy already lives in the catalog
+          * as login.subtitle — resolve it through tr() like every other user-visible string.
+          */}
         {tr("login.subtitle")}
       </Text>
       <ActivityIndicator color={t.colors.primaryBright} size="large" />
@@ -98,9 +100,7 @@ function BootSplash(): React.JSX.Element {
 }
 
 export function AppNavigator(): React.JSX.Element {
-  // Tri-state: while "loading" a saved session may still be resolving from
-  // disk — rendering Login in that window let a second account sign in over
-  // a live one without any wipe running (the audit's login-flash race).
+  // Wait for the stored session to resolve before rendering login and admitting another account.
   const { authStatus, unlocked } = useSession();
   // A just-registered account routes through onboarding ONCE, before the
   // journal. The pending flag is consumed here at the moment the main flow
@@ -112,11 +112,10 @@ export function AppNavigator(): React.JSX.Element {
   // as a transition (the first render then consumes the pending flag).
   const wasInMain = useRef(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  // The measure nudge's tapped destination (2026-09-27), consumed ONCE at
-  // main-flow entry — the takePendingOnboarding idiom. When a nudge tap
-  // queued "Measures", the Measures screen is declared FIRST in the main
-  // branch so it is the INITIAL screen (deep links land on their target);
-  // a normal cold start queues nothing and Entry leads, as always.
+  // The measure nudge's tapped destination, consumed ONCE at main-flow entry — the
+  // takePendingOnboarding idiom. When a nudge tap queued "Measures", the Measures screen is
+  // declared FIRST in the main branch so it is the INITIAL screen (deep links land on their
+  // target); a normal cold start queues nothing and Entry leads, as always.
   const [routeVersion, setRouteVersion] = useState(0);
   React.useEffect(() => subscribeNotificationRoutes(() => setRouteVersion(v => v + 1)), []);
   const [notificationScreen, setNotificationScreen] = useState<string | null>(null);
@@ -124,16 +123,13 @@ export function AppNavigator(): React.JSX.Element {
   const measuresScreen = (
     <Stack.Screen name="Measures" component={MeasuresScreen} options={{ title: tr("nav.measures") }} />
   );
-  // M-18 (2026-09-20 audit): backgrounding mid-onboarding locks the vault
-  // (inMain flips false) and CONSUMES the one-shot pending flag — the old
-  // gate re-entered main on the journal with the privacy/18+ panels never
-  // shown or completed. The gate is therefore re-derived on EVERY entry
-  // into the main flow from the PERSISTED per-account flag too: onboarding
-  // shows until recordOnboardingSeen lands, however the user left it.
-  // accountRef holds the signed-in account id once resolved (render-time
-  // reads must be synchronous); onboardingResolved gates the first main
-  // paint until that resolution is in (a BootSplash beat, not an Entry
-  // flash that would have to be walked back).
+  // Backgrounding mid-onboarding locks the vault (inMain flips false) and CONSUMES the one-shot
+  // pending flag — the old gate re-entered main on the journal with the privacy/18+ panels never
+  // shown or completed. The gate is therefore re-derived on EVERY entry into the main flow from the
+  // PERSISTED per-account flag too: onboarding shows until recordOnboardingSeen lands, however the
+  // user left it. accountRef holds the signed-in account id once resolved (render-time reads must
+  // be synchronous); onboardingResolved gates the first main paint until that resolution is in (a
+  // BootSplash beat, not an Entry flash that would have to be walked back).
   const accountRef = useRef<string | null>(null);
   const [onboardingResolved, setOnboardingResolved] = useState(false);
   if (inMain !== wasInMain.current) {
@@ -215,10 +211,9 @@ export function AppNavigator(): React.JSX.Element {
           <Stack.Screen name="Crisis" component={CrisisScreen} options={{ title: tr("nav.getHelp") }} />
         </>
       ) : !onboardingResolved && !showOnboarding ? (
-        // M-18: the persisted onboarding flag has not been resolved for the
-        // signed-in account yet. Holding the boot splash here (instead of
-        // rendering Entry first) lets onboarding, when due, be the FIRST
-        // screen of the main flow — no journal flash before the panels.
+        // The persisted onboarding flag has not been resolved for the signed-in account yet.
+        // Holding the boot splash here (instead of rendering Entry first) lets onboarding, when
+        // due, be the FIRST screen of the main flow — no journal flash before the panels.
         <>
           <Stack.Screen name="Booting" component={BootSplash} options={{ headerShown: false }} />
           <Stack.Screen name="Crisis" component={CrisisScreen} options={{ title: tr("nav.getHelp") }} />
@@ -230,13 +225,15 @@ export function AppNavigator(): React.JSX.Element {
           {showOnboarding && (
             <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ headerShown: false }} />
           )}
-          {/* 2026-09-26 audit M-M4: every screen title resolves through tr()
-              at render time (the locale is startup-fixed, so per-render
-              lookup is stable) — they were hardcoded English while nav.*
-              keys existed in both catalogs. */}
-          {/* A tapped measure nudge (2026-09-27): Measures is the initial
-              screen of this main-flow entry — declared before Entry, the
-              same initial-route idiom as onboarding above. */}
+          {/*
+            * Every screen title resolves through tr() at render time (the locale is startup-fixed,
+            * so per-render lookup is stable) — they were hardcoded English while nav.* keys existed
+            * in both catalogs.
+            */}
+          {/*
+            * A tapped measure nudge: Measures is the initial screen of this main-flow entry —
+            * declared before Entry, the same initial-route idiom as onboarding above.
+            */}
           {measuresLeads && measuresScreen}
           <Stack.Screen name="Entry" component={EntryScreen} options={{ title: tr("nav.today") }} />
           <Stack.Screen name="History" component={HistoryWithShell} options={{ title: tr("nav.history") }} />
@@ -245,9 +242,10 @@ export function AppNavigator(): React.JSX.Element {
           <Stack.Screen name="Settings" component={SettingsWithShell} options={{ title: tr("nav.settings") }} />
           <Stack.Screen name="TherapistShare" component={TherapistShareScreen} options={{ title: tr("nav.therapist") }} />
           {!measuresLeads && measuresScreen}
-          {/* The local safety plan (2026-09-27): a main-flow screen — it
-              reads and writes under the vault's data key, so it exists only
-              where the vault is unlocked. */}
+          {/*
+            * The local safety plan: a main-flow screen — it reads and writes under the vault's data
+            * key, so it exists only where the vault is unlocked.
+            */}
           <Stack.Screen name="SafetyPlan" component={SafetyPlanScreen} options={{ title: tr("safetyplan.navTitle") }} />
           {/* The privacy policy is static, offline content (like Crisis). */}
           <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: tr("nav.privacy") }} />

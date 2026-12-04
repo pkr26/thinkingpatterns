@@ -1,39 +1,5 @@
-"""API-workstream regression pins for the 2026-09-20 audit wave.
-
-(The infra-workstream pins for the same audit live in
-test_infra_pins.py; this file covers the account/insights/
-measures/therapist/consents + services findings.)
-
-  * H-3  — the account export streams every Measure row, decryptable with
-           the client's own measure AAD context.
-  * H-12 — the day's question is pinned on first write; a same-day
-           recompute with an extra pattern serves the SAME question text.
-  * H-14 — sharing disclosure v2: a legacy v1 consent refuses the measures
-           read with 409 disclosure_outdated (+ meta) while entries and
-           insights stay readable; GET /therapist/patients writes an
-           access_log row per listed patient.
-  * H-16 — the caseload summary in the patient list is suppressed unless
-           the patient is CURRENTLY insight-phase; the therapist insights
-           read reports the stored state_seq instead of 0.
-  * M-2/M-3 — the in-fence re-authorization includes token_epoch.
-  * M-4  — measures reads page deterministically by offset on both the
-           patient and therapist paths (cap raised to 500).
-  * M-5  — recompute keeps muted cards behind the capped unmuted cards
-           (the former LLM branch's flat [:MAX_SURFACED] cut removed them).
-  * M-11 — the threshold phase is re-evaluated INSIDE the lifecycle fence;
-           entries deleted while the recompute waited return baseline.
-  * M-30 — audit rows survive the 409 paths raised AFTER ciphertext was
-           fetched (entries read + notes read).
-  * L-5  — entry/measure date bounds use the server-UTC calendar day.
-  * L-6  — the duplicate check precedes the quota check, so an idempotent
-           retry at the quota boundary answers 409, not 413.
-  * L-7  — measures uses the entries error envelope (422/validation_error)
-           for identical client-error classes.
-  * L-12 — a note insert losing its patient row to concurrent deletion is
-           a 404, never a masquerading 409.
-  * L-27 — request models reject unknown fields.
-  * L-28 — display names reject control/bidi/format characters.
-  * L-29 — an empty pattern_pid is a 422, not a silent "general note".
+"""Test API contracts for account export, insight updates, consent, measurement storage and
+therapist access.
 """
 
 from __future__ import annotations
@@ -56,9 +22,6 @@ from tests.helpers import ClientEmulator, TherapistEmulator, daterange
 from tests.test_insights_api import seed_corpus
 
 TODAY = date.today()
-
-
-# --- shared helpers -----------------------------------------------------------
 
 
 def _measure_blob(emu: ClientEmulator, client_measure_id: str, score: int) -> str:
@@ -133,9 +96,6 @@ def _user(user_id: str, epoch: int) -> User:
     return user
 
 
-# --- H-3: export carries the measure history ----------------------------------
-
-
 async def test_export_streams_measures_decryptable_with_client_aad(client):
     """The bundle's `measures` list carries the stored ciphertext verbatim;
     decryption with ("measure", user_id, client_measure_id) yields the
@@ -173,9 +133,6 @@ async def test_export_streams_measures_decryptable_with_client_aad(client):
         assert json.loads(plain.decode("utf-8"))["score"] == expected_score
 
 
-# --- H-12: the day's question is pinned on first write -------------------------
-
-
 async def test_same_day_recompute_with_extra_pattern_serves_same_question(client):
     emu = ClientEmulator("h12-pin", "deep-password")
     await emu.register(client)
@@ -196,9 +153,6 @@ async def test_same_day_recompute_with_extra_pattern_serves_same_question(client
     second = await emu.decrypt_question(client, TODAY)
     assert second["question"] == first["question"]
     assert second["pattern_pid"] == first["pattern_pid"]
-
-
-# --- H-14/PRIV-003: only the current disclosure covers measures ----------------
 
 
 async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client):
@@ -269,8 +223,9 @@ async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client
 
 
 async def test_patient_list_is_audited_per_patient(client):
-    """H-14: the list moves caseload summaries, so every listed patient
-    leaves a list_patients access_log row."""
+    """Each patient whose caseload summary is returned receives a list_patients access-log
+    row.
+    """
     patient = ClientEmulator("h14-list", "deep-password")
     await patient.register(client)
     th = TherapistEmulator("h14-list-dr", "pw")
@@ -283,9 +238,6 @@ async def test_patient_list_is_audited_per_patient(client):
     assert [(row.actor_id, row.user_id, row.actor_role) for row in rows] == [
         (th.user_id, patient.user_id, "therapist")
     ]
-
-
-# --- H-16: summary phase gate + therapist state_seq ----------------------------
 
 
 async def _summary_patient(client, username: str) -> tuple[ClientEmulator, TherapistEmulator]:
@@ -337,9 +289,6 @@ async def test_therapist_insights_reports_stored_state_seq(client):
     assert theirs["state_seq"] == mine["state_seq"]
 
 
-# --- M-2 / M-3: the in-fence re-authorization includes token_epoch -------------
-
-
 class _EpochSession:
     """Serves one user row (the DB truth) for the in-fence session.get()."""
 
@@ -358,9 +307,7 @@ def _request(state: SimpleNamespace) -> SimpleNamespace:
 
 
 async def test_recompute_refuses_a_pre_logout_bearer_after_the_fence(monkeypatch):
-    """M-2: the bearer authenticated at epoch 1; logout bumped the row to
-    epoch 2 while the recompute waited on the lifecycle fence. The in-fence
-    re-check must fail closed (401) before decrypting anything."""
+    """Advance the token epoch while recompute waits for the lifecycle lock."""
     state = SimpleNamespace(
         settings=SimpleNamespace(unlock_threshold_days=1),
         key_store=SimpleNamespace(pop=lambda *_a, **_k: bytearray(crypto.KEY_SIZE)),
@@ -387,8 +334,7 @@ async def test_recompute_refuses_a_pre_logout_bearer_after_the_fence(monkeypatch
 
 
 async def test_create_measure_refuses_a_pre_logout_bearer_after_the_fence():
-    """M-3: same invariant on the measures write path — the duplicate and
-    quota queries must never run for a retired bearer."""
+    """Reject the retired bearer before checking quota or duplicate measurements."""
     body = measures_api.MeasureCreate(
         client_measure_id="m3-measure",
         blob=base64.b64encode(b"x" * 64).decode(),
@@ -404,9 +350,6 @@ async def test_create_measure_refuses_a_pre_logout_bearer_after_the_fence():
         )
     assert excinfo.value.status_code == 401
     assert excinfo.value.code == "unauthorized"
-
-
-# --- M-4: deterministic offset paging on both measure read paths ----------------
 
 
 async def test_measures_page_deterministically_on_both_paths(client):
@@ -464,9 +407,6 @@ async def test_measures_page_deterministically_on_both_paths(client):
     assert [r["id"] for r in mirror] == [r["id"] for r in collected]
 
 
-# --- M-5: recompute preserves muted cards behind the visible-card cap -----------
-
-
 async def test_recompute_preserves_muted_cards_without_provider_enrichment(client, monkeypatch):
     from app.services import brain, llm
 
@@ -521,7 +461,7 @@ async def test_recompute_preserves_muted_cards_without_provider_enrichment(clien
     assert len(unmuted) == 1  # the cap applies to the UNMUTED portion only
     assert muted, "the muted card and its unmute affordance must survive recompute"
     assert any(p["detail"].get("pattern_pid") == pid for p in muted)
-    # Response counters describe the FINAL stored list (M-5's second half).
+    # Count only the cards retained after applying the storage limit.
     assert recompute.json()["patterns_stored"] == len(stored)
     # …including the new/fading counts, pinned against the decrypted
     # payload itself: pre-fix they described the brain's pre-merge set and
@@ -530,9 +470,6 @@ async def test_recompute_preserves_muted_cards_without_provider_enrichment(clien
     assert recompute.json()["patterns_fading"] == sum(
         1 for p in stored if p["detail"].get("pattern_state") == "fading"
     )
-
-
-# --- M-11: the phase is re-evaluated inside the fence ---------------------------
 
 
 async def test_recompute_rechecks_phase_inside_the_fence(monkeypatch):
@@ -581,9 +518,6 @@ async def test_recompute_rechecks_phase_inside_the_fence(monkeypatch):
     # Only the authorization read ran — no corpus/blob SELECT escaped the
     # fence after the phase collapsed.
     assert executed == []
-
-
-# --- M-30: audit rows survive post-fetch 409 paths ------------------------------
 
 
 async def _seeded_share(client, username: str) -> tuple[ClientEmulator, TherapistEmulator]:
@@ -661,9 +595,6 @@ async def test_notes_read_audit_survives_a_collection_changed_409(client, monkey
     assert rows[-1].user_id == patient.user_id
 
 
-# --- L-5: date bounds follow the server-UTC calendar ----------------------------
-
-
 async def test_entry_and_measure_date_bounds_use_server_utc(monkeypatch):
     """A frozen clock three days AHEAD of the real calendar proves the bound
     consults datetime.now(timezone.utc), not the host-local date.today():
@@ -692,9 +623,6 @@ async def test_entry_and_measure_date_bounds_use_server_utc(monkeypatch):
         entries_api._validate_entry_date(real_today + timedelta(days=5), user)
     with pytest.raises(ApiError):
         measures_api._validate_measure_date(real_today + timedelta(days=5), user)
-
-
-# --- L-6: duplicate detection wins over the quota check -------------------------
 
 
 class _QuotaBoundarySession:
@@ -748,9 +676,6 @@ async def test_duplicate_retry_at_quota_boundary_answers_conflict_not_quota():
     assert excinfo.value.code == "conflict"
 
 
-# --- L-7: measures uses the entries error envelope -------------------------------
-
-
 async def test_measure_error_envelope_matches_entries(client):
     emu = ClientEmulator("l7-envelope", "deep-password")
     await emu.register(client)
@@ -777,9 +702,6 @@ async def test_measure_error_envelope_matches_entries(client):
     )
     assert too_small.status_code == 422
     assert too_small.json()["code"] == "validation_error"
-
-
-# --- L-12: a note insert losing its patient is a 404 ----------------------------
 
 
 class _FkCommitSession:
@@ -810,8 +732,7 @@ class _FkCommitSession:
                 scalars=lambda: SimpleNamespace(first=lambda: SimpleNamespace(user_id="l12-gone"))
             )
         if "access_log" in text:
-            # 2026-09-26 audit item 16: the chained audit append reads the
-            # patient's chain head before inserting — an empty chain here.
+            # The chained append reads the patient's current chain head before the insert.
             return SimpleNamespace(first=lambda: None)
         if "therapist_notes" in text and "count" not in text:  # duplicate pre-check
             return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: None))
@@ -826,8 +747,7 @@ class _FkCommitSession:
         pass
 
     async def flush(self):
-        # 2026-09-26 audit item 16: the chained audit append flushes its row
-        # inside the caller's transaction.
+        # Flush the chained append within the caller's transaction.
         pass
 
     def add(self, row):
@@ -870,9 +790,6 @@ async def test_note_fk_violation_is_not_a_conflict(monkeypatch):
     assert session.rolled_back is True
 
 
-# --- L-27 / L-28 / L-29: schema strictness ---------------------------------------
-
-
 async def test_request_models_reject_unknown_fields(client):
     emu = ClientEmulator("l27-strict", "deep-password")
     await emu.register(client)
@@ -884,7 +801,7 @@ async def test_request_models_reject_unknown_fields(client):
             "client_entry_id": "l27-e",
             "blob": base64.b64encode(b"z" * 64).decode(),
             "entry_date": TODAY.isoformat(),
-            "entry_dat": TODAY.isoformat(),  # typo: silently dropped before L-27
+            "entry_dat": TODAY.isoformat(),  # Unknown input field.
         },
     )
     assert note.status_code == 422

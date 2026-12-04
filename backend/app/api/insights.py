@@ -44,6 +44,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..cache import make_rate_limiter
+from ..db import is_foreign_key_violation as _is_fk_violation
 from ..deps import (
     ApiError,
     ensure_no_rekey,
@@ -128,14 +129,7 @@ QUESTION_RETENTION_DAYS = 90
 
 
 def _utc_today() -> date_type:
-    """Server-UTC calendar day (2026-09-20 audit fix L-1).
-
-    The recompute/question paths used ``date_type.today()``, which answers
-    in the HOST's local timezone — the exact drift the L-5 fix removed from
-    entries/measures. Question pinning, rotation, and retention must flip on
-    the same UTC midnight the entry-date bounds use, or a non-UTC host pins
-    a question under a local "today" the rest of the calendar disagrees with.
-    """
+    """Use the UTC date for thresholds and daily question selection."""
     return datetime.now(timezone.utc).date()
 
 
@@ -169,19 +163,7 @@ async def _replace_insight(
     blob: bytes,
     state_seq: int = 0,
 ) -> None:
-    """Write the current insight of (user, kind[, for_date]) idempotently.
-
-    Dated rows (the daily question) UPSERT on the
-    uq_insights_user_kind_date constraint. The recompute flow deliberately
-    does NOT reach this upsert for a same-day question that already exists
-    (H-12, 2026-09-20: the day's question is pinned on first write), so the
-    upsert here only ever lands a day's FIRST row or maintenance writes.
-    Rows with for_date=None (the patterns payload, the brain state) can
-    never upsert: SQL NULLs are distinct, so the unique constraint never
-    sees a conflict for them. They stay delete-then-insert under the
-    per-user recompute lock — and the delete covers the whole kind, so
-    legacy dated rows of that kind are cleaned up too.
-    """
+    """Upsert the current encrypted insight for this user, kind and optional date."""
     if for_date is None:
         await session.execute(
             delete(Insight).where(Insight.user_id == user_id, Insight.kind == kind)
@@ -208,19 +190,6 @@ async def _replace_insight(
         )
     )
     await session.execute(stmt)
-
-
-def _is_fk_violation(exc: IntegrityError) -> bool:
-    """The insight write lost its parent user row: DELETE /account committed
-    while the recompute was analyzing. Surfaces as 410, never a bare 500."""
-    orig = getattr(exc, "orig", None)
-    if orig is None:
-        return False
-    # 23503 foreign_key_violation: psycopg-style drivers expose pgcode,
-    # asyncpg exposes sqlstate.
-    if getattr(orig, "pgcode", None) == "23503" or getattr(orig, "sqlstate", None) == "23503":
-        return True
-    return "foreign key" in str(orig).lower()
 
 
 async def _fresh_processing_session_user(
@@ -256,13 +225,7 @@ async def create_processing_session(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    # Zeroization discipline (2026-09-19 audit fix): the decoded data key is
-    # held as a bytearray and scrubbed on EVERY exit path below, matching the
-    # enclave's contract that every holder of key material is a buffer this
-    # process can overwrite — it used to be an immutable bytes object that
-    # lingered until GC after the keystore took its copy. The base64 STRING
-    # the JSON parser held is the same documented residual as the enclave's
-    # analyzer strings: Python cannot overwrite a str in place.
+    # Keep the decoded key writable so every exit path can overwrite it.
     data_key = bytearray(_decode_b64(body.data_key, "data_key"))
     if len(data_key) != crypto.KEY_SIZE:
         zeroize(data_key)
@@ -281,11 +244,8 @@ async def create_processing_session(
     try:
         async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
             fresh = await _fresh_processing_session_user(session, user.id, expected_epoch)
-            # 2026-09-26 single-token logout: re-check the bearer's jti under
-            # the same fence (require_user necessarily ran before the lock was
-            # acquired; a logout that revoked THIS token while the request
-            # waited must fail closed here exactly like an epoch bump — a
-            # logged-out session must not mint fresh key material).
+            # Recheck this token after acquiring the lock. A logout may have committed
+            # while the request waited.
             fence_jti = getattr(request.state, "mindpattern_token_jti", None)
             if fence_jti and await request.app.state.token_revocations.is_revoked_checked(
                 session, fence_jti
@@ -320,49 +280,13 @@ async def create_processing_session(
     )
 
 
-# --- data-key rotation (2026-09-20, audit fix H-1) -----------------------------
-#
-# POST /processing/rekey re-encrypts every stored blob of the account from
-# the OLD data key to a NEW one, server-side, inside the same trust envelope
-# as a recompute: the client opens one processing session per key (each
-# owner-bound, single-use) and proves the OLD password (X-Account-Verifier).
-# This is the recovery path that makes a captured key or phished verifier a
-# RECOVERABLE event instead of a permanent compromise: rotate the credential
-# (PUT /account/credential), rotate the data key (here), then re-wrap each
-# live therapist grant (PUT /consents/{id}/rewrap).
-#
-# Baseline-phase note: unlike /insights/recompute, rekey is allowed in any
-# phase. It is user-initiated key maintenance with a password proof, not
-# pattern revelation — no analyzer runs and nothing about the content is
-# surfaced; the "baseline decrypts nothing" contract governs the ANALYSIS
-# path, which still gates on the threshold.
-#
-# 2026-09-26 audit item 11: transaction structure. The operation used to
-# hold ONE transaction across every batch's CPU work (all entries, all
-# insights, all measures) — a pooled connection pinned for the whole
-# account rotation and a single multi-thousand-row transaction. It now
-# commits each batch in a SHORT transaction and persists progress in a
-# RekeyJournal row, atomically with that batch's blob rewrites: an
-# interrupted rekey (process crash, DB failure) leaves a resumable cursor,
-# and the client's retry — it still holds both keys and re-opens both
-# processing sessions — continues from the cursor instead of re-walking the
-# corpus. Rows the previous run already moved authenticate under the NEW
-# key and are skipped (idempotent resume); a row that authenticates under
-# NEITHER key is the genuine old-key mismatch (400 rekey_key_mismatch,
-# journal retained for resume). The wrong-old-key contract is therefore
-# stated honestly per batch: a mismatch aborts the run with already-
-# committed batches REMAINING rekeyed (each batch is all-or-nothing), and
-# the retry finishes the rest. Keys stay in the same discipline as before:
-# zeroizable bytearrays, decrypted only in worker threads, scrubbed on
-# every exit in the finally below.
-
 REKEY_BATCH_ROWS = 100
 
 
 async def _rekey_fresh_user(session: AsyncSession, user_id: str, expected_epoch: int) -> User:
-    """Re-authorize a rekey inside the lifecycle fence (recompute's M-2 rule):
-    a bearer retired by logout/credential-rotation while this request waited
-    must fail closed before any key material is consumed."""
+    """Recheck the account and session under the lifecycle lock before consuming
+    processing keys or modifying ciphertext.
+    """
     fresh = await session.get(User, user_id, populate_existing=True)
     if fresh is None or not fresh.is_active or fresh.token_epoch != expected_epoch:
         raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
@@ -398,20 +322,9 @@ def _rekey_entry_batch(
     user_id: str,
     v2_bound: dict[str, bool] | None = None,
 ) -> tuple[list[tuple[str, bytes]], int]:
-    """Re-encrypt one batch of entry rows in a worker thread (pure values).
-
-    Returns (rows to rewrite, count already under the new key). A row that
-    fails the OLD key but authenticates under the NEW one was moved by an
-    earlier (interrupted) run — its stored ciphertext is already correct,
-    so it is counted and left untouched: the resume is idempotent.
-
-    2026-09-26 remediation (LOW a): every plaintext rides a SecureBuffer
-    and is zeroized the moment its re-encryption exists — the batch used
-    to hand the re-encrypt path immutable ``bytes`` that lingered until
-    GC, so a batch of N rows left N whole journal plaintexts reachable
-    from memory for the rest of the rotation. The authentication-only
-    "already new" probe discards its plaintext the same way (it needs the
-    GCM yes/no, never the content)."""
+    """Re-encrypt a batch of entries and return the rows to write and the count already
+    under the new key. Refuse ciphertext that authenticates under neither key.
+    """
     out: list[tuple[str, bytes]] = []
     already_new = 0
     for row_id, client_entry_id, version, blob in rows:
@@ -460,11 +373,9 @@ def _rekey_entry_batch(
 def _rekey_blob_batch(
     old_key: bytearray, new_key: bytearray, rows: list[tuple[str, bytes]], aad_for
 ) -> tuple[list[tuple[str, bytes]], int]:
-    """Re-encrypt insight/measure rows under their ORIGINAL AAD (pure values).
-
-    Same already-new-key resume rule as _rekey_entry_batch, and the same
-    2026-09-26 scrubbed-buffer discipline: decrypt into a SecureBuffer,
-    zeroize as soon as the new ciphertext exists."""
+    """Re-encrypt a batch of insight or measure rows under their original authenticated
+    data. Rows that already authenticate with the new key are safe to revisit.
+    """
     out: list[tuple[str, bytes]] = []
     already_new = 0
     for row_id, blob in rows:
@@ -485,11 +396,8 @@ def _rekey_blob_batch(
     return out, already_new
 
 
-# Retired 2026-09-28 (audit H-1): the resume path used to gate whole stages
-# on the journal's stage marker (_REKEY_STAGE_ORDER), which skipped rows the
-# interrupted run never walked (random ids land both sides of a stored
-# cursor). Stage markers are observability only now; every run re-walks
-# every stage and the already-new probe makes that idempotent.
+# The journal stage reports progress. Resume scans every stage because randomly assigned
+# row IDs can fall on either side of a saved cursor.
 
 
 async def _preflight_legacy_rotation(
@@ -823,12 +731,7 @@ async def rekey(
                 status_code=422, detail="invalid consent envelope size", code="validation_error"
             )
         wraps[item.consent_id] = (item, blob)
-    # Old-password proof BEFORE consuming the session tokens: a failed proof
-    # must not burn the client's uploaded keys. M-B1 (2026-09-26): the proof
-    # runs against a freshly re-read row (short read transaction — this
-    # endpoint manages its own sessions), so a credential rotation that
-    # commits mid-flight retires the old verifier here; the in-fence
-    # _rekey_fresh_user epoch check (below) fences the rest.
+    # Verify the current credential before consuming either single-use session token.
     async with sessionmaker() as verify_session:
         await _require_verifier(user, verifier, request, verify_session)
     server_salt = os.urandom(16)
@@ -987,22 +890,9 @@ async def rekey(
                         settings=request.app.state.settings,
                     )
                 journal_id = journal.id
-                # 2026-09-28 audit (H-1): a resumed run RE-WALKS every stage
-                # from the beginning instead of skipping "completed" ones.
-                # The old stage_floor gate skipped entries+insights once the
-                # journal said "measures" — but rows written under the OLD
-                # key after the interrupted run (ids both above AND below
-                # the stored cursor; ids are random hex) were then never
-                # rekeyed, finalize reported the stale counts as success,
-                # and the credential swap that followed made them
-                # permanently undecryptable. The already-new probe in
-                # _rekey_entry_batch/_rekey_blob_batch makes the re-walk
-                # idempotent (rows under the new key are counted, not
-                # re-encrypted), so correctness costs only a cheap GCM
-                # authentication per already-done row. The journal's
-                # cursors/counters stay per-RUN bookkeeping (observability
-                # + crash-resume within a stage), never resume input: every
-                # run starts from zero and walks the whole corpus.
+                # Restart from the beginning of each stage. New rows can have IDs before
+                # the saved cursor, and rows already encrypted under the new key are safe
+                # to revisit.
                 entry_cursor: str | None = None
                 measure_cursor: str | None = None
                 entries_done = 0
@@ -1046,12 +936,8 @@ async def rekey(
 
                     reencrypted, already_new = await anyio.to_thread.run_sync(_reencrypt)
                     entries_done += len(reencrypted) + already_new
-                    # 2026-09-21 audit B-3 (kept): one executemany
-                    # round-trip per batch instead of a per-row UPDATE
-                    # await. Item 11: the rewrite and the journal cursor
-                    # advance are ONE short transaction — the cursor can
-                    # never claim progress the blobs do not have, and a
-                    # crash between batches resumes exactly here.
+                    # Commit each batch with its journal cursor so a restart sees only
+                    # durable progress.
                     async with sessionmaker() as session:
                         rewritten = dict(reencrypted)
                         writes = []
@@ -1235,17 +1121,8 @@ async def rekey(
                             await session.delete(pending)
                             await session.commit()
 
-                # --- finalize: revision bumps + journal retirement ----------
-                # 2026-09-21 audit A-1 (kept): every entry blob rewritten
-                # without advancing entries_revision let a client mid-
-                # pagination across a rekey receive mixed old/new-key pages
-                # with no collection_changed signal. The rekey is exactly
-                # the collection-wide mutation the revision exists to mark;
-                # measures get the same treatment (A-3). Item 11: the bumps
-                # and the journal DELETE share one final short transaction,
-                # so a live journal row always means "an interrupted
-                # rotation is resumable" and never "rotation finished but
-                # the marker never moved".
+                # Advance collection revisions with the final rekey commit so clients can
+                # detect mixed-key pages.
                 async with sessionmaker() as session:
                     final_user = await _rekey_fresh_user(session, user.id, expected_epoch)
                     recovery_invalidated = final_user.recovery_verifier is not None
@@ -1383,15 +1260,9 @@ MAX_ANALYSIS_TOTAL_CHARS = 2_000_000  # per recompute; oldest text truncated fir
 # every recompute from then on.
 INNER_DATE_TOLERANCE_DAYS = 1
 
-# P3 (2026-09-21): the entry payload's optional coarse writing-window
-# bucket. A bucket, never a clock time — the contract stays date-granular
-# for privacy; this is exactly enough for the "Sunday evening" temporal
-# refinement.
+# Store a coarse writing window to support time-of-day patterns without retaining a clock
+# time.
 _TOD_BUCKETS = frozenset({"morning", "afternoon", "evening", "night"})
-# VOICE_PLAN (2026-09-29): transcript_lang is a bare ISO 639-1 code
-# (optionally with a script/region subtag) — the same pattern the client
-# schemas accept (imported at the top, not re-typed here, so the two
-# cannot drift).
 _LANG_CODE_RE = re.compile(LANGUAGE_CODE_PATTERN)
 
 # Payload-shape failures: the ciphertext authenticated but the plaintext is
@@ -1457,10 +1328,7 @@ def _parse_entries(plains: list[bytearray], outer_dates: list[date_type]) -> lis
         inner = _parse_inner_date(payload["created_at"])
         if abs((inner - outer).days) > INNER_DATE_TOLERANCE_DAYS:
             raise ValueError("created_at does not match entry_date")
-        # --- structured channels (payload v2, 2026-09-17). All optional;
-        # every field is validated as hostile input exactly like sentiment:
-        # malformed values are a 400 (entry_payload_malformed), never a
-        # silent default that would quietly mislabel the analysis.
+        # Reject malformed optional channels so they cannot silently change the analysis.
         energy = payload.get("energy")
         if energy is not None:
             if (
@@ -1491,16 +1359,10 @@ def _parse_entries(plains: list[bytearray], outer_dates: list[date_type]) -> lis
                 if cleaned_tag and cleaned_tag not in cleaned:
                     cleaned.append(cleaned_tag)
             tags = tuple(cleaned)
-        # P3 (2026-09-21): the coarse writing-window bucket. Strict like
-        # every other channel — an unknown bucket is client drift, and the
-        # honest answer is the same 400 the malformed-energy path gives.
         tod_raw = payload.get("tod")
         if tod_raw is not None:
             if not isinstance(tod_raw, str) or tod_raw not in _TOD_BUCKETS:
                 raise ValueError("tod must be one of: " + ", ".join(sorted(_TOD_BUCKETS)))
-        # --- voice channels (payload v3, VOICE_PLAN 2026-09-29). Validated
-        # like every other channel: malformed values are a 400
-        # (entry_payload_malformed), never a silent default.
         input_mode = payload.get("input_mode")
         if input_mode is not None and input_mode not in ("typed", "voice"):
             raise ValueError("input_mode must be 'typed' or 'voice'")
@@ -1512,12 +1374,8 @@ def _parse_entries(plains: list[bytearray], outer_dates: list[date_type]) -> lis
             if not isinstance(english_text, str):
                 raise ValueError("english_text must be a string or null")
             english_text = english_text[:MAX_ANALYSIS_TEXT_CHARS]
-        # D-7 analysis-text routing: en/es analyze their native text (the
-        # engine's own lexicons); every OTHER detected language analyzes the
-        # English translation, so pattern quality never depends on
-        # per-language lexicons. A missing/unavailable translation falls
-        # back to the original text (the EN pipeline's best effort) — a
-        # degraded analysis, never a failed one.
+        # Analyze English and Spanish directly. For other languages, use the English
+        # translation when available.
         if (
             transcript_lang is not None
             and transcript_lang not in ("en", "es")
@@ -1551,15 +1409,8 @@ def _parse_entries(plains: list[bytearray], outer_dates: list[date_type]) -> lis
 def _chosen_pattern_pid(
     today: date_type, patterns: list, user_id: str, language: str = "en"
 ) -> str | None:
-    """The pid of the pattern whose question was selected for today.
-
-    Deterministic re-derivation of the same choice questions.question_for_today
-    made (same pool, same rotation): build_pool's ordering is stable, so the
-    pool index maps back to its pattern. Falls back to None when the day's
-    question is generic. ``language`` must be the SAME language the served
-    question was chosen in (2026-09-28 deep audit: the mirror used to build
-    from the EN pool while the real question came from the ES pool — correct
-    today only because the pools are positionally parallel).
+    """Reproduce the daily question selection to identify its originating pattern, if
+    any.
     """
     from ..services import questions as question_engine
 
@@ -1612,26 +1463,7 @@ class FeedbackEvents(NamedTuple):
 
 
 def _parse_feedback(raw: bytes) -> FeedbackEvents:
-    """Decoded question-feedback taps and pattern mutes:
-    {"feedback": [{"pid": str, "resonated": bool}],
-     "muted": [pid, ...], "unmuted": [pid, ...]}.
-    Hostile-shape rules like every payload: malformed input is a 400
-    (entry_payload_malformed), never a silent skip or a crash. That
-    includes individual items (2026-09-20 audit fix L-11): a non-dict
-    tap, a mistyped pid, or an out-of-range entry used to be dropped
-    quietly, which drifted from this docstring's "never a silent skip"
-    contract — a partially-corrupt feedback queue must be refused loudly
-    (the client quarantines it) rather than half-applied invisibly. The
-    [:100] bounds are volume caps, not validation: only the first 100
-    items of each list are examined, and each examined item must be
-    well-formed.
-
-    The "feedback" key may be ABSENT when mutes/unmutes ride the blob
-    (2026-09-21): the shipped client always emits all three keys, but a
-    mute-only queue is a well-formed state — a blob carrying only
-    muted/unmuted pids is accepted with zero taps. A missing key with NO
-    mute lists at all ({} or a garbage shape) is still the loud 400:
-    nothing would be applied, so nothing may be silently swallowed."""
+    """Decode bounded feedback, mute and unmute lists from the decrypted client payload."""
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -1700,23 +1532,8 @@ def _parse_feedback(raw: bytes) -> FeedbackEvents:
 async def _load_rows(
     session: AsyncSession, user_id: str, limit: int, blob_budget: int
 ) -> list[Entry]:
-    """The most recent ``limit`` entries, in chronological order, within a
-    cumulative ciphertext byte budget.
-
-    Bounded in SQL — ORDER BY recency DESC, LIMIT, then reversed in Python
-    — instead of fetching EVERY blob the account holds and slicing
-    rows[-limit:]: at the 10k-entry / 256 MiB quota the old shape pulled
-    hundreds of MiB over the wire to keep the newest 2000 rows.
-
-    The byte budget (2026-09-17) is the second bound: rows are fetched in
-    two phases — ids + sizes first, then only the NEWEST rows whose
-    running ciphertext total stays within ``blob_budget`` — so peak
-    recompute memory is bounded by the ANALYSIS budget, never by the
-    account's storage quota. A quota-maxed account can no longer make one
-    process transiently hold ~256 MiB ciphertext + plaintext + zeroized
-    copies (x4 concurrent analyze slots) for the sake of a 2M-char
-    analysis. Rows beyond the budget are dropped oldest-first, exactly
-    like the per-recompute text truncation they sit beneath.
+    """Load the newest entries within both row and cumulative ciphertext limits, then
+    return them in chronological order.
     """
     recency = (Entry.entry_date.desc(), Entry.received_at.desc(), Entry.id.desc())
     id_rows = (
@@ -1801,20 +1618,14 @@ async def recompute(
     x_processing_token: str | None = Header(default=None),
     feedback_blob: str | None = Body(default=None, embed=True),
 ):
-    """``feedback_blob`` (2026-09-17): optional base64 AES-GCM blob holding
-    the user's question-feedback taps ({"feedback": [{pid, resonated}]}),
-    AAD-bound to ("feedback", user id) — opaque like every other payload,
-    decrypted only inside the secure processing context, consumed by the
-    brain's feedback-aware question ranking."""
+    """Recompute patterns using an owner-bound processing session. Optional
+    feedback_blob carries encrypted question feedback used to rank future questions.
+    """
     settings = request.app.state.settings
     key_store = request.app.state.key_store
     sessionmaker = request.app.state.sessionmaker
-    # Capture the epoch this bearer authenticated under BEFORE any lock
-    # wait (2026-09-20 audit fix M-2): a logout can commit while the
-    # recompute is queued behind the lifecycle fence it must take, and the
-    # in-fence re-authorization below compares against this value — a
-    # pre-logout bearer must fail closed there, exactly like
-    # _fresh_processing_session_user does for session minting.
+    # Capture the authenticated epoch before waiting for the lock so the later comparison
+    # can detect a concurrent logout.
     expected_epoch = user.token_epoch
 
     # Phase comes from plaintext DB dates — no decryption, no key needed.
@@ -1867,16 +1678,8 @@ async def recompute(
             code="processing_session_invalid",
         ) from None
 
-    # The popped key is a bytearray the keystore no longer references; it
-    # is scrubbed in the finally below on EVERY exit from the recompute —
-    # success, 400, 410, or an unexpected 500 alike. (str copies the parser
-    # and analyzer make are immutable and still linger until GC — see the
-    # enclave module docstring for what zeroization honestly covers.)
-    # Metrics state is initialized here (not inside the lock) so the
-    # finally below can observe a duration for ANY exit past this point —
-    # a recompute that 400s after real analysis work is the operational
-    # signal an operator most needs to see (2026-09-17 audit: only the
-    # success path used to be counted).
+    # The keystore releases ownership on pop. The outer finally must scrub the key on every
+    # exit.
     metrics = getattr(request.app.state, "metrics", None)
     started = time.monotonic()
     # Account changes take the same lifecycle lock. Re-authorize inside it
@@ -1905,14 +1708,8 @@ async def recompute(
                     # A token retired while this request waited cannot authorize analysis.
                     raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
                 await ensure_no_rekey(session, user.id)
-                # Re-read the threshold inputs and re-evaluate the phase
-                # INSIDE the fence (2026-09-20 audit fix M-11): the phase
-                # was fixed outside the lock, so entries deleted between
-                # the pre-fence date read and here left a stale INSIGHT
-                # verdict that decrypted and stored rows while the live
-                # distinct-day count was below the threshold. The read-side
-                # gates also evaluate live, so nothing was ever SERVED, but
-                # the write side must not diverge from them either.
+                # Check the phase while holding the lock because entry deletions can move
+                # the account below the threshold.
                 date_rows = await _entry_dates(session, user.id)
                 state = threshold.evaluate(date_rows, settings.unlock_threshold_days)
                 if state.phase is not Phase.INSIGHT:
@@ -1935,14 +1732,8 @@ async def recompute(
                     settings.recompute_entry_limit,
                     settings.analysis_blob_budget,
                 )
-                # 2026-09-21 audit A-8: an account above the unlock
-                # threshold by definition holds entries, so an EMPTY load
-                # means the analysis blob budget could not fit even the
-                # newest one. Proceeding would run the brain on an empty
-                # corpus and silently overwrite the user's stored patterns
-                # with that empty run — refuse instead; the config floor
-                # (budget >= max_body_bytes) makes this unreachable except
-                # through post-boot mutation.
+                # Above threshold, an empty page means the byte budget could not fit the
+                # newest entry. Preserve the stored patterns.
                 if not rows and date_rows:
                     raise ApiError(
                         status_code=413,
@@ -1961,16 +1752,8 @@ async def recompute(
                 # out updated.
                 prior = await _latest_insight(session, user.id, KIND_BRAIN)
                 prior_seq = prior.state_seq if prior is not None else 0
-                # Pin-on-first-write for the daily question (2026-09-20 audit
-                # fix H-12): "one question per day, stable within the day" is
-                # a product invariant, but the question row used to be
-                # upserted from the CURRENT recompute's pool — a same-day
-                # recompute after an evening entry (new pattern qualifying, a
-                # fade, a mute, feedback taps) silently changed a question the
-                # user may already have answered. When today's row exists it
-                # is left untouched below; the recompute lock makes this
-                # read the authoritative same-day check (recomputes for one
-                # account serialize on it end to end).
+                # Keep the first question chosen for this UTC day even if the candidate
+                # pool changes.
                 question_pinned = (
                     await session.execute(
                         select(Insight.id)
@@ -2027,28 +1810,7 @@ async def recompute(
 
             feedback_item = None
             if feedback_blob:
-                # 2026-09-21 audit C-5: the AAD carries the seal DATE, so a
-                # blob captured by a hostile server cannot be replayed
-                # across recomputes — an old tap set can no longer re-rank
-                # questions forever. The client seals the UTC day (its
-                # toISOString date, not the device's local calendar); the
-                # today-or-yesterday tolerance keeps an honest blob sealed
-                # near UTC midnight from failing its recompute.
-                #
-                # 2026-09-26 audit item 12: the blob is decrypted exactly
-                # ONCE and only inside the enclave discipline. The old flow
-                # decrypted it TWICE outside SecureProcessingContext (an
-                # AAD scan to pick the matching day, then a pre-flight
-                # shape check). Instead the item carries the ordered
-                # (today, yesterday) candidate LADDER the context already
-                # understands for entry AAD generations: the context
-                # authenticates under the first binding that fits, and the
-                # shape check runs inside analyze_fn on the decrypted plain
-                # (with_feedback branch, _parse_feedback below). A blob
-                # that fits NEITHER day raises TamperError inside the run;
-                # the retry ladder below already isolates that exact case
-                # as 400 feedback_blob_invalid by re-running without the
-                # feedback item.
+                # Bind feedback to its UTC seal date to limit replay across recomputes.
                 blob_bytes = _decode_b64(feedback_blob, "feedback_blob")
                 feedback_item = (
                     (
@@ -2073,16 +1835,8 @@ async def recompute(
             observed_v2: set[str] = set()
 
             def run_encrypted(items, analyze_fn):
-                # Construct the processing context INSIDE the worker callable
-                # (2026-09-20 audit fix L-10): SecureProcessingContext.__init__
-                # immediately copies the key, and the context's finally can
-                # only zeroize that copy once run() has executed. Building it
-                # here in the endpoint meant a cancellation while the request
-                # sat QUEUED on the analyze limiter destroyed the endpoint's
-                # own key scrub (the finally) without the context ever
-                # running — stranding its copy until GC. As a worker-local
-                # construction, a queued-then-cancelled request never mints
-                # the copy at all.
+                # Create the context in the worker so cancellation before dispatch never
+                # leaves a separate key copy waiting for cleanup.
                 context = SecureProcessingContext(data_key)
                 answer = context.run(items, analyze_fn)
                 observed_v2.clear()
@@ -2169,11 +1923,8 @@ async def recompute(
                     code="entry_payload_malformed",
                 ) from None
 
-            # Rollback visibility (2026-09-19): one monotonic generation per
-            # recompute, embedded in the ENCRYPTED payload and echoed in the
-            # plaintext response / row column. A replayed-older valid-GCM
-            # blob now disagrees with its echo, and a client's pinned
-            # high-water mark catches even a both-copies rollback.
+            # Store the same generation inside and alongside the ciphertext so a client can
+            # detect replay.
             state_seq = prior_seq + 1
             insights_payload = {
                 "v": 2,
@@ -2207,16 +1958,8 @@ async def recompute(
             )
             question_blob = None
             if surfaced and not question_pinned:
-                # H-12 (2026-09-20): skip generation entirely when today's
-                # row already exists — recomputing the rotation over a NEW
-                # pool is exactly how an already-served (possibly already-
-                # answered) question used to change mid-day.
-                # 2026-09-26 audit M-B3: the stored question string is
-                # rendered in the corpus's DETECTED language (the brain
-                # reports it in stats) — Spanish users no longer receive
-                # English templates around Spanish labels after the
-                # threshold. "other" keeps the English pool (no template
-                # set exists for unclassifiable languages).
+                # Render a question in the detected language only when this day has no
+                # stored choice.
                 question_language = result.stats.get("language", "en")
                 if question_language not in ("en", "es"):
                     question_language = "en"
@@ -2239,16 +1982,8 @@ async def recompute(
                     crypto.build_aad("question", user.id, today.isoformat()),
                 )
 
-            # Caseload summaries (2026-09-19): while the surfaced patterns'
-            # metadata exists in plaintext inside this processing scope,
-            # wrap a small per-consent summary to each ACTIVE therapist's
-            # public key (same ECIES construction as the data-key wrap,
-            # context "caseload-summary") and persist it in the write
-            # transaction below. The portal then triages with N small
-            # decrypts instead of N full insight blobs, and a sensitive
-            # card is discoverable without opening every chart. A malformed
-            # or missing therapist key only skips that consent — it must
-            # never fail the patient's recompute.
+            # Wrap each eligible caseload summary with its therapist's public key while the
+            # pattern metadata is available.
             summary_wraps: list[tuple[str, str, str, bytes]] = []
             summary_json = json.dumps(
                 {
@@ -2268,15 +2003,7 @@ async def recompute(
                 separators=(",", ":"),
             ).encode("utf-8")
             async with sessionmaker() as session:
-                # 2026-09-26 audit M-B2: the summary WRITE now applies the
-                # same disclosure gate the measures READ has enforced since
-                # H-14 — a v1-disclosure consent never named measures or
-                # caseload summaries, so it must not receive one (even an
-                # opaque, therapist-encrypted one). Persisting summaries for
-                # legacy grants made the therapist LIST serve v2-shaped
-                # triage data the patient never agreed to share; skip those
-                # consents entirely (the status guard in the write below
-                # still protects a revoke that raced since this read).
+                # Only disclosures that cover caseload summaries authorize writing one.
                 consent_rows = (
                     await session.execute(
                         select(Consent.id, Consent.therapist_id, User.wrap_pub_key)
@@ -2331,29 +2058,8 @@ async def recompute(
                         await _replace_insight(
                             session, user.id, "question", today, question_blob, state_seq=state_seq
                         )
-                        # H-12: on the pinned path no write happens at all —
-                        # the existing same-day row (question and rotation
-                        # index chosen by the FIRST recompute of the day)
-                        # is served unchanged for the rest of the day.
-                    # Dated-question retention is handled by the bounded,
-                    # cooperative maintenance sweep.  Request latency never
-                    # scales with global or per-account historical rows.
-                    # The status guard keeps a revoke that raced between the
-                    # summary read above and this write from resurrecting a
-                    # cleared row. 2026-09-26 audit item 14: the DISCLOSURE
-                    # version is bound into the same WHERE clause. A
-                    # revoke→re-grant between the read (which selected
-                    # current-disclosure consents) and this write lands a consent
-                    # that is active again but granted under whatever
-                    # disclosure the patient answered THEN — writing the
-                    # summary onto an older grant would resurrect triage
-                    # data that grant never fully covered. Accepted
-                    # residual, documented: a revoke→re-grant under the
-                    # CURRENT disclosure version still receives this
-                    # summary immediately — but that grant's terms are
-                    # exactly the ones the summary was disclosed under, so
-                    # the write is within the patient's standing consent;
-                    # the next recompute refreshes it in order.
+                    # Check the grant again on write so a concurrent revocation cannot
+                    # restore a cleared summary.
                     changed_therapists: list[str] = []
                     for consent_id, therapist_id, eph_b64, wrapped_bytes in summary_wraps:
                         changed = await session.execute(
@@ -2433,31 +2139,10 @@ async def local_recompute(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Phase 3 (2026-09-21): the escrow-closing analysis upload.
-
-    A client that ran the deterministic brain ON-DEVICE (the port tracked
-    in mobile/src/brain/PORT.md) ships its two client-encrypted blobs —
-    the new brain state and the patterns payload, under the SAME AAD
-    contracts the app already uses to decrypt what GET /insights serves —
-    and the server stores them with the ordinary state_seq discipline.
-    NO processing session is opened and the data key never crosses the
-    wire: the server stays blind end to end, which is the entire point.
-
-    Trust posture, stated plainly: the patterns payload is patient-owned
-    content exactly like entries (client-authored, server-opaque). The
-    server-side engine's integrity work (FDR, replication gates) protects
-    the patient from flukes; it cannot protect them from their own client
-    any more than entry storage can — and the therapist only ever reads
-    what this patient's app produced. What the server DOES ground: the
-    threshold and phase in the response are evaluated over the account's
-    REAL entry dates read from the database — ``analysis_dates`` is
-    accepted, format-validated client metadata that influences neither
-    (pentest I-1, 2026-09-29: an earlier docstring claimed an
-    intersection that never ran; the real grounding is stronger, since a
-    client's claims cannot ADD counted days) — the blob count stays
-    bounded, and ``base_state_seq`` is checked against the latest brain
-    row so a stale local run cannot silently clobber a newer one (409
-    conflict; the client re-fetches and re-runs).
+    """Store client-encrypted brain state and patterns produced on the device. The
+    account's stored entry dates determine eligibility. A stale base_state_seq
+    returns 409 so the client can fetch the latest state and recompute. This upload
+    requires no server processing session.
     """
     settings = request.app.state.settings
     if body.base_state_seq < 0:
@@ -2488,11 +2173,8 @@ async def local_recompute(
             detail="blobs must be within the storage size bounds",
             code="validation_error",
         )
-    # I-1 (2026-09-29): validate each declared date's ISO format (rejecting
-    # garbage early), but do not accumulate them — the threshold below is
-    # evaluated exclusively over the account's real DB dates, so the
-    # client's analysis_dates can neither add counted days nor influence
-    # the phase. The old parsed_days set was built and never read.
+    # Validate client dates for wire compatibility. Only stored entry dates count toward
+    # the unlock threshold.
     for raw in body.analysis_dates:
         try:
             date_type.fromisoformat(raw)
@@ -2501,12 +2183,7 @@ async def local_recompute(
                 status_code=422, detail="analysis_dates must be ISO dates", code="validation_error"
             ) from None
 
-    # M-2 fence (2026-09-26 audit, LOW batch item c): capture the epoch this
-    # bearer authenticated under at ENTRY — the recompute sibling has
-    # enforced exactly this inside its fence since 2026-09-20, and a logout
-    # committed while this upload queued behind the recompute lock must
-    # fail the write closed instead of letting a retired session overwrite
-    # the stored brain state and patterns.
+    # Save the authenticated epoch before queuing for the recompute lock.
     expected_epoch = user.token_epoch
     async with (
         lifecycle_locks.hold(f"llm-lifecycle:{user.id}"),
@@ -2548,13 +2225,7 @@ async def local_recompute(
         # (real_dates drives the honest threshold evaluation below — a
         # client cannot claim analysis of data that does not exist).
         real_dates = set(await _entry_dates(session, fresh_user.id))
-        # 2026-09-26 audit item 13: evaluate the threshold HONESTLY over the
-        # account's real distinct active dates (the same threshold.evaluate
-        # every read path uses) instead of hardcoding phase="insight",
-        # streak=0, days_remaining=0. The response must not claim the
-        # account is in the insight phase while the threshold says baseline
-        # — a client (or the portal) branching on phase would treat a
-        # below-threshold upload as if revelation had been earned.
+        # Use stored activity dates to report the account's current phase.
         state = threshold.evaluate(sorted(real_dates), settings.unlock_threshold_days)
         # patterns_stored honesty: the server CANNOT count the patterns in
         # the opaque client-encrypted payload (no key exists on this path
@@ -2611,10 +2282,8 @@ async def get_insights(
     rows = await _entry_dates(session, user.id)
     state = threshold.evaluate(rows, request.app.state.settings.unlock_threshold_days)
     latest = await _latest_insight(session, user.id, "patterns")
-    # Phase-gated (2026-09-17 audit): deleting entries can drop the account
-    # back below the threshold; a patterns blob stored while the account WAS
-    # in the insight phase must not keep being served in baseline — nothing
-    # is revealed before the threshold, including stored leftovers.
+    # Entry deletions can return the account to baseline. Check its current phase before
+    # serving a stored result.
     blob = (
         base64.b64encode(bytes(latest.blob)).decode("ascii")
         if latest and state.phase is Phase.INSIGHT
@@ -2643,11 +2312,8 @@ async def get_question_today(
     session: AsyncSession = Depends(get_session),
 ):
     today = _utc_today()
-    # Phase-gated like GET /insights (2026-09-19 round): a question stored
-    # while the account was in the insight phase is not served after entry
-    # deletions drop it back to baseline — the threshold's "reveal nothing
-    # early" discipline covers stored leftovers here too, not only the
-    # patterns blob.
+    # Entry deletions can return the account to baseline. Check its current phase before
+    # serving a stored result.
     dates = await _entry_dates(session, user.id)
     state = threshold.evaluate(dates, request.app.state.settings.unlock_threshold_days)
     if state.phase is not Phase.INSIGHT:

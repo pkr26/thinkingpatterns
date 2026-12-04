@@ -1,6 +1,5 @@
 """Voice attachment API (P2): storage, quota, expiry, IDOR, therapist gate.
 
-docs/plans/voice-plan.md gates for this phase:
   * one opaque attachment per entry, upsert-replace semantics
   * 30-day retention: lazy expiry on fetch + the sweep function
   * per-user byte quota over LIVE (unexpired) attachments
@@ -89,9 +88,6 @@ def _store(app) -> LocalAudioStore:
 
 async def _stored_objects(app) -> set:
     return {p.name for p in _store(app).root.rglob("*.enc")}
-
-
-# --- upload & fetch --------------------------------------------------------------
 
 
 async def test_upload_requires_consent_and_entry(client, settings):
@@ -342,11 +338,7 @@ async def test_entry_deletion_cascades_to_recording(client, app, settings):
 
 
 async def test_local_store_prunes_empty_user_dirs(tmp_path):
-    """Store-level pin of the directory prune (2026-09-29 E2E finding):
-    deleting an object removes the account's directory once it is empty —
-    an erasure must not leave the erased account's id as a directory name —
-    while a directory that still holds an object, or another account's
-    directory, is untouched."""
+    """Delete an empty per-user directory after removing its last object."""
     store = LocalAudioStore(str(tmp_path / "store"))
     await store.put("audio/u1/aaa.enc", b"a" * 40)
     await store.put("audio/u1/bbb.enc", b"b" * 40)
@@ -392,9 +384,6 @@ async def test_storage_unconfigured_is_503(client, settings):
         "code": "audio_storage_unconfigured",
         "detail": "audio storage is not configured on this server",
     }
-
-
-# --- therapist gate ----------------------------------------------------------------
 
 
 async def _patient_with_therapist(client, settings, name="shared"):

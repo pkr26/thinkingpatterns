@@ -1,19 +1,16 @@
 /**
- * The safety plan editor (clinical review 2026-09-27): a minimal,
- * Stanley-Brown-inspired structure the patient writes themselves —
- * warning signs, what helps, people and places, who to ask, who to
- * contact, making the environment safer.
+ * The safety plan editor: a minimal, Stanley-Brown-inspired structure the patient writes themselves
+ * — warning signs, what helps, people and places, who to ask, who to contact, making the
+ * environment safer.
  *
- * CUSTODY, stated where it is edited: the plan is encrypted under the
- * data key on this device (safetyPlan.ts) and is never synced, exported,
- * or shared — not even with a therapist. The professionals field carries
- * only a HINT listing the crisis lines the app already shows everywhere;
- * the stored words are the patient's own.
+ * CUSTODY, stated where it is edited: the plan is encrypted under the data key on this device
+ * (safetyPlan.ts) and is never synced, exported, or shared — not even with a therapist. The
+ * professionals field carries only a HINT listing the crisis lines the app already shows
+ * everywhere; the stored words are the patient's own.
  *
- * Reachable from the crisis dialog ("Make a safety plan", only while
- * unlocked — the plan is ciphertext otherwise) and from Settings. The
- * crisis resources stay one tap away from here too: the Get help button
- * in this view opens the same static dialog.
+ * Reachable from the crisis dialog ("Make a safety plan", only while unlocked — the plan is
+ * ciphertext otherwise) and from Settings. The crisis resources stay one tap away from here too:
+ * the Get help button in this view opens the same static dialog.
  */
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_SAFETY_PLAN, FIELD_MAX, loadSafetyPlan, saveSafetyPlan, type SafetyPlan } from "../safetyPlan";
@@ -39,10 +36,9 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const generation = useRef(0);
-  // 2026-10-01 audit M11: the live plan, dirty-tracked. planRef feeds the
-  // lock/crash/navigation seal (safetyPlan.registerSafetyPlanSource); the
-  // dirty flag keeps a CLEAN editor from re-sealing over itself, while a
-  // dirty one survives every lock/crash that used to destroy it.
+  // The live plan, dirty-tracked. planRef feeds the lock/crash/navigation seal
+  // (safetyPlan.registerSafetyPlanSource); the dirty flag keeps a CLEAN editor from re-sealing over
+  // itself, while a dirty one survives every lock/crash that used to destroy it.
   const planRef = useRef<SafetyPlan>(plan);
   planRef.current = plan;
   const dirtyRef = useRef(false);

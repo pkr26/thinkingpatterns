@@ -1,10 +1,9 @@
 /**
- * BottomNav + MainShell: the persistent navigation (2026-09-17).
+ * BottomNav + MainShell: the persistent navigation.
  *
- * Pins: all six destinations always render (crisis help is one tap from
- * every main screen — the navigation contract), the active tab carries
- * selection state, taps navigate, and the bar's styling matches the
- * design system.
+ * Pins: all six destinations always render (crisis help is one tap from every main screen — the
+ * navigation contract), the active tab carries selection state, taps navigate, and the bar's
+ * styling matches the design system.
  */
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";

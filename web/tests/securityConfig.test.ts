@@ -1,19 +1,14 @@
-/** Static-host defenses are easy to accidentally drop during a deployment
- *  refactor, so pin the security policy files as part of the web suite
- *  (WEB_PLAN P1.4: the aligned triple — index.html meta fallback,
- *  public/_headers, and the nginx template's patient-app block). The
- *  2026-09-26 hardening pass tightened the pinned contract: no
- *  'unsafe-inline' anywhere (the stylesheet is the same-origin /app.css;
- *  React's CSSOM inline styles are outside style-src), no framing, no
- *  cross-origin form submission, COEP isolation, HSTS ready for preload submission,
- *  and noindex on a mental-health app that must stay out of search
- *  indexes and referrer graphs. */
+/**
+ * Compare the shipped static-host, nginx, and HTML policies to catch drift between deployment
+ * paths.
+ */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { nginxTlsServer, stripNginxComments } from "../../tools/tests/nginxConfig";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The nginx template is available in a full checkout, including CI.
@@ -23,22 +18,38 @@ const CSP =
   "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; upgrade-insecure-requests";
 
 describe("static-host security policy", () => {
+  it("ignores inactive nginx directives while preserving quoted and escaped hashes", () => {
+    const config = stripNginxComments(String.raw`server {
+    listen 443 ssl;
+    server_name app.example.com;
+    gzip off; # add_header X-Test hidden;
+    set $quoted "quoted \"hash#value"; # trailing comment
+    set $literal 'single#hash';
+    set $escaped escaped\#hash;
+}`);
+    const host = nginxTlsServer(config, "app.example.com");
+    expect(host).not.toContain("add_header");
+    expect(host).not.toContain("trailing comment");
+    expect(host).toContain(String.raw`"quoted \"hash#value"`);
+    expect(host).toContain("'single#hash'");
+    expect(host).toContain(String.raw`escaped\#hash`);
+    expect(() => nginxTlsServer(config, "portal.example.com")).toThrow("found 0");
+    expect(() => nginxTlsServer(config + "\n" + config, "app.example.com")).toThrow("found 2");
+  });
+
   it.skipIf(!existsSync(nginxPath))(
     "ships CSP and privacy headers as a page fallback, static-host config, and an aligned nginx block",
     async () => {
-      const [html, headers, nginx, viteConfig] = await Promise.all([
+      const [html, headers, nginxSource, viteConfig] = await Promise.all([
         readFile(resolve(webRoot, "index.html"), "utf8"),
         readFile(resolve(webRoot, "public/_headers"), "utf8"),
         readFile(nginxPath, "utf8"),
         readFile(resolve(webRoot, "vite.config.ts"), "utf8"),
       ]);
-      const patientBlock = nginx.slice(nginx.indexOf("Patient web client (web/)"));
+      const nginx = stripNginxComments(nginxSource);
+      const patientBlock = nginxTlsServer(nginx, "app.example.com");
 
-      // The ONE CSP literal, identical across the meta fallback, the
-      // static-host header file, the dev server, and nginx. Any drift
-      // between them is the exact bug this suite exists to catch. The
-      // unsafe-inline ban is checked on COMMENT-STRIPPED text — the
-      // configs legitimately explain, in comments, why it is absent.
+      // Compare policy directives without counting explanations in configuration comments.
       const stripComments = (text: string): string =>
         text
           .replace(/<!--[\s\S]*?-->/g, "")
@@ -56,11 +67,9 @@ describe("static-host security policy", () => {
       expect(headers).toContain("X-Content-Type-Options: nosniff");
       expect(headers).toContain("Cache-Control: no-store");
       expect(headers).toContain("Permissions-Policy:");
-      // 2026-09-29 deep-audit MEDIUM: the shipped voice recorder calls
-      // getUserMedia, so the app origin must allow its own microphone —
-      // and ONLY its own. The full value is pinned in BOTH shipped header
-      // sources so neither can drift back to microphone=() (feature-dead
-      // voice) nor open any other capability.
+      // The shipped voice recorder calls getUserMedia, so the app origin must allow its own
+      // microphone — and ONLY its own. The full value is pinned in BOTH shipped header sources so
+      // neither can drift back to microphone=() (feature-dead voice) nor open any other capability.
       const permissionsPolicy =
         "Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), display-capture=(), idle-detection=(), browsing-topics=(), serial=(), bluetooth=()";
       expect(headers).toContain(permissionsPolicy);
@@ -68,7 +77,7 @@ describe("static-host security policy", () => {
         'add_header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), display-capture=(), idle-detection=(), browsing-topics=(), serial=(), bluetooth=()" always;',
       );
       // The PORTAL keeps the mic fully disabled: it records nothing.
-      const portalBlock = nginx.slice(0, nginx.indexOf("Patient web client (web/)"));
+      const portalBlock = nginxTlsServer(nginx, "portal.example.com");
       expect(portalBlock).toContain("microphone=()");
       expect(portalBlock).not.toContain("microphone=(self)");
       expect(headers).toContain("Cross-Origin-Opener-Policy: same-origin");

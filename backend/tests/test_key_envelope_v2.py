@@ -1,20 +1,4 @@
-"""v2 key-scheme surfaces (2026-09-26 crypto-architecture remediation wave).
-
-Covers, per remediation item:
-  1. the random data-key ENVELOPE — v2 register/login/unwrap-fetch, the O(1)
-     password re-wrap, the v1 self-upgrade, v1 flows unchanged;
-  2. the VERSIONED kdf_params blob — structure/bounds validation and the
-     canonical-JSON rule that feeds the envelope AAD;
-  3. SAS out-of-band pairing verification — both sides derive the same SAS,
-     key substitution changes it, code rotation invalidates it;
-  4. per-token revocation (jti) + purpose-split secrets — single-token
-     logout vs a live sibling token, ksv rotation, secret resolution,
-     TOTP wrap under the dedicated secret across the legacy derivation;
-  5. the LOW items that landed as code: rekey plaintext scrubbing, envelope
-     vectors in shared/vectors.json, the drift-window change (pinned in
-     test_totp.py), and the scrypt work factor (pinned in test_backend_compatibility_and_security_regressions
-     .py / test_security_fixes.py).
-"""
+"""Test v2 key envelopes, credential changes, upgrade compatibility and possession checks."""
 
 from __future__ import annotations
 
@@ -32,17 +16,8 @@ from httpx import AsyncClient
 from app.security import crypto, envelope, kdf, sharing
 from tests.helpers import FAST_ITERATIONS, ClientEmulator, EnvelopeClientEmulator, TherapistEmulator
 
-# Clock-anchored (independent audit 2026-09-27): the entry API validates
-# entry_date against the SERVER's UTC today minus a 1-day backdate grace,
-# so a fixed date ages out the night the UTC clock passes it — the suite
-# went red at 2026-09-28T00:00Z with zero code changes. Anchor on the
-# server clock instead; the engine math below is date-agnostic.
+# Anchor the fixture to the server's UTC calendar for entry-date validation.
 TODAY = datetime.now(timezone.utc).date()
-
-
-# ===========================================================================
-# 1 + 2. Envelope module + kdf_params blob (unit contract)
-# ===========================================================================
 
 
 def _default_params() -> dict[str, int | str]:
@@ -151,9 +126,7 @@ def test_kdf_params_validation_matrix():
         kdf.validate_kdf_params(dict(argon, memory_kib=256 * 1024 + 1))
     with pytest.raises(kdf.KdfParamsError):
         kdf.validate_kdf_params(dict(argon, iterations=1))
-    # Symmetric ceiling (re-audit 2026-09-27): argon2id passes cap at 10M
-    # exactly like PBKDF2 — a missing ceiling let a buggy client persist a
-    # t value every future re-validation and argon2 consumer must honor.
+    # Apply the same iteration ceiling to Argon2id and PBKDF2 parameters.
     with pytest.raises(kdf.KdfParamsError):
         kdf.validate_kdf_params(dict(argon, iterations=10_000_001))
     with pytest.raises(kdf.KdfParamsError):
@@ -177,11 +150,6 @@ def test_kdf_params_validation_matrix():
     assert kdf.parse_kdf_params_json(None) is None
     assert kdf.parse_kdf_params_json("not json") is None
     assert kdf.parse_kdf_params_json('{"algorithm":"nope"}') is None
-
-
-# ===========================================================================
-# 1. v2 registration / envelope fetch / unlock (API)
-# ===========================================================================
 
 
 async def test_v2_register_login_and_envelope_roundtrip(client: AsyncClient):
@@ -277,11 +245,6 @@ async def test_v2_registration_field_pairing_and_validation(client: AsyncClient)
     assert env.json()["kdf_params"]["algorithm"] == "argon2id"
 
 
-# ===========================================================================
-# 1. The O(1) v2 password change (and the v1 guards around it)
-# ===========================================================================
-
-
 async def test_v2_password_change_needs_no_rekey(client: AsyncClient):
     emu = EnvelopeClientEmulator("v2pw", "old-password-v2")
     await emu.register(client)
@@ -347,10 +310,7 @@ async def test_v2_password_change_requires_old_verifier_and_shapes(client: Async
 
 
 async def test_v2_password_change_requires_the_possession_probe(client: AsyncClient):
-    """2026-09-28 audit M-1: the v2→v2 exemption let a stolen bearer +
-    phished verifier overwrite wrapped_data_key with arbitrary bytes —
-    permanent destruction of the only data-key locker. The probe is now
-    required from EVERY caller, exactly like /key-envelope/upgrade."""
+    """Require proof of the current data key before replacing a v2 envelope."""
     emu = EnvelopeClientEmulator("v2probe", "pw-v2-probe-1")
     await emu.register(client)
     await emu.create_entry(client, "probe corpus", TODAY, client_entry_id="v2-p1")
@@ -426,22 +386,10 @@ async def test_credential_rotation_endpoint_refuses_v2_accounts(client: AsyncCli
     assert v1.decrypt_entry(got["blob"], "v1-c1", 1)["text"] == "before rotation"
 
 
-# ===========================================================================
-# 1. The v1 -> v2 self-upgrade (verifier-gated, possession-proved)
-# ===========================================================================
-
-
 async def test_v1_password_change_migration_requires_possession(client: AsyncClient):
-    """Re-audit (2026-09-27): PUT /account/password on a v1 account swaps the
-    ENVELOPE, so the uploaded wrap must be proven to cover the account's
-    CURRENT data key — a buggy client could otherwise brick its whole corpus
-    behind an unopenable locker. The v1 account must present a processing
-    session whose key authenticates stored ciphertext (the
-    /key-envelope/upgrade possession probe): wrong key -> 403
-    envelope_key_mismatch with the account still v1; right key -> 204, the
-    scheme flips, and the corpus keeps decrypting. v2→v2 changes stay
-    exempt (covered by test_v2_password_change_needs_no_rekey, which sends
-    no token)."""
+    """Require proof of the existing data key before migrating a legacy account to a v2
+    envelope.
+    """
     v1 = ClientEmulator("pw-migrate", "pw-migrate")
     await v1.register(client)
     await v1.create_entry(client, "pre-migration entry", TODAY, client_entry_id="pm-1")
@@ -604,11 +552,6 @@ async def test_export_bundle_carries_the_v2_envelope(client: AsyncClient):
     assert emu.unwrap(head["wrapped_data_key"], emu.password, emu.salt) == emu.data_key
 
 
-# ===========================================================================
-# 3. SAS out-of-band pairing verification
-# ===========================================================================
-
-
 async def _setup_pairing(client: AsyncClient):
     patient = ClientEmulator("saspatient", "pw-sas")
     await patient.register(client)
@@ -691,7 +634,6 @@ async def test_sas_endpoint_walls(client: AsyncClient):
     patient, therapist, code = await _setup_pairing(client)
     # Therapist-authenticated only.
     anon = await client.get("/api/therapist/pairing/sas", params={"patient_user_id": "x" * 32})
-    # Exact pin (2026-09-28): anonymous → 401 (the flat wall).
     assert anon.status_code == 401
     as_patient = await client.get(
         "/api/therapist/pairing/sas",
@@ -715,11 +657,6 @@ async def test_sas_endpoint_walls(client: AsyncClient):
         headers=therapist.headers,
     )
     assert no_code.status_code == 404
-
-
-# ===========================================================================
-# 4. Per-token revocation + purpose-split secrets
-# ===========================================================================
 
 
 async def test_logout_kills_only_the_revoked_token(client: AsyncClient, app):
@@ -928,14 +865,8 @@ def test_totp_wrap_survives_legacy_derivation_and_splits_clean():
     assert totp.unwrap_secret(wrapped, split.totp_wrap_secret) is None  # one-way rotation
 
 
-# ===========================================================================
-# 5. Rekey plaintext scrubbing + envelope vectors in shared/vectors.json
-# ===========================================================================
-
-
 def test_rekey_batches_scrub_plaintext_buffers(monkeypatch):
-    """Every plaintext the rekey batch touches lands in a SecureBuffer that
-    is zeroized before the batch returns (2026-09-26 LOW a)."""
+    """Zero every plaintext buffer before returning from its rekey batch."""
     from app.api import insights as insights_api
     from app.security.enclave import SecureBuffer
 
@@ -1069,11 +1000,6 @@ def test_shared_vectors_carry_the_envelope_section():
                     username=item["username"],
                     kdf_params=item["kdf_params"],
                 )
-
-
-# ===========================================================================
-# Sharing still wraps the SAME data key for v2 accounts (unchanged flow)
-# ===========================================================================
 
 
 async def test_v2_sharing_wraps_the_same_random_key(client: AsyncClient):

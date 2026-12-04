@@ -15,10 +15,7 @@ VECTORS_PATH = Path(__file__).resolve().parents[2] / "shared" / "vectors.json"
 
 
 def fast_master(password: str, salt: bytes, iterations: int) -> bytes:
-    """Test-side fast derivation. The shipping library floors iterations at
-    kdf.MIN_ITERATIONS (2026-09-16 remediation, finding A4) — the floor
-    protects production callers, and parameter-semantics tests legitimately
-    want cheap counts, so they derive with hashlib directly."""
+    """Derive fixture keys cheaply while preserving the production key schedule."""
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
 
 
@@ -53,9 +50,7 @@ def test_rejects_weak_parameters():
 
 
 def test_iteration_floor_is_enforced():
-    """2026-09-16 remediation (red-team finding A4): the library refuses to
-    derive below MIN_ITERATIONS so no honest caller can silently downgrade
-    the 600k contract; the boundary itself is exactly MIN_ITERATIONS."""
+    """Reject iterations below the production minimum."""
     with pytest.raises(ValueError, match="iterations must be at least"):
         kdf.derive_master_key("p", b"0123456789abcdef", kdf.MIN_ITERATIONS - 1)
     # Exactly at the floor is valid (and equals a raw PBKDF2 of the same cost).
@@ -115,13 +110,7 @@ def test_production_iterations_constant():
 
 
 def test_vector_file_is_committed():
-    """L-41 (2026-09-20): the full-cost vector test below used to skip
-    silently when shared/vectors.json was missing, and it is slow-marked —
-    so a checkout that lost the file ran green while verifying nothing.
-    This fast check fails loudly even on runs that deselect slow tests:
-    vectors.json is committed, so "missing" means a broken checkout, not
-    "not generated yet" (the same hard-fail idiom as test_encrypt_vectors).
-    """
+    """Require the committed vectors so their absence fails the cross-platform check."""
     assert VECTORS_PATH.exists(), (
         f"shared/vectors.json not found at {VECTORS_PATH} — it is committed; "
         "restore it (or regenerate with scripts/generate_vectors.py)"

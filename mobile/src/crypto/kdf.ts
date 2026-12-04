@@ -15,11 +15,9 @@
 import { engine } from "./engine";
 
 export const KDF_ITERATIONS = 600_000;
-// Runtime floor for caller-supplied iteration counts, mirroring the
-// backend's kdf.MIN_ITERATIONS (2026-09-16 red-team finding A4): the
-// server cannot verify a client's work factor, but the shared libraries
-// on BOTH platforms refuse to derive below this, so no honest code path
-// can silently downgrade the 600k contract.
+// Runtime floor for caller-supplied iteration counts, mirroring the backend's kdf.MIN_ITERATIONS:
+// the server cannot verify a client's work factor, but the shared libraries on BOTH platforms
+// refuse to derive below this, so no honest code path can silently downgrade the 600k contract.
 export const MIN_ITERATIONS = 100_000;
 const MIN_SALT_SIZE = 8;
 
@@ -78,10 +76,9 @@ export async function deriveMasterKeyAsync(
         reject(new Error("pbkdf2 produced no key"));
         return;
       }
-      // L-47: copy the key out, then overwrite the engine's buffer. The
-      // copy is the only live reference afterwards — "overwrite as soon as
-      // no longer needed" — instead of letting the source linger to GC.
-      // Buffer.from(buffer) COPIES, so the zeroize cannot touch the copy.
+      // Copy the key out, then overwrite the engine's buffer. The copy is the only live reference
+      // afterwards — "overwrite as soon as no longer needed" — instead of letting the source linger
+      // to GC. Buffer.from(buffer) COPIES, so the zeroize cannot touch the copy.
       const key = Buffer.from(derivedKey);
       zeroize(derivedKey);
       resolve(key);
@@ -105,10 +102,9 @@ export function deriveDataKey(masterKey: Buffer): Buffer {
  */
 function hkdfSha256(ikm: Buffer, info: Buffer): Buffer {
   const derived = engine.hkdfSync("sha256", ikm, Buffer.alloc(32), info, 32);
-  // L-47: copy the engine's bytes out, then overwrite them so the original
-  // does not linger to GC. NOTE the copy goes through a Uint8Array:
-  // Buffer.from(arrayBuffer) creates a VIEW sharing the memory, and
-  // zeroing that memory would destroy the returned key with it.
+  // Copy the engine's bytes out, then overwrite them so the original does not linger to GC. NOTE
+  // the copy goes through a Uint8Array: Buffer.from(arrayBuffer) creates a VIEW sharing the memory,
+  // and zeroing that memory would destroy the returned key with it.
   const bytes = new Uint8Array(derived as ArrayBuffer);
   const copy = Buffer.from(bytes);
   bytes.fill(0);

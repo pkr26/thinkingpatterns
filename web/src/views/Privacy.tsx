@@ -12,9 +12,10 @@ export function Privacy(props: { onBack: () => void }): React.JSX.Element {
       <Note>{t("privacy.webS3")}</Note>
       <Note>{t("privacy.webS4")}</Note>
       <Note tone="muted">{t("privacy.webS5")}</Note>
-      {/* Row wrapper so the button hugs its label: Card is a flex column,
-          and a bare stretch child renders ~1000px wide (E2E 2026-09-26,
-          finding F2) — every other view wraps its buttons this way. */}
+      {/*
+        * Row wrapper so the button hugs its label: Card is a flex column, and a bare stretch child
+        * renders ~1000px wide — every other view wraps its buttons this way.
+        */}
       <div style={{ display: "flex", gap: 8 }}>
         <Button label={t("common.back")} onPress={props.onBack} small />
       </div>

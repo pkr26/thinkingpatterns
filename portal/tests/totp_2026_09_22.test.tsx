@@ -1,12 +1,10 @@
 import { enrolledSession } from "./helpers/enrolledSession";
 /**
- * Therapist TOTP portal surface (2026-09-21 audit C-2/F-4, delivered
- * 2026-09-22): the LoginView second-factor step (totp_required → code
- * field → verified resend; the password survives ONLY inside that stage)
- * and the Account-security enrollment ladder (verifier-gated setup shows
- * the secret exactly once → confirm-with-code enable → disable with both
- * halves). Backend behavior is pinned end-to-end in
- * backend/tests/test_totp.py; these tests pin the PORTAL wiring.
+ * Therapist TOTP portal surface: the LoginView second-factor step (totp_required → code field →
+ * verified resend; the password survives ONLY inside that stage) and the Account-security
+ * enrollment ladder (verifier-gated setup shows the secret exactly once → confirm-with-code enable
+ * → disable with both halves). Backend behavior is pinned end-to-end in backend/tests/test_totp.py;
+ * these tests pin the PORTAL wiring.
  */
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,8 +129,8 @@ describe("LoginView TOTP step (2026-09-22)", () => {
     await press(root, "Sign in");
     await flush(6);
     expect(root.root.findAllByType("input").some((i) => i.props.placeholder === "123456")).toBe(false);
-    // 2026-09-28 audit F6: the 401 invalid_credentials detail renders as
-    // friendly copy, not the raw lowercase server string.
+    // The 401 invalid_credentials detail renders as friendly copy, not the raw lowercase server
+    // string.
     expect(textOf(root)).toContain("Sign-in failed — check your username and password.");
 
     // Fresh mount: totp_required arms the stage…
@@ -178,9 +176,8 @@ describe("PatientsView TOTP enrollment (2026-09-22)", () => {
     await typeInto(root, "Current password (to authorize setup)", "deep-password-1");
     await press(root, "Set up authenticator");
     await flush(6);
-    // independent audit 2026-09-27: the pending secret renders MASKED by
-    // default — plaintext (and the otpauth URI, which embeds it) exists in
-    // the DOM only behind the explicit reveal toggle.
+    // The pending secret renders MASKED by default — plaintext (and the otpauth URI, which embeds
+    // it) exists in the DOM only behind the explicit reveal toggle.
     expect(textOf(root)).not.toContain("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP");
     expect(textOf(root)).not.toContain("otpauth://totp/Fathom:drportal");
     expect(textOf(root)).toContain("•".repeat(32)); // same-length mask

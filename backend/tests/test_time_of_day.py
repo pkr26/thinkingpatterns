@@ -1,11 +1,4 @@
-"""Regression tests for Phase 3 (2026-09-21): the time-of-day channel.
-
-The entry payload's optional coarse writing-window bucket ("tod" —
-morning/afternoon/evening/night) powers the "Sunday evening" temporal
-refinement. Pinned here: the dominant-bucket rule (>=3 tod-bearing
-entries at >=70% one bucket narrows the card), the v1 no-tod silence,
-parser validation, and the mobile payload contract.
-"""
+"""Test insight generation from the optional coarse time-of-day field."""
 
 from __future__ import annotations
 
@@ -34,12 +27,9 @@ def _corpus(tods: list[str | None]) -> list[JournalEntry]:
 
 
 def _surfaced(tods: list[str | None]) -> list:
-    """Two-phase update: temporal is a STATISTICAL kind, so the card only
-    surfaces after independent replication (>= 2 fresh evidence Sundays
-    after the first qualification — item 5, 2026-09-26), the same
-    discipline the D-1 tests use. The fresh Sundays carry NO tod (a v1
-    payload write), so the dominance mix the card is pinned against is
-    exactly the one the caller planted in the corpus."""
+    """Add two fresh Sundays after the first qualification so the temporal pattern can
+    surface.
+    """
     today = T0 + timedelta(weeks=len(tods))
     first = brain.update(brain.load_state(None), _corpus(tods), today)
     # The fresh Sundays are one and two weeks PAST run 1's today —
@@ -84,9 +74,6 @@ class TestTemporalTimeOfDay:
         cards = _surfaced(["evening"] * 5 + ["morning"] * 4)
         assert cards
         assert "time_of_day" not in cards[0].detail
-
-
-# --- API level: the tod channel parses and validates -------------------------------
 
 
 async def _mature_account(client, emu, days=32):

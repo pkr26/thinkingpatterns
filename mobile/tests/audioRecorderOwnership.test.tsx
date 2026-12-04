@@ -1,4 +1,4 @@
-/** MOB-01: control actual async boundaries, assert filesystem custody and native release. */
+/** Control native completion and inspect temporary recording files through teardown. */
 import { beforeEach, describe, expect, it } from "vitest";
 import React from "react";
 import { AudioModule, recorderControls, fakeRecorderStatus, __resetAudioMock } from "./helpers/expoAudioMock";

@@ -1,12 +1,6 @@
 /**
- * Read-only patient patterns, supporting entries, measures, and clinician notes.
- *
- * Patient data cannot be edited here. Clinician notes use the active notes
- * keyring; historical keys keep older notes readable across key changes.
- * Per-tab visit-date anchors identify newly observed patterns.
- *
- * An endorsed PHQ-9 item 9 appears in the measures card and printed summary
- * as a follow-up prompt, without interpreting severity or making a diagnosis.
+ * Read-only patient patterns, supporting entries, and measures. Clinicians manage their own
+ * encrypted notes separately.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -77,13 +71,11 @@ interface EntryRow {
   entry_date: string;
   text: string;
   sentiment: number | null | undefined;
-  /** Voice channels (payload v3, VOICE_PLAN 2026-09-29). */
   english_text?: string | null;
   transcript_lang?: string;
   client_entry_id?: string;
   audio?: { attachment_id: string; expires_at: string } | null;
-  /** The owning patient (VOICE_PLAN playback): the row is reused per
-   *  patient view, and the audio fetch + AAD both key on it. */
+  /** Bind playback state to the patient whose entry owns the recording. */
   patientUserId?: string;
 }
 
@@ -96,9 +88,7 @@ function noteWasEdited(note: Note): boolean {
   return note.updated_at > note.created_at;
 }
 
-/** M-8 (audit 2026-09-29): map a playback failure to an honest, VISIBLE
- *  line — the old catch silently zeroized and released, leaving therapists
- *  pressing a button that could never explain itself. */
+/** Report playback failures in the row after releasing the recording. */
 function describePlaybackFailure(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "consent_voice_share_required") return "the patient has not shared voice recordings with you";
@@ -114,21 +104,17 @@ function describePlaybackFailure(err: unknown): string {
   return "playback failed — try again";
 }
 
-/** Whole days left on a kept recording's retention window (audit
- *  2026-09-29): ceil, floored at 0 — "0 more day(s)" is the honest last
- *  day, and a negative never renders. */
+/** Round up partial retention days and stop at zero. */
 function recordingDaysLeft(expiresAt: string): number {
   const ms = Date.parse(expiresAt) - Date.now();
   if (!Number.isFinite(ms)) return 0;
   return Math.max(0, Math.ceil(ms / 86_400_000));
 }
 
-/** VOICE_PLAN (2026-09-29): kept-recording playback in the evidence list.
- *  Fetch (audited server-side) → decrypt with the consent's unwrapped key
- *  → revocable object URL; one at a time, never cached at rest.
- *  M-8 (audit 2026-09-29): failures surface as a visible per-entry status
- *  line (the button that renders only under the consent's share_voice
- *  grant — see the call site). */
+/**
+ * Fetch the recording under the active consent, decrypt it for playback, and release its object URL
+ * when the row closes.
+ */
 function useVoicePlayback(unwrapKey: () => Promise<Uint8Array<ArrayBuffer> | null>) {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -208,16 +194,7 @@ const MAX_ENTRY_PAGES = 8;
 const MAX_EVIDENCE_ENTRIES = ENTRY_PAGE_SIZE * MAX_ENTRY_PAGES;
 const MAX_NOTE_PAGES = 20;
 const MAX_NOTES_PER_LOAD = 1_000;
-// Measures (audit L-76, 2026-09-20): the server continues with validated
-// offset cursors over a deterministic order, so the chart pages through
-// EVERYTHING it will share instead of silently dropping measure #61+.
-// 20 pages × 100 rows = 2_000 rows — exactly the backend's per-patient
-// measure quota, so a full traversal is always finite and complete.
-// 2026-09-26 audit L: the traversal now runs the snapshot-revision
-// contract (X-Measures-Revision pinning + one collection_changed
-// restart), so MAX_MEASURE_PAGES retains pages plus one bounded terminal
-// probe, like entries and notes. The page size itself lives in the api
-// layer (THERAPIST_MEASURE_PAGE_SIZE), which now always sends it.
+// Traverse measures in server order before selecting each instrument’s display window.
 const MAX_MEASURE_PAGES = 20;
 const SHARING_CHECK_INTERVAL_MS = 30_000;
 /** Rendering window per instrument: the trend row shows the newest 60
@@ -233,14 +210,7 @@ const MEASURE_TREND_WINDOW = 60;
 const lastVisitKey = (therapistId: string, userId: string): string =>
   `mindpattern.lastVisit.${therapistId}.${userId}`;
 
-/** Local calendar date (YYYY-MM-DD) on the CLINICIAN's clock (audit L-80,
- *  2026-09-20).  The delta anchor and the printed "generated" date use
- *  this one basis: a UTC `toISOString()` stamp read "yesterday" for
- *  clinicians east of UTC during their evening, while the pattern dates
- *  they compare against are plain calendar days.  Anchoring to the local
- *  calendar day keeps "marked reviewed" on the same date the clinician's
- *  wall clock showed, and the anchor-vs-first_seen comparison stays a
- *  pure date-to-date comparison with no time-of-day seam. */
+/** Use the clinician’s local calendar for review dates and the printed summary. */
 export function localDateISO(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -248,8 +218,6 @@ export function localDateISO(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Session-note starters (2026-09-17): light scaffolds, never clinical
- *  templates — the therapist's own record, their own words. */
 const NOTE_TEMPLATES: readonly string[] = [
   "Session focus:\n- \n- \n",
   "Observed together:\n- \n",
@@ -268,18 +236,11 @@ function describePattern(pattern: PatternPayload): string {
     case "temporal":
       return `'${pattern.label}' concentrates on ${d.day ?? "certain days"} (${d.day_count ?? "?"} of ${pattern.occurrences} mentions).`;
     case "mood_correlation":
-      // direction is absent when the backend could not resolve one; render
-      // the honest unknown like the neighboring arms, never a fabricated
-      // "higher" (audit L-82 — `=== "lower" ? … : "higher"` fell through
-      // to a positive-sounding claim for undefined).
+      // Preserve an unknown direction when the backend cannot resolve it.
       return `Entries read ${String(d.direction ?? "?")} on days '${pattern.label}' appears (mood delta ${String(d.mood_delta ?? "?")}).`;
     case "link":
-      // Same L-82 rule as mood_correlation: direction is absent when the
-      // backend could not resolve one — render the honest unknown, never a
-      // fabricated "lower" (2026-09-26 audit round, L).
       return `About ${String(d.lag_days ?? 1)} day(s) after '${pattern.label}' comes up, entries read ${String(d.direction ?? "?")}.`;
     case "mood_shift":
-      // Ditto — "lower" used to be invented for an undefined direction.
       return `Entries have read ${String(d.direction ?? "?")} than the patient's own baseline lately.`;
     case "inertia":
       return "Mood has been carrying over day to day more than usual for this patient.";
@@ -299,9 +260,7 @@ function describePattern(pattern: PatternPayload): string {
   }
 }
 
-/** Review ordering (2026-09-17): sensitive cards and down-shifts lead the
- *  list — observation-only still permits TRIAGE ordering — then rumination,
- *  then everything else by evidence density. */
+/** Sort sensitive observations and downward changes first for review. */
 function sortForReview(patterns: PatternPayload[]): PatternPayload[] {
   const rank = (p: PatternPayload): number => {
     if (p.detail.sensitive) return 0;
@@ -314,15 +273,7 @@ function sortForReview(patterns: PatternPayload[]): PatternPayload[] {
   );
 }
 
-/** Inline-SVG mood sparkline over the drill-down entries (their sentiment
- *  is already decrypted on this page). Pure presentation; the accessible
- *  label summarizes the window.
- *
- *  Points arrive pre-filtered to numeric sentiment (see the call site):
- *  entries without an explicit mood pick carry null, and coercing those
- *  to 0 fabricated a mid-scale trend for patients who never make mood
- *  picks — audit H-13.  A null must never become a number on its way to
- *  this chart. */
+/** Plot only the sentiment values available in the decrypted entries. */
 function MoodSparkline(props: { points: { date: string; sentiment: number }[] }): React.JSX.Element | null {
   const pts = props.points;
   if (pts.length < 2) return null;
@@ -353,12 +304,7 @@ function MoodSparkline(props: { points: { date: string; sentiment: number }[] })
   );
 }
 
-/** 2026-09-28 audit F7: the per-instrument measures trend — the same
- *  inline-SVG language as the mood sparkline, rendered above the exact
- *  text line (which stays for precision and print). Scores are plotted
- *  against the group's own maximum; interpretation stays the
- *  clinician's, and the aria-label carries the numbers a screen reader
- *  needs (the line alone is not accessible information). */
+/** Plot each instrument separately so scores are compared on the same scale. */
 function MeasureTrend(props: { instrument: string; readings: { measureDate: string; score: number }[] }): React.JSX.Element | null {
   const pts = props.readings;
   if (pts.length < 2) return null;
@@ -403,18 +349,11 @@ function evidenceRows(pattern: PatternPayload): [string, string][] {
 }
 
 function newNoteId(): string {
-  // F-6 (2026-09-21): through the platform seam, not bare crypto.
   const bytes = randomBytes(8);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** 2026-09-28 audit F8: a note's surviving pattern anchor after a revoke,
- *  named in human terms instead of the raw pid ("phrase:a4adc4d084fc").
- *  The pid's coarse kind prefix is the same topic id the server already
- *  holds in plaintext. Every kind the engine emits — and both LEGACY
- *  phrase pids from before the rumination/recurring_phrase unification
- *  (brain.py _phrase_pid) — maps to a name; anything unrecognized still
- *  degrades to "a pattern". */
+/** Format a note’s surviving pattern anchor for display after the share ends. */
 export function patternAnchorLabel(pid: string | null): string {
   if (!pid) return "a pattern";
   const kind = pid.split(":")[0] ?? "";
@@ -438,16 +377,10 @@ export function patternAnchorLabel(pid: string | null): string {
   return Object.hasOwn(names, kind) ? names[kind]! : "a pattern";
 }
 
-/** 2026-09-28 audit F2: phrase highlighting must survive the engine's
- *  label normalization. Pattern labels arrive punctuation/space-stripped
- *  ("can't sleep mind won't stop") while journal entries keep their
- *  punctuation ("can't sleep, mind won't stop.") — a raw includes()
- *  never matched the multi-word case (verified live: 0 <mark> elements).
- *  Fold both sides to letters+digits before comparing. 2026-09-29: the
- *  engine also ASCII-folds accented letters when it builds labels
- *  (_fold_sentiment_text: "café" → "cafe") while entries keep their
- *  accents — fold marks away on THIS side too (NFD + strip combining
- *  marks) so accented recurring phrases still match. */
+/**
+ * Normalize pattern labels and journal text consistently while preserving the original text for
+ * display.
+ */
 function normalizeForMatch(text: string): string {
   const folded = text
     .normalize("NFD")
@@ -456,14 +389,7 @@ function normalizeForMatch(text: string): string {
   return folded.replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-/** 2026-09-29 deep audit (HIGH, clinical utility): the drilldown used to
- *  <mark> the WHOLE entry when the label appeared anywhere in it —
- *  highlighting everything is highlighting nothing; a clinician scanning
- *  20 entries got zero help finding the phrase. Map every normalized
- *  match back to RAW-text offsets (walking both strings in parallel under
- *  the exact per-char rules of normalizeForMatch: NFD fold, mark strip,
- *  lowercase, non-alnum runs collapse to one space, edges trimmed) and
- *  mark only the matched spans — every occurrence, not just the first. */
+/** Highlight all matched spans in the original entry. */
 export function rawMatchSpans(text: string, label: string): Array<readonly [number, number]> {
   const needle = normalizeForMatch(label); if (!needle) return [];
   const normalized: string[] = []; const starts: number[] = []; const ends: number[] = [];
@@ -509,21 +435,13 @@ function patternKey(pattern: PatternPayload, index: number): string {
   return pattern.detail.pattern_pid ?? `${pattern.kind}:${pattern.label}:${index}`;
 }
 
-/** Item 9 (clinical review 2026-09-27): the render gate for the safety
- *  row — a PHQ-9 reading whose raw item-9 response is endorsed (> 0).
- *  The phq9 check lives HERE as well as in the crypto sanitizers: the
- *  field names a PHQ-9 question, so no other instrument's row may ever
- *  render it, whatever a (hostile or future) payload carries. */
+/** Flag an endorsed PHQ-9 item 9 independently of the overall score. */
 function isItem9Flagged(reading: MeasureReading): boolean {
   return reading.measure === "phq9" && (reading.item9 ?? 0) > 0;
 }
 
 function isRetryableCollectionChange(error: unknown): boolean {  // The backend signals "rows changed while paging" two ways: the
-  // revision-aware `collection_changed` and the legacy code `conflict`
-  // (same 409, same "…changed while paging; retry the request" detail).
-  // Both are safe to answer with exactly one restart from offset zero —
-  // audit L-79: retrying only the former turned the latter into a hard
-  // error where a single restart was always sufficient.
+  // Treat both supported revision-conflict codes as a reason to restart the traversal.
   return error instanceof ApiError
     && error.status === 409
     && (error.code === "collection_changed" || error.code === "conflict");
@@ -584,31 +502,7 @@ async function loadPatientNotes(userId: string, current: () => boolean): Promise
   });
 }
 
-/** 2026-09-26 audit L: analysis-generation rollback guard — the portal
- *  mirror of the patient clients' stateSeqGuard (web/src/stateSeqGuard.ts).
- *  AES-GCM authenticates WHO and WHAT a ciphertext belongs to, never WHICH
- *  VERSION it is: without this check a compromised server could replay an
- *  earlier, cryptographically valid patterns blob and this chart would
- *  render it as today's truth. The backend (schemas.InsightsResponse)
- *  embeds a monotonic state_seq inside the encrypted payload AND echoes
- *  the same value in the plaintext response; two checks make a rollback
- *  loud:
- *
- *    1. payload.state_seq === response.state_seq — a replayed-older blob
- *       disagrees with the row's echoed generation.
- *    2. payload.state_seq >= this session's high-water mark — even a
- *       both-copies rollback moves the value backwards. The mark is
- *       deliberately MEMORY-ONLY and per patient (this portal persists
- *       nothing — see App's storage posture), so it spans the tab's
- *       lifetime rather than the device's; a fresh page load starts a
- *       fresh mark, exactly like the patient web client's first run.
- *
- *  An absent or non-integer payload seq FAILS CLOSED: the backend has
- *  embedded state_seq in every patterns blob since the 2026-09-19
- *  contract, so a payload without one is either pre-contract legacy data
- *  or a tampered blob — neither may render as today's truth. A mismatch
- *  surfaces through the chart's honest load-error path (banner + retry),
- *  mirroring the patient client's typed freshness error. */
+/** Compare the decrypted analysis generation against the latest generation seen for this patient. */
 const INSIGHTS_FRESHNESS_ERROR =
   "this patient's pattern data failed its freshness check — it may be an older snapshot replayed by the server; sign out and back in, then contact support if it repeats";
 
@@ -621,10 +515,7 @@ export function resetInsightsFreshness(): void {
   insightsHighWater.clear();
 }
 
-/** 2026-09-26 audit follow-up (portal N-1): exported for the caseload
- *  scan — PatientsView.decryptInsights consumes the SAME blobs and was
- *  left unguarded, so a server replaying an older valid blob still fed
- *  stale triage data (sensitive-first sort, sensitive banner) there. */
+/** Apply the same freshness check to chart and caseload reads. */
 export function verifyInsightsGeneration(
   userId: string,
   payloadSeq: unknown,
@@ -651,12 +542,10 @@ export function PatientView(props: {
   onSignOut?: () => void;
 }): React.JSX.Element {
   const { patient, session } = props;
-  /** Notes-only chart mode (audit M-22, 2026-09-20): a stopped/revoked
-   *  consent ends entries/patterns/measures, but the server permits this
-   *  therapist's OWN notes at any consent status — and the list view
-   *  promises "Your notes about this patient stay".  In this mode the
-   *  insights and measures loads are skipped entirely (they would only
-   *  403/404) and the pattern chrome is hidden. */
+  /**
+   * After sharing ends, the clinician retains their notes while patient entries, patterns, and
+   * measures are unavailable.
+   */
   const [sharingAccess, setSharingAccess] = useState<"available" | "checking" | "unverified" | "ended">("available");
   const sharingEnded = useRef(false);
   const notesOnly = patient.status !== "active" || sharingAccess === "ended";
@@ -664,17 +553,11 @@ export function PatientView(props: {
   const [patterns, setPatterns] = useState<PatternPayload[] | null>(null);
   const [phaseNote, setPhaseNote] = useState<string | null>(null);
   const [error, setError] = useState("");
-  /** Audit fix 17 (2026-09-21): a failed CHART load (insights or notes)
-   *  offers an in-page retry; drill-down and note-action failures still
-   *  render the banner alone. */
+  /** Chart-level failures can retry the chart load. Row-level errors stay with their action. */
   const [loadFailed, setLoadFailed] = useState(false);
   const [activeSelection, setSelected] = useState<PatternPayload | null>(null);
   const selected = showSharedData ? activeSelection : null;
   const [entries, setEntries] = useState<EntryRow[] | null>(null);
-  // VOICE_PLAN (2026-09-29): per-row "show original" toggles for
-  // translated entries, and on-demand audio playback. The data key is
-  // unwrapped PER PLAYBACK (the same discipline as the measures/insights
-  // loads) and zeroized immediately after the decrypt.
   const [originals, setOriginals] = useState<Map<string, boolean>>(new Map());
   const voicePlayback = useVoicePlayback(
     useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
@@ -699,10 +582,7 @@ export function PatientView(props: {
   );
   const releaseVoicePlayback = voicePlayback.release;
   const [notes, setNotes] = useState<OpenNote[]>([]);
-  // F-6 (2026-09-21): the note draft is CONTEXT-SCOPED — one buffer for the
-  // general composer, one for the pattern-anchored composer. A single
-  // shared buffer used to carry general-patient text into a pattern note
-  // (and back), silently mis-anchoring it.
+  // Keep separate drafts for general and pattern-specific notes.
   const { state: draftState, setState: setDraftState, latest: latestDraft, persist: persistDraft, status: draftStatus, restored: draftReady, restore: restoreDraft } = usePortalDrafts(session.userId, patient.user_id, session.noteKeyV2, [session.noteKey, ...(session.historicalNoteKeys ?? [])]);
   const scope = selected ? (selected.detail.pattern_pid ?? `${selected.kind}:${selected.label}`) : "general";
   const draft = draftState.text[scope] ?? "";
@@ -711,32 +591,21 @@ export function PatientView(props: {
   const noteWriteInFlight = useRef(false);
   const [newCount, setNewCount] = useState(0);
   const [lastReviewed, setLastReviewed] = useState<string | null>(null);
-  /** Patient-recorded wellbeing measures (MBC, 2026-09-19), decrypted
-   *  with the consent-unwrapped data key. Display only — interpretation
-   *  belongs to the clinician, and the copy says so. */
+  /** Decrypt measures with the data key from the active consent. */
   const [measures, setMeasures] = useState<MeasureReading[] | null>(null);
-  /** 2026-09-26 audit L: a failed measures traversal is no longer silently
-   *  "no measures" — the honest inline line names the failure without
-   *  blocking the rest of the chart (patterns/notes keep rendering). */
+  /** Distinguish an unavailable measures history from a successful empty read. */
   const [measuresError, setMeasuresError] = useState<string | null>(null);
   const [stats, setStats] = useState<AccountStats | null>(null);
   /** Notes search filter (client-side: notes are already decrypted here). */
   const [noteQuery, setNoteQuery] = useState("");
-  /** P3 (2026-09-21): the note edit history — decrypted prior texts per
-   *  note id, loaded on demand from the revisions endpoint.
-   *  2026-09-26 audit round (L): historyFailed records, per note id, that
-   *  revisions EXISTED but could not be decrypted (cross-key or corrupt
-   *  blobs) — clinically distinct from "this note was never edited", which
-   *  is what an empty list must keep meaning. */
+  /** Load and decrypt prior text on demand for each note. */
   const [history, setHistory] = useState<Record<string, string[]>>({});
   const [historyFailed, setHistoryFailed] = useState<Record<string, "fetch" | "decrypt">>({});
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
   /** The note being edited (id + textarea buffer). */
   const editing = draftState.editing;
   const setEditing = (value: { id: string; text: string } | null): void => { setDraftState(prev => ({ ...prev, editing: value })); };
-  /** Two-step delete (audit M-23, 2026-09-20): one stray click must never
-   *  destroy a clinical note.  The first press only arms the confirm
-   *  button for THAT note; the second press performs the DELETE. */
+  /** Confirm deletion for a specific note before sending the request. */
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // Every async decrypt/load carries this generation.  Leaving the patient,
   // signing out, or selecting another pattern makes old plaintext results
@@ -777,10 +646,10 @@ export function PatientView(props: {
     clearSharedData();
     setSharingAccess("ended");
   }, [clearSharedData]);
-  /** 2026-09-26 audit round (L): the per-context idempotency key for note
-   *  creation — minted on a draft's first save attempt, reused across its
-   *  byte-identical retries, cleared on success or either 409 code
-   *  ("conflict" / "version_conflict" — see saveNote). */
+  /**
+   * Reuse the draft’s idempotency key across retries so a lost response cannot create a second
+   * note.
+   */
   const load = useCallback(async () => {
     const operation = ++loadGeneration.current;
     const sharedLoadCurrent = () => !sharingEnded.current && operation === loadGeneration.current;
@@ -792,22 +661,12 @@ export function PatientView(props: {
     setNoteQuery("");
     setConfirmDeleteId(null);
 
-    // Measures (MBC): loaded independently of insights so a baseline-phase
-    // patient's recorded questionnaires still surface.  Skipped entirely
-    // for stopped consents — the read requires an active consent.
-    // 2026-09-26 audit L: the traversal runs the IDENTICAL snapshot
-    // contract as entries and notes (loadStableCollection one-restart,
-    // X-Measures-Revision pinning, bounded terminal probe). The old silent
-    // `seen` id-dedupe heuristic is gone: a pre-paging backend that
-    // ignores offsets used to be papered over client-side, which is
-    // exactly the cross-snapshot drift the revision contract exists to
-    // refuse — now it surfaces as an honest measures-load failure instead.
+    // Load measures separately so they can be displayed before the patient has enough entries for
+    // pattern analysis.
     const measuresLoad = (async (): Promise<void> => {
       try {
         if (!canReadSharedData || !patient.ephemeral_pub || !patient.wrapped_key) return;
-        // Page through EVERYTHING the server will share (audit L-76): the
-        // traversal below once sliced to the newest 60 rows and silently
-        // dropped the rest while the write quota kept charging them.
+        // Traverse all pages before choosing the display window for each instrument.
         const rows = await loadStableCollection(async (): Promise<PortalMeasure[]> => {
           const snapshotRows: PortalMeasure[] = [];
           let offset = 0;
@@ -870,9 +729,7 @@ export function PatientView(props: {
         readings.sort((a, b) => a.measureDate.localeCompare(b.measureDate));
         if (sharedLoadCurrent()) setMeasures(readings);
       } catch (err) {
-        // Measures still never block the chart — but the failure is no
-        // longer silent (2026-09-26 audit L): an honest inline line says
-        // the questionnaire trail could not be loaded and why.
+        // Keep the rest of the chart available when the measures traversal fails.
         if (sharedLoadCurrent()) {
           if (err instanceof ApiError && err.status === 404) endSharing();
           else setMeasuresError(displayError(err, "could not load this patient's recorded measures"));
@@ -904,9 +761,7 @@ export function PatientView(props: {
     });
 
     if (!canReadSharedData) {
-      // Stopped consent (M-22): entries/patterns/measures are gone; the
-      // insights read would only fail.  Notes remain (loaded above) and
-      // the header carries the honest "sharing ended" line.
+      // Clinician-owned notes remain available after the patient stops sharing.
       await notesLoad;
       return;
     }
@@ -939,23 +794,11 @@ export function PatientView(props: {
         } finally {
           dataKey.fill(0);
         }
-        // 2026-09-26 audit L: rollback-replay guard — the seq embedded in
-        // the decrypted payload must equal the response's plaintext echo
-        // and never move backwards within this session (see
-        // verifyInsightsGeneration above). A mismatch throws and lands in
-        // this load's honest error path: banner + in-page retry, exactly
-        // like any other failed chart load.
+        // Compare the encrypted generation against the server’s response metadata.
         if (!sharedLoadCurrent()) return;
         verifyInsightsGeneration(patient.user_id, payload.state_seq, summary.state_seq);
         const surfaced = sortForReview(payload.stats.patterns ?? []);
-        // The pre-session delta (2026-09-17 fix): the stamp moves ONLY on the
-        // explicit "Mark reviewed" action — a 30-second glance no longer
-        // resets the delta. Storage basis per the L-75 decision: the anchor
-        // is PER-TAB (a second tab or browser legitimately starts from its
-        // own anchor — see portal/README.md), per-tab sessionStorage
-        // (survives idle locks, dies with the browser session), falling
-        // back to lock-scrubbed localStorage where sessionStorage is
-        // unavailable.
+        // Only an explicit review advances the date used to count new patterns.
         const stamp = visitAnchorStore.get(lastVisitKey(session.userId, patient.user_id));
         setLastReviewed(stamp ? dayOf(stamp) : null);
         setNewCount(stamp ? surfaced.filter((p) => p.detail.first_seen && p.detail.first_seen > stamp).length : surfaced.length);
@@ -1061,12 +904,7 @@ export function PatientView(props: {
             );
           }
         } catch (err) {
-          // 2026-09-26 audit round (L): the FETCH succeeded but a revision
-          // blob failed to decrypt. Storing [] alone rendered "no earlier
-          // text recorded" — making a corrupt/cross-key history read as a
-          // never-edited note in a clinical record. Record the failure
-          // distinctly (rendered as its own honest line below). Never put
-          // the server note id or exception text into diagnostics.
+          // Preserve a decryption failure separately from an empty revision history.
           console.warn("note_history_decrypt_failed");
           setHistoryFailed((prev) => ({ ...prev, [note.id]: "decrypt" }));
           setHistory((prev) => ({ ...prev, [note.id]: [] }));
@@ -1089,28 +927,12 @@ export function PatientView(props: {
     [notes, selectedPid],
   );
   const generalNotes = useMemo(() => notes.filter((n) => n.pattern_pid === null), [notes]);
-  /** F1 (GUI drill 2026-09-28): after a revoke the pattern selector is gone,
-   *  but pattern-anchored notes REMAIN — the API serves the therapist's own
-   *  chart at any consent status, and the list view promises "Your notes
-   *  about this patient stay". The notes-only chart therefore renders the
-   *  WHOLE chart chronologically; each anchored note carries its pid so the
-   *  anchor survives the pattern it once pointed at (the same coarse topic
-   *  id the server already holds in plaintext). */
+  /** In the notes-only chart, use the saved anchor when its pattern is no longer available. */
   const chartNotes = useMemo(
     () => (selected ? patternNotes : showSharedData ? generalNotes : notes),
     [selected, patternNotes, showSharedData, notes, generalNotes],
   );
-  /** Measures grouped per instrument, newest-active instrument first
-   *  (audit L-76, 2026-09-20).  The decrypted instrument name is part of
-   *  the display — "14" is only interpretable next to the questionnaire
-   *  that produced it, and the day a second instrument exists, one flat
-   *  list would interleave unrelated scales.  `measures` arrives sorted
-   *  oldest-first, so each group keeps that order; only the last
-   *  MEASURE_TREND_WINDOW readings render, with the remainder counted in
-   *  `hidden` for the honest "+N earlier not shown" line. */
-  // P3 (2026-09-21): friendly instrument names for the MBC trend lines —
-  // PHQ-9 is joined by GAD-7 (anxiety) and PHQ-2 (brief screen). Scores
-  // are never interpreted; the label names the instrument only.
+  /** Group by instrument and order groups by their most recent activity. */
   const measureLabel = (instrument: string): string =>
     (
       {
@@ -1216,12 +1038,7 @@ export function PatientView(props: {
           if (operation !== drilldownGeneration.current) return;
           if (!keep.has(row.entry_date) || seen.has(row.id)) continue;
           seen.add(row.id);
-          // Per-item degradation (audit L-78, 2026-09-20): one
-          // undecryptable entry (relocated blob, dead consent key, corrupt
-          // row) used to abort the whole loop and discard every other
-          // decryptable entry behind the pattern.  Notes and measures
-          // already degrade per row; entries now do too.  Key-material
-          // failures above remain hard errors — they affect every row.
+          // Allow other entries to render when a single blob cannot be decrypted.
           try {
             const payload = await decryptEntry(dataKey, patient.user_id, row);
             decrypted.push({
@@ -1247,10 +1064,7 @@ export function PatientView(props: {
       } finally {
         dataKey.fill(0);
       }
-      // 2026-10-01 audit M6: OLDEST first — the sparkline maps array order
-      // left-to-right, and the PHQ/GAD trend chart in this same screen is
-      // explicitly oldest-first; newest-first here made clinicians compare
-      // mirrored slopes.
+      // Show the oldest reading on the left of the time axis.
       decrypted.sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.id.localeCompare(b.id));
       if (operation === drilldownGeneration.current) setEntries(decrypted);
     } catch (err) {
@@ -1338,10 +1152,7 @@ export function PatientView(props: {
       // captures its session at dispatch, so never send an old chart's
       // ciphertext using a replacement account's newly acquired bearer.
       if (!mounted.current) return;
-      // base_version (deep-audit 2026-09-28): the server requires the
-      // version this edit was based on; a colleague's edit that landed
-      // first answers 409 version_conflict instead of silently
-      // overwriting it.
+      // Send the version being edited so the server can detect a concurrent update.
       const updated = session.custodyVersion === undefined
         ? await api.updateNote(note.id, sealed.blobB64, note.version ?? 1)
         : await api.updateNote(note.id, sealed.blobB64, note.version ?? 1, session.custodyVersion);
@@ -1373,11 +1184,6 @@ export function PatientView(props: {
     }
   };
 
-  // 2026-09-28 audit F2: normalized on both sides (see normalizeForMatch)
-  // — the raw includes() never fired for punctuation-stripped labels.
-  // 2026-09-29: the GUARD tests the normalized needle, not the raw label
-  // — a punctuation-only label would otherwise fold to "" and match
-  // every entry ("".includes in String.prototype is always true).
   const labelMatches = (text: string, label: string): boolean => {
     const needle = normalizeForMatch(label);
     return needle.length > 0 && normalizeForMatch(text).includes(needle);
@@ -1410,11 +1216,7 @@ export function PatientView(props: {
             label={lastReviewed ? "Mark reviewed (update the delta anchor)" : "Mark reviewed (start the delta anchor)"}
             small
             onPress={() => {
-              // L-80 (2026-09-20): the anchor is the CLINICIAN-LOCAL calendar
-              // date, not a UTC instant — a clinician east of UTC marking reviewed
-              // in their evening must not see "yesterday" as the anchor.
-              // L-75: the stamp persists in per-tab sessionStorage (it
-              // survives idle locks and dies with the browser session).
+              // Use a calendar date in the clinician’s time zone for the review anchor.
               const now = localDateISO(new Date());
               visitAnchorStore.set(lastVisitKey(session.userId, patient.user_id), now);
               setLastReviewed(now);
@@ -1431,9 +1233,6 @@ export function PatientView(props: {
 
       <ErrorBanner message={error} />
       {loadFailed && (
-        // Audit fix 17 (2026-09-21): recovery from a failed load used to
-        // require a reload or sign-out; the retry re-runs the whole load
-        // (it invalidates any earlier generation's results itself).
         <div className="no-print mt-8">
           <Button label="Retry loading this patient" small onPress={() => void load()} />
         </div>
@@ -1467,15 +1266,7 @@ export function PatientView(props: {
               <NoteText>
                 {measureLabel(group.instrument)}: {group.readings.map((m) => `${m.measureDate}: ${m.score}`).join("  ·  ")}
               </NoteText>
-              {/* Item 9 (clinical review 2026-09-27): an endorsed PHQ-9
-                  item 9 mandates follow-up REGARDLESS of the total — the
-                  raw response now rides the payload, and each flagged
-                  reading surfaces as a bordered row. This is a FACT the
-                  clinician's workflow requires, surfaced verbatim: no
-                  score interpretation, no diagnosis language (the app's
-                  charter). Readings without the field render exactly as
-                  before, and the phq9 guard lives HERE too, not only in
-                  the crypto layer — a gad7 row must never show it. */}
+              {/* Flag any endorsed item 9 even when the PHQ-9 total is low. */}
               {group.readings.filter(isItem9Flagged).map((m) => (
                 <div key={`${group.instrument}-${m.measureDate}-item9`} className="measure-flag">
                   {`${m.measureDate}: PHQ-9 item 9 endorsed (self-harm question) — follow your clinical protocol · C-SSRS follow-up recommended`}
@@ -1496,13 +1287,6 @@ export function PatientView(props: {
       )}
 
       {showSharedData && measuresError && !measureGroups.length && (
-        // 2026-09-26 audit L: a failed measures traversal is stated
-        // honestly instead of rendering as "the patient recorded nothing"
-        // — the difference matters clinically (no questionnaire vs. an
-        // unloadable one). Deliberately NOT a chart-level loadFailed: the
-        // patterns and notes above/below are unaffected, so only this one
-        // card is replaced by the explanation. The chart retry control
-        // re-runs the measures load with everything else.
         <Card title="Recorded measures">
           <NoteText tone="warn">
             Could not load this patient's recorded measures — {measuresError}.
@@ -1521,9 +1305,6 @@ export function PatientView(props: {
         </Card>
       )}
 
-      {/* L-77 (2026-09-20): gate on !error — a failed insights load used to
-          leave this line on screen forever beside the error banner, reading
-          as an endless decrypt.  notesOnly never fetches patterns at all. */}
       {showSharedData && patterns === null && !phaseNote && !error && (
         <NoteText>Loading decrypted patterns… (keys never leave this page)</NoteText>
       )}
@@ -1554,12 +1335,7 @@ export function PatientView(props: {
         patterns?.map((pattern, index) => (
           <Card key={patternKey(pattern, index)} title={pattern.detail.sensitive ? "A difficult thought has been returning" : pattern.label}>
             <NoteText>{describePattern(pattern)}</NoteText>
-            {/* 2026-09-28 audit F3: the badge derives from the SAME local
-                anchor as the header count (first_seen > anchor; everything
-                counts when no anchor exists), so marking reviewed clears
-                the count AND every badge together — the server-side is_new
-                flag used here could stay green for a whole server
-                generation after the clinician marked the chart reviewed. */}
+            {/* Count new patterns against the same local review date as the chart header. */}
             {(lastReviewed !== null
               ? Boolean(pattern.detail.first_seen && pattern.detail.first_seen > lastReviewed)
               : true) && (
@@ -1575,13 +1351,9 @@ export function PatientView(props: {
       ))}
 
       {selected && (
-        // Audit fix 15 (2026-09-21): this card carries the patient's full
-        // decrypted journal text — it must never reach paper.
+        // Exclude the patient’s decrypted journal text from print.
         <Card className="no-print" title={`Evidence entries (${entries?.length ?? 0})`}>
-          {/* H-13 (2026-09-20): entries without an explicit mood pick carry
-              null sentiment; they are DROPPED here, never coerced to 0 —
-              `?? 0` fabricated a mid-scale trend and average for patients
-              who never make mood picks (the normal case on mobile). */}
+          {/* Omit entries without a mood score. A numeric zero would imply a neutral mood. */}
           {entries !== null && (
             <MoodSparkline
               points={entries
@@ -1594,9 +1366,8 @@ export function PatientView(props: {
             <NoteText>No decryptable entries behind this pattern (the evidence window may predate the shared corpus).</NoteText>
           )}
           {entries?.map((entry) => {
-            // VOICE_PLAN: English-first display for translated entries —
-            // the portal's working language — with the patient's original
-            // words one toggle away (label matching stays on the ORIGINAL
+            // English-first display for translated entries — the portal's working language — with
+            // the patient's original words one toggle away (label matching stays on the ORIGINAL
             // text, where the pattern evidence lives).
             const translated = typeof entry.english_text === "string" && entry.english_text.length > 0;
             const showOriginal = originals.get(entry.id) === true;
@@ -1618,11 +1389,7 @@ export function PatientView(props: {
                     {showOriginal ? "show translation" : `show original${entry.transcript_lang ? ` (${entry.transcript_lang})` : ""}`}
                   </button>
                 )}
-                {/* Audit fix 16 (2026-09-21): journal entries are multi-line;
-                    pre-wrap keeps the patient's line breaks (.entry-text). */}
                 <p className="entry-text">
-                  {/* 2026-09-29 deep audit: only the matched span is
-                      highlighted (every occurrence), not the whole entry. */}
                   {selected && labelMatches(entry.text, selected.label) ? (
                     <HighlightedEntry text={displayText} label={selected.label} />
                   ) : (
@@ -1631,12 +1398,7 @@ export function PatientView(props: {
                 </p>
                 {entry.audio && entry.client_entry_id && (
                   <div className="entry-audio">
-                    {/* M-8 (audit 2026-09-29): the affordance renders ONLY
-                        under the consent's share_voice grant — the server
-                        refuses the fetch without it (403
-                        consent_voice_share_required), so a play button for
-                        a non-sharing patient could never work. Absent
-                        field (older backend) fails closed the same way. */}
+                    {/* Offer playback only when the patient’s current grant includes voice. */}
                     {patient.share_voice === true && (
                       <button
                         type="button"
@@ -1669,8 +1431,6 @@ export function PatientView(props: {
         </Card>
       )}
 
-      {/* Audit fix 15 (2026-09-21): the note composer (search filter,
-          templates, draft) is interactive chrome — excluded from print. */}
       <Card
         className="no-print"
         title={
@@ -1718,23 +1478,11 @@ export function PatientView(props: {
             )}
             <div className="row">
               <span className="note-date">{dayOf(note.created_at)}</span>
-              {/* F1 (GUI drill 2026-09-28): in the notes-only chart an
-                  anchored note names its pid — the one anchor that survives
-                  the ended share (never note-derived text; the pid is the
-                  same coarse topic id the server already holds).
-                  2026-09-28 audit F8: the pid is rendered in human terms
-                  (patternAnchorLabel) — the raw "phrase:a4adc4d084fc" was
-                  opaque to every reader. */}
               {!showSharedData && note.pattern_pid && (
                 <span className="note-anchor">on {patternAnchorLabel(note.pattern_pid)}</span>
               )}
               <Button label="Edit" small onPress={() => { setEditing({ id: note.id, text: note.text }); setConfirmDeleteId(null); }} disabled={busy || !draftReady || note.unreadable} />
-              {/* Final-verification 2026-09-22: the note edit history used to
-                  be reachable ONLY from a button inside this screen's hidden
-                  print-only block — invisible on screen, unclickable on
-                  paper.  The affordance lives HERE, in the interactive
-                  notes card; the printed summary renders whatever history
-                  was loaded but never anything clickable. */}
+              {/* Keep the edit-history control in the interactive chart. */}
               {noteWasEdited(note) && (
                 <Button
                   label={
@@ -1769,8 +1517,6 @@ export function PatientView(props: {
                 small
                 danger
                 onPress={() => {
-                  // M-23 (2026-09-20): DELETE is irreversible; the first
-                  // press only arms the confirmation for THIS note.
                   if (confirmDeleteId !== note.id) {
                     setConfirmDeleteId(note.id);
                     return;
@@ -1789,8 +1535,6 @@ export function PatientView(props: {
               const priorTexts = history[note.id];
               if (priorTexts === undefined) return null;
               if (historyFailed[note.id] !== undefined) {
-                // 2026-09-26 audit round (L): revisions existed but their
-                // blobs would not decrypt — never read as "never edited".
                 return (
                   <p className="history-line">
                     {historyFailed[note.id] === "fetch" ? "(earlier versions could not be loaded; hide and show history to retry)" : "(earlier versions could not be decrypted)"}
@@ -1838,11 +1582,8 @@ ${tpl}` : tpl);
               type="button"
               onClick={() => {
                 if (!draftReady) return;
-                // H-13 (2026-09-20): notes arrive created_at ASCENDING, so
-                // the newest note — the one "copy forward" promises — is the
-                // LAST element.  `[0]` seeded the draft with the oldest
-                // session's text.  F1: in the notes-only chart the pool is
-                // the WHOLE chart (anchored notes included).
+                // The server orders notes by creation time ascending, so the last note supplies the
+                // copy-forward text.
                 const source = chartNotes.filter(note => !note.unreadable).at(-1);
                 if (source) setDraft(source.text);
               }}
@@ -1868,22 +1609,12 @@ ${tpl}` : tpl);
           {!draftReady && <Button label="Retry restoring encrypted draft" small onPress={() => void restoreDraft()} />}
           <Button label={busy ? "Saving…" : "Save note"} onPress={saveNote} disabled={busy || !draftReady || !draft.trim()} />
         </div>
-        {/* 2026-09-28 audit F5: the full privacy/retention paragraph is one
-            click away; the summary line names what matters at a glance. */}
         <Disclosure summary="How private clinician notes are encrypted">
           Private clinician notes are encrypted under YOUR password before leaving this page. They are not shared with the patient or added to their journal, and may remain in your account after the patient stops sharing; delete them when your records policy requires it.
         </Disclosure>
       </Card>
 
-      {/* Print-only session summary (2026-09-17): everything a paper record
-          needs, nothing the interactive chrome shows. Under print this is
-          the ONLY visible block (audit 15, 2026-09-21). 2026-09-26 CSP
-          hardening: the block's presentation lives entirely in
-          public/print.css (.print-* classes — loaded via
-          <link media="print"> in index.html) and in portal.css
-          (.print-only { display: none } keeps it hidden on screen), so the
-          inline <style> tag — and with it style-src 'unsafe-inline' — is
-          gone from the chart. */}
+      {/* Print a session summary without the chart’s interactive controls. */}
       <div className="print-only">
         <h1>Fathom session summary — {patient.username}</h1>
         <p className="print-meta">
@@ -1900,10 +1631,6 @@ ${tpl}` : tpl);
             {` · ${averageReading(stats)}`}
           </p>
         )}
-        {/* Audit fix 15 (2026-09-21): recorded measures join the printed
-            summary (same per-instrument display slice as the interactive
-            card, hidden remainder disclosed) — the paper record keeps the
-            measurement-based-care trail. */}
         {showSharedData && measureGroups.length > 0 && (
           <>
             <h2 className="print-h2">Recorded measures</h2>
@@ -1913,9 +1640,7 @@ ${tpl}` : tpl);
                   {measureLabel(group.instrument)}: {group.readings.map((m) => `${m.measureDate}: ${m.score}`).join("  ·  ")}
                   {group.hidden > 0 && ` · +${group.hidden} earlier not shown`}
                 </p>
-                {/* Item 9 (2026-09-27): the paper record carries the same
-                    flagged facts as the screen — plain text, bordered, no
-                    clickable affordances (audit 15's print rule). */}
+                {/* Include the item-9 response alongside the total on the printed summary. */}
                 {group.readings.filter(isItem9Flagged).map((m) => (
                   <p key={`${group.instrument}-${m.measureDate}-item9`} className="print-line print-flag">
                     {`${m.measureDate}: PHQ-9 item 9 endorsed (self-harm question) — follow your clinical protocol · C-SSRS follow-up recommended`}
@@ -1946,19 +1671,9 @@ ${tpl}` : tpl);
                 <div key={note.id} className="print-note">
                   <p className="print-note-p">
                     {dayOf(note.created_at)} — {note.text}
-                    {/* F1 (GUI drill 2026-09-28): the paper record carries the
-                        same surviving anchor the notes-only screen shows
-                        (2026-09-28 audit F8: human terms, not the raw pid). */}
                     {!showSharedData && note.pattern_pid && (
                       <span className="print-edited"> · on {patternAnchorLabel(note.pattern_pid)}</span>
                     )}
-                    {/* Final-verification 2026-09-22: this summary is paper —
-                        it must never carry a clickable affordance (the old
-                        "view history" button here was both unreachable on
-                        screen, inside display:none, and dead on paper).
-                        The edited marker is plain text; prior revisions
-                        print only when the therapist loaded them from the
-                        interactive notes card above. */}
                     {edited && (
                       <span className="print-edited">edited</span>
                     )}

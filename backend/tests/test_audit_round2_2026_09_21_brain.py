@@ -1,19 +1,4 @@
-"""Regression tests for the independent audit, round 2 (2026-09-21).
-
-Each test names its finding (F-2/F-3/F-5 from
-docs/archive/audits/INDEPENDENT_AUDIT_ROUND_2_2026-09-21.md) and pins the fixed behavior:
-
-* F-2: the D-3 fabrication class survived in ``stats.avg_sentiment`` —
-  blank-text untagged (budget-truncated) entries averaged in a fabricated
-  neutral 0.0; explicitly tagged entries keep counting.
-* F-3: truncation keeps activity tags while blanking text, so a
-  blanked-but-tagged entry joined its theme's mood-correlation group
-  scored 0.0. Theme membership (prevalence/cadence) stays — the tag is a
-  real signal; the fabricated residual does not.
-* F-5: every consumer of the graded Spanish lexicons is a PER-TOKEN
-  lookup, so multi-word keys can never match; the maps must stay
-  whitespace-free and the round-1 removals must stay gone.
-"""
+"""Regression tests for scoring, truncation and corpus selection in journal analysis."""
 
 from __future__ import annotations
 
@@ -36,9 +21,6 @@ def consecutive(start: date, count: int) -> list[date]:
 
 def _has_whitespace(key: str) -> bool:
     return any(ch.isspace() for ch in key)
-
-
-# --- F-2: truncated entries out of stats.avg_sentiment --------------------------------
 
 
 class TestAvgSentimentTruncation:
@@ -72,7 +54,7 @@ class TestAvgSentimentTruncation:
         assert result.stats["avg_sentiment"] == 0.624  # (20*0.7 - 0.9) / 21
 
     def test_all_blank_corpus_reports_unavailable(self):
-        # ANL-01: no qualifying evidence is unavailable, not a neutral rating.
+        # A missing observation has no mood rating.
         blanks = [JournalEntry("", T0 + timedelta(days=k)) for k in range(5)]
         result = brain.update(brain.load_state(None), blanks, T0 + timedelta(days=4))
         assert result.stats["avg_sentiment"] is None
@@ -100,9 +82,6 @@ class TestAvgSentimentTruncationLegacyAnalyzer:
     def test_all_blank_corpus_keeps_the_zero_default(self):
         blanks = [JournalEntry("", T0 + timedelta(days=k)) for k in range(5)]
         assert patterns.analyze(blanks).avg_sentiment == 0.0
-
-
-# --- F-3: tagged truncated entries out of mood-correlation residuals ------------------
 
 
 def _work_corpus(days: int = 70) -> list[JournalEntry]:
@@ -166,17 +145,10 @@ class TestTaggedTruncationResiduals:
         assert delta_with > delta_without
 
 
-# --- F-5: dead multi-word lexicon keys -------------------------------------------------
-
-
 class TestPerTokenLexiconKeys:
-    """Both consumers of the graded lexicons are PER-TOKEN lookups: the
-    engine folds and tokenizes first, then consults single tokens and
-    their word forms (brain._word_valence, topic eligibility, the
-    intensifier window). A key containing whitespace can therefore never
-    match — it is dead weight that still ships to the on-device port.
-    This invariant would have caught all 30 dead entries (27 graded + the
-    intensifier "un poco" purged by F-5, plus the 3 removed in round 1)."""
+    """Require token-based lexicons to contain keys the scorer can retrieve after folding and
+    tokenization.
+    """
 
     def test_es_source_maps_carry_no_whitespace_keys(self):
         for key in VADER_BASE_ES:
@@ -207,19 +179,13 @@ class TestPerTokenLexiconKeys:
                 assert not _has_whitespace(word), (name, word)
 
     def test_round1_dead_entries_stay_gone(self):
-        # Removed by the round-1 audit's ES-lexicon item; nothing may
-        # reintroduce them.
+        # Multiword keys cannot match a per-token lookup.
         for dead in ("eterno es", "por eso", "darme cuenta"):
             assert dead not in VADER_BASE_ES
             assert dead not in brain.SENTIMENT_LEXICON
 
     def test_es_function_words_carry_no_duplicate_literals(self):
-        # Final verification 2026-09-22 (D-7 residue): the round-1/round-2
-        # purge cleaned the dead multi-word keys but left five duplicate
-        # literals in LANGUAGE_FUNCTION_WORDS_ES ("que", "cuando", "donde",
-        # "quien", "otros" — each twice). A frozenset collapses them at
-        # runtime, so this is source hygiene only; the invariant keeps the
-        # shipped on-device copy free of dead weight.
+        # Check all runtime lexicons for keys the tokenizer cannot produce.
         source = Path(_MODULE.__file__).read_text(encoding="utf-8")
         start = source.index("LANGUAGE_FUNCTION_WORDS_ES")
         body = source[start : source.index(")", start)]

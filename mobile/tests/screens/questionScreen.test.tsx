@@ -1,9 +1,4 @@
-/**
- * QuestionScreen: the audit-fixed order of operations — phase check before
- * any key-bearing call, 404-only fallthrough into the processing session,
- * and honest errors for everything else — plus the first-use informed
- * consent for the key shipment itself.
- */
+/** Check the server phase before sending key material and use local prompts when appropriate. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { Alert } from "react-native";
@@ -17,8 +12,8 @@ vi.mock("../../src/api/client", async (importOriginal) => {
 const touchActivity = vi.fn();
 vi.mock("../../src/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/store")>();
-  // Audit 2026-09-28: unlockDays mirrors the REAL store's sanitized default
-  // (30) — the baseline caption's fallback reads it instead of a hardcoded 30.
+  // unlockDays mirrors the REAL store's sanitized default (30) — the baseline caption's fallback
+  // reads it instead of a hardcoded 30.
   return { ...actual, useSession: () => ({ touchActivity, unlockDays: 30 }) };
 });
 
@@ -167,11 +162,10 @@ describe("QuestionScreen", () => {
   });
 
   it("an OFFLINE phase check (status 0) still renders the on-device question, not an error card", async () => {
-    // The phase fetch needs the network; the generic pool does not. An
-    // offline user gets the question — with the HONEST offline caption
-    // (2026-09-20 audit L-57): status 0 means "no response", the phase is
-    // unknowable, so the card never asserts the baseline program copy at
-    // an account that may already be in the insight phase.
+    // The phase fetch needs the network; the generic pool does not. An offline user gets the
+    // question — with the HONEST offline caption: status 0 means "no response", the phase is
+    // unknowable, so the card never asserts the baseline program copy at an account that may
+    // already be in the insight phase.
     vi.mocked(api.insights).mockRejectedValue(new ApiError(0, "server unreachable"));
     const root = await render(<QuestionScreen />);
     await flush();
@@ -408,8 +402,8 @@ describe("QuestionScreen", () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
-  // M2: interaction on this screen (not just Entry typing) restarts the
-  // inactivity countdown — a reader is not idle.
+  // Interaction on this screen (not just Entry typing) restarts the inactivity countdown — a reader
+  // is not idle.
   it("any touch on the screen resets the inactivity countdown", async () => {
     const { View } = await import("react-native");
     const root = await render(<QuestionScreen />);

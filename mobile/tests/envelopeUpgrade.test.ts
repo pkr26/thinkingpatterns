@@ -1,9 +1,8 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * The v1→v2 key-envelope upgrade (src/envelopeUpgrade.ts, 2026-09-26):
- * wraps the CURRENT vault data key under the password-derived KEK, proves
- * possession via a processing session, uploads with both proof headers,
- * and never blindly retries a 403 envelope_key_mismatch.
+ * The v1→v2 key-envelope upgrade: wraps the CURRENT vault data key under the password-derived KEK,
+ * proves possession via a processing session, uploads with both proof headers, and never blindly
+ * retries a 403 envelope_key_mismatch.
  *
  * Idiom: tests/rotationV2.test.ts (mocked transport, REAL crypto).
  */

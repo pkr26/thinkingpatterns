@@ -1,10 +1,7 @@
 # Data retention schedule — Fathom
 
-Every retention/deletion number in the product, verified against the
-code and configs on 2026-09-26 (file:line given for each). Operators:
-your deployed values are the env vars you set — this table is the
-default contract; re-verify against your own environment and attach
-the result to your Art. 30 RoPA (`docs/DPIA_SKELETON.md` §4b).
+Verify these defaults against the deployed service, backup destination, and
+storage provider when preparing the [record of processing activities](DPIA_SKELETON.md).
 
 | What | Where | How long | Deletion path / mechanism | Source |
 |---|---|---|---|---|
@@ -20,6 +17,7 @@ the result to your Art. 30 RoPA (`docs/DPIA_SKELETON.md` §4b).
 | Processing-session keys | in-memory keystore | **≤5 minutes TTL, single use** (`MINDPATTERN_PROCESSING_TTL`, ceiling 300 s) | Consumed at recompute; purged on logout/deletion; destroyed with the process | config.py:43 `MAX_PROCESSING_SESSION_TTL = 300` |
 | Session tokens | bearer + `jti` revocation store | `MINDPATTERN_TOKEN_TTL` default **86400 s** (idle ceiling only) | Single-token logout revokes the presented `jti`; rotation/password change/deletion bump the epoch (all tokens) | security/tokens.py; config.py:38 |
 | Access audit log (metadata only: actor, action, target, time — never content) | `access_logs`, forward hash-chained per patient | **730 days default** (`MINDPATTERN_ACCESS_LOG_RETENTION_DAYS`, selectable 1–3650), DELIBERATELY surviving account deletion | Startup retention sweep; deletion writes a terminal `account_deleted` chain row | config.py:388 (`access_log_retention_days` field) + :712 (1–3650 bounds); main.py:109 / :218 (`_prune_access_log_once` / `_access_log_retention_sweep`); models.py:471 (`AccessLog`); api/_audit.py; api/account.py:1510 (`account_deleted` terminal row) |
+| Audit checkpoints | Database checkpoints and independent journal | For the lifetime of the audit system, including after account deletion | Retain the latest seal per account. Older independent journal seals normally expire seven days after the access-log window. Preserve conflicting evidence for investigation. | [Privacy policy template](PRIVACY_POLICY_TEMPLATE.md) |
 | Account row + metadata (username, entry dates/sizes) | `users`, `entries` metadata | Life of account | `DELETE /api/v1/account` (verifier-gated) hard-cascades; audit log survives per above | api/account.py |
 | Encrypted database backups | `pgbackups` volume (+ optional off-site) | `BACKUP_RETENTION_DAYS` default **35 days** — this IS the deletion promise for already-deleted rows | Pruned before every backup run; off-site remote retention is the operator's lifecycle policy | docker-compose.yml:268 (`BACKUP_RETENTION_DAYS` wiring, backup service env) |
 | Journal-pattern LLM provider copies | third party | **No active production dispatch** | Deterministic recompute does not call the retained provider helper; any future reactivation is a new reviewed processing purpose | api/insights.py production recompute; [encryption and analysis](architecture.md#encryption-and-analysis) |

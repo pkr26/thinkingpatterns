@@ -627,8 +627,7 @@ describe("authenticated requests", () => {
       "Bearer tok-1",
     );
     expect(init.credentials).toBe("omit");
-    // 2026-09-26 follow-up (portal N-2): the audit doc's keepalive — a
-    // logout fired at sign-out survives the tab closing mid-fetch.
+    // Keep a logout request alive when the tab closes.
     expect(init.keepalive).toBe(true);
   });
 
@@ -930,8 +929,8 @@ describe("auth requests (no token)", () => {
     [url, init] = vi.mocked(fetch).mock.calls[2]! as [string, RequestInit];
     expect(init.method).toBe("PATCH");
     expect(url).toBe("https://api.example.com/api/v1/therapist/notes/n1");
-    // Deep-audit 2026-09-28: base_version is REQUIRED by the server's
-    // optimistic-concurrency gate — a body without it 400s every edit.
+    // base_version is REQUIRED by the server's optimistic-concurrency gate — a body without it 400s
+    // every edit.
     expect(JSON.parse((init as { body: string }).body)).toEqual({
       blob: "B2==",
       base_version: 3,
@@ -1089,10 +1088,7 @@ describe("pairing SAS + token tolerance (2026-09-26 wave)", () => {
   });
 
   it("F: response tolerance — login/register answers carrying key_scheme and unknown future fields resolve unchanged", async () => {
-    // Tokens since the 2026-09-26 wave carry jti/purpose/ksv claims and the
-    // response carries key_scheme; the portal treats the bearer as an
-    // opaque string and must adopt a session regardless of extra fields
-    // (this pins that no strict shape check ever lands on these paths).
+    // Treat the bearer as opaque when a server returns additional claims or response fields.
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -1122,10 +1118,7 @@ describe("pairing SAS + token tolerance (2026-09-26 wave)", () => {
 });
 
 describe("FE-1 (pentest 2026-09-29): error-banner sanitizer (web/mobile parity)", () => {
-  // Ported from web/tests/api.test.ts ("F2: error-banner sanitizer") so the
-  // portal corpus tracks the same adversarial cases: a compromised backend
-  // must not be able to aim "contact mindpattern-support.example.com or
-  // call 555-0134" copy at clinicians through the role=alert banner.
+  // Exercise the error-banner filter on untrusted server messages in the clinician portal.
   it("strips bare domains and phone-like digit runs", () => {
     expect(
       detailToMessage("go to evil.com/support for help", 400),

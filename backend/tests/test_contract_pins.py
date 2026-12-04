@@ -20,11 +20,6 @@ from app.services.threshold import Phase, evaluate
 BASE = date(2026, 7, 5)  # a Sunday
 
 
-# --------------------------------------------------------------------------
-# Exhaustive lexicon coverage: every single word must still work.
-# --------------------------------------------------------------------------
-
-
 def test_every_lexicon_word_triggers_its_theme():
     for theme, words in patterns.THEME_LEXICON.items():
         for word in words:
@@ -61,11 +56,6 @@ def test_day_names_pinned():
     )
 
 
-# --------------------------------------------------------------------------
-# KDF / crypto contract pins (the mobile app depends on these exact bytes).
-# --------------------------------------------------------------------------
-
-
 def test_kdf_info_strings_pinned():
     assert kdf.AUTH_INFO == b"mindpattern/auth/v1"
     assert kdf.DATA_INFO == b"mindpattern/data/v1"
@@ -73,7 +63,7 @@ def test_kdf_info_strings_pinned():
 
 def test_salt_boundary_is_exactly_eight_bytes():
     assert kdf.MIN_SALT_SIZE == 8
-    # 2026-09-16: iterations must be >= kdf.MIN_ITERATIONS now (finding A4)
+    # The iteration count must meet the derivation floor.
     kdf.derive_master_key("p", b"12345678", kdf.MIN_ITERATIONS)  # exactly at the boundary: valid
     with pytest.raises(ValueError):
         kdf.derive_master_key("p", b"1234567", kdf.MIN_ITERATIONS)  # one byte short
@@ -100,17 +90,8 @@ def test_crypto_error_messages_are_part_of_the_contract():
         crypto.decrypt(crypto.generate_key(), b"short")
 
 
-# --------------------------------------------------------------------------
-# Token wire format.
-# --------------------------------------------------------------------------
-
-
 def test_token_body_is_compact_sorted_json():
-    """The wire format stays compact sorted JSON with a FIXED field set
-    (2026-09-26: jti/purpose/ksv joined ep/exp/iat/uid). The jti is random
-    per token, so the pin checks the exact key set and every deterministic
-    field, plus the jti's pinned 32-lowercase-hex shape, instead of raw
-    bytes."""
+    """Require compact sorted JSON with the specified token fields."""
     import re
 
     token = tokens.issue_token("u1", "secret", 60, now=1000.0)
@@ -187,11 +168,6 @@ def test_processing_tokens_are_43_char_urlsafe():
     assert all(c.isalnum() or c in "-_" for c in t)
 
 
-# --------------------------------------------------------------------------
-# Enclave error semantics.
-# --------------------------------------------------------------------------
-
-
 def test_enclave_error_messages():
     from app.security.enclave import InMemoryKeyStore, KeyNotFound
 
@@ -205,11 +181,6 @@ def test_enclave_error_messages():
     token = store.create(crypto.generate_key(), 10, now=0.0, owner="unbound-test")
     with pytest.raises(KeyNotFound, match=r"^processing session expired"):
         store.get(token, now=100.0)
-
-
-# --------------------------------------------------------------------------
-# Behavioral boundary tests (kill constant-drift mutants).
-# --------------------------------------------------------------------------
 
 
 def test_temporal_fraction_boundary_exactly_half():
@@ -280,10 +251,6 @@ def test_confidence_formula_pinned_for_known_corpus():
     assert temporal.confidence == pytest.approx(5 / 12)
 
 
-# --------------------------------------------------------------------------
-# Question engine pins.
-# --------------------------------------------------------------------------
-
 PIN_PATTERNS = [
     Pattern("temporal", "work", 12, 0.9, {"day": "Sunday"}),
     Pattern("mood_correlation", "sleep", 8, 0.6, {"mood_delta": 0.5}),
@@ -292,15 +259,8 @@ PIN_PATTERNS = [
 
 
 def test_question_for_known_dates_pinned():
-    # Literals pinned deliberately: template/pool/rotation edits must be conscious.
-    # "want to disappear" is crisis-adjacent: its recurring-phrase questions
-    # are excluded from the pool (crisis interlock), so the rotation lands
-    # on generic questions for these dates.
-    # 2026-09-17: the generic pool grew 8 -> 60, so the rotation lands on
-    # new slots (the pool itself is pinned array-for-array — against the
-    # shared JSON contract — by test_generic_questions_pinned_to_shared_contract
-    # below, added 2026-09-20: the old comment claimed a shared-contract pin
-    # that no backend test actually performed).
+    # The crisis interlock excludes questions derived from this phrase. Generic pool
+    # rotation determines the question on these dates.
     assert questions.question_for_today("user-a", PIN_PATTERNS, date(2026, 9, 3)) == (
         "What's one thing worth keeping from today?"
     )
@@ -310,11 +270,7 @@ def test_question_for_known_dates_pinned():
 
 
 def test_generic_questions_pinned_to_shared_contract():
-    """L-24 (2026-09-20): the backend's embedded GENERIC_QUESTIONS must be
-    byte-for-byte the shared/generic_questions.json pool — the mobile client
-    rotates day-1 questions over the same list, and a silent divergence
-    splits the cross-platform contract. Reads the real shared file from the
-    repository root (backend/tests -> backend -> repo)."""
+    """Keep the server's generic questions byte-for-byte consistent with the shared strings."""
     import json
     from pathlib import Path
 
@@ -341,11 +297,6 @@ def test_rotation_hits_every_pool_item_within_one_cycle():
         for i in range(len(pool))
     ]
     assert sorted(seen) == sorted(pool)  # a full cycle visits each question once
-
-
-# ==========================================================================
-# Round 2: survivors from the first mutation run, triaged and killed.
-# ==========================================================================
 
 
 def test_error_messages_round_two():
@@ -376,8 +327,7 @@ def test_ttl_of_one_second_is_valid():
 
 
 def test_iterations_at_the_floor_are_valid():
-    # 2026-09-16: the floor replaced the old >=1 check (finding A4); one
-    # iteration is now refused by the shipping library.
+    # A single iteration falls below the derivation floor.
     assert len(kdf.derive_master_key("p", b"12345678", kdf.MIN_ITERATIONS)) == 32
 
 

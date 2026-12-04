@@ -1,15 +1,7 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * Two-writer regression suite (WEB_PLAN P5.10, 2026-09-25): the web client
- * is now a full write peer, so the multi-device contract S-1..S-11 is a
- * MOBILE guarantee too. These pin the behaviors the web client exercises
- * against the same account:
- *
- *   - entries created "by web" (any client) decrypt on mobile unchanged,
- *   - a version race behaves per contract (server CAS is the referee),
- *   - a remote rotation makes the OLD key fail closed (S-8) — never a
- *     wrong plaintext, never a loop,
- *   - the 410 account-deleted death funnels to the lock (D-8 parity).
+ * Exercise shared-account entry reads, concurrent edits, remote key rotation, and account deletion
+ * through the mobile client.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { decryptEntry, encryptEntry } from "../src/crypto/journalCrypto";
@@ -42,8 +34,8 @@ describe("two-writer: web-encrypted entries decrypt on mobile", () => {
     const viaVersion = decryptEntry({ dataKey: keys.dataKey }, "user-ww", "e-2026-09-25-ww", blobB64, 1);
     expect(viaVersion.text).toBe("Written on the web client.");
     expect(viaVersion.sleep).toBe(4);
-    // A versionless read (legacy server row shape) fails CLOSED — the v2
-    // binding is a different AAD by design (audit M-2).
+    // A versionless read (legacy server row shape) fails CLOSED — the v2 binding is a different AAD
+    // by design.
     expect(() => decryptEntry({ dataKey: keys.dataKey }, "user-ww", "e-2026-09-25-ww", blobB64)).toThrow();
   });
 });

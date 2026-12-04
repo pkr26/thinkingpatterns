@@ -1,11 +1,5 @@
-"""Add therapist_note_revisions: the note edit history (Phase 3).
-
-2026-09-21, audit Phase 3 clinic-readiness item: notes had updated_at but
-no history — a superseded text was destroyed on edit. Every CHANGING
-update now preserves the prior blob as an immutable revision row (same
-note AAD: client_note_id is stable across revisions, so the portal
-decrypts revisions exactly like live notes). Revisions CASCADE with their
-note and with the therapist's account.
+"""Store immutable copies of superseded therapist notes. Revisions use the live note's
+client ID for decryption.
 
 Revision ID: b8f4e2a7c9d1
 Revises: a3e7c9d5f1b2

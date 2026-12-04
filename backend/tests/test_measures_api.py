@@ -1,7 +1,4 @@
-"""The MBC measures module (2026-09-19): opaque-score storage + the
-consent-gated therapist read. The server must never learn a score — every
-test works with ciphertext and asserts the exact opacity discipline the
-entries module established."""
+"""Test storage of encrypted measure scores and consent-gated therapist reads."""
 
 from __future__ import annotations
 
@@ -102,8 +99,7 @@ async def test_therapist_reads_measures_only_with_active_consent(client):
     before = await client.get(
         f"/api/therapist/patients/{patient.user_id}/measures", headers=th.headers
     )
-    # 2026-09-28: exact pin — an ungranted therapist read is 404 (the
-    # no-consent-oracle shape test_therapist_api pins for revoked reads).
+    # Hide an ungranted relationship behind a 404.
     assert before.status_code == 404
 
     # Grant (the emulator's full happy path).
@@ -147,7 +143,7 @@ async def test_therapist_reads_measures_only_with_active_consent(client):
     post = await client.get(
         f"/api/therapist/patients/{patient.user_id}/measures", headers=th.headers
     )
-    # Exact pin (2026-09-28): revoked → 404, matching the sibling test.
+    # Revoked consent returns the same response as absent consent.
     assert post.status_code == 404
 
 

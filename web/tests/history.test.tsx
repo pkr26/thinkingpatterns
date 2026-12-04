@@ -126,8 +126,7 @@ describe("HistoryView", () => {
     stubFetch((url) => (!url.includes("offset=0") ? entriesResponse([]) : entriesResponse(rows)));
     const root = await render(<HistoryView />);
     await settle(40, 4);
-    // Calendar cells are real buttons carrying their ISO day as the
-    // aria-label (redesign 2026-09-26; the old title-tooltip divs are gone).
+    // Calendar cells are real buttons carrying their ISO day as the aria-label.
     const tiles = root.root.findAllByType("button").filter(
       (node) => typeof node.props["aria-label"] === "string" && /^\d{4}-\d{2}-\d{2}($| — )/.test(node.props["aria-label"]),
     );
@@ -135,9 +134,7 @@ describe("HistoryView", () => {
   });
 
   it("calendar days without a payload pick fall back to the mood log value; an explicit pick wins (H-5, audit 2026-09-26)", async () => {
-    // After H-5 the payload's sentiment is ONLY the explicit check-in
-    // pick — the calendar sources like mobile: payload pick first, the
-    // device-local mood log's day value as fallback.
+    // Prefer an explicit mood from the entry, then fall back to the device’s local mood log.
     const { localDateISO } = await import("../src/dates");
     const { recordMood } = await import("../src/moodLog");
     // Two days guaranteed inside the calendar's displayed (current) month.
@@ -156,8 +153,8 @@ describe("HistoryView", () => {
     stubFetch((url) => (!url.includes("offset=0") ? entriesResponse([]) : entriesResponse(rows)));
     const root = await render(<HistoryView />);
     await settle(40, 5);
-    // 2026-09-29 a11y fix: the mood level rides the accessible name now,
-    // so tiles match by ISO PREFIX (iso — <mood> — entry — …).
+    // The mood level rides the accessible name now, so tiles match by ISO PREFIX (iso — <mood> —
+    // entry — …).
     const tile = (iso: string) =>
       root.root.findAllByType("button").find(
         (node) =>
@@ -223,8 +220,7 @@ describe("HistoryView", () => {
     const root = await render(<HistoryView />);
     await settle(40, 4);
     expect(textOf(root)).toContain("to be removed");
-    // Delete is two-step now (redesign 2026-09-26): the first press arms,
-    // the explicit confirmation fires the request.
+    // Delete is two-step now: the first press arms, the explicit confirmation fires the request.
     await press(root, "Delete");
     await press(root, "Delete permanently");
     await settle(40, 4);
@@ -321,11 +317,11 @@ describe("HistoryView windowed rendering + Map mapping (audit 2026-09-26 LOW)", 
   });
 });
 
-/** independent audit 2026-09-27 (P2): remove() reused the vault's SHARED
- *  dataKey buffer after the deleteEntry await — a lock mid-delete
- *  zeroized it and the local hygiene (version mark, mood day) ran under
- *  an all-zero key. The key is snapshotted before the await now, and a
- *  locked vault quietly skips the disposable local hygiene. */
+/**
+ * remove() reused the vault's SHARED dataKey buffer after the deleteEntry await — a lock mid-delete
+ * zeroized it and the local hygiene (version mark, mood day) ran under an all-zero key. The key is
+ * snapshotted before the await now, and a locked vault quietly skips the disposable local hygiene.
+ */
 describe("HistoryView delete lock race (audit 2026-09-27)", () => {
   it("a lock landing mid-delete quietly skips the local hygiene — no unhandled rejection, no zero-key write", async () => {
     const { recordMood, recentMoods } = await import("../src/moodLog");
@@ -362,12 +358,12 @@ describe("HistoryView delete lock race (audit 2026-09-27)", () => {
   });
 });
 
-/** H-6 (2026-09-28 audit, HIGH — mobile HistoryScreen parity): the EDIT
- *  path runs the same on-device crisis detection as a new entry. The
- *  server only ever sees ciphertext, so the detector is the only net for
- *  a user who edits yesterday's entry into crisis language. The save
- *  COMMITS first (never blocked, unlike the create path's pre-save gate);
- *  the support prompt surfaces after, throttled once per account-day. */
+/**
+ * The EDIT path runs the same on-device crisis detection as a new entry. The server only ever sees
+ * ciphertext, so the detector is the only net for a user who edits yesterday's entry into crisis
+ * language. The save COMMITS first (never blocked, unlike the create path's pre-save gate); the
+ * support prompt surfaces after, throttled once per account-day.
+ */
 describe("HistoryView edit-path crisis detection (H-6, audit 2026-09-28)", () => {
   it("an edit into crisis language commits, then shows the support prompt — throttled on the second edit", async () => {
     const { crisisDialogShownOn } = await import("../src/crisisDialog");
@@ -386,8 +382,7 @@ describe("HistoryView edit-path crisis detection (H-6, audit 2026-09-28)", () =>
     await typeArea(root, "Your entry", "I want to kill myself");
     await press(root, "Save edit");
     await settle(40, 5);
-    // H-6 never blocks the save: the replacement is already committed
-    // server-side when the prompt appears.
+    // The replacement is already committed server-side when the prompt appears.
     const puts = () =>
       (mock.mock.calls as [string, RequestInit][]).filter(
         ([url, init]) => url.endsWith("/entries/e-a") && init.method === "PUT",
@@ -425,8 +420,7 @@ describe("HistoryView edit-path crisis detection (H-6, audit 2026-09-28)", () =>
   });
 });
 
-/** 2026-09-28 audit (MEDIUM): the client-side entry cap and the empty-edit
- *  block — mobile parity for BOTH editor surfaces. */
+/** The client-side entry cap and the empty-edit block — mobile parity for BOTH editor surfaces. */
 describe("HistoryView edit guards (audit 2026-09-28)", () => {
   it("an over-cap edit is refused client-side with the honest copy — no PUT", async () => {
     const rows = [await encryptedRow({ id: "e-a", date: "2026-09-25", text: "short text", sentiment: 0, version: 1 })];

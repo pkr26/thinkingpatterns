@@ -10,7 +10,6 @@ permissions:
   contents: read
 
 concurrency:
-  # One active run per ref; a new push cancels the now-stale one.
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
@@ -31,34 +30,26 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: |
-          # The complete test/lint closure is resolved once, pinned, and
-          # hash-checked.  Never let a PR resolve a new transitive package.
+          # Use the locked test dependencies so pull requests cannot change the resolved
+          # packages during installation.
           python -m pip install --require-hashes -r requirements.dev.lock.txt
       - name: Backend tests with coverage
         working-directory: backend
-        # --cov-fail-under pins the floor at the suite's measured total
-        # (97% at the time this gate was added); lower it only deliberately.
-        run: python -m pytest tests/ --cov=app --cov-report=term --cov-fail-under=95  # 2026-09-30: measured 95.7% after waves 1-4 added ~600 stmts of new surface; the 97 floor is registered for restoration in docs/SECURITY_RESIDUALS.md
+        run: python -m pytest tests/ --cov=app --cov-report=term --cov-fail-under=95
 
   backend-postgres:
-    # The same suite against real Postgres. conftest.py reads
-    # MINDPATTERN_TEST_DB_URL (default stays in-memory SQLite). This job
-    # exists because SQLite and Postgres differ on constraint, locking, and
-    # type behavior, and Postgres is what docker-compose deploys.
+    # Run the suite against PostgreSQL to cover database behavior that differs from SQLite.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
       postgres:
-        # Same tag family as docker-compose.yml's db service (digest-pinned
-        # there). This is a throwaway service container, so the password is
-        # a non-secret CI string, not an operator credential.
+        # The credentials are disposable and belong to this job’s database.
         image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_DB: mindpattern_test
         ports:
-          # Loopback-only: a bare 5432:5432 would publish the throwaway
-          # database on the runner's public interface too.
+          # Bind the test database to runner loopback.
           - "127.0.0.1:5432:5432"
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -80,8 +71,7 @@ jobs:
           python -m pip install --require-hashes -r requirements.dev.lock.txt
       - name: Full suite against Postgres
         working-directory: backend
-        # No --cov-fail-under here: coverage is gated in the `backend` job;
-        # this job's signal is "the suite passes under Postgres semantics".
+        # The SQLite job enforces the coverage threshold.
         run: python -m pytest tests/
       - name: Preserve legacy ciphertext through the production migration path
         working-directory: backend
@@ -147,8 +137,7 @@ jobs:
         run: npm run audit:dependencies
 
   android-build:
-    # A static preflight cannot detect Expo/Gradle/C++ incompatibilities.
-    # Compile from npm ci on every change; signing stays a release input.
+    # Compile the native project to catch Expo, Gradle and C++ integration errors.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -234,9 +223,8 @@ jobs:
           git diff --exit-code -- app/gradle.lockfile settings-gradle.lockfile gradle/verification-metadata.xml
 
   ios-build:
-    # Resolve only the committed Ruby/Pod closures, then compile for the
-    # simulator without signing. This catches Podfile/Xcode/native-module
-    # drift while leaving certificates and store credentials outside CI.
+    # Build for the simulator with locked dependencies so CI can verify the native modules
+    # without signing credentials.
     runs-on: macos-15
     timeout-minutes: 60
     strategy:
@@ -244,7 +232,6 @@ jobs:
       matrix:
         configuration: [Debug, Release]
     env:
-      # The unsigned simulator product is a test fixture, with no deployed service.
       MINDPATTERN_API_ORIGIN: https://synthetic-release-origin.mindpattern-audit.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -317,14 +304,8 @@ jobs:
         run: npm run test:webkit
 
   native-release-preflight:
-    # mobile/tools/verify_native_release.mjs is the fail-closed gate for the
-    # committed native projects (audit E-1, 2026-09-21: ios/ and android/
-    # now ship in-tree with the hardening surface — Health usage strings,
-    # allowBackup=false, FLAG_SECURE, keychain autolinking). The check ran
-    # nowhere before, so the exact "cannot build or install today" decay
-    # mode was invisible. It must run on every push: regenerating the
-    # projects or touching package.json deps can silently drop a hardening
-    # property the preflight exists to police.
+    # Check that regenerating the native projects preserves their privacy settings and required
+    # capabilities.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -402,9 +383,6 @@ jobs:
         run: npm audit --audit-level=moderate
 
   web:
-    # Patient web client (docs/plans/web-plan.md) — same gate shape as the portal:
-    # typecheck, tests (security-config pins, platform seam, XSS floor),
-    # production build, and a hard dependency audit.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -448,12 +426,8 @@ jobs:
         run: npm audit --audit-level=moderate
 
   web-contract-vectors:
-    # WEB_PLAN P9.2 (four-way verification): the web client's crypto/brain
-    # suites ARE the fourth leg of the cross-platform vector check —
-    # backend (pytest), mobile (vitest), portal (vitest), web (vitest) all
-    # pass the SAME shared/vectors.json + brain_vectors.json +
-    # interop_fixtures.json. Kept as its own job so a web crypto drift is
-    # visible as exactly that, not a generic test failure.
+    # The shared vectors exercise the web implementation alongside the backend, mobile app and
+    # portal.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -471,14 +445,7 @@ jobs:
         run: npx vitest run tests/crypto.test.ts tests/crypto.pins.test.ts tests/brainVectors.test.ts tests/interop.test.ts tests/contractPins.test.ts
 
   contract-gates:
-    # The repo's two standalone proof tools, wired as gates (they were built
-    # for this and previously ran only by hand):
-    # - backend/probe_brain.py: planted-pattern corpus the brain must get
-    #   right; exits non-zero on any failed check.
-    # - mobile/tools/verify_vectors.mjs: cross-platform crypto vectors run
-    #   over the REAL compiled TS modules — npm ci is required so
-    #   node_modules/.bin/tsc exists; without it the tool falls back to a
-    #   weaker webcrypto reference check that cannot see app-code bugs.
+    # Install the mobile compiler so vector checks exercise the compiled application modules.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -508,32 +475,20 @@ jobs:
         run: node tools/verify_vectors.mjs
 
   docker:
-    # Verifies deployable artifacts end to end: the images build, the
-    # compose stack boots, migrations land, health probes answer, and an
-    # encrypted/authenticated backup can really be restored.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write a throwaway .env and secret files
-        # Random per run; nothing here survives `compose down -v` below.
-        # The secrets mount as FILES (2026-09-26 infra audit): the compose
-        # file reads them from deploy/secrets/, which is gitignored — CI
-        # materializes throwaway copies the same way it writes .env.
-        # Pentest 2026-09-29 (MED-1): POSTGRES_PASSWORD lives ONLY in
-        # deploy/secrets/postgres_password now. The api container never
-        # receives it (no MINDPATTERN_DB_URL interpolation anywhere) —
-        # backend/docker-entrypoint.sh assembles the URL from the mounted
-        # secret — so there is no .env copy to keep in sync.
+        # Create disposable credentials at the same file paths used in production. The API
+        # entrypoint reads the database password from its mount.
         run: |
           set -euo pipefail
           umask 077
           pg_password=$(openssl rand -hex 16)
           test -n "$pg_password" || { echo "::error::openssl produced an empty password" >&2; exit 1; }
           {
-            # The checked-in production compose file consumes published
-            # image references only.  CI intentionally opts into the
-            # explicit local source-build overlay.
+            # Use the development overlay to build images from this checkout.
             echo "MINDPATTERN_API_IMAGE=mindpattern-api:ci"
             echo "MINDPATTERN_BACKUP_IMAGE=mindpattern-backup:ci"
             echo "MINDPATTERN_DB_IMAGE=mindpattern-db:ci"
@@ -549,30 +504,18 @@ jobs:
           done
           : > deploy/secrets/audit_mac_previous_secrets
           openssl rand -base64 32 > deploy/secrets/backup_key
-          # Independent audit 2026-09-27: the metrics token rides the same
-          # file-mount chain (api MINDPATTERN_METRICS_TOKEN_FILE); ONE
-          # generated value, no env-var plaintext hop.
           openssl rand -hex 16 > deploy/secrets/metrics_token
           sudo bash deploy/prepare-secret-permissions.sh application deploy/secrets
-          # 2026-09-28 audit L-4: the monitoring stack reads its COPY of the
-          # same token from deploy/monitoring/token (prometheus
-          # bearer_token_file). ONE value into BOTH sinks, then the
-          # equality assertion the compose header promises — divergence
-          # would 401 every scrape with nothing to catch it.
+          # Prometheus and the API must read the same bearer token from their respective
+          # mounts.
           mkdir -p deploy/monitoring
           cp deploy/secrets/metrics_token deploy/monitoring/token
           sudo bash deploy/prepare-secret-permissions.sh prometheus deploy/monitoring/token
           cmp -s deploy/secrets/metrics_token deploy/monitoring/token \
             || { echo '::error::metrics token sinks diverged' >&2; exit 1; }
       - name: Assert secret values never reach a container environment
-        # Pentest 2026-09-29 (MED-1): the api used to receive
-        # MINDPATTERN_DB_URL with ${POSTGRES_PASSWORD} interpolated raw
-        # into its environment — readable via `docker inspect`. The fixed
-        # contract is the NEGATIVE of the old assertion: the RENDERED
-        # compose (what containers actually receive) must contain neither
-        # the URL nor the password anywhere in the api service, and the
-        # api must mount only the password for its restricted workload
-        # (docker-entrypoint.sh assembles the URL from it in-process).
+        # Inspect the rendered container configuration to catch database credentials exposed
+        # through environment variables.
         run: |
           set -euo pipefail
           secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password postgres_{api,migration,backup,recovery}_password backup_key)
@@ -621,19 +564,13 @@ jobs:
           done
           echo "compose render: all credentials are non-empty file mounts and no plaintext secret is present"
       - name: Validate compose and build the local source images
-        # --progress=plain (2026-09-26): a bare "build" failure reports
-        # only the failing stage; the plain renderer shows the compile/apt
-        # output needed to diagnose digest/base drift from the run log.
+        # Keep compiler and package-manager output visible when a build fails.
         run: |
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups build --progress=plain
           docker compose -f deploy/monitoring/docker-compose.yml --profile monitoring build grafana
-      - name: Trivy vulnerability scan of the built images (2026-09-21 audit G-6)
-        # OS-package coverage pip-audit/npm cannot see (the backend image
-        # compiles asyncpg against live apt). Fixable HIGH/CRITICAL
-        # findings fail the job. The scanner itself is digest-pinned
-        # (final verification 2026-09-22) to match the repo's no-mutable-ref
-        # policy; re-pin deliberately, like the deploy images.
+      - name: Scan built images with Trivy
+        # Scan the built images for fixable high or critical vulnerabilities in OS packages.
         run: |
           set -euo pipefail
           cache="$RUNNER_TEMP/mindpattern-trivy-cache"
@@ -649,25 +586,16 @@ jobs:
               --no-progress "$image"
           done
       - name: Start the stack
-        # --wait blocks until every service's healthcheck passes (the api
-        # healthcheck is the same urllib probe the Dockerfile ships).
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait
       - name: Assert health endpoints
-        # /healthz is the liveness probe; /readyz proves the DB is usable
-        # (SELECT 1). The retry loop covers healthcheck-flap races --wait
-        # cannot see.
+        # Retry both probes to allow readiness to settle after startup.
         run: |
           curl --retry 10 --retry-delay 3 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:8000/healthz
           curl --retry 10 --retry-delay 3 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:8000/readyz
       - name: Assert migrations are at head
-        # The entrypoint ran `alembic upgrade head` before uvicorn; verify
-        # the result instead of trusting the boot log. Pentest 2026-09-29
-        # (MED-1): MINDPATTERN_DB_URL is no longer static container config —
-        # the entrypoint assembles it and passes it across the final `exec
-        # uvicorn`, so it lives in PID 1's environment. `compose exec` gets
-        # only the static config env, so source the URL from /proc/1/environ.
+        # Read the migration head from the running database using the mounted credentials.
         run: |
           docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -T api sh -c \
             'export MINDPATTERN_DB_URL="$(tr "\0" "\n" < /proc/1/environ | sed -n "s/^MINDPATTERN_DB_URL=//p")"; test -n "$MINDPATTERN_DB_URL" || { echo "::error::PID 1 carries no MINDPATTERN_DB_URL" >&2; exit 1; }; alembic current' \
@@ -741,9 +669,8 @@ jobs:
           asyncio.run(verify())
           PY
       - name: Seed a row that a backup restore must reproduce
-        # Archive parsing alone cannot prove pg_restore can apply schema/data.
-        # Seed through the public API so the backup assertion includes a real
-        # migrated application row, not only empty tables.
+        # Seed data through the API so the restore check covers a migrated database with
+        # application records.
         run: |
           curl --fail --silent --show-error --output /dev/null \
             -H 'Content-Type: application/json' \
@@ -781,8 +708,8 @@ jobs:
             sleep 1
           done
           restore_ready >/dev/null
-          # HMAC verification MUST precede decryption. pipefail ensures a
-          # failed verifier/decryptor cannot be masked by pg_restore.
+          # Verify the HMAC before decrypting. Pipefail propagates errors from every stage of
+          # the restore.
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups exec -T backup sh -ceu '
             set -- /backups/mindpattern-*.dump.enc
             mindpattern-backup-mac decrypt "$1"
@@ -796,12 +723,7 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups down -v
 
   release-env-contract:
-    # Exercises deploy/verify-release-env.sh on every push: the script is
-    # the digest-pinning enforcement point for releases and the documented
-    # operator flow, and it once shipped non-executable (mode 644) without
-    # any CI path noticing. Both halves are pinned: it must execute as
-    # committed (proving the +x bit), accept a valid digest-pinned env,
-    # and reject every invalid shape.
+    # Exercise the same image-digest validation script that operators run before release.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -837,7 +759,6 @@ jobs:
           reject empty-duplicate-key "$(printf 'MINDPATTERN_DB_IMAGE=\n%s' "$valid")"
 
   remediation-contracts:
-    # Exercise backend behavior, backup recovery, and repository tooling.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -861,20 +782,12 @@ jobs:
         run: MINDPATTERN_ENV=development python -m pytest ../redteam/automatic_backend_script_oracles.py -q
 
   monitoring-verify:
-    # deploy/monitoring/verify.sh is the drift gate for the alerting stack
-    # (YAML structure, every alert expression grounded in metrics.py's real
-    # exposition, the bearer_token_file contract) and previously ran in NO
-    # CI job. This job detects alert or metric drift and shellchecks
-    # every shell script in the tree, at error severity: the tree's
-    # deliberate idioms (`ls -1t` newest-file selection, single-quoted
-    # snippets handed to containers) are info/warning-level notes and stay
-    # out of the gate; parse and quoting failures still fail.
+    # Check alert expressions against the metrics exposed by the API and parse the repository’s
+    # shell scripts.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      # Applies to this job's own shellcheck step AND to verify.sh's
-      # internal shellcheck pass (which runs bare `shellcheck` at the
-      # default style severity and would trip on those same info notes).
+      # Use the same ShellCheck severity for the outer job and the monitoring verifier.
       SHELLCHECK_OPTS: --severity=error
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -884,16 +797,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.lock.txt
       - name: Install a PyYAML-carrying python
-        # verify.sh's structural pass needs a python that imports yaml; the
-        # runner's system python does not ship one. Same pinned, hash-checked
-        # runtime set the contract-gates job installs (PyYAML rides along).
+        # The monitoring verifier imports PyYAML from the pinned requirements.
         run: python -m pip install --require-hashes -r backend/requirements.lock.txt
       - name: Put promtool on PATH
-        # Same image deploy/monitoring/docker-compose.yml ships (tag AND
-        # digest, pinned 2026-09-22 audit G-7/NEW-4), so the semantic check
-        # validates the rules against the exact Prometheus the stack runs;
-        # extracting the binary from the pinned image avoids a second,
-        # unpinned download path.
+        # Use the stack’s Prometheus version to validate the rule syntax.
         run: |
           docker create --name promtool-copy prom/prometheus:main@sha256:fe2a0cb67e7bb7c60c15fee3e0bf17e019a8ce582338cc8224a5cf394286aa09
           docker cp promtool-copy:/bin/promtool /usr/local/bin/promtool
@@ -902,30 +809,12 @@ jobs:
       - name: Monitoring stack verify (YAML + structure + grounding + promtool)
         run: bash deploy/monitoring/verify.sh
       - name: Monitoring digest-pin assertion (--production)
-        # Audit G-7/NEW-4 (2026-09-22): the operator overlays' images are
-        # pinned at repo:tag@sha256 in the same commit, and this step makes
-        # the pin POLICY, not convention — verify.sh --production fails any
-        # mutable image ref in the production compose or either overlay, so
-        # a dropped/stale digest fails the build instead of surfacing at a
-        # 3am `compose pull`. Deliberately a SEPARATE step from the plain
-        # verify above so a failure attributes to the pinning contract, not
-        # to YAML/grounding drift. Re-pins happen as explicit edits of tag
-        # AND digest together (deploy/monitoring/README.md, "Digest
-        # pinning").
+        # Require immutable image references in operator overlays.
         run: bash deploy/monitoring/verify.sh --production
       - name: Compose image digest-drift gate
-        # 2026-09-26 infra audit: dependabot has no compose ecosystem, so a
-        # pinned base can age behind its moving tag (the 2026-09-07
-        # postgres pin sat ~6 weeks stale behind Trivy failures). The gate
-        # resolves each repo:tag@sha256 pin against the live registry and
-        # fails when the tag moved AND the pin is >90 days old per the
-        # deploy/README.md inventory — a re-pin becomes scheduled, not
-        # accidental.
+        # Compare each pinned digest with its upstream tag to surface updates.
         run: |
-          # Selftest first (independent audit 2026-09-27): prove the gate's
-          # failure modes actually fail — moved/stale pin, missing
-          # inventory row, deleted tag, transport failure — before
-          # trusting the live registry walk below.
+          # Exercise the failure cases before checking the live registry.
           bash deploy/monitoring/check-image-drift.sh --selftest
           bash deploy/monitoring/check-image-drift.sh
       - name: Shellcheck every shell script (error severity)
@@ -968,8 +857,6 @@ jobs:
           cache-dependency-path: backend/requirements.dev.lock.txt
       - name: pip-audit the pinned backend supply chain
         working-directory: backend
-        # Audits the exact pinned runtime set against the OSV database.
-        # Clean as of 2026-09-07 (pip-audit 2.10.1).
         run: |
           python -m pip install --require-hashes -r requirements.dev.lock.txt
           pip-audit -r requirements.lock.txt

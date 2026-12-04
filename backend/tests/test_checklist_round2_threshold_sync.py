@@ -1,16 +1,5 @@
-"""External verification checklist 2026-09-23, round 2: threshold, timezone
-day-boundaries, backdating inflation, fabricated client claims, exact body cap.
-
-Closes the mapped gaps:
-
-* the #1 real-world bug source — 23:59 vs 00:01 local writes in UTC−12 and
-  UTC+14 landing on the correct active day for the 30-day gate;
-* "distinct days, not entries" and grace-window inflation at the API level
-  (the main suite had the pure-function pins; the bulk-import scenario
-  existed only in the red-team harness);
-* a tampered client claiming ``phase``/``active_days`` it never earned;
-* the EXACT 2 MiB body boundary (accepted) vs 2 MiB + 1 byte (413) — the
-  suite had only far-over-cap probes.
+"""Test account-age and entry-day thresholds, backdating limits and request body size
+boundaries.
 """
 
 from __future__ import annotations
@@ -26,9 +15,6 @@ from tests.helpers import ClientEmulator, daterange
 
 TODAY = date.today()
 UTC = timezone.utc
-
-
-# --- 3a: timezone day-boundary ---------------------------------------------------
 
 
 def _local_dates_across_midnight(offset_hours: int, base: date) -> tuple[date, date]:
@@ -108,9 +94,6 @@ class TestTimezoneDayBoundary:
         assert summary.json()["days_remaining"] == 29  # one active day, not two
 
 
-# --- 4b: distinct days, not entries -----------------------------------------------
-
-
 class TestDistinctDaysNotEntries:
     async def test_thirty_entries_in_one_afternoon_are_one_active_day(self, client):
         emu = ClientEmulator("burst-day", "pw")
@@ -134,9 +117,6 @@ class TestDistinctDaysNotEntries:
         body = summary.json()
         assert body["phase"] == "baseline"
         assert body["days_remaining"] == 28
-
-
-# --- 4c: server-side enforcement against a fabricated client claim ------------------
 
 
 class TestFabricatedPhaseClaim:
@@ -167,9 +147,6 @@ class TestFabricatedPhaseClaim:
         assert stored.json()["blob"] is None, "nothing may be stored below the gate"
         questions = await client.get("/api/questions/today", headers=emu.headers)
         assert questions.status_code == 404
-
-
-# --- 9b: the exact body-cap boundary ------------------------------------------------
 
 
 class TestExactBodyCapBoundary:

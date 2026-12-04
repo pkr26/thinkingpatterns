@@ -103,29 +103,8 @@ def public_fixture_files() -> dict[str, str]:
     catalog = json.loads((ROOT / catalog_path).read_text())
     if set(CATALOG_KEYS) - {row["key"] for row in catalog["rows"]}:
         raise RuntimeError("reviewed public catalog identifiers changed")
-    receipt_dir = "reports/frontend-mutation-2026-12-03/evidence"
-    receipt_checksums = {}
-    for receipt, key in (
-        ("validation-summary.json", "mobile/src/keyScheme.ts"),
-        (
-            "final-validation/mobile-after-purpose-receipt.json",
-            "mobile/src/keyScheme.ts",
-        ),
-        (
-            "final-followup-independent-verification.json",
-            ".tools/frontend-survivor-remediation-2026-12-03/browser/"
-            "portal-action-label-followup/global-password.json",
-        ),
-    ):
-        path = f"{receipt_dir}/{receipt}"
-        text = (ROOT / path).read_text()
-        assignment = re.search(rf'"{re.escape(key)}": "[a-f0-9]{{64}}"', text)
-        if assignment is None:
-            raise RuntimeError(f"reviewed checksum assignment missing in {path}")
-        receipt_checksums[path] = "{" + assignment.group() + "}"
     return {
         **PUBLIC_FILES,
-        **receipt_checksums,
         vector_path: json.dumps(
             {
                 "portalDerivedKeys": {

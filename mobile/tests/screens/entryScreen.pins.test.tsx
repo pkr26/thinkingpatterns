@@ -359,9 +359,8 @@ describe("EntryScreen pins: the crisis support dialog contract", () => {
     await pressLabel(root, "Save entry");
     await flush();
     const { lastAlert } = await import("../helpers/rtr");
-    // 2026-09-27 clinical wave: the safety-plan action sits BETWEEN the
-    // static resources (always first — the plan is a supplement, never a
-    // gate) and the cancel.
+    // The safety-plan action sits BETWEEN the static resources (always first — the plan is a
+    // supplement, never a gate) and the cancel.
     expect(lastAlert()[2]).toEqual([
       { text: "View support resources", onPress: expect.any(Function) },
       { text: "Make a safety plan", onPress: expect.any(Function) },

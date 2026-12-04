@@ -1,27 +1,7 @@
-"""The VADER base lexicon (2026-09-17) — machine-merged, human-gated.
-
-Source: vaderSentiment's vader_lexicon.txt (MIT license, Hutto & Gilbert
-2014), 7,520 graded entries; the engine previously carried a hand-curated
-~370-word lexicon. Merge rules (applied at generation, pinned by the
-sentiment tests):
-
-  * emoticon/symbol entries dropped (the tokenizer's WORD_RE = [a-z']+
-    would never match them);
-  * the curation-documented context-dependent words ("kind", "fed",
-    "present") stay REMOVED — the journal-register curation wins over
-    dictionary valence;
-  * valences kept on VADER's native [-4, 4] scale (the same convention
-    the curated lexicon already uses); zero-valence entries dropped;
-  * the curated SENTIMENT_LEXICON in brain.py OVERRIDES these values
-    word-for-word at import (brain.py merges: {**VADER_BASE, **CURATED}).
-
-Determinism: a plain dict literal, imported like any module — no runtime
-file parsing, no ordering dependence.
-
-Emoji valences: a small journal-relevant subset (the full VADER emoji
-lexicon is available for a follow-up); extracted by their own pass
-alongside WORD_RE so they score mood without entering the phrase/theme
-pipelines.
+"""VADER word valences derived from vaderSentiment's MIT-licensed vader_lexicon.txt
+(Hutto and Gilbert, 2014). Scores use the native [-4, 4] scale. The tokenizer uses
+single words and omits zero-valence and selected ambiguous terms. Journal-specific
+scores override this base. Emoji are scored separately from word themes.
 """
 
 from __future__ import annotations

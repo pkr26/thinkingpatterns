@@ -1,7 +1,4 @@
-"""Regression tests for the 2026-09-21 audit Phase 2, audit-trail read
-path (B-4): the consent-scoped patient view (who accessed my data) and
-the therapist accountability view, both cursor-paginated.
-"""
+"""Test which access records patients and therapists can read."""
 
 from __future__ import annotations
 
@@ -36,7 +33,7 @@ async def test_patient_sees_who_accessed_their_data(client):
         await client.get(
             f"/api/therapist/patients/{patient.user_id}/insights", headers=therapist.headers
         )
-    ).status_code == 200  # exact pin (2026-09-28): rows exist; the endpoint
+    ).status_code == 200
     # answers 204 only for a patient with no insight rows at all —
     # the old (200, 204) bucket hid which shape this fixture produces.
     assert (
@@ -94,8 +91,8 @@ async def test_access_log_cursor_pagination_is_complete_and_unduplicated(
     await patient.register(client)
     base = utcnow()
     async with app.state.sessionmaker() as session:
-        # 2026-09-26 audit item 16: seed through the chained append — every
-        # writer (tests included) must satisfy the per-patient chain_seq.
+        # Seed rows through the chained append so they carry authenticated sequence
+        # metadata.
         from app.api._audit import append_access_log
 
         for i, action in enumerate(

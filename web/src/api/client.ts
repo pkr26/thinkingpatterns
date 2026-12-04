@@ -18,18 +18,20 @@ const API_PREFIX = "/api/v1";
  *  a fetch that will never answer. */
 export const REQUEST_TIMEOUT_MS = 15_000;
 
-/** Voice-call deadline (VOICE_PLAN 2026-09-29, audit H3): the server
- *  budgets 120 s for one upstream transcription (stt_timeout_seconds) and
- *  an attachment upload carries megabytes of base64 ciphertext — the 15 s
- *  global cap silently killed every long take after the mic had already
- *  done its work. 180 s = the server budget plus margin. Pinned >
- *  REQUEST_TIMEOUT_MS by tests so the regression cannot return quietly. */
+/**
+ * Voice-call deadline: the server budgets 120 s for one upstream transcription
+ * (stt_timeout_seconds) and an attachment upload carries megabytes of base64 ciphertext — the 15 s
+ * global cap silently killed every long take after the mic had already done its work. 180 s = the
+ * server budget plus margin. Pinned > REQUEST_TIMEOUT_MS by tests so the regression cannot return
+ * quietly.
+ */
 export const VOICE_REQUEST_TIMEOUT_MS = 180_000;
 
-/** Export deadline (2026-10-01 audit L-5): the streamed export walks the
- *  WHOLE account (up to the 256 MiB blob quota) — the 15 s global cap
- *  timed out large journals over slow links before the first byte of the
- *  download. 120 s mirrors the voice-class budget for a bulk read. */
+/**
+ * Export deadline: the streamed export walks the WHOLE account (up to the 256 MiB blob quota) — the
+ * 15 s global cap timed out large journals over slow links before the first byte of the download.
+ * 120 s mirrors the voice-class budget for a bulk read.
+ */
 export const EXPORT_REQUEST_TIMEOUT_MS = 120_000;
 
 function isDevelopmentBuild(): boolean {
@@ -135,7 +137,7 @@ export const API_ERROR_CODES = [
   "totp_code_invalid",
   "key_scheme_conflict",
   "envelope_key_mismatch",
-  // Voice journaling (VOICE_PLAN 2026-09-29).
+  // Voice journaling.
   "voice_consent_required",
   "stt_unconfigured",
   "stt_unavailable",
@@ -188,11 +190,12 @@ interface Session {
 
 let session: Session | null = null;
 
-/** Proactive expiry guard (audit 2026-09-26 LOW): TokenResponse.expires_in
- *  used to be ignored — expiry was only discovered mid-write, as a 401 on
- *  whatever request happened to cross the deadline. The guard fires the
- *  SAME session-expiry funnel (App routes it to the sessionLock lockDown)
- *  slightly BEFORE the server would start refusing the token. */
+/**
+ * Proactive expiry guard: TokenResponse.expires_in used to be ignored — expiry was only discovered
+ * mid-write, as a 401 on whatever request happened to cross the deadline. The guard fires the SAME
+ * session-expiry funnel (App routes it to the sessionLock lockDown) slightly BEFORE the server
+ * would start refusing the token.
+ */
 const TOKEN_EXPIRY_GUARD_MARGIN_MS = 60_000;
 /** setTimeout's delay ceiling (2^31-1 ms ≈ 24.8 days): anything larger
  *  overflows to "fire immediately". Real token lifetimes sit far below
@@ -301,34 +304,18 @@ function message(detail: unknown, status: number): string {
   return detailToMessage(detail, status);
 }
 
-/** Server-provided detail is attacker-controllable text (a hostile or
- * compromised server): cap length, strip URLs (ANY scheme — tel:,
- * custom-app schemes, not just http), scheme-less domains, phone-like
- * digit runs, and invisible/bidi characters so an error banner can never
- * be turned into a phishing surface. Ported byte-for-byte in behavior
- * from the mobile client's F2 sanitizer (parity fix W-2, audit
- * 2026-09-25); the corpus lives in tests/api.test.ts. */
+/** Bound and sanitize server-supplied error text before showing it to the user. */
 const MAX_ERROR_MESSAGE_CHARS = 200;
 
 export function sanitizeDetail(text: string): string {
   const stripped = text
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, " ")
-    // Bidi overrides / isolates and zero-width characters: invisible
-    // homoglyph tricks that can flip or disguise error-dialog text.
-    // U+2060-U+206F (word joiner, invisible math/operators) and U+FEFF
-    // are in the strip set because the 2026-09-19 mobile audit smuggled a
-    // word joiner INSIDE a domain ("bit\u2060.ly") so the domain rules
-    // below never matched it. Invisibles go FIRST so the domain regexes
-    // see the cleaned text.
+    // Strip invisible formatting before matching domains in untrusted error messages.
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
     // Strip the complete scheme and payload in a single pass.
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "")
-    // Scheme-less domains ("go to evil.com/support") — ANY alpha TLD of
-    // 2-24 chars, never an allowlist: the 2026-09-19 mobile audit walked
-    // bit.ly / mindpattern-support.de / discord.gg straight through the
-    // old com|net|org|… list. Over-stripping ("node.js" in a stack
-    // trace) is the safe direction for attacker-controlled text.
+    // Remove scheme-less domains regardless of their top-level domain.
     .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,24}\b(?::\d+)?(?:\/\S*)?/gi, "")
     // Phone-like digit runs ("call 555-0134") — separators included.
     .replace(/\d[\d\s().-]{2,}\d/g, " ")
@@ -516,11 +503,10 @@ async function fetchWithTimeout(
   }
 }
 
-/** Session-expiry hook: any 401 (or 410 account death) fires this ONCE per
- *  session (setSession re-arms it) — App funnels the whole UI to an
- *  explicit sign-in state instead of a cryptic banner while keys sit in
- *  memory. The error is handed over so the lock screen can say WHAT
- *  happened (expired vs rotated vs deleted — WEB_PLAN D-8). */
+/**
+ * Notify the app once per session when an authenticated response confirms expiry or account
+ * deletion.
+ */
 export interface SessionDeathContext {
   userId: string;
   origin: string;
@@ -650,7 +636,7 @@ async function request<T>(
   ).data;
 }
 
-// --- unauthenticated auth flow (uses the same request core, no token) ------
+// unauthenticated auth flow (uses the same request core, no token)
 
 async function authRequest<T>(
   method: string,
@@ -694,18 +680,14 @@ async function authRequest<T>(
   return data as T;
 }
 
-// --- auth + meta -------------------------------------------------------------
+// auth + meta
 
 export interface TokenResponse {
   token: string;
   user_id: string;
   expires_in: number;
   role: string;
-  /** The account's key scheme since the 2026-09-26 wave ("v1" | "v2").
-   *  OPTIONAL and ignored-when-absent: an older backend omits it, and the
-   *  unlock flow treats absent as v1 (the only scheme such a backend has).
-   *  Unknown future values never open a new path — anything other than
-   *  "v2" keeps the v1 derivation. */
+  /** Older servers omit the key scheme and use v1. */
   key_scheme?: string;
 }
 
@@ -720,8 +702,10 @@ export interface ServerMeta {
   llm_disclosure_version?: string | null;
   sharing_available: boolean;
   sharing_disclosure_version: string;
-  /** Voice journaling (2026-09-29): additive; older backends omit them and
-   *  the mic button treats absence as unavailable. */
+  /**
+   * Voice journaling: additive; older backends omit them and the mic button treats absence as
+   * unavailable.
+   */
   audio_available?: boolean;
   stt_provider_name?: string | null;
   stt_data_retention?: string | null;
@@ -729,7 +713,7 @@ export interface ServerMeta {
   stt_disclosure_version?: string | null;
 }
 
-/** POST /audio/transcriptions (VOICE_PLAN 2026-09-29). */
+/** POST /audio/transcriptions. */
 export interface AudioTranscriptionResponse {
   original_text: string;
   language: string | null;
@@ -835,7 +819,7 @@ export const auth = {
     ),
 };
 
-// --- entries -------------------------------------------------------------------
+// entries
 
 const ENTRY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -846,8 +830,7 @@ export interface ListedEntry {
   entry_date: string;
   received_at: string;
   content_version?: number;
-  /** Unexpired kept-recording metadata (VOICE_PLAN 2026-09-29); absent on
-   *  entries without audio and on pre-voice backends. */
+  /** Unexpired kept-recording metadata; absent on entries without audio and on pre-voice backends. */
   audio?: { attachment_id: string; expires_at: string } | null;
 }
 
@@ -1043,7 +1026,7 @@ function validatedRevision(
   return header;
 }
 
-// --- measures -------------------------------------------------------------------
+// measures
 
 export interface ListedMeasure {
   id: string;
@@ -1059,7 +1042,7 @@ export interface ListedMeasuresPage {
   revision?: string;
 }
 
-// --- sharing ---------------------------------------------------------------------
+// sharing
 
 /** Keep in sync with backend/app/api/consents.py SHARING_DISCLOSURE_VERSION. */
 export const SHARING_DISCLOSURE_VERSION = "v3";
@@ -1086,8 +1069,7 @@ export interface ListedConsent {
    *  after a rekey needs the CURRENT key, which may have rotated since the
    *  grant. */
   therapist_wrap_pub_key?: string;
-  /** Voice-sharing grant (VOICE_PLAN 2026-09-29): default false; additive
-   *  for older backends. */
+  /** Voice-sharing grant: default false; additive for older backends. */
   share_voice?: boolean;
 }
 
@@ -1176,16 +1158,17 @@ export interface PairingLookup {
   therapist_id: string;
   display_name: string;
   wrap_pub_key: string;
-  /** SAS out-of-band verification (2026-09-26): the 6-digit "123 456"
-   *  string both pairing screens derive for this live session, and the
-   *  wrap key's coarse 16-hex fingerprint. OPTIONAL: a backend predating
-   *  the wave omits them and the Share view simply hides the comparison
-   *  block (the deeper local key-fingerprint check stays). */
+  /**
+   * SAS out-of-band verification: the 6-digit "123 456" string both pairing screens derive for this
+   * live session, and the wrap key's coarse 16-hex fingerprint. OPTIONAL: a backend predating the
+   * wave omits them and the Share view simply hides the comparison block (the deeper local
+   * key-fingerprint check stays).
+   */
   sas?: string;
   wrap_key_fingerprint?: string;
 }
 
-// --- the authenticated endpoint surface -------------------------------------------
+// the authenticated endpoint surface
 
 export const api = {
   meta: () => request<ServerMeta>("GET", "/meta"),
@@ -1194,7 +1177,7 @@ export const api = {
    *  accounts keep deriving locally and never pay this round trip. */
   keyEnvelope: () => request<KeyEnvelopeResponse>("GET", "/auth/key-envelope"),
 
-  // --- voice journaling (VOICE_PLAN 2026-09-29) ---------------------------
+  // Voice journaling
 
   /** Transcribe one recording: the server returns the transcript in the
    *  spoken language, the detected language, and (when the translation LLM
@@ -1282,15 +1265,10 @@ export const api = {
       { enabled },
       { "X-Step-Up-Proof": stepUpProof },
     ),
-  /** Logout deliberately does NOT ride the session's AbortController: the
-   *  button fires this and then synchronously calls clearSession(), whose
-   *  abort would cancel the very revocation the request exists to perform.
-   *  Per-device since the 2026-09-26 wave: the server records this
-   *  bearer's jti and only THIS token dies — other signed-in devices stay
-   *  live (a legacy jti-less bearer still falls back to the account-wide
-   *  epoch bump server-side). It keeps every other hardening (deadline,
-   *  no credentials, redirect refusal, origin recheck) and uses the token
-   *  captured at call time. */
+  /**
+   * Keep the revocation request independent of the session AbortController so local sign-out cannot
+   * cancel it.
+   */
   logout: async (): Promise<null> => {
     const activeSession = session;
     if (!activeSession) throw new ApiError(0, "not signed in");
@@ -1528,10 +1506,9 @@ export const api = {
   exportAccountRaw: async (): Promise<Response> => {
     const activeSession = session;
     if (!activeSession) throw new ApiError(0, "not signed in");
-    // 2026-10-01 audit L-5: the export gets the bulk-read deadline (the
-    // 15 s global cap killed large journals on slow links), and a 401
-    // fires the same one-shot session-expiry latch every gated request
-    // uses — the app used to keep a dead session until the next call.
+    // The export gets the bulk-read deadline (the 15 s global cap killed large journals on slow
+    // links), and a 401 fires the same one-shot session-expiry latch every gated request uses — the
+    // app used to keep a dead session until the next call.
     try {
       const response = await fetchWithTimeout(
         `${activeSession.baseUrl}${API_PREFIX}/account/export`,
@@ -1661,18 +1638,10 @@ export const api = {
       new_verifier: newVerifierB64,
     }),
 
-  /** The O(1) v2 password change (2026-09-26): swap salt + verifier + the
-   *  re-wrapped data-key envelope in ONE server transaction. No rekey, no
-   *  consent re-wrap — the data key itself never rotates. v2 accounts must
-   *  use THIS route; the legacy PUT /account/credential answers them 409
-   *  key_scheme_conflict (swapping the salt without re-wrapping the
-   *  envelope would strand the random data key irrecoverably). Success
-   *  bumps the token epoch — every session, this one included, dies with
-   *  the 204; the caller locks down with honest copy.
-   *  2026-09-28 audit M-1: the possession probe is required from EVERY
-   *  caller — a processing session opened with the CURRENT data key rides
-   *  as X-Processing-Token (the verifier proves the credential, not the
-   *  key; only the probe authorizes replacing wrapped_data_key). */
+  /**
+   * Submit the verifier, new salt, and rewrapped data key together. The server requires proof of
+   * possession of the current key before invalidating the old sessions.
+   */
   changePassword: (payload: {
     verifierB64: string;
     newSaltB64: string;
@@ -1696,15 +1665,14 @@ export const api = {
       { "X-Processing-Token": payload.processingToken },
     ),
 
-  /** The v1→v2 self-upgrade (2026-09-26): after unlocking, wrap the
-   *  account's CURRENT data key under the password-derived KEK and upload
-   *  it. Two independent proofs ride the request: the account verifier
-   *  (X-Account-Verifier — derived from the SAME password the KEK came
-   *  from, so a mistyped password fails the verifier BEFORE any envelope
-   *  is stored) and a live processing session opened with the current
-   *  data key (X-Processing-Token — possession proof; 403
-   *  envelope_key_mismatch means the session's key did not authenticate
-   *  stored ciphertext). */
+  /**
+   * The v1→v2 self-upgrade: after unlocking, wrap the account's CURRENT data key under the
+   * password-derived KEK and upload it. Two independent proofs ride the request: the account
+   * verifier (X-Account-Verifier — derived from the SAME password the KEK came from, so a mistyped
+   * password fails the verifier BEFORE any envelope is stored) and a live processing session opened
+   * with the current data key (X-Processing-Token — possession proof; 403 envelope_key_mismatch
+   * means the session's key did not authenticate stored ciphertext).
+   */
   upgradeKeyEnvelope: (
     wrappedDataKeyB64: string,
     kdfParams: Record<string, unknown>,

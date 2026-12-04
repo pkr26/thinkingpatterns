@@ -127,7 +127,7 @@ exports.contact = {
 };
 exports.sri = {
   'stamps exactly the eligible resources and refreshes stale or repeated generation'(root) {
-    fixture(root, ['add-sri.mjs'], (dir) => {
+    fixture(path.resolve(root, '..'), ['add-sri.mjs'], (dir) => {
       const dist = path.join(dir, 'dist');
       fs.mkdirSync(dist);
       const js = Buffer.from([0, 2, 255]),
@@ -174,7 +174,7 @@ exports.sri = {
   'rejects absent output and missing local files without publishing a partially stamped shell'(
     root,
   ) {
-    fixture(root, ['add-sri.mjs'], (dir) => {
+    fixture(path.resolve(root, '..'), ['add-sri.mjs'], (dir) => {
       const dist = path.join(dir, 'dist');
       fs.mkdirSync(dist);
       assert.equal(invoke(dir, 'add-sri.mjs').status, 1);
@@ -287,7 +287,7 @@ exports.vite = {
 
 exports.networkReferences = {
   'leaves network-path references external and stamps the neighboring local resource'(root) {
-    fixture(root, ['add-sri.mjs'], (dir) => {
+    fixture(path.resolve(root, '..'), ['add-sri.mjs'], (dir) => {
       const dist = path.join(dir, 'dist');
       fs.mkdirSync(dist);
       const local = Buffer.from('local content');

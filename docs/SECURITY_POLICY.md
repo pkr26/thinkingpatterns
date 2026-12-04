@@ -88,35 +88,19 @@ organization's names, and sign. Verified against the tree 2026-09-28.
    the retention schedule, and re-run the DPIA on any architecture
    change.
 
-## Accepted product residuals the operator inherits
+## Residual risks and external assurance
 
-Read `docs/SECURITY_RESIDUALS.md` in full before signing. The ones
-with operator-facing consequences: plaintext within consented
-processing windows (no TEE); PBKDF2-600k client KDF (Argon2id-ready
-but not shipped); no mobile TLS pinning (Android system-CA-only; iOS
-user-CA residual); single-process scaling boundary; the 730-day
-post-deletion audit retention; consented LLM egress is plaintext at
-the provider; the patient-deletion/therapist-notes cascade flagged
-for counsel.
+Review the [residual risks](SECURITY_RESIDUALS.md) before adopting this
+policy. The [retention schedule](DATA_RETENTION_SCHEDULE.md) distinguishes
+access records from audit checkpoints, which have separate lifetimes.
+Provider processing and the deletion of clinician-authored notes require
+deployment-specific review.
 
-## Assurance boundary — not yet done (read before relying on this policy)
-
-Everything above is what THIS codebase and THIS documentation enforce
-and require; it is not an assurance claim, and the following has NOT
-been done as of this writing: no external penetration test has been
-performed to date (the repo's red-team suite and the audit waves are
-internal artifacts, and self-testing is not independence); there is no
-SOC 2 or ISO 27001 certification of any kind, and none of the CI gates
-constitutes an audit opinion; the IRB study protocol
-(`docs/IRB_STUDY_PROTOCOL.md`) is drafted but NOT yet submitted to a
-review board and NO research activity has been executed or cleared; and
-`docs/SUBPROCESSOR_BAA_REGISTER.md` is a template only — it lists no
-executed BAAs or DPAs because the operator has engaged no vendors yet.
-Each of these becomes an operator obligation (or a documented,
-accepted gap) at adoption: commission the external test, pursue
-certification when the organization is large enough for it to mean
-something, submit the protocol before any research use, and execute
-the vendor agreements before enabling the features that need them.
+Record any independent security assessment, certification, and executed
+vendor agreements for the actual deployment. The [operator pack](OPERATOR_PACK.md)
+lists the required evidence. Obtain institutional review of the
+[draft study protocol](IRB_STUDY_PROTOCOL.md) before collecting participant
+data.
 
 | Field | Value |
 |---|---|

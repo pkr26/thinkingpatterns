@@ -1,6 +1,6 @@
 /**
- * Question feedback (2026-09-17): encrypted pending taps → opaque recompute
- * blob → cleared after consumption. The real envelope encrypts.
+ * Question feedback: encrypted pending taps → opaque recompute blob → cleared after consumption.
+ * The real envelope encrypts.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 

@@ -1,9 +1,8 @@
 import { drainPortalDraftWritesForTests } from "./testControl";
-/** Tiny renderer helpers for portal view tests (react-test-renderer).
- *
- *  Redesign 2026-09-26: components may wrap their labels in styled spans,
- *  so label/text matching walks the subtree recursively instead of reading
- *  direct string children only. */
+/**
+ * Walk the rendered subtree to find the accessible labels even when their text sits inside styled
+ * spans.
+ */
 import { act } from "react";
 import RTR from "react-test-renderer";
 import type { ReactTestInstance } from "react-test-renderer";
@@ -44,11 +43,11 @@ export async function flush(times = 3): Promise<void> {
   }
 }
 
-/** All text inside a rendered node, depth-first (spans/svg-safe). React
- *  renders number children as text too ({counts.length} patterns), so a
- *  number child is stringified exactly like a string child (audit P3,
- *  2026-09-26) — dropping it made numeric interpolations invisible to
- *  assertions. */
+/**
+ * All text inside a rendered node, depth-first (spans/svg-safe). React renders number children as
+ * text too ({counts.length} patterns), so a number child is stringified exactly like a string child
+ * — dropping it made numeric interpolations invisible to assertions.
+ */
 export const textOfNode = (node: unknown): string => {
   const children = (node as NodeWithChildren | null)?.children;
   if (!Array.isArray(children)) return "";
@@ -94,15 +93,13 @@ export async function press(root: ReactTestRenderer, label: string): Promise<voi
     if (button.props.disabled === true) {
       throw new Error(`button ${JSON.stringify(label)} is disabled — a browser would do nothing`);
     }
-    // 2026-09-28 audit F1: a submit-typed button carries no onClick — a
-    // real browser routes its click through the owning form's submit
-    // event, so the helper mirrors that (the browser behavior the old
+    // A submit-typed button carries no onClick — a real browser routes its click through the owning
+    // form's submit event, so the helper mirrors that (the browser behavior the old
     // always-type=button bug silently broke).
     if (button.props.type === "submit") {
-      // 2026-09-29: a DISABLED submit button suppresses both its click
-      // and the form's implicit submission in a real browser — the
-      // helper used to fire onSubmit anyway. Fail loudly: no legitimate
-      // test presses a disabled submit button (fill the form first).
+      // A DISABLED submit button suppresses both its click and the form's implicit submission in a
+      // real browser — the helper used to fire onSubmit anyway. Fail loudly: no legitimate test
+      // presses a disabled submit button (fill the form first).
       let form = button.parent;
       while (form && form.type !== "form") form = form.parent;
       if (!form) throw new Error(`submit button ${JSON.stringify(label)} has no owning form`);
@@ -117,10 +114,7 @@ export function buttonByLabel(root: ReactTestRenderer, label: string): boolean {
   return root.root.findAllByType("button").some((n) => joined(n) === label);
 }
 
-/** Type into a <label>-wrapped input, matched by the label's text (the
- *  Field component renders exactly that shape). 2026-09-28: a password
- *  Field with a reveal toggle sits inside the reveal row's <span> — walk
- *  up to the owning label instead of assuming the direct parent. */
+/** Find the input beneath its label, including the extra wrapper used by password reveal controls. */
 export async function typeInto(root: ReactTestRenderer, labelText: string, value: string): Promise<void> {
   const field = root.root.findAllByType("input").find((n) => {
     const explicit = root.root.findAllByType("label").find(label => label.props.htmlFor === n.props.id && textOfNode(label).includes(labelText));

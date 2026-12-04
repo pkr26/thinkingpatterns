@@ -1,44 +1,10 @@
 #!/usr/bin/env python3
-"""Load probe for a running Fathom API (2026-09-17).
-
-The first load picture anyone could produce was incidental (the red-team
-measured scrypt RSS under 8 concurrent registrations). This script is the
-deliberate version: it drives the three cost centers — registration +
-login (scrypt), entry creation, and the full recompute pipeline (brain
-analysis) — against a live server and prints latency percentiles and
-throughput. No assertions, no pass/fail: it is a measurement tool for
-capacity planning against the single-process deployment contract.
-
-Usage (loopback targets run directly):
-    python scripts/loadtest.py --url http://localhost:8000 --users 20 \
-        --db-url postgresql+asyncpg://u:p@localhost/mindpattern
-
-Non-loopback targets (a production or staging box) require an explicit
---yes-prod: this tool registers/logs in/floods real accounts and the
-scrypt phase alone can saturate a small server, so pointing it at
-infrastructure you do not mean to load must be a deliberate act.
-
-The account password is taken from LOADTEST_PASSWORD, or prompted for
-(hidden via getpass) when the variable is unset — there is deliberately
-NO committed default. The per-user salts are DETERMINISTIC and
-domain-separated (`mindpattern-loadtest:<name>`, seed_demo's mechanism —
-the re-run 409->login path needs the same salt the server stored), which
-makes every derived credential SYNTHETIC-ONLY: these handles exist solely
-for load measurement and their derivations must never be reused for real
-accounts.
-
-The 30-day threshold cannot be fast-forwarded through the API (the
-+/-1-day backdating guard is a security property), so measuring the FULL
-recompute pipeline needs accounts that old: pass --db-url to backdate the
-persistent load handles' created_at (seed_demo's mechanism) before the
-entries are seeded. Without it (or before the handles have aged), the
-recompute phase stays in the baseline phase — which the script now reports
-and counts as a FAILURE for capacity purposes, never as a silent success.
-
-Cost model to keep in mind while reading results:
-  * login is scrypt(N=2^16)-bound: ~4/s per process (the auth limiter).
-  * recompute is brain-bound: ~1.2s per 2000-entry corpus (development
-    core), 4 concurrent analyze slots -> ~3/s ceiling.
+"""Measure registration, login, entry creation and recompute latency and throughput. Use
+--users to set the number of synthetic accounts. Measuring the insight phase requires aged
+accounts. Use --db-url to age test accounts in a local database or reuse accounts that have
+reached the threshold. The probe reports a baseline-only recompute as a failure. Set
+LOADTEST_PASSWORD or enter the password at the prompt. Reruns use deterministic salts to
+log in to the same synthetic accounts. Non-loopback targets require --yes-prod.
 """
 
 from __future__ import annotations
@@ -80,10 +46,8 @@ class Stats:
             return f"{self.label}: ALL FAILED ({self.failures})"
         lat = sorted(self.latencies)
         p = lambda q: lat[min(len(lat) - 1, int(q * len(lat)))]  # noqa: E731
-        # Completion rate = successes / WALL time (Little's law under the
-        # phase's actual concurrency). The old "throughput" divided by
-        # sum(latencies) — that is 1/mean-latency, understating the rate
-        # by roughly the concurrency factor (2026-09-19 audit, L-35).
+        # Divide successful completions by wall time to measure throughput across
+        # concurrent requests.
         rate = len(lat) / self.elapsed if self.elapsed > 0 else float("nan")
         return (
             f"{self.label}: n={len(lat)} fail={self.failures} "
@@ -105,21 +69,14 @@ class LoadUser:
         self.client = client
         self.name = f"load{n}"
         self.password = password
-        # DETERMINISTIC, domain-separated per-user salt (seed_demo's
-        # mechanism, 2026-09-19 audit L-36): the re-run path (409 -> login)
-        # must re-derive the verifier under the SAME salt the server
-        # stored, so os.urandom cannot be used here. The
-        # "mindpattern-loadtest:" prefix keeps these synthetic handles'
-        # derivations out of every other salt namespace — these credentials
-        # are for load measurement ONLY, never real accounts.
+        # Derive a stable salt for each synthetic load account so reruns can authenticate
+        # after a registration conflict.
         self.salt = hashlib.sha256(f"mindpattern-loadtest:{self.name}".encode()).digest()[:16]
         self.token: str | None = None
         self.user_id: str | None = None
         self.data_key: bytes | None = None
-        # Set in main(): True when the seeded corpus has >= 30 distinct
-        # entry days, so recompute MUST cross into the insight phase and
-        # run the real analyzer (a 200 that stays baseline/analyzer=none
-        # measured a no-op — 2026-09-19 audit, H-20).
+        # Require the insight phase only when the seeded corpus includes at least 30
+        # distinct entry days.
         self.expect_analysis = False
         self.last_recompute_state = "not-run"
 
@@ -196,11 +153,7 @@ class LoadUser:
         )
         if r.status_code != 200:
             return False
-        # Assert on the WORK DONE, not just the status: phase must be
-        # "insight" and the analyzer must have actually run ("brain" or
-        # "llm") when the seeded corpus crossed the 30-distinct-day
-        # threshold. A plain 200 in baseline phase measures a no-op and
-        # used to be counted as recompute capacity (2026-09-19 audit, H-20).
+        # Check that recompute reached the insight phase and ran the analyzer.
         body = r.json()
         self.last_recompute_state = (
             f"phase={body.get('phase')} analyzer={body.get('analyzer')} "
@@ -272,9 +225,8 @@ async def main() -> int:
     )
     args = parser.parse_args()
 
-    # Loopback guard (2026-09-28 audit hygiene): anything that is not
-    # localhost/127.0.0.1/::1 is a remote target — loading it needs the
-    # operator's explicit --yes-prod, printed loudly.
+    # Require explicit confirmation before the load probe sends traffic to a non-loopback
+    # host.
     host = (urlsplit(args.url).hostname or "").strip("[]").lower()
     loopback = host in ("localhost", "127.0.0.1", "::1")
     if not loopback and not args.yes_prod:
@@ -287,9 +239,7 @@ async def main() -> int:
         )
         return 2
 
-    # Password: env var first, else a hidden prompt — NO committed default
-    # (2026-09-28 audit hygiene: "loadtest-password-1" in git made every
-    # load handle derivable by anyone with the repo).
+    # Read the password from the environment or a hidden prompt.
     password = os.environ.get("LOADTEST_PASSWORD")
     if not password:
         try:

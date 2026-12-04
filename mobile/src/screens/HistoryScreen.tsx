@@ -75,10 +75,9 @@ interface HistoryEntry {
   clientEntryId: string;
   entryDate: string;
   receivedAt: string;
-  /** Unexpired kept-recording metadata (VOICE_PLAN 2026-09-29). */
+  /** Unexpired kept-recording metadata. */
   audio?: { attachment_id: string; expires_at: string } | null;
-  /** Server-declared content generation (M-2, 2026-09-20); null on legacy
-   *  servers that do not send content_version. */
+  /** Server-declared content generation; null on legacy servers that do not send content_version. */
   contentVersion: number | null;
   text: string;
   createdAt?: string;
@@ -89,10 +88,11 @@ interface HistoryEntry {
   energy: number | null;
   sleep: number | null;
   tags: string[];
-  /** v3 voice channels (VOICE_PLAN 2026-09-29): preserved through an edit
-   *  (audit M4) — the kept audio attachment and the therapist-facing
-   *  English translation both depend on them; an edit fixes WORDS and must
-   *  not silently downgrade the payload to v1/v2. */
+  /**
+   * V3 voice channels: preserved through an edit — the kept audio attachment and the
+   * therapist-facing English translation both depend on them; an edit fixes WORDS and must not
+   * silently downgrade the payload to v1/v2.
+   */
   inputMode?: "voice";
   transcriptLang?: string;
   englishText: string | null;
@@ -103,11 +103,10 @@ type Mode =
   | { kind: "detail"; entry: HistoryEntry }
   | { kind: "edit"; entry: HistoryEntry };
 
-/** Decrypt one server page with the M-2 version ladder: the v2
- *  (version-bound) AAD first, the legacy binding as fallback, then the
- *  per-entry high-water check — a row whose declared generation moved
- *  BACKWARDS is treated exactly like a tampered blob (skipped, counted),
- *  never rendered as today's truth. */
+/**
+ * Prefer the version-bound AAD, then apply the legacy compatibility rules and the entry’s rollback
+ * checks.
+ */
 async function decryptRowsWithVersions(
   userId: string,
   dataKey: Buffer,
@@ -132,9 +131,8 @@ async function decryptRowsWithVersions(
         row.blob,
         typeof row.content_version === "number" ? row.content_version : undefined,
         {
-          // 2026-10-01 audit M1: refuse the legacy fallback for ids that
-          // have EVER authenticated under the v2 binding — a blob that
-          // fails it now is a stale-ciphertext replay, not a legacy row.
+          // Refuse the legacy fallback for ids that have EVER authenticated under the v2 binding —
+          // a blob that fails it now is a stale-ciphertext replay, not a legacy row.
           forbidLegacyAad: await isV2Bound(userId, dataKey, row.client_entry_id),
           onV2Bound: () => void noteV2Bound(userId, dataKey, row.client_entry_id),
         },
@@ -176,9 +174,7 @@ async function decryptRowsWithVersions(
   return { decrypted, failed };
 }
 
-/** "2026-09-03" → "Thursday, September 3, 2026" (es: "jueves, 3 de
- *  septiembre de 2026") per the app locale; a garbage date falls back to
- *  the raw string instead of crashing the row. */
+/** Format the date in the app’s locale, falling back to the supplied value if it cannot be parsed. */
 export function formatEntryDate(iso: string): string {
   const parsed = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return iso;
@@ -190,16 +186,10 @@ function snippetOf(text: string): string {
   return flat.length > SNIPPET_CHARS ? `${flat.slice(0, SNIPPET_CHARS)}…` : flat;
 }
 
-/** 2026-09-26 audit M-M3: the two-writer conflict dialog snippet. Both
- *  sides used to ride VERBATIM inside Alert.alert — up to 100k chars each,
- *  a 200k-character dialog is unusable on Android and buries the choice.
- *  Each side is flattened and cut to CONFLICT_SNIPPET_CHARS; the suffix
- *  states the FULL length so the truncation is explicit BEFORE the
- *  destructive Overwrite choice (never silently shortened).
- *  2026-09-26 audit follow-up: the suffix now reports the RAW text's
- *  length. The flattened form silently shrinks runs of whitespace, so the
- *  old flattened count understated the entry the user still owns (raw
- *  "a  b" is 4 chars; the flattened snippet shows 3). */
+/**
+ * Limit both versions in the conflict dialog to readable excerpts and show the full text length
+ * when shortened.
+ */
 const CONFLICT_SNIPPET_CHARS = 300;
 function conflictSnippet(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -258,10 +248,9 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const nextOffsetRef = useRef<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [historyLimitReached, setHistoryLimitReached] = useState(false);
-  // 2026-09-30 wave 1 (history date-jump): months already fetched through
-  // the calendar (the newest-500 linear window is NOT the whole journal —
-  // a daily writer crosses it in ~17 months). One fetch per month, merged
-  // into the decrypted list; the epoch guards a reload racing a fetch.
+  // Months already fetched through the calendar (the newest-500 linear window is NOT the whole
+  // journal — a daily writer crosses it in ~17 months). One fetch per month, merged into the
+  // decrypted list; the epoch guards a reload racing a fetch.
   const loadedMonthsRef = useRef<Set<string>>(new Set());
   const monthFetchEpochRef = useRef(0);
   // The newest-loaded day's predecessor bound: every month whose FIRST day
@@ -271,13 +260,14 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const oldestLoadedISORef = useRef<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [logMoods, setLogMoods] = useState<Record<string, number>>({});
-  /** Search + calendar filter (2026-09-17): plain-text query and a tapped
-   *  calendar day narrow the DECRYPTED on-device list — neither leaves the
-   *  phone. Both reset on reload. */
+  /**
+   * Search + calendar filter: plain-text query and a tapped calendar day narrow the DECRYPTED
+   * on-device list — neither leaves the phone. Both reset on reload.
+   */
   const [query, setQuery] = useState("");
   const [dayFilter, setDayFilter] = useState<string | null>(null);
-  // Kept-recording playback (VOICE_PLAN 2026-09-29): fetch → decrypt in
-  // memory → cache file → expo-audio player; the file dies on stop/unmount.
+  // Kept-recording playback: fetch → decrypt in memory → cache file → expo-audio player; the file
+  // dies on stop/unmount.
   const [playingId, setPlayingId] = useState<string | null>(null);
   const playingVoiceRef = useRef<PlayingVoice | null>(null);
   const conflictDecision = useRef<((choice: "mine" | "theirs" | "cancel") => void) | null>(null);
@@ -353,9 +343,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         player.play();
       } catch {
         if (operation !== playbackEpoch.current || !historyMounted.current) return;
-        // Audit M1: a failure after the scratch file exists must clear the
-        // ref AND release it — a stale ref would make the NEXT attempt
-        // overwrite it and orphan the decrypted cache file forever.
+        // A failure after the scratch file exists must clear the ref AND release it — a stale ref
+        // would make the NEXT attempt overwrite it and orphan the decrypted cache file forever.
         try {
           audioPlayerRef.current?.release?.();
         } catch {
@@ -425,11 +414,11 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const historyLoadEpochRef = useRef(0);
 
   /** Transient confirmation ("Entry deleted"); replaces itself cleanly. */
-  /** 2026-09-30 wave 1: the calendar's visible month changed — if that
-   *  month is not already loaded, fetch exactly its [first, next-first)
-   *  window from the server and merge the decrypted rows into the list.
-   *  This is how history older than the newest-500 window becomes
-   *  reachable without unbounded downloads. */
+  /**
+   * The calendar's visible month changed — if that month is not already loaded, fetch exactly its
+   * [first, next-first) window from the server and merge the decrypted rows into the list. This is
+   * how history older than the newest-500 window becomes reachable without unbounded downloads.
+   */
   const handleCalendarViewChange = useCallback((year: number, month: number) => {
     const ownsRead = captureHistoryLifetime();
     if (!ownsRead()) return;
@@ -547,13 +536,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       // exactly that many.
       const { decrypted, failed } = await decryptRowsWithVersions(userId, vault.get().dataKey, rows);
       if (!ownsRead() || loadEpoch !== historyLoadEpochRef.current) return;
-      // WEB_PLAN S-8 (2026-09-25): EVERY row failing to decrypt with a live
-      // session is the remote-rekey signature — the data key changed on
-      // another device. Audit 2026-09-28 (MEDIUM): route this to the
-      // PERSISTENT error state, not a transient toast — the toast cleared
-      // in 2.6s and left the plain "No entries yet" empty state, which
-      // reads as data loss exactly when the fix instructions ("Sign out and
-      // sign back in") need to stay on screen.
+      // If every row fails decryption, keep the error visible so the user can recover from a key
+      // change on another device.
       if (rows.length > 0 && failed === rows.length) {
         setError(tr("history.rekeyedElsewhere"));
       }
@@ -632,19 +616,16 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
     },
      [load, navigation]);
 
-  // Android hardware back (2026-09-17): in detail/edit mode it must return
-  // to the list, not pop the screen — the custom Mode state machine sits
-  // below the navigator, which never learned about it. The handler lives
-  // only while THIS screen is focused: native-stack keeps History mounted
-  // beneath pushed screens, so a mode-only listener would swallow the back
-  // press on whatever screen is on top.
+  // Android hardware back: in detail/edit mode it must return to the list, not pop the screen — the
+  // custom Mode state machine sits below the navigator, which never learned about it. The handler
+  // lives only while THIS screen is focused: native-stack keeps History mounted beneath pushed
+  // screens, so a mode-only listener would swallow the back press on whatever screen is on top.
   const backSub = useRef<{ remove: () => void } | null>(null);
   useEffect(() => {
     if (mode.kind === "list") return;
     const onBack = () => {
-      // Audit 2026-09-28 (MEDIUM): hardware back in EDIT mode is a discard
-      // path — confirm when the draft has edits (draftRef, not the stale
-      // state closure; see its declaration).
+      // Hardware back in EDIT mode is a discard path — confirm when the draft has edits (draftRef,
+      // not the stale state closure; see its declaration).
       if (mode.kind === "edit") {
         confirmDiscardEdit(mode.entry, () => setMode({ kind: "list" }));
         return true;
@@ -708,18 +689,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       });
       if (!ownsRead() || loadEpoch !== historyLoadEpochRef.current) return;
       const receivedRevision = page.revision ?? null;
-      // A PINNED continuation must land on the exact snapshot it pinned:
-      // anything else means the journal moved under the walk, and the only
-      // safe rendering is a restart from page one (offsets are meaningless
-      // against a different snapshot).
-      // An UNPINNED continuation (legacy headerless server, or the token
-      // this screen itself dropped after an edit/delete — L-67) ADOPTS the
-      // revision this page reports instead of restarting: that is how the
-      // initial load obtains its token, and it preserves the user's
-      // search/day filters across their own edits instead of 409-wiping
-      // them. The append trades a page possibly drawn from a moved
-      // snapshot (deduped by clientEntryId below) — the same trade the
-      // legacy fallback always made.
+      // Pin continuations to the first page’s revision. A subsequent mismatch requires restarting
+      // from the first page.
       if (expectedRevision !== null && receivedRevision !== expectedRevision) {
         // The page client normally catches this first. Retain a UI-level
         // guard so a future alternate client/mock cannot append a page from a
@@ -777,22 +748,24 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const badgeValue = (entry: HistoryEntry): number | undefined =>
     entry.sentiment ?? logMoods[entry.entryDate];
 
-  /** The local revision token is dead the moment THIS device edits or
-   *  deletes an entry: the server mints a fresh one, so the next "Load
-   *  older" pinned to the stale token would 409-restart from page one and
-   *  wipe the user's search/day filters (audit L-67). Dropping it here
-   *  sends the next continuation UNPINNED, which re-acquires the current
-   *  snapshot token from that page's response instead of restarting. */
+  /**
+   * The local revision token is dead the moment THIS device edits or deletes an entry: the server
+   * mints a fresh one, so the next "Load older" pinned to the stale token would 409-restart from
+   * page one and wipe the user's search/day filters. Dropping it here sends the next continuation
+   * UNPINNED, which re-acquires the current snapshot token from that page's response instead of
+   * restarting.
+   */
   const invalidateEntriesRevision = () => {
     entriesRevisionRef.current = null;
   };
 
-  /** After a delete, the device-local mood log must not keep counting the
-   *  erased day (audit L-68): the local streak/trend and the calendar's
-   *  badge fallback all read that value. Fire-and-forget — a failed
-   *  hygiene write must never fail the (already committed) server action.
-   *  removeMoodDay snapshots the key at ITS call time, and vault.get()
-   *  throws when a lock landed mid-delete — both degrade quietly here. */
+  /**
+   * After a delete, the device-local mood log must not keep counting the erased day: the local
+   * streak/trend and the calendar's badge fallback all read that value. Fire-and-forget — a failed
+   * hygiene write must never fail the (already committed) server action. removeMoodDay snapshots
+   * the key at ITS call time, and vault.get() throws when a lock landed mid-delete — both degrade
+   * quietly here.
+   */
   const forgetLocalMoodDay = (entry: Pick<HistoryEntry, "entryDate">) => {
     const owner = vault.ownerUserId();
     const scope = localWriteScopeEpoch();
@@ -822,26 +795,17 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
     try {
       await api.deleteEntry(entry.clientEntryId);
       if (!ownsDialog()) return;
-      // M-2: the row is gone; forget its version mark so a later recreate
-      // of the same id (legitimately version 1 again) does not false-alarm.
-      // 2026-09-26 audit LOW: the mark store is keyed BY USER — an
-      // unreadable account id must SKIP the hygiene call (the same guard
-      // as the sibling forgetLocalMoodDay below) instead of passing "" and
-      // silently reading/writing the wrong scope key. Quietly, like every
-      // other hygiene path in this app: nothing is ever logged (a journal
-      // app logs nothing), and the cost of a skip is one false alarm on a
-      // future recreate of the same id — never corrupted state.
+      // Remove the deleted entry’s version mark only from the known owner’s store.
       const deleteUserId = await api.getUserId().catch(() => null);
       if (!ownsDialog()) return;
       if (deleteUserId) {
         await forgetEntryVersion(deleteUserId, vault.get().dataKey, entry.clientEntryId).catch(() => {});
       }
       if (!ownsDialog()) return;
-      // L-67: this device just moved the collection revision; the walk's
-      // token must be re-acquired or the next "Load older" 409-restarts
-      // and wipes the filters.
+      // This device just moved the collection revision; the walk's token must be re-acquired or the
+      // next "Load older" 409-restarts and wipes the filters.
       invalidateEntriesRevision();
-      // L-68: the local mood log stops counting the deleted day.
+      // The local mood log stops counting the deleted day.
       forgetLocalMoodDay(entry);
       setEntries((prev) => prev.filter((e) => e.clientEntryId !== entry.clientEntryId));
       setMode({ kind: "list" });
@@ -900,10 +864,11 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
     setMode({ kind: "edit", entry });
   };
 
-  /** Audit 2026-09-28 (MEDIUM): leaving edit mode — Android hardware back or
-   *  the on-screen Cancel — used to discard unsaved edits SILENTLY. When the
-   *  draft differs from the entry's text, confirm the discard first; an
-   *  unchanged draft (a read-only peek) leaves without a dialog. */
+  /**
+   * Leaving edit mode — Android hardware back or the on-screen Cancel — used to discard unsaved
+   * edits SILENTLY. When the draft differs from the entry's text, confirm the discard first; an
+   * unchanged draft (a read-only peek) leaves without a dialog.
+   */
   const confirmDiscardEdit = (entry: HistoryEntry, leave: () => void) => {
     if (draftRef.current.trim() === entry.text.trim()) {
       leave();
@@ -943,20 +908,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       const keys = vault.get();
       if (vault.ownerUserId() !== userId) throw new Error(tr("common.sessionDamagedTitle"));
       const writePermit = captureLocalWritePermit(userId, keys.dataKey);
-      // The same id is deliberately retained: it is part of the ciphertext
-      // AAD, and the backend replaces this one record atomically. The v2
-      // structured channels (energy/sleep/tags) ride along unchanged — an
-      // edit fixes WORDS, it must not silently erase the day's check-ins
-      // (the pre-2026-09-19 bug this line closes).
-      // M-2 (2026-09-20): the replacement is encrypted under the NEXT
-      // content generation's version-bound AAD. Another device's concurrent
-      // edit answers 409 version_conflict; one refetch-and-retry recovers
-      // the race, a second conflict is surfaced honestly.
-      // M4 (audit 2026-09-29): a voice entry STAYS v3 through an edit —
-      // mirror EntryScreen's save path: re-translate the EDITED text (only
-      // when the payload carried an English translation); a failed or
-      // offline re-translation degrades to null, never downgrades the
-      // payload while the kept audio attachment survives.
+      // Keep the entry ID and structured check-ins, and bind the replacement ciphertext to the next
+      // content generation.
       let englishForSave: string | null = entry.englishText ?? null;
       if (entry.inputMode === "voice" && entry.englishText != null && trimmed !== entry.text.trim()) {
         try {
@@ -990,10 +943,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       // The first encryption stays OUTSIDE the network try: a local vault
       // failure keeps its own honest message (the pre-M-2 contract).
       let blobB64 = encryptFor(nextVersion);
-      // The post-save completion EVERY successful edit path must run
-      // (audit 2026-09-25: the conflict-overwrite retry used to skip most
-      // of it — stale list, no revision invalidation, and worst, no H-6
-      // crisis detection on the newly-saved text).
+      // Refresh the list, invalidate the old revision, and apply the same safety checks after every
+      // successful edit.
       const finishEdit = async (text: string, version: number): Promise<void> => {
         if (submitEpoch !== localWriteScopeEpoch()) return;
         entry.contentVersion = version;
@@ -1001,16 +952,16 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
           { clientEntryId: entry.clientEntryId, contentVersion: version },
         ]).catch(() => {});
         if (submitEpoch !== localWriteScopeEpoch()) return;
-        // L-67: the replacement moved the collection revision on the server;
-        // drop the walk's token so the next "Load older" re-acquires it
-        // instead of 409-restarting (which would wipe the filters).
+        // The replacement moved the collection revision on the server; drop the walk's token so the
+        // next "Load older" re-acquires it instead of 409-restarting (which would wipe the
+        // filters).
         invalidateEntriesRevision();
         // Keep the device-local mood log in step with the day's newest text.
         void recordMood(vault.get().dataKey, userId, entry.entryDate, entry.sentiment ?? localSentiment(text)).catch(
           () => {},
         );
-        // The English channel mirrors what the replacement actually
-        // encrypted (M4), not the pre-edit translation.
+        // The English channel mirrors what the replacement actually encrypted, not the pre-edit
+        // translation.
         const updated: HistoryEntry = {
           ...entry,
           text,
@@ -1019,13 +970,11 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         setEntries((prev) => prev.map((e) => (e.clientEntryId === entry.clientEntryId ? updated : e)));
         setMode({ kind: "detail", entry: updated });
         showStatus(tr("history.updated"), "ok");
-        // H-6 (2026-09-20 audit): the EDIT path runs the same on-device crisis
-        // detection as a new entry. The server only ever sees ciphertext, so
-        // this detector is the only net for a user who edits yesterday's
-        // entry into crisis language — the same text as a NEW entry gets the
-        // dialog, an edited one must too. Never before or instead of saving:
-        // the replacement is already committed server-side at this point.
-        // Same per-day throttle stamp and calm copy as EntryScreen.
+        // The EDIT path runs the same on-device crisis detection as a new entry. The server only
+        // ever sees ciphertext, so this detector is the only net for a user who edits yesterday's
+        // entry into crisis language — the same text as a NEW entry gets the dialog, an edited one
+        // must too. Never before or instead of saving: the replacement is already committed
+        // server-side at this point. Same per-day throttle stamp and calm copy as EntryScreen.
         if (detectCrisisLanguage(text)) {
           const today = localDateISO();
           const flagged = await crisisDialogShownOn(userId, today).catch(() => false);
@@ -1034,7 +983,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
             await recordCrisisDialogShown(userId, today).catch(() => {});
             if (submitEpoch !== localWriteScopeEpoch()) return;
             Alert.alert(tr("entry.crisisAlertTitle"), tr("entry.crisisAlertBody"), [
-              // Resources first; the safety plan (2026-09-27) rides beside.
+              // Resources first; the safety plan rides beside.
               { text: tr("entry.crisisViewResources"), onPress: () => navigation.navigate("Crisis") },
               { text: tr("common.makeSafetyPlan"), onPress: () => navigation.navigate("SafetyPlan") },
               { text: tr("common.notNow"), style: "cancel" },
@@ -1051,11 +1000,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
           await applyEdit();
         } catch (err) {
           if (err instanceof ApiError && err.code === "version_conflict") {
-            // WEB_PLAN S-3 (two-writer honesty, 2026-09-25): before
-            // retrying over the other device's edit, DECRYPT their saved
-            // text and — when it differs — show both versions and let the
-            // user choose. Overwriting silently is data loss wearing a
-            // success message.
+            // Compare against the other device’s decrypted text so the user can choose which edit
+            // to keep.
             const current = await api.getEntry(entry.clientEntryId);
             const serverVersion = typeof current.content_version === "number" ? current.content_version : 0;
             // Fail closed when the saved version cannot authenticate: an
@@ -1097,8 +1043,6 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
             blobB64 = encryptFor(nextVersion);
             await applyEdit();
           } else if (err instanceof ApiError && err.status === 404) {
-            // WEB_PLAN S-4: deleted on another device — the edit is not
-            // saved and the user learns why.
             Alert.alert(tr("history.deletedElsewhereTitle"), tr("history.deletedElsewhereBody"));
             return;
           } else {
@@ -1195,8 +1139,10 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
             disabled={!draft.trim()}
             busy={busy}
           />
-          {/* Audit 2026-09-28 (MEDIUM): Cancel with edits on screen confirms
-              the discard instead of silently throwing them away. */}
+          {/*
+            * Cancel with edits on screen confirms the discard instead of silently throwing them
+            * away.
+            */}
           <GhostButton
             label={tr("common.cancel")}
             onPress={() => confirmDiscardEdit(entry, () => setMode({ kind: "detail", entry }))}
@@ -1245,14 +1191,8 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   );
   const journaledDays = new Set(entries.map((e) => e.entryDate).filter((d) => d !== ""));
   return (
-    // E-9 (2026-09-21): the list is a WINDOWED FlatList, not a plain
-    // ScrollView — up to 500 decrypted rows used to stay mounted (and
-    // rendered) forever. The FlatList keeps the header (search + calendar)
-    // and footer (older-entries affordances) as list chrome and unmounts
-    // far-offscreen rows, so the decrypted plaintext held in the VIEW tree
-    // is bounded by the window, not the history length. (The decrypted
-    // strings themselves remain in screen state until the screen closes —
-    // decrypt-on-demand per row is the Phase 3 on-device-brain follow-up.)
+    // Virtualize history rows while keeping search, the calendar, and older-page controls in the
+    // same scrolling list.
     <FlatList
       style={[styles.flex, { backgroundColor: t.colors.bg }]}
       contentContainerStyle={{ padding: t.spacing.xl, gap: t.spacing.md, flexGrow: 1 }}
@@ -1266,9 +1206,10 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
           accessibilityLabel={tr("history.entryA11y", { date: formatEntryDate(entry.entryDate) })}
         >
           <View style={styles.rowHeader}>
-            {/* Audit 2026-09-28 (INFO): formatEntryDate like every other
-                date on this screen — the raw ISO string read as machine
-                output. */}
+            {/*
+              * formatEntryDate like every other date on this screen — the raw ISO string read as
+              * machine output.
+              */}
             <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize }}>
               {formatEntryDate(entry.entryDate)}
             </Text>
@@ -1368,9 +1309,10 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
                   {visibleEntries.length === 1
                     ? tr("history.matchOne", { count: visibleEntries.length })
                     : tr("history.matchMany", { count: visibleEntries.length })}
-                  {/* 2026-09-26 audit LOW: the calendar filter line rendered
-                      the raw ISO date — format it like every other date on
-                      this screen (locale-aware via formatEntryDate). */}
+                  {/*
+                    * The calendar filter line rendered the raw ISO date — format it like every
+                    * other date on this screen (locale-aware via formatEntryDate).
+                    */}
                   {dayFilter !== null ? tr("history.filterDay", { date: formatEntryDate(dayFilter) }) : ""}
                   {query.trim() !== "" ? tr("history.filterSearch") : ""}
                   {hasMore ? tr("history.filterLoaded") : ""}

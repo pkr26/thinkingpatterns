@@ -1,15 +1,4 @@
-"""Tracked-file secret scan (2026-09-19 remediation).
-
-The audit's finding: a prior e2e campaign committed its results artifact
-WITH the live session tokens the run had minted — including a
-therapist-role bearer (expired by the time anyone looked, but the pattern
-re-arms on the next ``campaign.py`` run + commit). ``reports/`` has since
-left the tree; this test keeps the CLASS of leak out: no git-tracked file
-may contain a three-part base64url string whose header OR payload decodes
-to a claim set with ``exp``/``iat`` (the service's own token format), nor
-a GitHub PAT shape. History rewrite is a separate, destructive decision
-this test deliberately does not touch.
-"""
+"""Scan repository files for credential-shaped strings and restrict synthetic fixture exceptions."""
 
 from __future__ import annotations
 
@@ -104,8 +93,7 @@ def test_no_session_tokens_in_tracked_files():
 
 
 def test_scan_detects_the_original_leak_shape():
-    """The guard must catch exactly what the audit found: a JSON results
-    artifact embedding a freshly minted token (ep/exp/iat claims)."""
+    """Detect token-shaped credentials embedded in a JSON results file."""
     claims = base64.urlsafe_b64encode(
         json.dumps({"ep": 1, "exp": 1999999999, "iat": 1999999990, "uid": "x" * 32}).encode()
     ).rstrip(b"=")

@@ -1,35 +1,17 @@
-# Production deployment contract.
-#
-# SECRETS: every credential mounts as a Compose secret file
-# credentials are file-only and mounted read-only. Compose preserves the
-# source ownership and mode on Linux. Prepare the segregated reader groups
-# and 0640 permissions with deploy/prepare-secret-permissions.sh before
-# startup or after replacing a secret. See deploy/README.md for setup.
-#
-# The database bootstrap credential is available only to PostgreSQL and its
-# one-shot role provisioner. Schema migrations run under their own login.
+# Production deployment. Prepare the file-mounted credentials with
+# deploy/prepare-secret-permissions.sh before startup or after replacing a secret.
+# Only PostgreSQL and its role provisioner receive the bootstrap credential.
+# See deploy/README.md for the install and verification procedure.
 services:
   api:
-    # Production deliberately never builds from this checkout.  The release
-    # asset supplies this variable as a fully-qualified manifest-list digest
-    # (for example ghcr.io/owner/mindpattern@sha256:...).  Keeping `build`
-    # out of the deployment file makes the pulled, provenance/SBOM-attested
-    # artifact the one that actually runs.  See deploy/README.md for the
-    # required verification and docker-compose.dev.yml for local source
-    # builds.
+    # Use the signed image reference from the tagged release. For source builds, add docker-compose.dev.yml.
     image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
 
-    # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
-    # logs on a busy API can fill the host disk).
-    logging:
+    logging: &bounded_logging
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-    # Container hardening (2026-09-19 audit, L-85): the app needs no Linux
-    # capabilities and must never gain any (cap_drop ALL +
-    # no-new-privileges). The root filesystem is read-only — the only
-    # writable paths are /tmp (tmpfs) and the mounted volumes below.
     cap_drop:
       - ALL
     security_opt:
@@ -40,14 +22,8 @@ services:
     tmpfs:
       - /tmp:size=128m,mode=1777
     volumes:
-      # 2026-09-28 audit H-2: the audit-journal tail anchor. Every
-      # committed access-log append also lines out to this file OUTSIDE the
-      # database; verification flags a journal ahead of the DB head as tail
-      # truncation (deletion of the newest audit rows — invisible to the
-      # forward chain alone). The daily sweep compacts it at the retention
-      # boundary so it cannot grow unbounded. Threat model (stated
-      # honestly): this binds an attacker with DATABASE-only write access;
-      # anyone who can write the volume can truncate the anchor too.
+      # Keep the journal independent of the database so verification can detect tail truncation.
+      # Restrict access to both stores. The application compacts the journal during retention sweeps.
       - auditjournal:/var/lib/mindpattern/audit
     secrets:
       - token_secret
@@ -65,9 +41,8 @@ services:
       MINDPATTERN_ENV: production
       MINDPATTERN_DB_WORKLOAD: api
       POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
-      # Every credential is file-only. Do not add a plain-value companion:
-      # app.config deliberately gives VAR precedence over VAR_FILE, and a
-      # Compose environment value would be visible via `docker inspect`.
+      # Use file mounts for credentials. A plain environment value takes precedence and would
+      # be visible in the container configuration.
       MINDPATTERN_TOKEN_SECRET_FILE: /run/secrets/token_secret
       MINDPATTERN_AUTH_TOKEN_SECRET_FILE: /run/secrets/auth_token_secret
       MINDPATTERN_TOTP_WRAP_SECRET_FILE: /run/secrets/totp_wrap_secret
@@ -75,21 +50,13 @@ services:
       MINDPATTERN_DECOY_SECRET_FILE: /run/secrets/decoy_secret
       MINDPATTERN_AUDIT_MAC_SECRET_FILE: /run/secrets/audit_mac_secret
       MINDPATTERN_AUDIT_MAC_PREVIOUS_SECRETS_FILE: /run/secrets/audit_mac_previous_secrets
-      # Non-secret identifier persisted on every audit row. Increment it
-      # whenever audit_mac_secret changes; never reuse a version.
+      # Persist the key version on each audit row. Assign a new, unique version on every key
+      # rotation.
       MINDPATTERN_AUDIT_MAC_KEY_VERSION: ${MINDPATTERN_AUDIT_MAC_KEY_VERSION:-1}
       MINDPATTERN_SCRYPT_N: ${MINDPATTERN_SCRYPT_N:-131072}
       MINDPATTERN_SCRYPT_LEGACY_N: ${MINDPATTERN_SCRYPT_LEGACY_N:-}
       MINDPATTERN_SCRYPT_PREVIOUS_NS: ${MINDPATTERN_SCRYPT_PREVIOUS_NS:-}
-      # Independent audit 2026-09-27: the metrics bearer token was the
-      # last secret still delivered as a plain env var (docker-inspect
-      # readable). It now rides the same file-mount chain as everything
-      # else; MINDPATTERN_METRICS_TOKEN env stays supported for dev.
       MINDPATTERN_METRICS_TOKEN_FILE: /run/secrets/metrics_token
-      # The audit journal path on the named volume below (2026-09-28 audit
-      # H-2 — the anchor existed but was never wired, so production ran
-      # without tail-truncation detection). The app user owns the mount
-      # via the Dockerfile's directory ownership.
       MINDPATTERN_AUDIT_JOURNAL: /var/lib/mindpattern/audit/journal.log
       MINDPATTERN_UNLOCK_DAYS: "30"
       # Safe forwarding is opt-in: the app accepts X-Forwarded-For only when
@@ -98,32 +65,15 @@ services:
       MINDPATTERN_TRUST_PROXY_HEADERS: ${MINDPATTERN_TRUST_PROXY_HEADERS:-0}
       MINDPATTERN_TRUSTED_PROXY_IPS: ${MINDPATTERN_TRUSTED_PROXY_IPS:-}
     ports:
-      # Loopback-only by default: the API speaks plaintext HTTP and must sit
-      # behind a TLS-terminating reverse proxy before it is reachable from
-      # a network. Change to "8000:8000" only for trusted local device testing.
+      # Terminate HTTPS at the reverse proxy before exposing this loopback listener.
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
-    # Resource limits (2026-09-17): recomputes transiently hold the
-    # analysis corpus (bounded by the blob budget, but the ceiling still
-    # matters on shared hosts) and scrypt login bursts are 128 MiB each.
-    # The ceiling is generous headroom over the measured working set; an
-    # OOM-kill here is a DoS against every account on the instance.
-    # 2026-09-26 audit M-I3: a memory-only ceiling leaves CPU and process
-    # count unbounded — a fork-leaking dependency or a CPU-bound tight
-    # loop starves the host the same way. cpus matches the two-worker
-    # reality (one analyze slot + one serving loop with headroom);
-    # pids_limit 256 is far above uvicorn's real usage and contains any
-    # fork bomb inside the container's cgroup. Single top-level form only
-    # (mem_limit/cpus/pids_limit — the enforced-by-compose keys); the
-    # duplicate deploy.resources blocks were removed 2026-09-26 to keep
-    # exactly one source of truth per limit.
+    # Allow headroom for bounded analysis jobs and concurrent scrypt requests.
     mem_limit: 1500M
     cpus: 2.0
     pids_limit: 256
     healthcheck:
-      # Same readiness probe as the Dockerfile HEALTHCHECK.  /healthz proves
-      # only that Python is alive; /readyz also proves DB connectivity and
-      # that Alembic reached the required schema head.
+      # Readiness includes database connectivity and the required migration head.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=4)"]
       interval: 30s
       timeout: 5s
@@ -194,13 +144,7 @@ services:
     # digest. The backup worker shares its PostgreSQL base.
     image: ${MINDPATTERN_DB_IMAGE:?set MINDPATTERN_DB_IMAGE to the PostgreSQL @sha256 reference from the release env asset}
 
-    # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
-    # logs on a busy API can fill the host disk).
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *bounded_logging
     secrets:
       - postgres_password
     environment:
@@ -209,17 +153,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-mindpattern}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
-    # Hardening (2026-09-19 audit, L-85) with one documented carve-out
-    # (2026-09-26 infra audit, I-3): the official entrypoint's
-    # docker_setup_env → pg_setup_hba_conf path chown's PGDATA and then
-    # `exec su-exec postgres` — both need a minimal capability set to run as
-    # root before dropping privileges (docker-library/postgres#649).
-    # cap_drop ALL with NO cap_add crash-loops the container (EPERM), so
-    # the five POSIX file-ownership/identity capabilities are explicitly
-    # re-added — the minimal set the pinned entrypoint exercises; nothing
-    # beyond it (no NET_ADMIN, no SYS_*). The root filesystem stays
-    # read-only; the data directory lives on the pgdata volume, /tmp and
-    # the socket dir get tmpfs.
+    # PostgreSQL starts as root to set volume ownership, then drops to the postgres user.
+    # Keep the capabilities below for initialization; PGDATA and the socket directory must be writable.
     cap_drop:
       - ALL
     cap_add:
@@ -237,11 +172,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
-    # 2026-09-26 audit M-I3: db gets the same CPU ceiling as the api (its
-    # workload is the api's, amplified by recompute bursts) but a HIGHER
-    # pids ceiling — every client connection is a backend process, so
-    # 512 keeps real headroom above peak connections while still
-    # containing a runaway. Single top-level form (see api's note).
+    # PostgreSQL needs room for one backend process per client connection.
     mem_limit: 1G
     cpus: 2.0
     pids_limit: 512
@@ -253,73 +184,26 @@ services:
       retries: 10
 
   backup:
-    # OPTIONAL — starts only when explicitly requested:
-    #   docker compose --profile backups up -d backup
-    # A plain `docker compose up` never starts this service.
-    #
-    # What this gives you: one ENCRYPTED `pg_dump --format=custom` per day
-    # into the pgbackups named volume. Files older than
-    # BACKUP_RETENTION_DAYS (default 35) are pruned before every attempt,
-    # including retries after a failed dump.
-    #
-    # ENCRYPTION (2026-09-16 remediation, finding G1): dumps are piped
-    # through `openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000` with a
-    # key from the mounted BACKUP_KEY secret file (REQUIRED — the service
-    # refuses to start without it, so a plaintext dump can never happen by
-    # accident). `-iter` is explicit (2026-09-19 hardening) because
-    # openssl's -pbkdf2 default is only 10k iterations; 600k matches OWASP's
-    # PBKDF2-SHA-256 floor, and every decrypt side (restore example below,
-    # rehearse_restore.sh, CI) must pass the SAME count or decryption
-    # fails. The dump still contains usernames/dates/ciphertext sizes, but
-    # a stolen volume/file is now ciphertext at rest. Authenticate BEFORE
-    # restoring; the sibling .hmac must be present and valid. Run in a
-    # pipefail shell, targeting an explicitly selected restore database:
-    #   BACKUP_KEY_FILE=deploy/secrets/backup_key \
-    #     python3 backup/backup_mac.py decrypt mindpattern-<stamp>.dump.enc \
-    #     | pg_restore --clean --if-exists --dbname "$RESTORE_DB_URL"
-    # The helper verifies and snapshots ciphertext before emitting plaintext.
-    # See backup/README.md and backend/scripts/rehearse_restore.sh for a
-    # disposable full restoration drill; never substitute bare openssl -d.
-    #
-    # RETENTION IS PART OF THE DELETION PROMISE. `DELETE /api/account`
-    # removes a user from the live database only; every dump taken before
-    # the deletion still contains that user's rows until it expires. Set
-    # BACKUP_RETENTION_DAYS to the expiry you actually promise users, and
-    # keep it short — the default 35 days is a starting point, not a
-    # recommendation. Never commit the volume contents; rehearse restores.
+    # Enable with the backups profile to write an authenticated encrypted archive daily.
+    # Configure the archive retention window separately from live account deletion.
+    # See backup/README.md for verification and quarantined recovery.
     profiles: ["backups"]
-    # This is the separately attested backup-worker image, supplied by the
-    # release env asset as an immutable @sha256 reference.  Do not add a
-    # source `build` stanza here: a production backup must use the same
-    # reviewed artifact whose SBOM/provenance was published with the API.
     image: ${MINDPATTERN_BACKUP_IMAGE:?set MINDPATTERN_BACKUP_IMAGE to the backup @sha256 reference from the release env asset}
     group_add:
       - "46002" # backup key
 
-    # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
-    # logs on a busy API can fill the host disk).
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *bounded_logging
     secrets:
       - backup_key
       - postgres_backup_password
     environment:
       POSTGRES_USER: mindpattern_backup
-      # pg_dump reads the database password from a pgpass line the
-      # entrypoint builds on the tmpfs from the mounted secret (see the
-      # entrypoint) — no database credential in this container's
-      # environment.
+      # The worker builds a private pgpass file in tmpfs from the mounted backup password.
       PGPASSFILE: /tmp/pgpass
       POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
-      # Days to keep dumps. Must match your stated backup-expiry policy —
-      # see the retention note above.
+      # Match this window to the retention disclosed to users.
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-35}
-      # File-only delivery keeps the dump key out of `docker inspect`.
-      # The helper still accepts BACKUP_KEY for explicitly managed custom
-      # environments, but this production contract never sets it.
+      # The backup helper reads its cryptographic key from the mounted file.
       BACKUP_KEY_FILE: /run/secrets/backup_key
     volumes:
       - pgbackups:/backups
@@ -329,26 +213,12 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
-    # 2026-09-26 audit follow-up (B1): the M-I3 container-limit pass
-    # missed this service — a stuck dump|encrypt loop is exactly the
-    # CPU-saturating class those limits exist to contain on the shared
-    # host, and this worker had NO memory limit either. pg_dump is bursty:
-    # 1 CPU / 512 MiB is generous for a daily dump while the co-located
-    # DB keeps its headroom. (The dev overlay inherits these via merge.)
+    # Leave CPU and memory capacity for the database while an archive is being written.
     mem_limit: 512M
     cpus: 1.0
     pids_limit: 64
-    # No image CMD override trickery: a plain POSIX loop. `$$` escapes keep
-    # compose from interpolating the loop's own variables. The dump runs
-    # BEFORE the first sleep so `up -d backup` proves itself immediately;
-    # a failed dump leaves no partial file (writes go to a .tmp and are
-    # renamed only after encryption AND a keyed integrity tag succeed, so the
-    # loop keeps the previous day's file on any failure).  AES-CBC alone is
-    # confidential but malleable; the sidecar HMAC makes tampering detectable
-    # before a restore attempts to decrypt the dump.
-    # Hardened like its siblings (2026-09-19 audit, L-85): no capabilities,
-    # no privilege escalation, read-only rootfs — dumps land on the
-    # pgbackups volume, scratch space in tmpfs.
+    # Start the backup immediately and publish its ciphertext only after generating the HMAC.
+    # Keep temporary files on writable mounts.
     cap_drop:
       - ALL
     security_opt:
@@ -360,29 +230,19 @@ services:
       - sh
       - -c
       - |
-        # A successful encryptor can otherwise mask a failed pg_dump in a
-        # shell pipeline (it would faithfully encrypt an empty/truncated
-        # stream).  BusyBox ash in the pinned Alpine image supports pipefail;
-        # make that guarantee explicit before treating a dump as valid.
+        # Propagate pg_dump errors so an encrypted partial stream cannot be published as a
+        # successful backup.
         set -eu
         set -o pipefail
-        # `openssl enc -out` creates the ciphertext temporary file itself;
-        # the final artifact inherits that mode through mv.  Docker's normal
-        # process umask may be 022, so make every dump artifact owner-only
-        # rather than relying on volume mount isolation alone. The HMAC
-        # sidecar also explicitly opens mode 0600 in backup_mac.py.
+        # Create ciphertext and sidecars with owner-only permissions before moving them into
+        # place.
         umask 077
         command -v openssl >/dev/null 2>&1 && command -v mindpattern-backup-mac >/dev/null 2>&1 || {
           echo "backup image is missing its required crypto utilities" >&2
           exit 1
         }
-        # The helper resolves env/file secrets identically for encryption,
-        # authentication and restore, and passes the key through an fd.
-        # Database credential: build the pgpass line from the mounted
-        # postgres_backup_password secret (raw password -> db:5432:db:user:pass)
-        # on the tmpfs, mode 600 — pg_dump then authenticates without the
-        # password ever living in this container's environment. The env
-        # fallback (PGPASSWORD via the dev overlay) stays for local builds.
+        # Build a private pgpass file from the mounted backup password so pg_dump can
+        # authenticate without exposing the credential in its environment.
         if [ -s /run/secrets/postgres_backup_password ]; then
           pgpass_file="$$PGPASSFILE"
           printf 'db:5432:%s:%s:%s\n' "$$POSTGRES_DB" "$$POSTGRES_USER" \
@@ -400,10 +260,8 @@ services:
           exit 1
         fi
         cleanup_backup_artifacts() {
-          # Retention is a deletion promise, not a success-path nicety. Run
-          # it before EVERY attempt so an outage cannot indefinitely retain
-          # expired account data; a cleanup error stops/restarts the worker
-          # loudly instead of silently violating the policy.
+          # Apply retention before each attempt so failed backups cannot extend the lifetime of
+          # old archives.
           mindpattern-backup-mac prune /backups "$$BACKUP_RETENTION_DAYS"
           find /backups -name 'mindpattern-*.dump.enc.tmp' -delete
           find /backups -name 'mindpattern-*.dump.enc.hmac.tmp' -delete
@@ -437,9 +295,8 @@ services:
           if recovery_allows_backup && \
               pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc --exclude-schema=mindpattern_recovery \
               | BACKUP_SNAPSHOT_STARTED="$$snapshot_started" mindpattern-backup-mac encrypt "$$tmp" "$$mac_tmp"; then
-            # Sidecar first, ciphertext last: a visible final .dump.enc is
-            # therefore never left without its integrity tag if the process
-            # is killed between publication steps. An orphan tag is harmless.
+            # Publish the sidecar first so every visible final archive already has its
+            # integrity tag.
             mv "$$mac_tmp" "$$mac"
             mv "$$tmp" "$$out"
             echo "backup: wrote $$out (encrypted + authenticated)"
@@ -447,9 +304,7 @@ services:
             echo "backup: pg_dump/encrypt/authenticate failed at $$stamp; keeping previous dumps" >&2
             find /backups -name "mindpattern-$$stamp.dump.enc.tmp" -delete
             find /backups -name "mindpattern-$$stamp.dump.enc.hmac.tmp" -delete
-            # A transient database/DNS/disk failure must not create a 24-hour
-            # recovery-point gap. Retry with a bounded delay while preserving
-            # previously published authenticated backups.
+            # Retry transient failures sooner than the next scheduled daily backup.
             sleep_seconds=300
           fi
           sleep "$$sleep_seconds"
@@ -457,20 +312,12 @@ services:
 
 volumes:
   pgdata:
-  # Only created when the backups profile is active. Contents are sensitive
-  # (see the backup service comments) and must never enter version control.
   pgbackups:
-  # The api's audit-journal tail anchor (2026-09-28 audit H-2): append-only
-  # lines mirroring committed access-log rows, outside the database. Compact
-  # only via the app's daily sweep (retention-aligned); it is tamper
-  # EVIDENCE, not authoritative state.
+  # The independent journal retains audit evidence outside PostgreSQL.
   auditjournal:
 
-# File-mounted secrets: generate each independent value and prepare host
-# modes and groups with deploy/prepare-secret-permissions.sh. Production Compose
-# requires every split secret so a new deployment cannot silently couple
-# authentication, TOTP wrapping, pairing, decoys, and audit integrity to the
-# root token.
+# Generate the credentials as described in deploy/README.md, then set their
+# ownership and permissions with deploy/prepare-secret-permissions.sh.
 secrets:
   token_secret:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/token_secret
@@ -498,10 +345,6 @@ secrets:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_recovery_password
   backup_key:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/backup_key
-  # Independent audit 2026-09-27: the api's metrics bearer token. The
-  # monitoring stack reads its COPY of the same value from
-  # deploy/monitoring/token (prometheus bearer_token_file) — generate ONE
-  # value into both files (the CI jobs assert this for their own
-  # generated set).
+  # Prometheus reads a separate copy of this token from deploy/monitoring/token.
   metrics_token:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/metrics_token

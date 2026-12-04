@@ -175,19 +175,10 @@ async def _authenticate_user(
         payload = tokens.verify_token(token, request.app.state.settings.auth_token_secret)
     except tokens.TokenError:
         raise failure from None
-    # ksv (2026-09-26 purpose-split secrets): the signing-secret scheme the
-    # token was minted under must equal the live one. A token issued under
-    # scheme 1 is dead the moment an operator sets MINDPATTERN_AUTH_TOKEN_SECRET
-    # — even when its bytes equal the legacy secret, the rotation is
-    # EXPLICIT. Tokens without a ksv claim are legacy and count as scheme 1.
+    # Compare the signing-key scheme with the active configuration.
     if payload.get("ksv", 1) != request.app.state.settings.auth_secret_version:
         raise failure
-    # Single-token revocation (2026-09-26): a logout records the token's
-    # jti until its own exp. Legacy jti-less tokens cannot be individually
-    # revoked — they remain covered by the account-wide epoch below.
-    # Independent audit 2026-09-27: the check is the durable-backed one —
-    # the in-memory map is the fast path, boot hydration keeps it warm, and
-    # a point query answers only once the cap has evicted entries.
+    # A token can be individually revoked before its natural expiry.
     jti = payload.get("jti")
     if isinstance(jti, str) and await request.app.state.token_revocations.is_revoked_checked(
         session, jti
@@ -228,13 +219,7 @@ async def _authenticate_user(
                     code="account_deleted",
                 )
         raise failure
-    # 2026-10-01 audit L5: the token's purpose claim ("patient"/"therapist")
-    # must match the live DB role when present. Nothing branches on it today
-    # (every route re-checks user.role), but the claim exists "so future
-    # surfaces can skip the DB round-trip" — enforcing it here closes that
-    # future gap and kills forged-purpose tokens immediately. An ABSENT
-    # claim is pre-2026-09-26 legacy (see tokens.verify_token) and stays
-    # accepted; those tokens expire naturally within the 30-day TTL cap.
+    # Check that the token was issued for the account role being authenticated.
     claimed_purpose = payload.get("purpose")
     if claimed_purpose is not None:
         expected_purpose = (
@@ -250,11 +235,8 @@ async def _authenticate_user(
     )
     if token_epoch not in valid_epochs:
         raise failure
-    # Expose the authenticated jti for in-fence re-checks (the processing-
-    # session mint re-verifies revocation inside the lifecycle fence, the
-    # same M-2 staleness rule it applies to the epoch). Real requests
-    # always carry Starlette state; direct-call test doubles may not —
-    # skip the stash rather than fail an otherwise-authenticated call.
+    # Preserve the authenticated token identity for operations that recheck authorization
+    # after waiting on a lock.
     request_state = getattr(request, "state", None)
     if request_state is not None:
         request_state.mindpattern_token_jti = jti if isinstance(jti, str) else None

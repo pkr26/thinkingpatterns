@@ -53,5 +53,5 @@ def test_migration_runner_disposes_engine_on_every_exit(tmp_path, fail_migration
         ]
         assert remaining == [], f"migration exit retained worker threads: {remaining}"
     finally:
-        # Keep the regression itself from leaking the engine when run against old code.
+        # Always release database threads, including when an assertion fails.
         asyncio.run(engine.dispose())

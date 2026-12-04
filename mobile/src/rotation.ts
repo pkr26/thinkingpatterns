@@ -73,15 +73,7 @@ class RotationScope {
   }
 }
 
-/** 16 random bytes — the KDF salt size shared with registration.
- *  2026-09-26 audit H-2: the entropy now comes from the app's CSPRNG seam
- *  (engine.randomBytes — quick-crypto's native JSI RNG on device,
- *  node:crypto in tests; the same seam entryId.ts already uses). The old
- *  implementation called globalThis.crypto.getRandomValues, which React
- *  Native does not provide (RN 0.87 ships no Web Crypto global and
- *  react-native-get-random-values is not a dependency) — the call sat
- *  outside the typed-outcome try block, so password rotation crashed on
- *  device with a raw TypeError instead of returning a typed failure. */
+/** Generate a registration-sized KDF salt with the native cryptographic random source. */
 function freshSalt(): Buffer {
   return Buffer.from(engine.randomBytes(16));
 }
@@ -91,10 +83,11 @@ export type RotationStage = "verify" | "rekey" | "rewrap" | "credential" | "relo
 export type RotationOutcome =
   | {
       ok: true;
-      /** Which server flow ran (2026-09-26): "v2" = the O(1) envelope
-       *  re-wrap — the data key (and therefore the corpus, the grants and
-       *  the biometric wrap) is UNCHANGED; "v1" = the resumable rekey
-       *  ladder re-encrypted everything under a new data key. */
+      /**
+       * Which server flow ran: "v2" = the O(1) envelope re-wrap — the data key (and therefore the
+       * corpus, the grants and the biometric wrap) is UNCHANGED; "v1" = the resumable rekey ladder
+       * re-encrypted everything under a new data key.
+       */
       scheme: "v1" | "v2";
       /** Exact scope owned at completion; callbacks must reject later replacement. */
       sessionScope?: number;
@@ -115,14 +108,14 @@ function localErrorDetail(error: unknown): string | undefined {
   return error instanceof ApiError ? undefined : error instanceof Error ? error.message : undefined;
 }
 
-/** B-1 (2026-09-26 audit follow-up): the pending rotation salt, persisted
- * locally BEFORE the rekey attempt and cleared only on full completion.
- * The ladder above can only verify when the retry derives the SAME keys
- * as the attempt that rekeyed the corpus — a fresh random salt per
- * attempt (the previous behavior) made the rekey_key_mismatch resume
- * path unreachable in production. The salt is public material (the
- * server stores it in the clear after rotation); it is inert without
- * the password. Keyed by user so a shared device never crosses accounts. */
+/**
+ * The pending rotation salt, persisted locally BEFORE the rekey attempt and cleared only on full
+ * completion. The ladder above can only verify when the retry derives the SAME keys as the attempt
+ * that rekeyed the corpus — a fresh random salt per attempt (the previous behavior) made the
+ * rekey_key_mismatch resume path unreachable in production. The salt is public material (the server
+ * stores it in the clear after rotation); it is inert without the password. Keyed by user so a
+ * shared device never crosses accounts.
+ */
 const pendingSaltKey = accountStorageKey.pendingRotationSalt;
 
 async function loadPendingSalt(userId: string): Promise<Buffer | null> {
@@ -153,13 +146,11 @@ async function clearPendingSalt(userId: string): Promise<void> {
 }
 
 /**
- * v2 password change (2026-09-26): unwrap with the OLD password, re-wrap
- * the SAME random data key under a FRESH salt, upload one payload. No
- * rekey, no consent re-wraps, no vault lock — the data key never changes,
- * so every ciphertext, processing session, therapist grant and biometric
- * wrap keeps opening. The server swaps salt + verifier + envelope in ONE
- * transaction and bumps the epoch, so this device re-logs-in immediately
- * and re-adopts the new auth key into the still-valid session.
+ * V2 password change: unwrap with the OLD password, re-wrap the SAME random data key under a FRESH
+ * salt, upload one payload. No rekey, no consent re-wraps, no vault lock — the data key never
+ * changes, so every ciphertext, processing session, therapist grant and biometric wrap keeps
+ * opening. The server swaps salt + verifier + envelope in ONE transaction and bumps the epoch, so
+ * this device re-logs-in immediately and re-adopts the new auth key into the still-valid session.
  */
 async function rotatePasswordV2(input: {
   username: string;
@@ -193,7 +184,7 @@ async function rotatePasswordV2(input: {
   let oldMaster: Buffer | null = null;
   let newKeys: Awaited<ReturnType<typeof deriveKeysAsync>> | null = null;
   try {
-    // --- v2.1. open the envelope with the OLD password ---------------------
+    // v2.1. open the envelope with the OLD password
     scope.assert(); oldMaster = await deriveMasterKeyAsync(oldPassword, salt, params.iterations); scope.assert();
     const oldKek = envelopeKek(oldMaster, salt);
     try {
@@ -210,15 +201,13 @@ async function rotatePasswordV2(input: {
     zeroize(oldMaster);
     oldMaster = null;
 
-    // --- v2.2. re-wrap the SAME key under the NEW salt ---------------------
-    // The re-wrap KEEPS the account's current kdf_params (validated above):
-    // the server retains the stored params blob when new_kdf_params is
-    // absent, so wrapping under anything else would desynchronize the blob
-    // from the AAD and brick the next unlock. A params change is a separate
-    // future action, deliberately not smuggled into a password change.
-    // Authentication keeps the shipped 600k derivation used by fresh login.
-    // The envelope KEK separately uses its declared cost, preserving both
-    // a non-default wrap profile and a usable password after this change.
+    // v2.2. re-wrap the SAME key under the NEW salt The re-wrap KEEPS the account's current
+    // kdf_params (validated above): the server retains the stored params blob when new_kdf_params
+    // is absent, so wrapping under anything else would desynchronize the blob from the AAD and
+    // brick the next unlock. A params change is a separate future action, deliberately not smuggled
+    // into a password change. Authentication keeps the shipped 600k derivation used by fresh login.
+    // The envelope KEK separately uses its declared cost, preserving both a non-default wrap
+    // profile and a usable password after this change.
     const newSalt = freshSalt();
     scope.assert(); newKeys = await deriveKeysAsync(newPassword, newSalt); scope.assert();
     let wrappingMaster: Buffer | null = null;
@@ -236,15 +225,8 @@ async function rotatePasswordV2(input: {
       zeroize(wrappingMaster);
     }
 
-    // --- v2.3. possession probe + one transaction: credential + envelope ---
-    // M-1 client side (2026-09-28 wire change): the PUT now demands POSSESSION
-    // of the current data key on EVERY call — the verifier proves the old
-    // password, but only a live owner-bound processing session opened with
-    // the UNWRAPPED data key proves this device holds the key whose envelope
-    // it is about to replace (the same probe the v1→v2 migration path ships;
-    // single-use, consumed by the swap). Nothing below ever falls back to a
-    // tokenless call: a refusal means the server did not accept the swap,
-    // and both sides are still untouched.
+    // Authorize the credential and envelope update with a processing session opened using the
+    // current data key.
     let processingToken: string;
     try {
       processingToken = String(
@@ -315,7 +297,7 @@ async function rotatePasswordV2(input: {
       };
     }
 
-    // --- v2.4. re-login (the epoch bump killed every bearer) ----------------
+    // v2.4. re-login (the epoch bump killed every bearer)
     try {
       const session = await scope.run(() => api.login(username, newKeys!.authKey.toString("base64")));
       await scope.adoptSession(session, username);
@@ -343,11 +325,10 @@ async function rotatePasswordV2(input: {
       wrappedB64,
     }));
 
-    // --- v2.5. keep the session: same data key, new auth key ----------------
-    // The vault's data key is STILL CORRECT (that is the point of v2), so
-    // unlike the v1 flow there is nothing to lock or re-derive. Only the
-    // auth-key slot moves: adopt a COPY so the finally-block's zeroize of
-    // the derivation cannot touch the live session key.
+    // v2.5. keep the session: same data key, new auth key The vault's data key is STILL CORRECT
+    // (that is the point of v2), so unlike the v1 flow there is nothing to lock or re-derive. Only
+    // the auth-key slot moves: adopt a COPY so the finally-block's zeroize of the derivation cannot
+    // touch the live session key.
     try {
       scope.adoptAuthKey(newKeys.authKey);
     } catch {
@@ -365,9 +346,8 @@ async function rotatePasswordV2(input: {
       rewrapFailures: [],
     };
   } catch (err) {
-    // H-2 discipline: a LOCAL failure (derivation, the CSPRNG seam, an
-    // unexpected internal error) must be a typed outcome, never an
-    // escaped throw.
+    // A LOCAL failure (derivation, the CSPRNG seam, an unexpected internal error) must be a typed
+    // outcome, never an escaped throw.
     if (!scope.current()) return { ok: false, stage: "verify", reason: "server", detail: undefined };
     return {
       ok: false,
@@ -395,7 +375,7 @@ async function rotatePasswordOwned(input: {
   const { username, userId, oldPassword, newPassword } = input;
   const scope = new RotationScope(userId);
 
-  // --- 1. old-password proof (the same reauth discipline as delete/grant) --
+  // 1. old-password proof (the same reauth discipline as delete/grant) --
   const checkpointOldSalt = await scope.run(() => pendingLocalRekeyOldSalt(userId));
   const reauth = await scope.proof(() => verifyPasswordForVault(oldPassword, checkpointOldSalt ? { saltB64: checkpointOldSalt } : undefined));
   if (!reauth.ok) {
@@ -407,12 +387,10 @@ async function rotatePasswordOwned(input: {
   }
   const oldVerifierB64 = reauth.verifierB64;
 
-  // --- 1b. key-scheme routing (2026-09-26) ---------------------------------
-  // v2 accounts take the O(1) local re-wrap (rotatePasswordV2); v1 accounts
-  // keep the resumable rekey ladder below. A 404 = a pre-envelope server:
-  // no v2 account can exist there, so v1 semantics hold. An unreachable
-  // server is the flow's established typed offline outcome; a server that
-  // ANSWERS with an envelope this app cannot derive (argon2id etc.) is an
+  // 1b. key-scheme routing v2 accounts take the O(1) local re-wrap (rotatePasswordV2); v1 accounts
+  // keep the resumable rekey ladder below. A 404 = a pre-envelope server: no v2 account can exist
+  // there, so v1 semantics hold. An unreachable server is the flow's established typed offline
+  // outcome; a server that ANSWERS with an envelope this app cannot derive (argon2id etc.) is an
   // honest "update the app" — never "check your connection".
   const resumingV1 = await scope.run(() => pendingLocalRekey(userId));
   const envelopeFetch = resumingV1 ? { status: "legacy" as const } : await scope.run(() => fetchEnvelope());
@@ -439,7 +417,7 @@ async function rotatePasswordOwned(input: {
     });
   }
 
-  // --- 2. derive the new generation under a fresh random salt ---------------
+  // 2. derive the new generation under a fresh random salt
   let saltB64: string | null = checkpointOldSalt ?? await scope.run(() => api.getCachedSalt(username));
   if (!saltB64) {
     try {
@@ -452,12 +430,11 @@ async function rotatePasswordOwned(input: {
   }
   if (!saltB64) return { ok: false, stage: "verify", reason: "offline" };
 
-  // 2026-09-26 audit H-2: the key derivations (and the fresh-salt draw they
-  // bracket) moved INSIDE the try block. freshSalt() used to run before it,
-  // so the on-device TypeError from the missing Web Crypto global escaped
-  // rotatePassword entirely as an unhandled rejection; now every derivation
-  // failure becomes a typed outcome (the "offline" bucket is the flow's
-  // established local-failure reason — see the stage-3 classifier below).
+  // The key derivations (and the fresh-salt draw they bracket) moved INSIDE the try block.
+  // freshSalt() used to run before it, so the on-device TypeError from the missing Web Crypto
+  // global escaped rotatePassword entirely as an unhandled rejection; now every derivation failure
+  // becomes a typed outcome (the "offline" bucket is the flow's established local-failure reason —
+  // see the stage-3 classifier below).
   let oldKeys: Awaited<ReturnType<typeof deriveKeysAsync>> | null = null;
   let newKeys: Awaited<ReturnType<typeof deriveKeysAsync>> | null = null;
   let newSaltB64 = "";
@@ -465,24 +442,17 @@ async function rotatePasswordOwned(input: {
 
   try {
     scope.assert(); oldKeys = await deriveKeysAsync(oldPassword, Buffer.from(saltB64!, "base64")); scope.assert();
-    // B-1: reuse the PENDING salt from an attempt that died at/after its
-    // rekey, so this retry derives the same keys that already encrypted
-    // the corpus — that is what makes the mismatch ladder above
-    // reachable. Only a first attempt (or one that died before its rekey
-    // could move anything) draws fresh entropy.
+    // Reuse the PENDING salt from an attempt that died at/after its rekey, so this retry derives
+    // the same keys that already encrypted the corpus — that is what makes the mismatch ladder
+    // above reachable. Only a first attempt (or one that died before its rekey could move anything)
+    // draws fresh entropy.
     const newSalt = (await scope.run(() => loadPendingSalt(userId))) ?? freshSalt();
     await scope.localCommit(() => storePendingSalt(userId, newSalt));
     scope.assert(); newKeys = await deriveKeysAsync(newPassword, newSalt); scope.assert();
     newSaltB64 = newSalt.toString("base64");
     newVerifierB64 = newKeys.authKey.toString("base64");
-    // --- 2b. drain the offline queue BEFORE any server-side step ----------
-    // independent audit 2026-09-27 (P2, parity with the web fix): the queue's
-    // blobs are sealed under the OLD data key and were never part of the
-    // rekey ladder's server-side rewrap family — after the rekey they would
-    // upload and become permanently undecryptable. Best-effort drain FIRST
-    // (the user is necessarily online to rotate); anything that cannot leave
-    // right now ABORTS before any server-side step, honestly — a rotation
-    // that orphaned queued entries is the worse outcome by far.
+    // Drain queued entries before changing the server-side key. They are sealed with the old key
+    // and cannot be uploaded as current ciphertext afterward.
     const remainingQueued = await scope.run(() => drainPendingQueueForRotation(userId).catch(() => -1));
     if (remainingQueued !== 0) {
       return { ok: false, stage: "verify", reason: "queue-blocked" };
@@ -567,35 +537,22 @@ async function rotatePasswordOwned(input: {
     const rewrapped = Number.isSafeInteger(result.consents_rewrapped) && result.consents_rewrapped >= 0 && result.consents_rewrapped <= body.consent_wraps.length
       ? result.consents_rewrapped : body.consent_wraps.length;
 
-    // B-2(audit follow-up, post-relogin hole): cacheSalt is a local CACHE
-    // of public material — best-effort only. It used to sit un-caught
-    // between the successful re-login and the vault lock: a throw there
-    // returned a typed "verify/offline" failure while the server had
-    // ALREADY rekeyed the blobs and retired the old credential, leaving
-    // the vault unlocked on the dead OLD data key — the exact F-4
-    // data-loss shape this flow's later stages each guard against.
+    // A salt-cache write is best effort. Its failure cannot interrupt vault cleanup after the
+    // server has already rotated the keys.
     await scope.bestEffort(() => api.cacheSalt(username, newSaltB64));
     // Full completion: the pending rotation salt has done its job.
     await scope.localCommit(() => clearPendingSalt(userId));
 
-    // Version numbers and v2 bindings survive the data-key change. Keep
-    // process observations too: a prior native persistence failure can
-    // leave a stricter rollback floor here than in the encrypted journal.
-    // Audit fix 7 (2026-09-21): the rotation must SELF-COMPLETE. Locking the
-    // vault and dropping the biometric wrap happen HERE, inside the flow —
-    // they used to hang off the success alert's OK button, which Android
-    // can dismiss without firing; in that window the vault kept the OLD
-    // data key and new entries were encrypted under it, permanently
-    // undecryptable. Best-effort wrap removal: the rotation itself already
-    // succeeded server-side.
+    // Preserve the latest version observations when rotating the key. Lock the vault and retire its
+    // old biometric wrap before returning, even if the confirmation alert is dismissed.
     scope.lock();
     await scope.bestEffort(() => scope.localCommit(() => disableBiometricUnlock(userId)));
 
     return { ok: true, scheme: "v1", sessionScope: scope.completionScope(), counts, rewrapped, rewrapFailures, recoveryInvalidated };
   } catch (err) {
-    // H-2: a LOCAL failure before/outside the staged server flow (key
-    // derivation, the CSPRNG seam, unexpected internal errors) must be a
-    // typed outcome like every other failure — never an escaped throw.
+    // A LOCAL failure before/outside the staged server flow (key derivation, the CSPRNG seam,
+    // unexpected internal errors) must be a typed outcome like every other failure — never an
+    // escaped throw.
     if (!scope.current()) return { ok: false, stage: "verify", reason: "server", detail: undefined };
     return {
       ok: false,
@@ -604,9 +561,6 @@ async function rotatePasswordOwned(input: {
       detail: localErrorDetail(err),
     };
   } finally {
-    // Nothing is derived yet → nothing to wipe (the H-2 restructure moved
-    // derivation inside the try, so a mid-derivation failure reaches here
-    // with one or both sets still null).
     if (oldKeys) {
       if (scope.current()) {
         scope.lock();

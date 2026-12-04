@@ -1,9 +1,8 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * The MBC measures module (2026-09-19): PHQ-9 scoring/safety semantics,
- * the crypto envelope (patient-side encrypt → server → decrypt), and the
- * Measures screen flow (record, history render, item-9 support pointer,
- * offline honesty). Real envelope crypto throughout.
+ * The MBC measures module: PHQ-9 scoring/safety semantics, the crypto envelope (patient-side
+ * encrypt → server → decrypt), and the Measures screen flow (record, history render, item-9 support
+ * pointer, offline honesty). Real envelope crypto throughout.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -24,13 +23,8 @@ const { api, ApiError } = await import("../src/api/client");
 const { MeasuresScreen } = await import("../src/screens/MeasuresScreen");
 const { vault } = await import("../src/vault");
 const { buildAad, decrypt, encrypt } = await import("../src/crypto/envelope");
-const {
-  PHQ9_ITEMS,
-  phq9Score,
-  phq9Complete,
-  phq9Item9Endorsed,
-  phq9Payload,
-} = await import("../src/phq9");
+const { INSTRUMENTS, measureScore, measureComplete, safetyItemEndorsed, measurePayload } = await import("../src/measures");
+const phq9ItemCount = INSTRUMENTS.phq9.items;
 const { render, flush, textOf, pressLabel, firePress, pressAlertButton, touchableByLabel, act } = await import("./helpers/rtr");
 const { resetApi } = await import("./helpers/apiMock");
 const storage = (await import("./helpers/storageMock")).default;
@@ -76,34 +70,33 @@ async function pressOption(root: Awaited<ReturnType<typeof render>>, label: stri
 
 describe("PHQ-9 semantics", () => {
   it("scores the standard sum, clamped to the instrument range", () => {
-    expect(phq9Score(PHQ9_ITEMS.map(() => null))).toBe(0);
-    expect(phq9Score(PHQ9_ITEMS.map(() => 3))).toBe(27);
-    expect(phq9Score([1, 2, 3, 0, 1, 2, 0, 0, 1])).toBe(10);
+    expect(measureScore("phq9", Array(phq9ItemCount).fill(null))).toBe(0);
+    expect(measureScore("phq9", Array(phq9ItemCount).fill(3))).toBe(27);
+    expect(measureScore("phq9", [1, 2, 3, 0, 1, 2, 0, 0, 1])).toBe(10);
   });
   it("completion requires every item; item 9 endorsement is detected", () => {
-    const partial = PHQ9_ITEMS.map(() => 0) as Array<number | null>;
+    const partial = Array(phq9ItemCount).fill(0) as Array<number | null>;
     partial[8] = null;
-    expect(phq9Complete(partial)).toBe(false);
-    expect(phq9Complete(PHQ9_ITEMS.map(() => 0))).toBe(true);
-    expect(phq9Item9Endorsed(PHQ9_ITEMS.map(() => 0))).toBe(false);
-    expect(phq9Item9Endorsed([0, 0, 0, 0, 0, 0, 0, 0, 1])).toBe(true);
+    expect(measureComplete("phq9", partial)).toBe(false);
+    expect(measureComplete("phq9", Array(phq9ItemCount).fill(0))).toBe(true);
+    expect(safetyItemEndorsed("phq9", Array(phq9ItemCount).fill(0))).toBe(false);
+    expect(safetyItemEndorsed("phq9", [0, 0, 0, 0, 0, 0, 0, 0, 1])).toBe(true);
   });
   it("the payload contract matches the portal's parser", () => {
-    const payload = JSON.parse(phq9Payload([1, 1, 1, 1, 1, 1, 1, 1, 1], "2026-09-19"));
-    // 2026-09-27 clinical contract: the RAW item-9 response rides next to
-    // the score (an endorsed item 9 mandates follow-up regardless of the
-    // total), and the key ORDER is the wire contract.
+    const payload = JSON.parse(measurePayload("phq9", [1, 1, 1, 1, 1, 1, 1, 1, 1], "2026-09-19"));
+    // The RAW item-9 response rides next to the score (an endorsed item 9 mandates follow-up
+    // regardless of the total), and the key ORDER is the wire contract.
     expect(payload).toEqual({ v: 1, measure: "phq9", score: 9, item9: 1, completed_at: "2026-09-19" });
     expect(Object.keys(payload)).toEqual(["v", "measure", "score", "item9", "completed_at"]);
     // The item-9 field is the raw pick, clamped to the 0–3 scale, never
     // reinterpreted; a low total with an endorsed item 9 stays endorsive.
-    const split = JSON.parse(phq9Payload([0, 0, 0, 0, 0, 0, 0, 0, 2], "2026-09-27"));
+    const split = JSON.parse(measurePayload("phq9", [0, 0, 0, 0, 0, 0, 0, 0, 2], "2026-09-27"));
     expect(split).toEqual({ v: 1, measure: "phq9", score: 2, item9: 2, completed_at: "2026-09-27" });
-    const clamped = JSON.parse(phq9Payload([3, 3, 3, 3, 3, 3, 3, 3, 99], "2026-09-27"));
+    const clamped = JSON.parse(measurePayload("phq9", [3, 3, 3, 3, 3, 3, 3, 3, 99], "2026-09-27"));
     expect(clamped.item9).toBe(3);
     // An unanswered item 9 (the scorer's leniency path) omits the field —
     // payloads without item9 remain valid on every reader.
-    expect(JSON.parse(phq9Payload([0, 0, 0, 0, 0, 0, 0, 0, null], "2026-09-27"))).toEqual({
+    expect(JSON.parse(measurePayload("phq9", [0, 0, 0, 0, 0, 0, 0, 0, null], "2026-09-27"))).toEqual({
       v: 1, measure: "phq9", score: 0, completed_at: "2026-09-27",
     });
   });
@@ -112,7 +105,7 @@ describe("PHQ-9 semantics", () => {
 describe("MeasuresScreen", () => {
   it("does not send old-screen answers to a replacement account after a suspended first owner lookup", async () => {
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />); await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) await pressOption(root, `Question ${i + 1}: Not at all`);
+    for (let i = 0; i < phq9ItemCount; i++) await pressOption(root, `Question ${i + 1}: Not at all`);
     let release!: () => void;
     vi.mocked(api.getUserId).mockImplementationOnce(async () => { await new Promise<void>(resolve => { release = resolve; }); return "user-2"; });
     await firePress(root, "Record this check-in"); await flush(); expect(release).toBeTypeOf("function");
@@ -125,7 +118,7 @@ describe("MeasuresScreen", () => {
   it("retains answers without sending an old-key questionnaire after pending backup spans rotation", async () => {
     installLocalDataKey(USER, dataKey);
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />); await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) await pressOption(root, `Question ${i + 1}: Not at all`);
+    for (let i = 0; i < phq9ItemCount; i++) await pressOption(root, `Question ${i + 1}: Not at all`);
     const pending = await import("../src/pendingMeasure"); const original = pending.savePendingMeasure; let release!: () => void;
     const gate = vi.spyOn(pending, "savePendingMeasure").mockImplementationOnce(async (...args) => {
       await original(...args); await new Promise<void>(resolve => { release = resolve; });
@@ -145,9 +138,6 @@ describe("MeasuresScreen", () => {
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />);
     await flush();
     expect(textOf(root)).toContain("Your recorded scores");
-    // 2026-09-26 audit LOW: the history line maps instrument ids through the
-    // measures.select.* labels and formats dates locale-aware — no raw
-    // "phq9 2026-09-18: 9" implementation vocabulary.
     expect(textOf(root)).toContain("PHQ-9 (depression, 9 items) Friday, September 18, 2026: 9");
     expect(textOf(root)).toContain("September 11, 2026: 14");
     expect(textOf(root)).not.toContain("2026-09-18: 9");
@@ -172,7 +162,7 @@ describe("MeasuresScreen", () => {
     // Submit is disabled until every item has a pick.
     expect(touchableByLabel(root, "Record this check-in").props.disabled).toBe(true);
     // Answer all nine items: zeros except item 3 = 2.
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       const label = `Question ${i + 1}: ${i === 3 ? "More than half the days" : "Not at all"}`;
       await pressOption(root, label);
     }
@@ -196,7 +186,7 @@ describe("MeasuresScreen", () => {
     vi.mocked(api.createMeasure).mockRejectedValueOnce(new ApiError(0, "offline"));
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />);
     await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       const label = `Question ${i + 1}: ${i === 8 ? "Several days" : "Not at all"}`;
       await pressOption(root, label);
     }
@@ -232,7 +222,7 @@ describe("MeasuresScreen", () => {
     );
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />);
     await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       await pressOption(root, `Question ${i + 1}: Not at all`);
     }
     await pressLabel(root, "Record this check-in");
@@ -248,9 +238,8 @@ describe("MeasuresScreen", () => {
     expect(textOf(root)).toContain("needs a connection");
   });
 
-  // M-16 regression (2026-09-20): the whole screen — including the PHQ-9
-  // item and option labels, the most safety-adjacent string class — used
-  // to be hardcoded English; everything resolves through t() now.
+  // The whole screen — including the PHQ-9 item and option labels, the most safety-adjacent string
+  // class — used to be hardcoded English; everything resolves through t() now.
   it("renders the questionnaire in Spanish under the es locale (M-16)", async () => {
     const { __setLocaleForTests } = await import("../src/strings");
     runTestControl(__setLocaleForTests, "es");
@@ -273,7 +262,7 @@ describe("MeasuresScreen", () => {
       expect(text).not.toContain("Over the last 2 weeks");
       expect(text).not.toContain("Not at all");
       // The crisis dialog copy is Spanish too (safety class).
-      for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+      for (let i = 0; i < phq9ItemCount; i++) {
         await pressOption(root, `Pregunta ${i + 1}: ${i === 8 ? "Varios días" : "Para nada"}`);
       }
       await pressLabel(root, "Registrar este registro");
@@ -327,9 +316,8 @@ describe("MeasuresScreen", () => {
     expect(maxScoreForMeasure("phq2")).toBe(6);
     expect(maxScoreForMeasure("future-instrument")).toBeNull();
     expect(maxScoreForMeasure(42)).toBeNull();
-    // 2026-09-26 audit LOW: inherited property names must read as unknown —
-    // `"constructor" in INSTRUMENTS` used to return undefined (≠ null),
-    // defeating the caller's null gate and producing a NaN share.
+    // Inherited property names must read as unknown — `"constructor" in INSTRUMENTS` used to return
+    // undefined (≠ null), defeating the caller's null gate and producing a NaN share.
     expect(maxScoreForMeasure("constructor")).toBeNull();
     expect(maxScoreForMeasure("toString")).toBeNull();
     expect(maxScoreForMeasure("__proto__")).toBeNull();
@@ -349,11 +337,11 @@ describe("MeasuresScreen", () => {
     }
   });
 
-  it("phq9.ts owns structure only — display copy lives in the locale catalogs", async () => {
+  it("the PHQ-9 registry defines the structure and each catalog supplies the item labels", async () => {
     // The item list still has exactly nine entries and the scorer, gates
     // and payload contract are untouched by the i18n move.
-    expect(PHQ9_ITEMS).toHaveLength(9);
-    expect(phq9Score([3, 3, 3, 3, 3, 3, 3, 3, 3])).toBe(27);
+    expect(phq9ItemCount).toBe(9);
+    expect(measureScore("phq9", [3, 3, 3, 3, 3, 3, 3, 3, 3])).toBe(27);
     const { t } = await import("../src/strings");
     for (let i = 1; i <= 9; i++) {
       expect(t(`measures.phq9.item${i}`).length).toBeGreaterThan(10);
@@ -371,7 +359,7 @@ describe("MeasuresScreen status line auto-clears (2026-09-26 audit LOW)", () => 
     vi.mocked(api.createMeasure).mockRejectedValueOnce(new ApiError(0, "offline"));
     const root = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />);
     await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       await pressOption(root, `Question ${i + 1}: Not at all`);
     }
     // Fake timers BEFORE the submit, so the dismissal timer registers on the
@@ -393,15 +381,14 @@ describe("MeasuresScreen status line auto-clears (2026-09-26 audit LOW)", () => 
   });
 });
 
-// 2026-09-26 audit LOW: completed answers must survive a failed send and
-// the screen unmounting (offline submit, or the vault lock a background
-// triggers) — persisted {kind, clientMeasureId, picks, date} under the
-// data key, retried on the next mount under the SAME client_measure_id
-// (POST /measures is idempotent by that id server-side).
+// Completed answers must survive a failed send and the screen unmounting (offline submit, or the
+// vault lock a background triggers) — persisted {kind, clientMeasureId, picks, date} under the data
+// key, retried on the next mount under the SAME client_measure_id (POST /measures is idempotent by
+// that id server-side).
 describe("MeasuresScreen pending-measure persistence (2026-09-26 audit LOW)", () => {
   /** Complete the nine PHQ-9 items with zeros and submit. */
   async function completeAndSubmit(root: Awaited<ReturnType<typeof render>>): Promise<void> {
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       await pressOption(root, `Question ${i + 1}: Not at all`);
     }
     await pressLabel(root, "Record this check-in");
@@ -421,7 +408,7 @@ describe("MeasuresScreen pending-measure persistence (2026-09-26 audit LOW)", ()
     // The completed record is durable, encrypted under the data key.
     const stored = await loadPendingMeasure(dataKey, USER);
     expect(stored).toMatchObject({ kind: "phq9", clientMeasureId: firstId, date: stored?.date });
-    expect(stored?.picks).toEqual(PHQ9_ITEMS.map(() => 0));
+    expect(stored?.picks).toEqual(Array(phq9ItemCount).fill(0));
     // Remount (app restart / relock after backgrounding): the mount retry
     // restores the answers and re-sends the SAME idempotency key.
     await act(async () => {
@@ -479,16 +466,15 @@ describe("MeasuresScreen pending-measure persistence (2026-09-26 audit LOW)", ()
     expect(textOf(root)).toContain("Recorded — encrypted, as always.");
   });
 
-  // 2026-09-27 item9 contract: the pending record's PICKS are the single
-  // source of the payload (item9 = picks[8]) — every attempt of one
-  // questionnaire, including the mount-retry of a persisted record, must
-  // ship the SAME item9 the user picked (no drift between attempts).
+  // The pending record's PICKS are the single source of the payload (item9 = picks[8]) — every
+  // attempt of one questionnaire, including the mount-retry of a persisted record, must ship the
+  // SAME item9 the user picked (no drift between attempts).
   it("a persisted pending record re-derives item9 from the SAME picks on every retry", async () => {
     const { loadPendingMeasure } = await import("../src/pendingMeasure");
     vi.mocked(api.createMeasure).mockRejectedValueOnce(new ApiError(0, "offline"));
     const first = await render(<MeasuresScreen navigation={{ navigate: vi.fn(), goBack: vi.fn() }} />);
     await flush();
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       await pressOption(first, `Question ${i + 1}: ${i === 8 ? "More than half the days" : "Not at all"}`);
     }
     await pressLabel(first, "Record this check-in");
@@ -524,7 +510,7 @@ describe("MeasuresScreen pending-measure persistence (2026-09-26 audit LOW)", ()
     const good = {
       kind: "phq9",
       clientMeasureId: "m-2026-09-26-abc",
-      picks: PHQ9_ITEMS.map(() => 2),
+      picks: Array(phq9ItemCount).fill(2),
       date: "2026-09-26",
     };
 
@@ -556,8 +542,8 @@ describe("MeasuresScreen pending-measure persistence (2026-09-26 audit LOW)", ()
         { ...good, clientMeasureId: "" },
         { ...good, clientMeasureId: "x".repeat(129) },
         { ...good, picks: [0, 0] }, // wrong item count
-        { ...good, picks: PHQ9_ITEMS.map(() => 9) }, // off the 0..3 scale
-        { ...good, picks: PHQ9_ITEMS.map(() => Number.NaN) },
+        { ...good, picks: Array(phq9ItemCount).fill(9) }, // off the 0..3 scale
+        { ...good, picks: Array(phq9ItemCount).fill(Number.NaN) },
         { ...good, date: "09/26/2026" }, // not ISO date-granular
         { kind: 42, clientMeasureId: "m-1", picks: [0], date: "2026-09-26" },
       ]) {
@@ -579,7 +565,7 @@ describe("the item-9 crisis dialog's escapes (2026-10-01 coverage debt)", () => 
   // was asserted only by absence. These fire both buttons on both paths.
 
   async function answerAll(root: Awaited<ReturnType<typeof render>>, item9: string): Promise<void> {
-    for (let i = 0; i < PHQ9_ITEMS.length; i++) {
+    for (let i = 0; i < phq9ItemCount; i++) {
       await pressOption(root, `Question ${i + 1}: ${i === 8 ? item9 : "Not at all"}`);
     }
   }

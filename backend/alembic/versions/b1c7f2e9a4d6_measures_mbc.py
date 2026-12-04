@@ -1,10 +1,5 @@
-"""Add the measures table (measurement-based-care module, 2026-09-19).
-
-One opaque AES-GCM blob per patient-recorded questionnaire completion,
-the same opacity contract as entries: the server cannot read the score,
-the patient's client encrypts under the data key, the therapist portal
-decrypts with the consent-wrapped key. Interpretation stays with the
-clinician.
+"""Store encrypted patient questionnaire completions. Date and receipt metadata support
+listing without exposing questionnaire answers.
 
 Revision ID: b1c7f2e9a4d6
 Revises: f0b3d8e5a7c2

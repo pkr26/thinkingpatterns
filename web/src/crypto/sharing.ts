@@ -132,10 +132,11 @@ export async function wrapDataKeyForTherapist(
   }
 }
 
-/** The patient-side UNWRAP of a wrap made for THIS account — used by the
- *  rewrap flow (P7) to verify the current wrap still opens before
- *  replacing it, and by tests to pin both directions. Same construction as
- *  the portal's unwrapPatientDataKey. */
+/**
+ * The patient-side UNWRAP of a wrap made for THIS account — used by the rewrap flow to verify the
+ * current wrap still opens before replacing it, and by tests to pin both directions. Same
+ * construction as the portal's unwrapPatientDataKey.
+ */
 export async function unwrapDataKey(
   therapistPrivateKey: CryptoKey,
   therapistPubSpkiB64: string,

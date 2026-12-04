@@ -1,16 +1,4 @@
-"""Topic rising claims are DAY-level Bernoulli (deep audit 2026-09-29 HIGH).
-
-The rising binomial used to count ENTRIES — the exact clustered-journal
-flaw the weekday detector was already fixed for. A writer who journals
-many entries per day multiplied the trial count ~Nx and any word slightly
-more frequent per entry became "significantly rising". The trial is now
-one calendar day, mirroring ``_detect_themes``.
-
-Pins:
-  1. A word whose DAY rate is flat cannot be "rising" no matter how many
-     entries per day mention it (the pure inflation attack).
-  2. A genuine day-level rise still surfaces as a rising topic.
-"""
+"""Count each distinct day once when testing whether a topic is becoming more frequent."""
 
 from __future__ import annotations
 

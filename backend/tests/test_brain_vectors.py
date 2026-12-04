@@ -26,12 +26,9 @@ VECTORS = Path(__file__).resolve().parents[2] / "shared" / "brain_vectors.json"
 
 
 def _tokens(text: str) -> list[str]:
-    # The ENGINE's exact tokenization — the fold included (2026-09-20
-    # audit H-8). A hand-copied regex would silently pin drift instead of
-    # catching it the day one side changes tokenization.
+    # Use the engine's folding rules before tokenization.
     tokens = WORD_RE.findall(brain._fold_sentiment_text(text.lower()))
-    # Independent audit 2026-09-27: canonical emoji tokenization, same as
-    # the generator — bare VS16 base spellings count like qualified ones.
+    # Count emoji after canonicalizing bare and variation-selector spellings.
     tokens.extend(brain._emoji_tokens(text))
     return tokens
 
@@ -65,11 +62,7 @@ def test_each_shipped_emoji_preserves_its_sentiment():
 
 
 def test_stats_vectors_match_the_live_engine():
-    # 2026-09-30 (first Linux CI run of regenerated vectors): math.erfc
-    # differs between libm implementations in the last ULP (macOS
-    # 0.15729920705028516 vs glibc 0.15729920705028513 for erfc(1.0)), so
-    # the STATISTICS vectors compare at the documented 1e-9 tolerance (the
-    # generator's own contract) — sentiment keeps exact equality above.
+    # Allow the platform's libm rounding difference in erfc.
     payload = json.loads(VECTORS.read_text())
     for z, expected in payload["stats"]["erfc"]:
         assert math.erfc(z) == pytest.approx(expected, abs=1e-9)
@@ -80,14 +73,9 @@ def test_stats_vectors_match_the_live_engine():
 
 
 def test_full_engine_update_vectors_match_the_live_engine():
-    """Audit round 2 (2026-09-21) F-1: the `updates` section — the Phase-3
-    acceptance gate for the on-device port — was pinned by no test on
-    either platform. Re-run the generator's corpus-building + engine-update
-    logic in-process (the exact importable code path
-    `python scripts/gen_brain_vectors.py` uses) and require equality with
-    the committed JSON, float-for-float after the script's 9-decimal
-    rounding: a hand-edit or an engine regression in the full-engine cases
-    now fails here instead of passing silently."""
+    """Compare the serialized state and surfaced cards against the full-engine reference
+    vectors.
+    """
     from scripts import gen_brain_vectors
 
     payload = json.loads(VECTORS.read_text())

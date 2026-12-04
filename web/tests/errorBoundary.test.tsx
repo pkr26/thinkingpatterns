@@ -1,8 +1,9 @@
-/** ErrorBoundary / ViewBoundary (deep audit 2026-09-29 HIGH): a render
- *  crash used to unmount the whole SPA — a white screen mid-journal, with
- *  the draft seal never running. These pins hold the two layers: calm
- *  fallback copy (localized), the draft seal firing on catch, and the
- *  view boundary recovering on navigation without a reload. */
+/**
+ * ErrorBoundary / ViewBoundary: a render crash used to unmount the whole SPA — a white screen
+ * mid-journal, with the draft seal never running. These pins hold the two layers: calm fallback
+ * copy (localized), the draft seal firing on catch, and the view boundary recovering on navigation
+ * without a reload.
+ */
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act } from "react";

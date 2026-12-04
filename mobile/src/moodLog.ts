@@ -31,25 +31,26 @@ import { accountStorageKey } from "./accountStorage";
 export interface MoodDay {
   date: string; // YYYY-MM-DD
   value: number; // [-1, 1]
-  /** Optional second dimension (2026-09-17): energy, [-1, 1] where -1 is
-   *  drained and +1 is energized. Absent = not tapped (never zero-filled:
-   *  "no answer" is not "neutral"). Device-local like the rest of the log;
-   *  the structured-channel payload (entry v2) carries its own copies. */
+  /**
+   * Optional second dimension: energy, [-1, 1] where -1 is drained and +1 is energized. Absent =
+   * not tapped (never zero-filled: "no answer" is not "neutral"). Device-local like the rest of the
+   * log; the structured-channel payload (entry v2) carries its own copies.
+   */
   energy?: number;
 }
 
 const key = accountStorageKey.moodLog;
 const MAX_DAYS = 400;
 
-/** Serializes every read-modify-write cycle: two rapid recordMood calls
- *  (or a record racing the legacy re-encryption write) used to lose one
- *  day's value to a last-write-wins race on a stale snapshot.
+/**
+ * Serializes every read-modify-write cycle: two rapid recordMood calls (or a record racing the
+ * legacy re-encryption write) used to lose one day's value to a last-write-wins race on a stale
+ * snapshot.
  *
- *  READERS are serialized too (audit M-35, 2026-09-20): read() can WRITE
- *  (the legacy-format migration inside it), so an unserialized reader
- *  races concurrent recordMood writes exactly like another writer would —
- *  and its stale-snapshot migration write can clobber a day that was just
- *  recorded. */
+ * READERS are serialized too: read() can WRITE (the legacy-format migration inside it), so an
+ * unserialized reader races concurrent recordMood writes exactly like another writer would — and
+ * its stale-snapshot migration write can clobber a day that was just recorded.
+ */
 let logMutex: Promise<unknown> = Promise.resolve();
 function serialized<T>(operation: () => Promise<T>): Promise<T> {
   const run = logMutex.then(operation, operation);
@@ -177,9 +178,10 @@ export async function recordMood(
   }
 }
 
-/** The most recent *days* mood entries, oldest first. Serialized with the
- *  writers (M-35): see the logMutex comment — read() migrates legacy
- *  bytes, which is a write. */
+/**
+ * The most recent *days* mood entries, oldest first. Serialized with the writers: see the logMutex
+ * comment — read() migrates legacy bytes, which is a write.
+ */
 export async function recentMoods(dataKey: Buffer, userId: string, days = 30): Promise<MoodDay[]> {
   const permit = captureLocalWritePermit(userId, dataKey);
   const keyCopy = Buffer.from(dataKey);
@@ -213,11 +215,11 @@ export async function localStreak(dataKey: Buffer, userId: string, today = today
   }
 }
 
-/** Delete one day's value (audit L-68, 2026-09-20): deleting a journal
- *  entry must also drop that day's device-local mood value, or the local
- *  streak/trend keeps counting a day the user erased. Serialized with
- *  every other writer; a day that is already absent is a no-op write
- *  (the honest end state, not an error). */
+/**
+ * Delete one day's value: deleting a journal entry must also drop that day's device-local mood
+ * value, or the local streak/trend keeps counting a day the user erased. Serialized with every
+ * other writer; a day that is already absent is a no-op write (the honest end state, not an error).
+ */
 export async function removeMoodDay(dataKey: Buffer, userId: string, date: string): Promise<void> {
   // Snapshot the key NOW, at call time — the serialized block may run
   // after a lock zeroized the vault's shared buffer (recordMood's rule).

@@ -25,15 +25,13 @@ variables retain the original **MindPattern** identifier for compatibility.
 | [tools/](tools/) | Repository validation and migration checks |
 | [redteam/](redteam/) | Security harnesses |
 | [e2e_gui/](e2e_gui/) | Synthetic accounts for manual browser drills |
-| [docs/](docs/README.md) | Architecture, development, operations, research, and plans |
-| [reports/](reports/README.md) | Dated validation evidence and reproducible simulations |
+| [docs/](docs/README.md) | Architecture, development, operations, and research |
 
 ## Local development
 
 Use Python 3.12 or newer and the Node.js version in [.nvmrc](.nvmrc).
 Run the API and each client in separate terminals, starting at the repository
-root. Production configuration fails closed; local commands explicitly select
-development mode.
+root. Set development mode explicitly when starting the API locally.
 
 ```sh
 cd backend
@@ -43,7 +41,7 @@ python -m pip install --require-hashes -r requirements.dev.lock.txt
 MINDPATTERN_ENV=development uvicorn app.main:app --reload
 ```
 
-The API listens on `http://localhost:8000`; development API documentation is
+The API listens on `http://localhost:8000`. Its interactive reference is
 available at `http://localhost:8000/docs`.
 
 ```sh
@@ -61,26 +59,25 @@ accounts, database migrations, and validation commands.
 
 ## Validation
 
-Run checks from the relevant component directory:
+Run checks from the relevant component directory.
 
 | Component | Checks |
 | --- | --- |
 | Backend | `ruff check .`, `ruff format --check .`, `python -m mypy`, `python -m pytest` |
 | Patient web and therapist portal | `npm run typecheck`, `npm test`, `npm run build` |
 | Mobile | `npm run typecheck`, `npm test`, `npm run verify:vectors`, `npm run verify:native-release` |
-| Repository tooling (from root) | `python -m unittest discover -s tools/tests -v`, `python tools/check-docs.py` |
+| Repository tooling (from root) | `python -m pytest tools/tests`, `python tools/check-docs.py` |
 
 [CI](.github/workflows/ci.yml) also validates PostgreSQL, native builds,
 deployment contracts, dependency security, and shared vectors. Install the
 configured [pre-commit hooks](.pre-commit-config.yaml) with `pre-commit install`.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for maintenance conventions.
 
-## Security and release status
+## Security and operations
 
 Clients encrypt journal content before storage or sync. An explicitly
 requested server analysis temporarily receives the data key in a single-use
-processing session; the service can read journal content during that request.
-This is not a hardware enclave or an unconditional zero-knowledge guarantee.
+processing session. During the request, the service can read journal content.
 
 Therapist access requires explicit patient consent. Keys, session custody,
 revocation limits, and the supported single-process deployment are described
@@ -88,12 +85,10 @@ in the [architecture guide](docs/architecture.md). Deployment and retention
 requirements are documented in the [operator pack](docs/OPERATOR_PACK.md) and
 [configuration reference](docs/configuration.md).
 
-Current implementation status and remaining release gates are tracked in
-[remediation status](docs/remediation-status.md) and the
-[quality roadmap](docs/plans/quality-roadmap.md). Historical test reports are
-scoped evidence; they do not establish clinical benefit or release readiness.
-The [documentation index](docs/README.md) links research, API contracts,
-operational runbooks, and the audit archive.
+See the [deployment guide](deploy/README.md) for release verification and
+the [backup guide](backup/README.md) for quarantined recovery.
+The [documentation index](docs/README.md) covers research, API contracts,
+and incident response.
 
 ## License
 

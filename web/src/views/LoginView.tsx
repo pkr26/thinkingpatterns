@@ -20,10 +20,11 @@ import { Button, Card, Checkbox, ErrorBanner, Field, Logo, Note } from "../ui";
 /** Mirrors the backend's USERNAME_PATTERN (schemas.py): honest client-side
  *  validation so the server's validation_error never surprises anyone. */
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{3,64}$/;
-/** Server account ids are 32-hex (uuid4().hex). The login response is
- *  hostile-server-controllable text like any other server payload: a
- *  malformed id must never reach the vault owner binding or storage keys
- *  (mobile L-7 parity, fix W-5, audit 2026-09-25). */
+/**
+ * Server account ids are 32-hex (uuid4().hex). The login response is hostile-server-controllable
+ * text like any other server payload: a malformed id must never reach the vault owner binding or
+ * storage keys.
+ */
 const USER_ID_PATTERN = /^[0-9a-f]{32}$/;
 const PASSWORD_MIN = 12;
 
@@ -32,13 +33,7 @@ export interface LoginSuccess {
   username: string;
 }
 
-/** On-device password policy (identical to mobile, incl. its L-6 shape
- *  rules): 12+ characters, below 16 at least three of the four character
- *  classes, and never the trivially-guessable families — a zero-knowledge
- *  design leaves the server only the derived verifier, so the POLICY is
- *  entirely client-side (fix W-3, audit 2026-09-25). These are the
- *  families the mobile on-device unlock oracle would otherwise crack in
- *  minutes on a stolen phone. */
+/** Use the same password policy as the mobile client. */
 const COMMON_PASSWORD_WORDS = [
   "fathom",
   "password", "qwerty", "123456", "12345678", "123456789", "letmein",
@@ -47,8 +42,10 @@ const COMMON_PASSWORD_WORDS = [
   "mindpattern", "journal",
 ];
 
-/** M-W5 (audit 2026-09-26): policy copy resolves through the t() catalog
- *  so a Spanish device reads its own password rules. */
+/**
+ * M-W5: policy copy resolves through the t() catalog so a Spanish device reads its own password
+ * rules.
+ */
 export function passwordPolicyError(password: string): string | null {
   if (password.length < PASSWORD_MIN) return t("login.policyMinWeb", { min: PASSWORD_MIN });
   if (password.length < 16) {
@@ -85,9 +82,7 @@ function strengthOf(password: string): 0 | 1 | 2 | 3 | 4 {
 type AdoptionResult = "ok" | "therapist-role" | "invalid-response";
 async function adoptSession(keys: PatientKeys, token: TokenResponse, username: string, onSuccess: (s: LoginSuccess) => void | Promise<void>): Promise<AdoptionResult> {
   if (token.role !== "user") {
-    // A therapist account cannot use the patient app — fail closed, and
-    // leave nothing behind. (The v2 path pre-installs the session for the
-    // envelope fetch — C-1, 2026-09-28 — so it must be torn down here too.)
+    // Clear any preinstalled session if the account role cannot use the patient app.
     zeroize(keys.authKey, keys.dataKey, keys.masterKey);
     vault.lock();
     clearSession();
@@ -102,9 +97,8 @@ async function adoptSession(keys: PatientKeys, token: TokenResponse, username: s
     clearSession();
     return "invalid-response";
   }
-  // expires_in rides along (audit 2026-09-26 LOW): the client schedules the
-  // proactive lockDown slightly before the token dies, instead of
-  // discovering expiry as a 401 mid-write.
+  // expires_in rides along: the client schedules the proactive lockDown slightly before the token
+  // dies, instead of discovering expiry as a 401 mid-write.
   setSession(token.token, token.user_id, username, token.expires_in);
   const signal = sessionAbortSignal();
   vault.unlock(keys, token.user_id); // zeroizes masterKey
@@ -139,25 +133,21 @@ async function adoptSession(keys: PatientKeys, token: TokenResponse, username: s
   }
 }
 
-/** v2 unlock half (2026-09-26): a key_scheme "v2" account's data key is
- *  NOT the HKDF data label — it is the random key inside the envelope.
- *  Fetch the envelope, unwrap it under the SAME master the login verifier
- *  proved, and swap it in for the (now wrong) derived label. Any failure
- *  leaves NOTHING behind: no session, no keys — an envelope that does not
- *  open under the just-proven password is a tampered or inconsistent
- *  server state, never something to paper over with the v1 derivation.
+/**
+ * V2 unlock half: a key_scheme "v2" account's data key is NOT the HKDF data label — it is the
+ * random key inside the envelope. Fetch the envelope, unwrap it under the SAME master the login
+ * verifier proved, and swap it in for the (now wrong) derived label. Any failure leaves NOTHING
+ * behind: no session, no keys — an envelope that does not open under the just-proven password is a
+ * tampered or inconsistent server state, never something to paper over with the v1 derivation.
  *
- *  2026-09-28 audit (LOW, mobile keyScheme.ts parity): the unwrap HONORS
- *  the envelope's declared kdf_params — when the account declares a
- *  NON-default pbkdf2-sha256 iteration count, the KEK master is
- *  re-derived at exactly that count (the params and the KEK from one
- *  source); when the params name an algorithm this build cannot derive
- *  (argon2id — no native WebCrypto Argon2), the answer is the explicit
- *  unsupported-params outcome so the caller says THAT, never a
- *  misleading invalid-credentials-shaped envelope failure. The pre-login
- *  salt lookup deliberately does not echo params (backend existence
- *  oracle), so the verifier-side derive keeps the pinned default — the
- *  declared params are honored the moment they become visible. */
+ * The unwrap HONORS the envelope's declared kdf_params — when the account declares a NON-default
+ * pbkdf2-sha256 iteration count, the KEK master is re-derived at exactly that count (the params and
+ * the KEK from one source); when the params name an algorithm this build cannot derive (argon2id —
+ * no native WebCrypto Argon2), the answer is the explicit unsupported-params outcome so the caller
+ * says THAT, never a misleading invalid-credentials-shaped envelope failure. The pre-login salt
+ * lookup deliberately does not echo params (backend existence oracle), so the verifier-side derive
+ * keeps the pinned default — the declared params are honored the moment they become visible.
+ */
 type EnvelopeAdoption = "ok" | "unsupported-params" | "failed";
 async function adoptEnvelopeDataKey(
   password: string,
@@ -212,11 +202,10 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  // The DPIA-required age gate (clinical review 2026-09-27): an honest
-  // self-declaration — the register action stays disabled until the box
-  // is ticked. Nothing is stored beyond the existing registration flow
-  // (no extra data, no extra request): the checkbox is UI state only,
-  // reset with the other fields on a mode switch.
+  // The DPIA-required age gate: an honest self-declaration — the register action stays disabled
+  // until the box is ticked. Nothing is stored beyond the existing registration flow (no extra
+  // data, no extra request): the checkbox is UI state only, reset with the other fields on a mode
+  // switch.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -280,16 +269,8 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
           zeroize(keys.authKey, keys.dataKey, keys.masterKey);
           throw err;
         }
-        // v2 accounts swap the derived data label for the unwrapped random
-        // key BEFORE adoption; v1 (or a key_scheme-less legacy backend)
-        // keeps deriving locally — exactly the pre-2026-09-26 bytes.
-        // 2026-09-28 audit C-1: the envelope fetch rides the session'd
-        // request core, which refuses to run without an installed session
-        // — and adoptSession (which installs it) ran AFTER the fetch. On
-        // every fresh page load the fetch threw "not signed in" before any
-        // HTTP request left the tab and v2 sign-in dead-ended. The session
-        // is installed FIRST now; every failure path below rolls it back
-        // so nothing outlives a refused login.
+        // Fetch the v2 envelope with the temporary session and unwrap the account’s data key before
+        // adopting it. Legacy accounts use the derived key.
         if (token.key_scheme === "v2") {
           setSession(token.token, token.user_id, username, token.expires_in);
           const adoption = await adoptEnvelopeDataKey(password, keys, salt, username);
@@ -315,21 +296,16 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
         let derivedDataKey: Bytes | null = keys.dataKey;
         let token: TokenResponse;
         try {
-          // v2 DEFAULT for new accounts (2026-09-26): the data key is a
-          // random 32 bytes wrapped under the password-derived KEK — the
-          // derived data label is drawn only to be discarded (the master
-          // key still feeds the auth verifier and, for v1 servers, the
-          // legacy path). Registration carries kdf_params + the 60-byte
-          // wrapped_data_key together.
+          // V2 DEFAULT for new accounts: the data key is a random 32 bytes wrapped under the
+          // password-derived KEK — the derived data label is drawn only to be discarded (the master
+          // key still feeds the auth verifier and, for v1 servers, the legacy path). Registration
+          // carries kdf_params + the 60-byte wrapped_data_key together.
           const envelope = await createRegistrationEnvelope(keys.masterKey, saltBytes, username);
-          // 2026-09-28 audit (LOW): the REGISTER RESPONSE is the only
-          // authority on which scheme was stored. Hold the derived v1
-          // label until the server ECHOES key_scheme "v2" — a backend
-          // that ignored the envelope fields (older server, hostile
-          // mirror) stored no wrapped_data_key, and adopting the random
-          // key anyway would seal every entry under a key no unlock path
-          // can ever reproduce. The login path's documented ambiguity
-          // defense, mirrored here.
+          // The REGISTER RESPONSE is the only authority on which scheme was stored. Hold the
+          // derived v1 label until the server ECHOES key_scheme "v2" — a backend that ignored the
+          // envelope fields (older server, hostile mirror) stored no wrapped_data_key, and adopting
+          // the random key anyway would seal every entry under a key no unlock path can ever
+          // reproduce. The login path's documented ambiguity defense, mirrored here.
           keys.dataKey = envelope.dataKey;
           token = await auth.register(username, saltB64, toBase64(keys.authKey), MINIMUM_AGE_ATTESTATION, {
             kdfParams: envelope.kdfParams as unknown as Record<string, unknown>,
@@ -388,15 +364,17 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
         >
           <button type="submit" tabIndex={-1} aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
           <Field label={t("login.webUsername")} value={username} onChange={setUsername} autoComplete="username" placeholder={t("login.webUsernamePlaceholder")} />
-          {/* No password placeholder: bullet-run placeholders read as a
-              SAVED password at a glance (audit 2026-09-26 fix) — the
-              visible label is the only cue. */}
+          {/*
+            * No password placeholder: bullet-run placeholders read as a SAVED password at a glance
+            * — the visible label is the only cue.
+            */}
           <Field label={t("login.webPassword")} value={password} onChange={setPassword} type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} />
           {mode === "register" && (
             <>
-              {/* The meter rates the PASSWORD field, so it sits directly
-                  beneath it — under "Confirm password" it looked like
-                  feedback for the wrong input (audit 2026-09-26 fix). */}
+              {/*
+                * The meter rates the PASSWORD field, so it sits directly beneath it — under
+                * "Confirm password" it looked like feedback for the wrong input.
+                */}
               {strength > 0 && (
                 <div className="strength" role="status" aria-label={t("login.strengthA11y", { level: strengthLabel })}>
                   <span className={`strength__bar${strength === 1 ? " strength__bar--1" : strength === 2 ? " strength__bar--2" : strength === 3 ? " strength__bar--3" : " strength__bar--4"}`} />
@@ -408,11 +386,11 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
               )}
               <Field label={t("login.webConfirm")} value={confirm} onChange={setConfirm} type="password" autoComplete="new-password" />
               <Note>{t("login.webRegisterNote")}</Note>
-              {/* DPIA age gate (clinical review 2026-09-27): an honest
-                  self-declaration — 18+, per the DPIA's design (per-
-                  jurisdiction guardian consent is an operator/policy
-                  matter, not an app control). The server records only the
-                  versioned confirmation and its server-side timestamp. */}
+              {/*
+                * DPIA age gate: an honest self-declaration — 18+, per the DPIA's design (per-
+                * jurisdiction guardian consent is an operator/policy matter, not an app control).
+                * The server records only the versioned confirmation and its server-side timestamp.
+                */}
               <Checkbox checked={ageConfirmed} onChange={setAgeConfirmed}>{t("login.ageGate")}</Checkbox>
             </>
           )}

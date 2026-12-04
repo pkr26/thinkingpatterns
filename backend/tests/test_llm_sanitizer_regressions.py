@@ -1,13 +1,4 @@
-"""Wave-5 completion pins: llm.py's label/narrative sanitizer semantics —
-the last 51 campaign survivors (all in this module).
-
-The survivors were the sanitizer's internal logic: the digit-word-run
-phone detector (>= 3 consecutive number-words, hyphens split), the
-corpus-grounding tokenizer (punctuation stripping, the <3-char and
-allowlist exemptions, word-token matching), the clinical-term gate, and
-the recurring-phrase verbatim rule. All are injection defenses — the
-module's own threat model treats model output as hostile.
-"""
+"""Test label and narrative sanitization, including boundary lengths and rejected output."""
 
 from __future__ import annotations
 
@@ -90,9 +81,6 @@ def test_sanitize_pattern_occurrences_clamped():
 def test_llm_logger_name():
     """The ops/structured-logging contract (runbooks key on it)."""
     assert llm.logger.name == "mindpattern.llm"
-
-
-# -- the last holdout boundaries (wave-6b) -----------------------------------
 
 
 def test_fingerprint_rstrip_only_slashes():
@@ -193,9 +181,6 @@ def test_requests_made_counts_every_request():
     analyzer._fetch_patterns(corpus, [finding])
     analyzer._fetch_patterns(corpus, [finding])
     assert analyzer.requests_made == 2
-
-
-# -- wave-7: the final thirteen ------------------------------------------------
 
 
 def test_narrative_clinical_strip_is_punctuation_only():
@@ -320,8 +305,7 @@ def test_recent_payload_budget_stops_cleanly():
     entries = [JournalEntry(big, base + _td(days=i)) for i in range(60)]
     payload = analyzer._recent_payload(entries)
     assert payload, "payload never empty when budget is positive"
-    # every included entry carries non-empty content (a continue-mutant
-    # appends truncated-to-empty entries after the budget dies)
+    # Every selected entry must have nonempty content.
     assert all(m["text"].strip() for m in payload)
 
 

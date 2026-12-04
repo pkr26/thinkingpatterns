@@ -1,10 +1,9 @@
 import { drainPortalDraftWritesForTests, runTestControl } from "./testControl";
 import "fake-indexeddb/auto";
-/** Node-runtime window shim: the views read location.origin,
- *  localStorage and sessionStorage through the platform seam; tests need
- *  all three to exist.  sessionStorage is a SEPARATE map from localStorage
- *  so the L-75 anchor-store decision (sessionStorage first, localStorage
- *  fallback) is observable exactly as in a browser. */
+/**
+ * Use separate stores for localStorage and sessionStorage so the tests can observe their different
+ * lifetimes.
+ */
 const mem = new Map<string, string>();
 const sessionMem = new Map<string, string>();
 const makeStorage = (store: Map<string, string>) => ({
@@ -15,22 +14,17 @@ const makeStorage = (store: Map<string, string>) => ({
   removeItem: (k: string) => void store.delete(k),
   clear: () => void store.clear(),
 });
-// Minimal EventTarget (2026-09-19): the App registers real listeners
-// (idle-lock bump, bfcache pageshow) — a no-op addEventListener left them
-// untestable. dispatchEvent takes any object with a .type so tests can
-// synthesize events (e.g. a persisted pageshow) without a DOM.
+// Minimal EventTarget: the App registers real listeners (idle-lock bump, bfcache pageshow) — a
+// no-op addEventListener left them untestable. dispatchEvent takes any object with a .type so tests
+// can synthesize events (e.g. a persisted pageshow) without a DOM.
 const listeners = new Map<string, Set<(event: unknown) => void>>();
 
-// 2026-09-26 audit round (idle lock): the visibilitychange handler
-// registers on document (the event does not bubble to window), so the shim
-// needs a document too — its OWN listener map, a mutable `hidden` flag the
-// tests flip, and the same dispatchEvent shape as window.
+// The visibilitychange handler registers on document (the event does not bubble to window), so the
+// shim needs a document too — its OWN listener map, a mutable `hidden` flag the tests flip, and the
+// same dispatchEvent shape as window.
 const documentListeners = new Map<string, Set<(event: unknown) => void>>();
 
-// The shim is for the DEFAULT node environment only. The jest-axe a11y
-// suite (audit H-9c, delivered 2026-09-22) runs under
-// `@vitest-environment jsdom`, where a REAL window exists — installing the
-// shim there would replace it and break DOM rendering + axe.
+// Supply window only to Node tests. DOM-backed tests need their existing window for rendering.
 if (typeof (globalThis as { window?: unknown }).window === "undefined") {
   Object.defineProperty(globalThis, "window", {
     configurable: true,

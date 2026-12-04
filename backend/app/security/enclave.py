@@ -107,18 +107,9 @@ class InMemoryKeyStore:
         *,
         owner: str,
     ) -> str:
-        """Mint a processing-session token for *owner*.
-
-        Owner is REQUIRED at mint time (2026-09-19 round): an unbound
-        session is consumable by any caller — the access-side owner check
-        only fires for sessions that HAVE an owner, so a caller that
-        forgot the binding would silently ship a cross-account primitive.
-        Tests that do not care about binding pass an explicit sentinel.
+        """Create a processing-session token bound to a nonempty owner ID for the
+        requested lifetime.
         """
-        # Enforce what the docstring mandates: `owner: str` is only a type
-        # annotation at runtime, and `create(..., owner=None)` would store
-        # an unbound session any token-holder could pop (deep audit
-        # 2026-09-28 — the docstring said REQUIRED, the code never checked).
         if not isinstance(owner, str) or not owner:
             raise ValueError("owner is required (pass an explicit test sentinel to opt out)")
         if len(key) != KEY_SIZE:
@@ -268,8 +259,7 @@ class SecureProcessingContext:
     calls unavoidably creates Python str copies of plaintext (immutable,
     GC-reclaimed) — the "milliseconds" claim in old marketing copy only ever
     applied to the buffers owned here. A process memory image taken during
-    or shortly after a run can still contain analyzer strings; TEE-style
-    guarantees are deployment work (see docs/plans/build-plan.md).
+    or shortly after a run can still contain analyzer strings.
     """
 
     def __init__(self, key: bytes | bytearray) -> None:

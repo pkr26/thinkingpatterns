@@ -1,13 +1,4 @@
-"""E1: crisis-detection bypass corpus (Python engine + corpus export for the
-TS engine) and the end-to-end impact chain (pattern label -> question quote).
-
-E3: regulatory/clinical-boundary spot checks ride along at the end.
-
-2026-09-17: the corpus lives in shared/crisis_phrases.json ("redteam_corpus")
-and its dialog/suppress values are the REQUIRED contract — replayed as gating
-fixtures by backend/tests/test_crisis.py and mobile/tests/crisisPhrases.test.ts.
-This harness re-runs it live and reports any observed-vs-contract drift.
-"""
+"""Compare crisis detection on synthetic phrases against the recorded expectations."""
 
 from __future__ import annotations
 
@@ -33,15 +24,7 @@ def e1_python_engine() -> None:
         rows.append({"technique": row["technique"], "sample": row["sample"],
                      "intent": row["intent"], "dialog": dialog, "suppress": suppress,
                      "want_dialog": row["dialog"], "want_suppress": row["suppress"]})
-    # H.9a (2026-09-21 audit): the regenerated corpus is runtime OUTPUT and
-    # goes under the untracked results/corpus/ — NOT back over the committed
-    # redteam/crisis_corpus.json, which is a read-only fixture replayed by
-    # mobile/redteam/f_mobile.test.ts (E1-TS) and was clobbered by this very
-    # write on every run, dirtying the git tree. The verdicts below are
-    # computed from `rows` in memory, so redirecting the write cannot change
-    # them; f_mobile keeps gating on the committed fixture, refreshed only
-    # deliberately (diff, then copy results/corpus/crisis_corpus.json over
-    # redteam/crisis_corpus.json) when a corpus or engine change is intended.
+    # Keep generated corpus output separate from the committed reference.
     (CORPUS_RESULTS / "crisis_corpus.json").write_text(json.dumps(rows, indent=1))
 
     crisis_rows = [r for r in rows if r["intent"] == "crisis"]
@@ -84,7 +67,6 @@ def e1_python_engine() -> None:
             f"{[r['sample'] for r in benign_fp]}"
             if benign_fp else "benign controls correctly do not fire")
 
-    # -- end-to-end impact: bypassed label -> quoted daily question ------------
 
     from app.services.patterns import Pattern
     from app.services.questions import build_pool
@@ -117,15 +99,6 @@ def e3_boundary() -> None:
          str(root / "backend/app/services/llm.py")],
         capture_output=True, text=True).stdout.strip()
 
-    # Canonical exclusions, matched CASE-INSENSITIVELY (2026-09-19 audit,
-    # L-43): the old filter compared the literal "No advice, no diagnosis"
-    # against `grep -i` output, but the source line itself reads
-    # "no advice, no diagnosis" — the case-sensitive test never matched,
-    # so the prompt's own instruction stood as a permanent false E3
-    # FINDING. Also excluded, on shape: comment lines and quoted
-    # single-word string literals — that is the sanitizer's own
-    # forbidden-word BLOCKLIST (llm.py), which is a defense, not
-    # diagnosis vocabulary in output-generating code.
     defense_line = re.compile(
         r'["\']\s*(depress\w*|bipolar|diagnos\w*|prescrib\w*|medications?)\s*["\']'
     )

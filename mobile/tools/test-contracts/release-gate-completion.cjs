@@ -64,7 +64,10 @@ exports.operatorDiagnostics = {
     projectFixture(root, (dir, run) => {
       const target = path.join(dir, project);
       const original = fs.readFileSync(target);
-      changed(dir, project, s => s.replaceAll('RCTAppleHealthKit+MindPatternStateOfMind.m in Sources', 'Unrelated.m in Sources'));
+      changed(dir, project, s => s.replace(
+        'path = "MindPattern/HealthBridge/RCTAppleHealthKit+MindPatternStateOfMind.m"',
+        'path = "MindPattern/HealthBridge/Unrelated.m"',
+      ));
       const projectIssue = issue(run(), bridgeGate);
       assert.match(projectIssue, /bridge present/);
       assert.match(projectIssue, /NOT in the app target/);

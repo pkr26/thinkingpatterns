@@ -1097,6 +1097,7 @@ async def test_partial_translation_is_never_published(settings, monkeypatch):
     from app.services.llm import LLMAnalyzer
 
     settings.llm_url = "https://translation.example.invalid"
+
     async def partial(self, payload):
         return {"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}
 

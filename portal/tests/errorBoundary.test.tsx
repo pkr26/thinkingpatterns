@@ -1,7 +1,8 @@
-/** ErrorBoundary / ViewBoundary (deep audit 2026-09-29 HIGH): a render
- *  crash used to unmount the whole portal mid-review. Pins: calm fallback
- *  copy (no raw error text), the view boundary's recovery on retry, and
- *  reset on view change. */
+/**
+ * ErrorBoundary / ViewBoundary: a render crash used to unmount the whole portal mid-review. Pins:
+ * calm fallback copy (no raw error text), the view boundary's recovery on retry, and reset on view
+ * change.
+ */
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act } from "react";

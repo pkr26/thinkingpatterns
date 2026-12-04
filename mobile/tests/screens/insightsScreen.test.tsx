@@ -17,7 +17,7 @@ vi.mock("../../src/api/client", async (importOriginal) => {
 });
 
 const refreshActiveDays = vi.fn(async () => {});
-// L-59: the screen adopts the already-fetched count instead of re-fetching.
+// The screen adopts the already-fetched count instead of re-fetching.
 const applyActiveDays = vi.fn();
 const progressRead = { owner: "user-1", generation: 0, request: 0 };
 const beginProgressRead = vi.fn(async () => progressRead);
@@ -178,8 +178,8 @@ describe("InsightsScreen phases", () => {
     // Baseline shows neither the empty-insight state nor the insight footnote.
     expect(text).not.toContain("Nothing solid yet");
     expect(text).not.toContain("not advice or diagnosis");
-    // L-59 pin: ONE /insights request per load — the counter applies from
-    // the response this screen already holds, not a second fetch.
+    // ONE /insights request per load — the counter applies from the response this screen already
+    // holds, not a second fetch.
     expect(vi.mocked(api.insights)).toHaveBeenCalledTimes(1);
     expect(refreshActiveDays).not.toHaveBeenCalled();
     expect(applyActiveDays).toHaveBeenCalledWith(12, progressRead);
@@ -375,9 +375,9 @@ describe("InsightsScreen phases", () => {
     expect(textOf(root)).toContain("Keep writing");
   });
 
-  // M2: a 401 from the insights fetch is surfaced honestly (the vault lock
-  // itself is the client hook's job — covered in client.request/store tests)
-  // and interaction on this screen restarts the inactivity countdown.
+  // A 401 from the insights fetch is surfaced honestly (the vault lock itself is the client hook's
+  // job — covered in client.request/store tests) and interaction on this screen restarts the
+  // inactivity countdown.
   it("surfaces a 401 from the insights fetch as calm copy, not raw server text", async () => {
     const { ApiError } = await import("../../src/api/client");
     vi.mocked(api.insights).mockRejectedValue(new ApiError(401, "invalid token"));
@@ -814,7 +814,7 @@ describe("InsightsScreen evidence view", () => {
     // One "Why am I seeing this?" + one mute affordance per card, plus the
     // persistent crisis-help button rendered after the cards.
     expect(root.root.findAllByType(TouchableOpacity)).toHaveLength(13);
-    // The mute affordance is present on every ordinary card (2026-09-19).
+    // The mute affordance is present on every ordinary card.
     expect(text).toContain("Not about me anymore — mute");
 
     // The mood_shift card trending up renders the "+" direction.
@@ -955,11 +955,7 @@ describe("InsightsScreen sensitive-pattern cards (non-quoting)", () => {
   });
 
   it("a rising 'cutting' topic renders the non-quoting card even without the server flag (client belt)", async () => {
-    // The re-audit's probe: a 90-day corpus whose last month read "the urge
-    // for cutting was loud" produced a QUOTED "'cutting' has been taking up
-    // more space…" topic card. The bare topic word is suppress-tier now, so
-    // the on-device belt (matchesCrisisSuppress) catches it even when the
-    // server's sensitive flag is absent.
+    // Suppress quoted sensitive topics locally even when the server omits the sensitive flag.
     vi.mocked(api.insights).mockResolvedValue(insightWith([
       pattern({ kind: "topic", label: "cutting", occurrences: 30, detail: { trend: "rising", share: 0.33 } }),
     ]) as never);
@@ -1443,8 +1439,7 @@ describe("M-36: weekday words localize at render time", () => {
       const root = await render(<InsightsScreen />);
       await flush();
       const text = textOf(root);
-      // 2026-09-26 audit LOW (es grammar): "…la mayoría de las veces los
-      // lunes." — the weekday needs its article.
+      // "…la mayoría de las veces los lunes." — the weekday needs its article.
       expect(text).toContain("Ha mencionado 'trabajo' 7 veces, la mayoría de las veces los lunes.");
       expect(text).not.toContain("Monday");
       await act(async () => root.unmount());

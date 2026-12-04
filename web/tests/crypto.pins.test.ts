@@ -1,8 +1,6 @@
 /**
- * Security pins beyond the shared vectors (WEB_PLAN P2.4/P2.5): subkey
- * separation, nonce uniqueness, the first tamper/fuzz tranche (every
- * corrupted envelope fails CLOSED — never a wrong plaintext, never a
- * crash), and zeroization of decrypt-path buffers.
+ * Exercise key separation, nonce uniqueness, and authentication failures beyond the shared interop
+ * vectors.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -54,10 +52,7 @@ describe("nonce uniqueness", () => {
   });
 });
 
-/** First tamper/fuzz tranche (WEB_PLAN P2.5): every corrupted envelope must
- *  raise TamperError — never return wrong plaintext, never crash with an
- *  unrelated error. Positions cover the nonce, ciphertext body, and the
- *  GCM tag; truncations cover every short length. */
+/** Corrupt the nonce, ciphertext, and tag separately to check authenticated decryption failures. */
 function bitFlips(blob: Bytes): Bytes[] {
   const positions = [0, 5, 11, 12, blob.length - 17, Math.floor(blob.length / 2), blob.length - 1];
   return positions.map((position) => {

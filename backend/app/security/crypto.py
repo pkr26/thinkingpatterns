@@ -101,26 +101,14 @@ def build_aad(*parts: str) -> bytes:
     return json.dumps(list(parts), separators=(",", ":"), ensure_ascii=True).encode("utf-8")
 
 
-# --- entry AAD versions (2026-09-20 audit fix M-2) -----------------------------
-#
-# v1 bound only ("entry", user_id, client_entry_id): a malicious server could
-# replay a previously stored, cryptographically valid ciphertext for the same
-# id (e.g. the pre-edit version) because GCM authenticates WHO/WHAT a blob
-# belongs to, never WHICH VERSION. v2 adds the entry's monotonic
-# content_version as a fourth AAD part, so a version-echo lie and the
-# ciphertext can no longer travel together: the client (and the server's own
-# recompute) also keeps authenticated per-entry generation metadata. The
-# server's entry_guard must authorize the legacy fallback and becomes sticky
-# after positive v2 authentication; these raw candidates alone are not a guard.
-#
-# Legacy v1 blobs remain decryptable (both platforms try v2 then v1); every
-# new write and every server-side rekey encrypts under v2.
+# Versioned entry authenticated data binds the content generation. Legacy ciphertext uses
+# the three-part context.
 
 ENTRY_CONTEXT = "entry"
 
 
 def entry_aad_v1(user_id: str, client_entry_id: str) -> bytes:
-    """Legacy three-part entry AAD (pre-2026-09-20 blobs)."""
+    """Construct the legacy three-part entry authenticated data."""
     return build_aad(ENTRY_CONTEXT, user_id, client_entry_id)
 
 

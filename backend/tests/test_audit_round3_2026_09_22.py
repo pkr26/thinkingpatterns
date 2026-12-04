@@ -1,21 +1,4 @@
-"""Regression tests for the 2026-09-22 independent-audit round 3.
-
-Findings verified-but-open in the round-2 remediation tree, now pinned:
-
-* Consent-revival cap gap: re-activating a revoked consent (same pair,
-  same row) skipped the ACTIVE-only grant-cap checks entirely (2026-09-21
-  audit B-5 checked new rows only), so a patient at the cap could exceed
-  it by one via revival. Revivals now count; a wrap REFRESH of an
-  already-active row still must not (it adds no live grant).
-* Foreign-store load cap direction: _stored_from_dict truncated an
-  over-cap evidence/qualification list to the OLDEST N days (the merge
-  path keeps the NEWEST N), so a hand-edited or foreign store with >60
-  days would silently lose its high-water mark and reopen the D-1
-  replication-bypass shape the 2026-09-21 audit fixed.
-* A-8 wording: middleware-SYNTHESIZED envelopes (413/429/400/408/500)
-  on the deprecated /api mount carried no Deprecation header while
-  README promised "every response it serves".
-"""
+"""Test consent revival, stored pattern ordering and legacy error headers."""
 
 from __future__ import annotations
 
@@ -28,8 +11,6 @@ from app.api import consents as consents_module
 from app.middleware import HardeningMiddleware
 from app.services import brain
 from tests.helpers import ClientEmulator, TherapistEmulator
-
-# --- consent revival respects the ACTIVE-only cap (B-5 gap) -------------------------
 
 
 async def test_reviving_a_revoked_consent_respects_the_active_cap(client, monkeypatch):
@@ -108,9 +89,6 @@ async def test_wrap_refresh_of_an_active_consent_at_cap_still_allowed(client, mo
     assert refreshed["status"] == 201, refreshed
 
 
-# --- foreign-store load keeps the NEWEST cap window (D-1 hardening) ------------------
-
-
 def test_foreign_store_load_keeps_newest_evidence_days():
     day0 = date(2026, 6, 14)
     evidence = [(day0 + timedelta(days=i)).isoformat() for i in range(70)]
@@ -137,9 +115,6 @@ def test_foreign_store_load_keeps_newest_evidence_days():
     assert stored.evidence_dates == evidence[-60:]
     assert stored.evidence_dates[-1] == evidence[-1]
     assert stored.qualification_days == qualification[-60:]
-
-
-# --- middleware-synthesized envelopes carry the legacy Deprecation header (A-8) ------
 
 
 def _http_scope(path, headers=()):

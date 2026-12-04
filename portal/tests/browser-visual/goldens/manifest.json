@@ -51,7 +51,6 @@
   "rasterVariantScope": "Two exact whole-page images from the unchanged source in the pinned browser/OS. Alternate rounded-edge antialiasing observed with identical computed layout, fonts and animation state. No general pixel tolerance or mutant-derived reference.",
   "reviewedResponsiveActionRows": {
     "sourceSha256": "01fc2b910c2fa2c2d16bb45c06093a07badc4003c1d0793f9cc2c917f1ba9c49",
-    "scope": "Multiple actions keep whole labels and wrap onto another line, retaining contrast and hit targets. Reviewed pristine before/after action crops and complete page; all other modes retain identical reference bytes.",
-    "archivedReview": "reports/frontend-mutation-2026-12-03/evidence/browser/gallery-final-row-review/review.json"
+    "scope": "Multiple actions keep whole labels and wrap onto another line, retaining contrast and hit targets. Reviewed pristine before/after action crops and complete page; all other modes retain identical reference bytes."
   }
 }

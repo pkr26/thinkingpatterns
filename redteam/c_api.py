@@ -1,10 +1,4 @@
-"""C-series (in-process): API logic & abuse audits.
-
-C2 resource exhaustion: scrypt amplification, deep JSON, body caps, quotas
-C3 business logic: date backdating vs threshold, entry recycling, insight
-   idempotency, cross-mount rate sharing, wrong-key recompute, tampered payloads
-(C1 multi-worker breakage lives in c1_multiworker.py — it needs real processes.)
-"""
+"""Check API resource limits and validation of journal data."""
 
 from __future__ import annotations
 
@@ -33,11 +27,7 @@ from common import (
 
 
 def _rss_mb() -> float:
-    # ru_maxrss units differ by platform (2026-09-28 audit fix): macOS
-    # reports BYTES, Linux reports KiB — the old comment claimed KB on both
-    # and divided the macOS number by an extra 1024, printing peak RSS
-    # ~1000x too small (and would on a Linux runner read ~1000x too large
-    # if the bytes assumption were copied instead).
+    # Normalize peak memory to the same units on Linux and macOS.
     raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     if sys.platform == "darwin":
         return raw / 1024.0 / 1024.0
@@ -65,25 +55,9 @@ async def c2_resource_exhaustion() -> None:
         codes = await asyncio.gather(*[one(i) for i in range(8)])
         dt = time.perf_counter() - t0
         peak = _rss_mb()
-        # Gate on what was OBSERVED, never a hardcoded verdict (2026-09-19
-        # audit, H-15): 8 concurrent scrypt registrations against
-        # CapacityLimiter(4) must end in bounded outcomes only — 201 for
-        # the batches that ran, 503 where the limiter refused — with no
-        # 5xx/no crash. If the limiter queues instead of refusing, that is
-        # still capped (all 201, wall-clock stretched); what would be a
-        # FINDING is any other code (or nothing refused while memory
-        # ballooned past the per-op budget).
         rejected = sum(1 for c in codes if c == 503)
         unexpected = sorted({c for c in codes} - {201, 503})
         all_served = all(c == 201 for c in codes)
-        # RSS clause (implemented 2026-09-28 — the comment below always
-        # promised it, but the predicate never checked memory): when the
-        # limiter QUEUES instead of refusing, the run still counts as
-        # capped only while peak growth stays within the documented per-op
-        # scrypt budget — 128 MiB per concurrent burst (the figure
-        # docker-compose.yml's api memory-limit rationale documents for
-        # "scrypt login bursts"), i.e. at most 8 x 128 MiB here. All-201
-        # AND growth beyond that is a FINDING.
         SCRYPT_BURST_BUDGET_MB = 128
         growth = peak - before
         ballooned = all_served and growth > len(codes) * SCRYPT_BURST_BUDGET_MB
@@ -142,12 +116,6 @@ async def c2_resource_exhaustion() -> None:
 
 async def c3_logic_abuse() -> None:
     section("C3: business-logic abuse")
-    # Audit round 2 (2026-09-21) F-12: the entry-date contract is anchored to
-    # SERVER-UTC today +/-1 grace day (entries.py, audit fix L-5). Anchoring
-    # these offsets to the machine's local date.today() diverges from UTC by
-    # one day outside business hours on UTC-offset machines (this one is
-    # UTC-7: after 17:00 local the window shifts and the verdict flips to a
-    # false FINDING). UTC runners never saw it.
     utc_today = datetime.now(timezone.utc).date()
     app = await make_app(make_settings(entries_rate_limit=1000))
     async with make_client(app) as client:

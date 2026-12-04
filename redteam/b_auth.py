@@ -1,11 +1,4 @@
-"""B-series: authentication & session red-team audits.
-
-B1 auth_key replay (password-equivalence), destructive-op verifier replay,
-token forgery/type-confusion, epoch revocation coverage
-B2 rate-limit evasion: XFF rightmost trust, IPv6 /64, key-eviction flood,
-fixed-window boundary burst, victim-lockout
-B3 enumeration: registration oracle, salt decoys, login timing, username recycling
-"""
+"""Check authentication, session revocation and rate-limit behavior with synthetic accounts."""
 
 from __future__ import annotations
 
@@ -74,10 +67,6 @@ async def b1_verifier_and_tokens() -> None:
             f"consent read returned {recorded.status_code}. Approval must remain off.",
         )
 
-        # 2026-09-18 round-2 oracle campaign (N8): the checks above never
-        # send a WRONG verifier, so a mutant that stops verifying replays
-        # entirely still read "BLOCKED" here. Re-authentication must reject
-        # a wrong password-equivalent on every destructive surface.
         wrong_verifier = base64.b64encode(b"\x00" * 32).decode()
         wrong_codes = {}
         r = await client.put(
@@ -174,10 +163,6 @@ async def b1_verifier_and_tokens() -> None:
                 outcomes[name] = f"UNCAUGHT {type(e).__name__}"
         leak = [k for k, v in outcomes.items() if v.startswith("UNCAUGHT")]
         accepted = sorted(k for k, v in outcomes.items() if v == "accepted")
-        # The summary must agree with the recorded outcomes: "huge"
-        # (a well-signed far-future exp) is legitimately ACCEPTED, so the
-        # blanket "all rejected as TokenError" text used to contradict the
-        # probe's own data (2026-09-19 audit, L-45).
         if leak:
             detail = (
                 f"verify_token outcomes with a leaked secret: {outcomes} — "
@@ -257,13 +242,6 @@ async def b2_rate_limits() -> None:
         f"flooding strictly worse for the attacker than waiting out the window",
     )
 
-    # Sliding-window boundary (ported to SlidingWindowCounter, 2026-09-28):
-    # the classic fixed-window doubling reset the count exactly at each
-    # integer window boundary, so a burst at the end of one bucket plus a
-    # burst at the start of the next pushed 2x the limit through a span far
-    # SHORTER than the window. Sliding semantics age a hit out only when it
-    # is a full window old, so a second burst 0.15s later — just past the
-    # old boundary — must still see every hit from the first burst.
     c = SlidingWindowCounter()
     first_burst = [c.hit("k", 1, now=100.90).count for _ in range(10)]
     second = [c.hit("k", 1, now=101.05).count for _ in range(10)]

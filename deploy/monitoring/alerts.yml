@@ -1,58 +1,11 @@
-# Prometheus rules for the MindPattern API.
-#
-# OPERATOR TOOLING — same status as deploy/monitoring/prometheus.yml: opt-in,
-# outside the digest-pinned release contract (see deploy/monitoring/README.md).
-#
-# Every expression below uses ONLY metric names backend/app/metrics.py
-# actually renders (this is machine-checked by deploy/monitoring/verify.sh):
-#
-#   mindpattern_requests_total{status="2xx"|"3xx"|"4xx"|"5xx"}      counter
-#   mindpattern_recompute_seconds_bucket{le="0.25"|"0.5"|"1.0"|"2.0"|"5.0"|"15.0"|"60.0"|"+Inf"}
-#   mindpattern_recompute_seconds_count / mindpattern_recompute_seconds_sum
-#   mindpattern_llm_calls_total{outcome="success"|"failure"}        counter
-#   mindpattern_keystore_sessions                                   gauge
-#   mindpattern_audit_chain_failures                                counter
-#   mindpattern_audit_journal_failures_total                        counter
-#   mindpattern_audit_maintenance_failures_total                    counter
-#   mindpattern_audit_prune_backlog                                 gauge
-#   mindpattern_audit_prune_pending_rows_probe                      gauge
-#   mindpattern_audit_prune_oldest_overdue_seconds                  gauge
-#   mindpattern_audit_verification_backlog                          gauge
-#   mindpattern_audit_verification_pending_owners_probe             gauge
-#   mindpattern_audit_verification_cycle_age_seconds                gauge
-#   mindpattern_audio_deletion_backlog                              gauge
-#   mindpattern_audio_deletion_oldest_seconds                       gauge
-#   mindpattern_account_deletion_pending_probe                      gauge
-#   mindpattern_account_deletion_oldest_seconds                     gauge
-#   mindpattern_account_deletion_failures_total{category}           counter
-#
-# plus Prometheus' own `up` (and `probe_success` if the blackbox job is
-# enabled), and — ONLY inside the commented optional sections at the
-# bottom — the blackbox tls module's `probe_ssl_earliest_cert_expiry` and
-# the node_exporter filesystem series, grounded by their exporters rather
-# than by metrics.py. Two facts about the hand-rolled exposition, which the
-# queries account for:
-#   * a status family series appears only after its first response is
-#     observed — an absent {status="5xx"} numerator makes the ratio
-#     expression empty (correctly "no alert"), never zero-division noise;
-#   * le labels render as "0.25" … "5.0" … "+Inf" (Python str(float));
-#     histogram_quantile parses them as floats, so this is legal PromQL.
-#
-# SEVERITY MAPPING (docs/INCIDENT_RUNBOOK.md matrix; details in README.md):
-#   S2  service unusable — API down, 5xx storm, readyz failing; also the
-#       imminent-outage host cases: disk almost full (Postgres writes /
-#       log volumes fail), TLS cert hours from expiry
-#   S3  degraded — slow recomputes, LLM failure ratio; also time-bounded
-#       host decay: disk filling up, cert inside the renewal window
-#   The keystore alert starts at S2 and ESCALATES to S1 per the runbook's
-#   plaintext-exposure checklist, which names this exact metric.
+# Severity follows docs/INCIDENT_RUNBOOK.md. The API emits each HTTP status series on its first
+# response, so the error ratio is empty until a 5xx occurs.
 
 groups:
   - name: mindpattern-api
     rules:
-      # S2 — runbook "S2: API down". up==0 means the /metrics scrape fails:
-      # either the API process is down, or (check FIRST) the token/network
-      # wiring broke — a wrong MINDPATTERN_METRICS_TOKEN looks identical.
+      # A failed scrape can indicate an invalid token or a network error even when the API is
+      # running.
       - alert: MindPatternAPIDown
         expr: |
           up{job="mindpattern-api"} == 0
@@ -63,10 +16,7 @@ groups:
           summary: "API metrics target down (scrape failing for 2m)"
           runbook: "docs/INCIDENT_RUNBOOK.md — S2: API down (first confirm the token is not the cause; a 401 on /metrics is an S3, a dead process is an S2)"
 
-      # S2 — runbook S2 lists "recomputes 500ing". 5m rate of the 5xx family
-      # against ALL families, >5% sustained 10m, with a minimal-traffic
-      # floor (>4 requests per 5m) so a near-idle instance does not page on
-      # one stray failure.
+      # The traffic floor prevents a single failed request from paging a quiet deployment.
       - alert: MindPatternHigh5xxRatio
         expr: |
           (
@@ -83,11 +33,8 @@ groups:
           summary: "More than 5% of API responses are 5xx for 10m"
           runbook: "docs/INCIDENT_RUNBOOK.md — S2 (container logs for tracebacks; a 5xx storm from recomputes is the listed S2 example)"
 
-      # S3 — runbook S2/S3 boundary: "mindpattern_recompute_seconds p95
-      # climbing past ~5s means the analyze slots are saturated". The
-      # threshold 5s matches an actual bucket edge (le="5.0"). With zero
-      # recomputes in the window all bucket rates are zero and the quantile
-      # is NaN — no alert, correctly.
+      # The five-second threshold matches a histogram bucket and signals saturation of the
+      # analysis slots.
       - alert: MindPatternRecomputeP95Slow
         expr: |
           histogram_quantile(
@@ -101,13 +48,8 @@ groups:
           summary: "Recompute p95 above 5s for 10m — analyze slots saturating"
           runbook: "docs/INCIDENT_RUNBOOK.md — S3 (shed load via MINDPATTERN_PROCESSING_RATE_LIMIT; do NOT scale to a second instance)"
 
-      # S2, escalate to S1 — the runbook's plaintext-exposure checklist step
-      # names this exact gauge. Sessions are TTL-bounded (<=5 min) and
-      # purged on every mint/get/pop, per-account cap 4, analyze limiter 4
-      # concurrent. A gauge above 16 = 4x the analyze slots, held for 15m =
-      # three full TTL windows, means data keys are being minted and NOT
-      # consumed — the plaintext-retention precondition, not yet proof of
-      # exposure.
+      # Sessions expire within five minutes. A sustained count can indicate retained keys and
+      # warrants the runbook’s plaintext-exposure checks.
       - alert: MindPatternKeystoreSessionsStuck
         expr: |
           mindpattern_keystore_sessions > 16
@@ -118,11 +60,7 @@ groups:
           summary: "Processing sessions not being consumed (>16 for 15m)"
           runbook: "docs/INCIDENT_RUNBOOK.md — S1 checklist step 2 (this metric, sustained high); escalate to S1 only if the checklist confirms exposure"
 
-      # S3 — LLM egress is consent-gated enrichment; core journaling works
-      # without it. Ratio over 15m with an absolute floor of >2 calls in the
-      # window so one failed call on a quiet instance does not page. The
-      # failure counter series only exists after the first failure; no
-      # failures -> empty expression -> no alert.
+      # Require multiple calls in the window before treating failures as an enrichment outage.
       - alert: MindPatternLLMFailureRatioHigh
         expr: |
           (
@@ -139,16 +77,8 @@ groups:
           summary: "More than 25% of LLM calls failing for 15m"
           runbook: "docs/INCIDENT_RUNBOOK.md — S3 (provider degraded); the S1 LLM path is about exposure, not failure ratio"
 
-      # S2 — audit-chain verification failure (2026-09-28 audit gap: the
-      # counter existed but no alert read it). The daily sweep verifies the
-      # access log's forward hash chain + the journal tail anchor and
-      # increments this counter per FAILED patient chain (not per row —
-      # one tampered trail is one signal however many rows it has). ANY
-      # increase inside an hour means the tamper-evidence guarantee over
-      # who accessed what is broken: the chain is evidence for breach
-      # notification, so its own integrity loss is service-unusable class,
-      # not a background hiccup. The counter only moves on verification
-      # runs, so a quiet hour on a healthy instance is correctly silent.
+      # A nonzero increase means the access-log integrity check found a broken chain. The
+      # counter can reset when the process restarts.
       - alert: MindPatternAuditChainFailures
         expr: |
           increase(mindpattern_audit_chain_failures[1h]) > 0
@@ -159,11 +89,8 @@ groups:
           summary: "Audit-chain verification failed for at least one patient trail in the last hour"
           runbook: "docs/INCIDENT_RUNBOOK.md — S2; the breach-assessment section names the chain verification as evidence — preserve the verification output and treat the tampered window as potentially-accessed until reconciled"
 
-      # S2 — every increment is a failed durable append or compaction of the
-      # out-of-database audit anchor. The application also drops readiness
-      # until a later fsynced operation succeeds, while this counter preserves
-      # a release-visible signal even after recovery. A five-minute lookback
-      # avoids paging forever on a recovered monotonic counter.
+      # Readiness also drops after a failed append or compaction and recovers after a
+      # successful durable write.
       - alert: MindPatternAuditJournalFailure
         expr: |
           increase(mindpattern_audit_journal_failures_total[5m]) > 0
@@ -174,10 +101,7 @@ groups:
           summary: "Audit journal append or compaction failed in the last 5m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-journal failure (preserve the journal and chain evidence, restore the original durable volume, and require /readyz recovery)"
 
-      # S2 — a bounded retention/verification pass failed and readiness is
-      # held closed until an authenticated pass succeeds. Unlike the backlog
-      # gauges, this catches invalid key rings, database faults, and journal-
-      # index failures immediately even when there is no retained backlog.
+      # Maintenance failures can hold readiness closed even when the backlog is empty.
       - alert: MindPatternAuditMaintenanceFailure
         expr: |
           increase(mindpattern_audit_maintenance_failures_total[15m]) > 0
@@ -188,10 +112,6 @@ groups:
           summary: "Authenticated audit maintenance failed in the last 15m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-maintenance backlog/failure (preserve evidence, restore the original key/journal/database inputs, and require a complete successful pass before reopening)"
 
-      # S3 — cooperative catch-up should normally consume many fixed-size
-      # pages inside this window. A persistent boolean means expiration work
-      # is arriving faster than it drains or a very large legacy backlog is
-      # consuming its request-headroom budget.
       - alert: MindPatternAuditPruneBacklogPersistent
         expr: |
           mindpattern_audit_prune_backlog > 0
@@ -202,9 +122,7 @@ groups:
           summary: "Audit-retention pruning has remained backlogged for 30m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-maintenance backlog/failure (confirm the bounded cursor is advancing; never bypass authenticated verification to drain faster)"
 
-      # S2 — this is age beyond the configured retention cutoff, not row age.
-      # Two hours is well beyond the one-second catch-up cadence and turns a
-      # maintenance-capacity problem into a missed deletion commitment.
+      # The gauge measures time beyond the retention cutoff.
       - alert: MindPatternAuditPruneOldestOverdue
         expr: |
           mindpattern_audit_prune_oldest_overdue_seconds > 2 * 60 * 60
@@ -215,8 +133,7 @@ groups:
           summary: "Oldest access-audit row is over 2h beyond its retention cutoff"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-maintenance backlog/failure (treat as a retention incident; preserve cursor and chain evidence while restoring bounded catch-up)"
 
-      # S3 — verification uses its own durable cursor and fixed row budget.
-      # A persistent cycle is visible independently from deletion progress.
+      # Verification has its own cursor and can fall behind independently of deletion.
       - alert: MindPatternAuditVerificationBacklogPersistent
         expr: |
           mindpattern_audit_verification_backlog > 0
@@ -227,9 +144,6 @@ groups:
           summary: "Incremental audit verification has remained backlogged for 30m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-maintenance backlog/failure (confirm the verification cursor is advancing and the snapshot is not restarting continuously)"
 
-      # S2 — a two-hour incomplete authenticated verification cycle leaves
-      # retained access evidence without timely end-to-end validation even if
-      # individual pages still succeed.
       - alert: MindPatternAuditVerificationCycleStalled
         expr: |
           mindpattern_audit_verification_cycle_age_seconds > 2 * 60 * 60
@@ -240,12 +154,8 @@ groups:
           summary: "Incremental audit verification cycle has remained incomplete over 2h"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audit-maintenance backlog/failure (preserve the cursor/checkpoint and investigate repeated snapshot resets or insufficient catch-up capacity)"
 
-      # S3 — every retained recording deletion is first committed as a
-      # durable tombstone, then retried with exponential backoff capped at
-      # one hour. The retention worker samples this gauge every configured
-      # sweep (15m by default). A non-empty queue for 30m therefore spans at
-      # least two default observations and is operational degradation, not a
-      # transient provider error.
+      # Deletion tombstones persist across worker retries. Backoff can delay a retry for up to
+      # an hour.
       - alert: MindPatternAudioDeletionBacklogPersistent
         expr: |
           mindpattern_audio_deletion_backlog > 0
@@ -256,12 +166,7 @@ groups:
           summary: "Encrypted audio deletions have remained queued for 30m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audio-deletion backlog (confirm object-store availability, preserve tombstones, and verify the queue drains)"
 
-      # S2 — the retry delay is capped at 1h and the default sweep interval
-      # is 15m. An oldest tombstone above 2h has survived a full maximum
-      # backoff plus multiple sweep opportunities, so a user's deletion or
-      # retention expiry is materially overdue. The independent lifecycle
-      # ceiling still reconciles untracked objects; this alert covers the
-      # tracked, retryable deletion queue before that last-resort ceiling.
+      # Two hours allows for the longest retry delay and multiple sweeps.
       - alert: MindPatternAudioDeletionOldestTooOld
         expr: |
           mindpattern_audio_deletion_oldest_seconds > 2 * 60 * 60
@@ -272,9 +177,7 @@ groups:
           summary: "Oldest encrypted-audio deletion has been pending over 2h"
           runbook: "docs/INCIDENT_RUNBOOK.md — Audio-deletion backlog (treat as a retention/deletion incident; restore the original object-store target and drain the durable queue)"
 
-      # S3 — logical erasure is immediate, but a persistent physical-purge
-      # queue means the bounded worker is not converging promptly. The gauge
-      # is a deliberately capped aggregate probe, never an account label.
+      # Logical erasure is immediate. This queue tracks remaining physical deletions.
       - alert: MindPatternAccountDeletionBacklogPersistent
         expr: |
           mindpattern_account_deletion_pending_probe > 0
@@ -285,9 +188,7 @@ groups:
           summary: "Account-erasure physical purge has remained queued for 30m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Account-deletion backlog (confirm bounded phase progress and object-store availability without removing durable jobs)"
 
-      # S2 — two hours is an operational escalation boundary for a rights
-      # request whose inaccessible ciphertext has not finished physical
-      # purge. This measures request age, not per-account content volume.
+      # The gauge counts time since the erasure request.
       - alert: MindPatternAccountDeletionOldestTooOld
         expr: |
           mindpattern_account_deletion_oldest_seconds > 2 * 60 * 60
@@ -298,8 +199,7 @@ groups:
           summary: "Oldest account-erasure physical purge has been pending over 2h"
           runbook: "docs/INCIDENT_RUNBOOK.md — Account-deletion backlog (treat as a rights-request incident and restore bounded worker progress)"
 
-      # S2 — categories are a fixed allowlist emitted by the worker. They
-      # contain no exception text, identifiers, object keys, or paths.
+      # Failure labels use fixed categories to avoid exposing record identifiers.
       - alert: MindPatternAccountDeletionFailure
         expr: |
           sum(increase(mindpattern_account_deletion_failures_total[15m])) > 0
@@ -309,15 +209,10 @@ groups:
           summary: "Account-erasure worker failed during the last 15m"
           runbook: "docs/INCIDENT_RUNBOOK.md — Account-deletion backlog (use the safe failure category and preserve the durable job before repair)"
 
-  # DEFAULT-ON (2026-09-26 infra audit): the /readyz probe alert ships
-  # enabled — the blackbox exporter is part of the default stack now
-  # (prometheus.yml + the monitoring compose), so the default monitoring
-  # deployment detects a broken DB path, not just a dead process.
   - name: mindpattern-blackbox
     rules:
-      # S2 — /readyz failing means DB unreachable at the required schema
-      # head; the app is fail-closed and serves nothing. Distinct from
-      # MindPatternAPIDown: the API process may be perfectly alive.
+      # Probe readiness separately because a live API process can lose database access or fail
+      # its schema check.
       - alert: MindPatternReadyzProbeFailing
         expr: |
           probe_success{job="mindpattern-blackbox"} == 0
@@ -342,22 +237,10 @@ groups:
           summary: "Off-site backup is stale or could not be verified by the replication probe"
           runbook: "docs/INCIDENT_RUNBOOK.md — Backups / Off-site replication"
 
-  # --------------------------------------------------------------------
-  # OPTIONAL: local backup freshness via node_exporter's textfile collector.
-  # The compose backup service exports NO Prometheus metrics — the honest
-  # mechanism is a push-style heartbeat: deploy/monitoring/
-  # backup-heartbeat.sh (usually invoked by check-backup-freshness.sh from
-  # cron) writes mindpattern_backup_last_success_timestamp_seconds into the
-  # textfile directory with the mtime of the newest encrypted dump.
-  # Uncomment BOTH rules only if node_exporter scrapes that directory AND
-  # the heartbeat cron is wired (README, "Backup freshness"). The
-  # cron-only alternative needs none of this — see check-backup-freshness.sh.
-  # --------------------------------------------------------------------
+  # Optional. Enable with the node exporter textfile collector and the backup heartbeat job.
   # - name: mindpattern-backup-textfile
   #   rules:
-  #     # S2 — recovery capability degraded. Daily dumps + slack: 26h means
-  #     # the newest dump missed at least one full cycle. Keep this threshold
-  #     # equal to BACKUP_MAX_AGE_HOURS in check-backup-freshness.sh.
+  #     # Keep the threshold aligned with BACKUP_MAX_AGE_HOURS in check-backup-freshness.sh.
   #     - alert: MindPatternBackupHeartbeatStale
   #       expr: |
   #         time() - mindpattern_backup_last_success_timestamp_seconds > 26 * 60 * 60
@@ -368,9 +251,7 @@ groups:
   #         summary: "Newest encrypted backup is older than 26h"
   #         runbook: "docs/INCIDENT_RUNBOOK.md — Backups / Off-site replication (treat a stale backup as an amplifier for any live incident)"
   #
-  #     # S2 — the heartbeat series is absent entirely: the cron wiring or
-  #     # the textfile scrape broke (a broken freshness check must not fail
-  #     # silent, which is exactly what absence detection is for).
+  #     # Detect a missing heartbeat even if the freshness job never emitted a value.
   #     - alert: MindPatternBackupHeartbeatAbsent
   #       expr: |
   #         absent(mindpattern_backup_last_success_timestamp_seconds)
@@ -381,21 +262,10 @@ groups:
   #         summary: "Backup heartbeat metric never appeared (wiring broken)"
   #         runbook: "docs/INCIDENT_RUNBOOK.md — Backups; deploy/monitoring/README.md, Backup freshness"
 
-  # --------------------------------------------------------------------
-  # OPTIONAL: host disk via node_exporter. Uncomment ONLY if you enabled
-  # the `node` profile (node-exporter service in the monitoring
-  # docker-compose.yml) and the mindpattern-node scrape job in
-  # prometheus.yml — without the exporter running this would reference
-  # series that never exist (harmless, but dishonest on the targets page).
-  # The node_* series come from the exporter, not from metrics.py.
-  # --------------------------------------------------------------------
+  # Optional. Enable with the node profile and the mindpattern-node scrape job.
   # - name: mindpattern-host
   #   rules:
-  #     # S3 — time-bounded decay: the host (or any real filesystem holding
-  #     # pgdata/pgbackups/log volumes) is below 20% free. Postgres degrades
-  #     # and dumps fail long before ENOSPC; act inside the window. The
-  #     # fstype filter drops the container-runtime's virtual mounts so a
-  #     # full tmpfs/overlay never masks (or fakes) a real filesystem.
+  #     # Exclude virtual mounts so the alert measures space available to host data.
   #     - alert: MindPatternHostDiskSpaceLow
   #       expr: |
   #         (
@@ -410,9 +280,6 @@ groups:
   #         summary: "A real filesystem is under 20% free for 30m"
   #         runbook: "docs/INCIDENT_RUNBOOK.md — S3 (find the writer before it finds ENOSPC: docker system df, du over the volume dirs, backup volume retention)"
   #
-  #     # S2 — imminent service loss: below 5% free, Postgres WAL/writes and
-  #     # the json-file log rotation (max-size 10m x 3 per service) can hit
-  #     # ENOSPC within the alert window, which is an S2 outage class.
   #     - alert: MindPatternHostDiskSpaceCritical
   #       expr: |
   #         (
@@ -427,21 +294,10 @@ groups:
   #         summary: "A real filesystem is under 5% free for 10m — ENOSPC imminent"
   #         runbook: "docs/INCIDENT_RUNBOOK.md — S2 (the db is fail-closed on a dead host path; free space FIRST, then check backup freshness)"
 
-  # --------------------------------------------------------------------
-  # OPTIONAL: TLS certificate expiry via the blackbox exporter's tls
-  # module. Uncomment ONLY if you enabled the `blackbox` profile AND the
-  # mindpattern-blackbox-tls scrape job in prometheus.yml (that job uses
-  # the `tls` module from blackbox-modules.yml; replace its
-  # portal.example.com/app.example.com target literals with your real
-  # origins). probe_ssl_earliest_cert_expiry comes from the exporter, not
-  # from metrics.py.
-  # --------------------------------------------------------------------
+  # Optional. Configure public origin targets in the mindpattern-blackbox-tls scrape job before
+  # enabling this group.
   # - name: mindpattern-blackbox-tls
   #   rules:
-  #     # S3 — inside the renewal window (warning): Lets Encrypt-style certs
-  #     # renew ~monthly on a 90d life; 14d means several failed renewals
-  #     # already. time()-based arithmetic: after expiry the difference is
-  #     # negative, so an already-expired cert also trips BOTH rules.
   #     - alert: MindPatternTlsCertExpiringSoon
   #       expr: |
   #         probe_ssl_earliest_cert_expiry{job="mindpattern-blackbox-tls"} - time() < 14 * 86400
@@ -452,9 +308,6 @@ groups:
   #         summary: "TLS certificate expires in under 14 days"
   #         runbook: "docs/INCIDENT_RUNBOOK.md — S3 (certbot renew + deploy at the proxy host; expiry is a scheduled S2, see the imminent rule)"
   #
-  #     # S2 — imminent outage (critical): under 3 days. An expired cert is
-  #     # a TOTAL origin outage (every client fails TLS), which is the
-  #     # runbook's S2 class — this rule is the last exit before it.
   #     - alert: MindPatternTlsCertExpiryImminent
   #       expr: |
   #         probe_ssl_earliest_cert_expiry{job="mindpattern-blackbox-tls"} - time() < 3 * 86400

@@ -25,8 +25,8 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
   const beginOperation = usePatientOperation();
   const [question, setQuestion] = useState<{ text: string; pid?: string; forDate: string } | null>(null);
   const [answered, setAnswered] = useState<"resonated" | "not-me" | null>(null);
-  // The on-device fallback question (M-W5): `offline` picks the honest
-  // caption — status 0 never claims to know the account's phase (L-57).
+  // The on-device fallback question (M-W5): `offline` picks the honest caption — status 0 never
+  // claims to know the account's phase.
   const [generic, setGeneric] = useState<{ text: string; offline: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -43,9 +43,8 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
       return;
     }
     setError("");
-    // Keys snapshotted at entry, AFTER the guard (audit 2026-09-26 LOW):
-    // vault.get() used to sit after the network await, where a lock landing
-    // mid-flight turned its throw into a reject-shaped banner. A zeroized
+    // Keys snapshotted at entry, AFTER the guard: vault.get() used to sit after the network await,
+    // where a lock landing mid-flight turned its throw into a reject-shaped banner. A zeroized
     // shared buffer simply fails the decrypt below — handled, quiet.
     const keys = vault.get();
     try {
@@ -69,9 +68,7 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
         return;
       }
       if (err instanceof ApiError && err.status === 0) {
-        // Offline/timeout: the phase is unknowable, but the generic pool
-        // never needed the network — the user still gets today's question
-        // with the caption that says what is true (mobile L-57 parity).
+        // Keep the phase visibly unverified when the server is unreachable.
         setQuestion(null);
         setGeneric({ text: genericQuestionForDate(localDateISO(), getLocale()), offline: true });
         return;

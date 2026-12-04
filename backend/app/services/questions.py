@@ -88,14 +88,7 @@ GENERIC_QUESTIONS: tuple[str, ...] = (
     "What are you grateful to past-you for today?",
 )
 
-# 2026-09-26 audit M-B3: the Spanish generic pool — the position-by-position
-# counterpart of GENERIC_QUESTIONS (shared/generic_questions_es.json, E-3
-# 2026-09-21; the mobile client already rotates its day-1 questions over
-# it). Post-threshold question generation now selects it when the brain's
-# detected language is "es", so Spanish users no longer receive English
-# templates around Spanish pattern labels. Positional parity with the EN
-# pool is pinned by test (same length, same rotation index → the
-# equivalent question in either language).
+# Keep the Spanish generic questions in the same rotation order as the shared client pool.
 GENERIC_QUESTIONS_ES: tuple[str, ...] = (
     "¿Qué ocupó la mayor parte de su mente hoy?",
     "¿Qué se sintió diferente hoy en comparación con ayer?",
@@ -244,12 +237,8 @@ TEMPLATE_BY_KIND: dict[str, tuple[str, ...]] = {
         'You\'ve written "{label}" more than once across different weeks. What usually triggers its return?',
         'When "{label}" shows up again, what would you say to it if you could?',
     ),
-    # Trend-aware (2026-09-20 audit fix M-24): the DEFAULT tuple is the
-    # rising-trend set — "taking up more space lately" is a claim only a
-    # rising share can back. A steady-presence topic renders the steady
-    # set below, mirroring Pattern.describe()'s trend branch exactly
-    # (services/patterns.py); the two neutral templates are shared so the
-    # pool size is stable either way.
+    # Rising and steady topic shares need different prompts because only the former support
+    # a claim of change.
     "topic": (
         "'{label}' has been taking up more space in your writing lately — what is that about for you?",
         "You keep returning to '{label}' across different days. What does it mean right now?",
@@ -263,12 +252,7 @@ TOPIC_TEMPLATES_STEADY: tuple[str, ...] = (
     "When did '{label}' first start mattering to you in this stretch of your life?",
 )
 
-# 2026-09-26 audit M-B3: the Spanish template set — every EN kind has an ES
-# counterpart tuple (rendered only when the brain's detected language is
-# "es"), so a Spanish corpus never mints English post-threshold questions.
-# The {label} placeholder carries the user's OWN words (already Spanish);
-# {day} and {direction} arrive as English engine values and are translated
-# at render time via the maps below.
+# Match each English pattern kind with templates written for Spanish.
 TEMPLATE_BY_KIND_ES: dict[str, tuple[str, ...]] = {
     "temporal": (
         "'{label}' aparece sobre todo los {day_plural} — ¿qué tienen en común esos días?",
@@ -408,12 +392,7 @@ _WEEKDAYS_ES: dict[str, str] = {
     "Sunday": "domingo",
     "that day": "ese día",
 }
-# 2026-09-26 audit follow-up (ES grammar): Spanish pluralizes only
-# sábado/domingo — lunes..viernes are INVARIANT ("los lunes", never "los
-# luness"/"los luneses"). The temporal templates therefore take a
-# dedicated {day_plural} placeholder instead of appending "s" to the
-# singular {day} (template 3 keeps the singular: "Cuando llega el
-# sábado...").
+# Spanish weekday plurals change only for sábado and domingo.
 _WEEKDAYS_ES_PLURAL: dict[str, str] = {
     "Monday": "lunes",
     "Tuesday": "martes",
@@ -442,14 +421,8 @@ def _percent(value: object) -> str:
 
 
 def render_pattern_questions(pattern: Pattern, language: str = "en") -> list[str]:
-    """Render the question variants for one pattern.
-
-    2026-09-26 audit M-B3: ``language`` selects the template set — "es"
-    renders the Spanish templates (with the engine's English weekday/
-    direction detail values translated), every other value renders the
-    historical English set byte-identically to the pre-localization
-    behavior. "other" (a detected language the engine cannot classify)
-    keeps English: the generic pool is the fallback there anyway.
+    """Render a pattern's question variants in the detected language, including
+    localized weekday and direction labels.
     """
     spanish = language == "es"
     templates = (TEMPLATE_BY_KIND_ES if spanish else TEMPLATE_BY_KIND).get(pattern.kind)
@@ -484,10 +457,7 @@ def render_pattern_questions(pattern: Pattern, language: str = "en") -> list[str
                 day=day,
                 day_plural=day_plural,
                 direction=direction,
-                # Evidence anchoring (2026-09-17): percentages computed from the
-                # pattern's own numbers, so questions feel grounded ("31% of
-                # them") instead of templated. Ints only — no p-values, no
-                # statistics lecture in a daily question.
+                # Anchor percentages in the pattern's own observed evidence.
                 share=_percent(pattern.detail.get("share")),
                 mentions=pattern.occurrences,
             )
@@ -518,21 +488,14 @@ def pattern_is_sensitive(pattern: Pattern) -> bool:
 
 
 def pattern_is_muted(pattern: Pattern) -> bool:
-    """True when the patient muted this pattern (2026-09-19): the card
-    surfaces in the client's collapsed "muted" section, and question
-    generation skips it entirely — a muted topic must not come back as a
-    reflective question. Module-level so the insights API re-derives the
-    SAME pool when routing feedback taps back to pattern ids."""
+    """Return whether this pattern is muted and should be excluded from question
+    selection.
+    """
     return bool(pattern.detail.get("muted")) is True
 
 
 def feedback_rank(p: Pattern) -> tuple[int, int, int, str]:
-    """Feedback-aware ordering (2026-09-17): patterns the user said "this
-    resonated" about float up, "not me" sinks — the question learns from
-    its reader without ever tracking WHAT was answered (only the taps on
-    the pattern itself, stored encrypted in the brain state). Module-level
-    so the insights API re-derives the SAME ordering when routing feedback
-    taps back to pattern ids."""
+    """Rank patterns using the user's explicit positive and negative question feedback."""
     fb = p.detail.get("feedback") if isinstance(p.detail, dict) else None
     resonated = fb.get("resonated", 0) if isinstance(fb, dict) else 0
     not_me = fb.get("not_me", 0) if isinstance(fb, dict) else 0
@@ -540,15 +503,8 @@ def feedback_rank(p: Pattern) -> tuple[int, int, int, str]:
 
 
 def build_pool(patterns: Sequence[Pattern], language: str = "en") -> list[str]:
-    """Question pool: rendered variants for top patterns first, then generic.
-
-    Crisis-adjacent patterns are excluded — their reflective templates
-    would ask the user to engage with a suicidal or self-harm thought; the
-    neutral generic pool serves instead.
-
-    2026-09-26 audit M-B3: ``language`` selects the generic pool (the ES
-    counterpart is positionally parallel to the EN list), and the same
-    value reaches render_pattern_questions for the pattern templates.
+    """Build the question pool from eligible pattern variants followed by generic
+    questions. Exclude muted and crisis-adjacent patterns.
     """
     generic = GENERIC_QUESTIONS_ES if language == "es" else GENERIC_QUESTIONS
     pool: list[str] = []
@@ -577,26 +533,9 @@ def user_rotation_offset(user_id: str) -> int:
 def question_for_today(
     user_id: str, patterns: Sequence[Pattern], today: date, language: str = "en"
 ) -> str:
-    """One deterministic question per user per day.
-
-    2026-09-26 audit M-B3: the language selects the whole pool (templates
-    and generics together), so the same corpus still yields the same
-    question — determinism is per-language, and the ES pool is
-    positionally parallel to the EN one.
-
-    Rotation stability (2026-09-26 statistical review): the
-    day's index is derived from the FIRST pool snapshot computed for the
-    (user, day, language) and pinned for the rest of the day in a
-    bounded memo — a pool-size change mid-day (an evening entry
-    qualifying a new pattern, a fade, a mute) used to re-index the
-    rotation and serve a DIFFERENT question hours after the first one,
-    exactly the answered-question swap the API layer's
-    pin-on-first-write exists to prevent. The module now holds the same
-    invariant itself: the first call of the day fixes the served
-    question regardless of later pool churn; the API pin stays as the
-    cross-process guarantee. The memo is a pure cache — same inputs,
-    same outputs — bounded and cleared FIFO so a long-lived process
-    cannot grow it without limit."""
+    """Choose a deterministic daily question from the user's localized pattern and
+    generic pool.
+    """
     key = (user_id, today.toordinal(), language)
     pinned = _DAY_PINNED_QUESTIONS.get(key)
     if pinned is not None:

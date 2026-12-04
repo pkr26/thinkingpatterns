@@ -292,8 +292,8 @@ describe("entry payload layer", () => {
     const { blobB64 } = await encryptEntry(dataKey, userId, entryId, "v", "2026-09-25T09:00:00Z", null, undefined, 2);
     // Declared version matches the 4-part binding:
     expect((await decryptEntry(dataKey, userId, entryId, blobB64, 2)).text).toBe("v");
-    // The version-bound blob must NOT open without the declared version:
-    // the legacy 3-part AAD is a different binding by design (M-2).
+    // The version-bound blob must NOT open without the declared version: the legacy 3-part AAD is a
+    // different binding by design.
     await expect(decryptEntry(dataKey, userId, entryId, blobB64)).rejects.toThrow("blob failed authentication");
     // The fallback direction: a pre-M-2 blob (legacy binding) still opens
     // when the row metadata declares version 1 — try 4-part, fall back.

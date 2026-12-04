@@ -1,22 +1,5 @@
-"""The Postgres test-profile seam, documented IN the suite (2026-09-26
-test-infrastructure audit, item 4).
-
-The default suite run is per-test in-memory SQLite — fast, hermetic, and
-blind to everything real Postgres does differently (DDL, advisory locks,
-transaction isolation, asyncpg's type handling). ``MINDPATTERN_TEST_DB_URL``
-switches the WHOLE suite onto a real Postgres (see tests/README.md for the
-one-command local recipes); this module exists so the seam itself is
-pinned by a test rather than only by prose:
-
-  * unset  → skip (the SQLite default path stays the default);
-  * set    → the URL must be a Postgres dialect URL, and the driver must
-             actually be importable — a profile pointing at a URL the
-             environment cannot drive fails HERE, with a named cause,
-             instead of as a wall of unrelated fixture errors.
-
-The deeper Postgres-specific behavior lives in the PG-gated tests:
-test_migrations.py's upgrade/downgrade round-trips and (implicitly, via
-conftest) every API test's storage layer.
+"""Check that the optional PostgreSQL test profile uses a PostgreSQL dialect and has its
+configured driver installed.
 """
 
 from __future__ import annotations

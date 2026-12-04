@@ -95,9 +95,7 @@ describe("CrisisScreen pins: deviceRegion regex (exact two-letter capture)", () 
           ...Intl,
           DateTimeFormat: () => ({ resolvedOptions: () => ({ locale }) }),
         });
-      // A one-letter capture, [^-_] as the separator class, or [^A-Za-z] as
-      // the capture class all fail to match "en-US" — each regex mutant
-      // returns null here instead of "US".
+      // Use a language-region tag to exercise the two-letter region capture.
       withLocale("en-US");
       expect(deviceRegion()).toBe("US");
       withLocale("en_GB");
@@ -119,8 +117,7 @@ describe("CrisisScreen pins: unknown region keeps the US-first layout", () => {
       const root = await render(<CrisisScreen />);
       await flush();
       const text = textOf(root);
-      // effectiveRegion === null must keep usFirst TRUE (mutant: `=== null`
-      // -> false flips to the non-US layout).
+      // An unknown region keeps the default resource order.
       expect(text).toContain("These are US services");
       expect(text).not.toContain("doesn't look like the US");
       expect(allText(root)).not.toContain("Call 911 (US)");

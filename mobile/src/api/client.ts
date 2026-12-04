@@ -43,17 +43,10 @@ const TOKEN_KEY = "@mindpattern/token";
 const USER_ID_KEY = "@mindpattern/user_id";
 const USERNAME_KEY = "@mindpattern/username";
 
-/** Per-username KDF salt cache key. The salt itself is a PUBLIC value (the
- *  server hands it to anyone who asks) — but WHICH server it came from is
- *  not: a cached salt is stored origin-bound so one server's salt can never
- *  be replayed as another's (cross-origin KDF poisoning).
- *
- *  Audit 2026-09-28 (LOW): the username part is base64url-encoded — the
- *  same scopeId discipline offlineQueue.ts applies — so the AsyncStorage
- *  key space no longer embeds a readable account name (keys are observable
- *  metadata on a device, e.g. in backups). Encoded, not encrypted: the
- *  VALUE is unchanged. Reads migrate any legacy raw-username key across
- *  (see readThroughMigrate). */
+/**
+ * Bind each cached salt to its server origin. Encode the username to keep readable account names
+ * out of storage keys.
+ */
 const scopeUser = (username: string): string =>
   Buffer.from(username, "utf8").toString("base64url");
 const saltKey = (username: string): string =>
@@ -68,11 +61,10 @@ const envelopeKey = (username: string): string =>
 const legacyEnvelopeKey = (username: string): string =>
   `${ACCOUNT_STORAGE_PREFIX.keyEnvelope}${username}`;
 
-/** Read-through key migration (audit 2026-09-28): when the encoded key is
- *  absent but the legacy raw-username key holds a value, move it across and
- *  retire the old key. Best-effort by constraint — if the rewrite fails the
- *  legacy value is still SERVED (a read must never fail because a cleanup
- *  could not complete); the next read retries the migration. */
+/**
+ * Migrate a legacy key on read. If writing the replacement fails, serve the legacy value and retry
+ * on the next read.
+ */
 async function readThroughMigrate(
   legacy: string,
   next: string,
@@ -126,24 +118,17 @@ export interface KeyEnvelopeCacheRecord {
  *  throwing on an undeclared identifier. */
 declare const __DEV__: boolean;
 
-/** RELEASE CONFIG POINT (2026-09-26 audit LOW) — the default server origin
- *  for PRODUCTION builds. ***PLACEHOLDER — NOT A REAL DEPLOYMENT***:
- *  operations MUST replace api.mindpattern.example with the real HTTPS
- *  origin at release-config time. A release build left on the placeholder
- *  fails loudly (no such host) — the correct failure; the alternative this
- *  constant exists to end was a release build silently defaulting to a
- *  device-local dev server. */
+/**
+ * Configure the production HTTPS origin before release. The reserved example domain prevents a
+ * misconfigured build from reaching a development server.
+ */
 declare const __API_ORIGIN__: string | null;
 export const PRODUCTION_BASE_URL =
   typeof __API_ORIGIN__ === "string"
     ? __API_ORIGIN__
     : "https://api.mindpattern.example";
 
-/** 2026-09-26 audit LOW: the default is selected by BUILD, not shipped
- *  once: dev builds keep the device-local loopback server, release builds
- *  get the production HTTPS constant above. A user-selected URL (Settings)
- *  always wins over either default; LoginScreen's server disclosure reads
- *  the resolved URL, so it stays honest on both branches. */
+/** Use the build default until the user selects a server in Settings. */
 export const DEFAULT_BASE_URL =
   typeof __DEV__ !== "undefined" && __DEV__
     ? "http://localhost:8000"
@@ -163,10 +148,7 @@ const MAX_LIST_SNAPSHOT_RESTARTS = 1;
  * Sending it on every modern list request opts into continuation headers,
  * rather than treating a byte-short response as end-of-history. */
 export const ENTRY_PAGE_BYTES = 2 * 1024 * 1024;
-/** The measures twin (backend MEASURE_PAGE_BLOB_BYTES): the same 2 MiB
- *  encrypted-blob page budget, opt-in via page_bytes. Audit 2026-09-28
- *  (LOW): the client used to omit it and count rows only — a byte-heavy
- *  page over the server's budget answered 413 instead of continuing. */
+/** Match the server’s encrypted-blob page budget so large measures can continue on the next page. */
 export const MEASURE_PAGE_BYTES = 2 * 1024 * 1024;
 /** Entry ids this client generates are [A-Za-z0-9_-]; anything else in this
  *  position is at-rest tampering and must never reach the URL path. The
@@ -179,31 +161,19 @@ const ENTRY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
  *  as entry ids (backend/app/models.py new_id). */
 const CONSENT_ID_PATTERN = /^[0-9a-f]{32}$/;
 
-/** L-7 (2026-09-20): server-provided account ids are the backend's 32-hex
- *  new_id(). A login response carrying any other shape is a hostile or
- *  broken server relabeling the account — adopting it verbatim would bind
- *  every future blob's AAD to an id the real server does not know, making
- *  the journal silently undecryptable there. Refuse before persisting. */
+/** Validate the account ID before using it to bind encrypted records to their owner. */
 const USER_ID_PATTERN = /^[0-9a-f]{32}$/;
 
-/** First-seen origin pin (M-3, 2026-09-20): the login credential is the
- *  derived auth key — there is no reset path — so a user socially
- *  engineered into typing their password at an attacker origin hands over
- *  the account forever. The pin is the device's memory of the FIRST origin
- *  a successful login happened against; LoginScreen renders a prominent
- *  warning whenever the selected origin differs from it, so a phished
- *  "support server" URL is visible BEFORE the password is typed. */
+/**
+ * Remember the first successful login origin so the login screen can warn about a server change
+ * before the user enters a password.
+ */
 const PINNED_ORIGIN_KEY = "@mindpattern/pinned_origin";
 
-/** Which sharing-disclosure copy the grant flow showed; recorded on the
- *  consent row server-side (GDPR Art. 7 parity with the LLM consent).
- *  Keep in sync with backend/app/api/consents.py SHARING_DISCLOSURE_VERSION
- *  — bump BOTH when the disclosure copy changes.
- *  v3 (2026-10-04): the copy names all supported wellbeing measures
- *  (PHQ-9, GAD-7, and PHQ-2) plus caseload summaries — the Art. 7 record
- *  must state the real data scope. Legacy grants remain recorded, while
- *  the server gates measure reads on the current disclosure version and
- *  answers 409 disclosure_outdated, which the grant flow surfaces. */
+/**
+ * Keep the disclosure version in sync with backend/app/api/consents.py. The server records this
+ * version on the consent and gates measure access on it.
+ */
 export const SHARING_DISCLOSURE_VERSION = "v3";
 
 export const MINIMUM_AGE_ATTESTATION = "minimum_age_confirmed_v1" as const;
@@ -233,11 +203,9 @@ export interface ListedConsent {
   status: string;
   granted_at: string;
   revoked_at: string | null;
-  /** The therapist's public wrap key (rotation flow, 2026-09-20): a client
-   *  that just rekeyed its data key re-wraps it to the same therapist. */
+  /** Wrap-key rotation reuses the therapist’s public key to share the new patient data key. */
   therapist_wrap_pub_key?: string;
-  /** Voice-sharing grant (VOICE_PLAN 2026-09-29): default false; additive
-   *  for older backends — absence reads as OFF, never guessed as on. */
+  /** Older servers omit this grant. Treat absence as voice sharing disabled. */
   share_voice?: boolean;
 }
 
@@ -253,13 +221,10 @@ export interface ListedConsentsPage {
   revision: string | null;
 }
 
-/** The pairing-lookup answer: who the code belongs to, before any data
- *  moves. The user sees exactly this before deciding to share.
- *  sas/wrap_key_fingerprint (2026-09-26): the server-computed out-of-band
- *  verification pair — the SAS ("123 456") is an HMAC over the code, the
- *  wrap key DER and the patient id, so a substituted key changes it and
- *  the mismatch is HUMAN-visible. Absent/empty on servers that predate
- *  the field; the screen renders the pair only when well-formed. */
+/**
+ * Show the therapist identity before granting access. When available, show the server’s pairing
+ * code checksum and wrap-key fingerprint for out-of-band verification.
+ */
 export interface PairingLookup {
   therapist_id: string;
   display_name: string;
@@ -293,14 +258,7 @@ function isExplicitLoopbackHost(hostname: string): boolean {
   );
 }
 
-/** Localhost, 127.0.0.1 and [::1] address the same device-local loopback
- *  interface — unify their spelling. Shared by the offline queue's storage
- *  scoping AND by request()'s origin pin (H-1): the queue canonicalizes the
- *  pin it passes, so the send-point comparison must canonicalize too, or a
- *  stored `localhost`/`[::1]` base URL makes every pinned upload throw
- *  OriginPinnedError BEFORE the network — under the shipped default server
- *  URL the queue could never flush at all. Canonicalizing only collapses
- *  loopback aliases; every real origin switch still trips the pin. */
+/** Normalize loopback aliases the same way for the offline queue and the request origin check. */
 export function canonicalOrigin(origin: string): string {
   try {
     const url = new URL(origin);
@@ -521,24 +479,14 @@ function sanitizeDetail(text: string): string {
   const stripped = text
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, " ")
-    // Bidi overrides / isolates and zero-width characters: invisible
-    // homoglyph tricks that can flip or disguise error-dialog text.
-    // U+2060-U+206F (word joiner, invisible math/operators) and U+FEFF
-    // joined the strip set on 2026-09-19: the audit smuggled a word joiner
-    // INSIDE a domain ("bit\u2060.ly") so the domain rules below never
-    // matched it. Invisibles go FIRST so the domain regexes see the
-    // cleaned text.
+    // Strip invisible formatting before matching domains so hidden characters cannot bypass the
+    // link filter.
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
     .replace(/https?:\/\/\S+/gi, "")
     // Any other scheme://… (evilapp://pay, ftp://…) — same phishing class;
     // the scheme AND its payload go, like the http case above.
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "")
-    // Scheme-less domains ("go to evil.com/support") — the 2026-09-16
-    // red-team corpus showed the scheme regexes alone leave these intact.
-    // ANY alpha TLD of 2-24 chars, never an allowlist: the 2026-09-19
-    // audit walked bit.ly / mindpattern-support.de / discord.gg straight
-    // through the old com|net|org|… list. Over-stripping ("node.js" in a
-    // stack trace) is the safe direction for attacker-controlled text.
+    // Remove scheme-less domains regardless of their top-level domain.
     .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,24}\b(?::\d+)?(?:\/\S*)?/gi, "")
     // Phone-like digit runs ("call 555-0134") — separators included.
     .replace(/\d[\d\s().-]{2,}\d/g, " ")
@@ -583,45 +531,29 @@ export const API_ERROR_CODES = [
   "conflict",
   "collection_changed",
   "unauthorized",
-  // Account-wide death (2026-09-25 web parity): the 410 funnel keys on
-  // these — sanitizeCode erased them before the code-checked gate landed,
-  // which is exactly why the status-only check existed.
+  // Only these codes identify a deleted account in a 410 response.
   "account_deleted",
   "gone",
   "entry_blob_invalid",
   "entry_payload_malformed",
   "feedback_blob_invalid",
-  // M-2 (2026-09-20): the replacement's content_version lost a race with
-  // another device's edit — retryable after refetching the row.
+  // A competing edit advanced content_version. Refetch the entry before retrying.
   "version_conflict",
-  // H-1 (2026-09-20): the rotation endpoints' specific failures.
   "rekey_key_mismatch",
   "processing_session_invalid",
-  // M-1 (2026-09-28 wire change): PUT /account/password now demands the
-  // possession probe (X-Processing-Token) on EVERY call, not just the v1→v2
-  // migration — its absence answers 422 with this code (an invalid/expired
-  // token still answers 403 processing_session_invalid above). rotation.ts
-  // branches on both to fail honestly instead of retrying tokenless.
+  // Password changes require a processing session. Missing and invalid processing tokens produce
+  // distinct errors.
   "processing_session_required",
-  // v2 key scheme (2026-09-26): the OLD credential-rotation endpoint
-  // answers this 409 for v2 accounts — swapping the salt without
-  // re-wrapping the data-key envelope would strand the random data key
-  // behind a locker whose KEK no longer exists. rotation.ts branches on it
-  // to surface honest "this account upgraded elsewhere" copy.
+  // A v2 credential change must also rewrap the data-key envelope.
   "key_scheme_conflict",
   // The v1→v2 upgrade's possession probe refused the processing session's
   // key: it did not authenticate stored ciphertext (wrong data key). The
   // client must not blindly retry — the envelope would brick the account.
   "envelope_key_mismatch",
-  // 2026-09-20 audit H-14: the server returns this 409 when a legacy v1
-  // sharing consent cannot cover a measures read; TherapistShareScreen
-  // branches on it to show the calm "sharing terms updated" state.
+  // The sharing screen prompts for updated terms when a legacy grant cannot cover a measure read.
   "disclosure_outdated",
   "consent_review_required",
-  // Audit 2026-09-28 (code drift): each verified against backend/app —
-  // sanitizeCode erased these to undefined before, degrading every branch
-  // that keys on them to status-only matching.
-  // auth.py: 401 wrong verifier (vs a dead session's plain "unauthorized").
+  // Distinguish an incorrect verifier from an expired bearer.
   "invalid_credentials",
   // auth.py/account.py: the account's TOTP second factor states.
   "totp_required",
@@ -632,7 +564,6 @@ export const API_ERROR_CODES = [
   "service_unavailable",
   // account.py: the LLM recompute provider is down (surfaces as retryable).
   "llm_unavailable",
-  // Voice journaling (VOICE_PLAN 2026-09-29) — verified against backend/app.
   "voice_consent_required",
   "stt_unconfigured",
   "stt_upstream",
@@ -644,10 +575,6 @@ export const API_ERROR_CODES = [
   "audio_expired",
   "unknown_entry",
   "consent_voice_share_required",
-  // 2026-10-01 audit M17: six backend-emitted codes the allowlist missed.
-  // deps.py defaults: therapist-role tokens on journal endpoints, wrong
-  // HTTP method, the middleware's body-read deadline, and the last-ditch
-  // 500 (the envelope is generic by design, so the client must accept it).
   "forbidden",
   "method_not_allowed",
   "request_timeout",
@@ -735,12 +662,10 @@ interface RequestOptions {
    *  newly selected server. Checked after the current base URL is resolved
    *  and BEFORE a token is read or attached. */
   expectedOrigin?: string;
-  /** This request authenticates by verifier (auth/login), not by bearer:
-   *  send no Authorization header, and never treat its 401 as a dead
-   *  session. A wrong password during a biometric session's online
-   *  re-verification (reauth) would otherwise fire the vault-lock hook
-   *  under the "wrong password" alert — fail-closed but disorienting
-   *  (H-2 verification note, 2026-09-20). */
+  /**
+   * Verifier-based login omits the bearer. A wrong password during reauthentication must leave the
+   * current session intact.
+   */
   noBearer?: boolean;
 }
 
@@ -798,12 +723,8 @@ async function request(
   assertOwnership();
   const base = await getBaseUrl();
   assertOwnership();
-  // 2026-09-26 audit LOW: parse/validate FIRST. A corrupt persisted base URL
-  // (restored backup, tampering) used to reach `new URL(base)` before this
-  // graceful guard and escape as a raw TypeError — every caller branches on
-  // ApiError, so the refusal must stay the typed surface. The origin below
-  // derives from the PARSED url, which round-trips parseServerUrl's
-  // origin+path normalization.
+  // Validate the stored base URL before reading its origin so a damaged setting returns a typed
+  // ApiError.
   const configured = parseServerUrl(base);
   if (!configured || (configured.insecure && !isLoopbackUrl(configured.url))) {
     throw new ApiError(
@@ -812,11 +733,7 @@ async function request(
     );
   }
   const actualOrigin = new URL(configured.url).origin;
-  // H-1: the offline queue pins uploads to the CANONICAL loopback spelling
-  // of its scope; a stored base URL may spell the same device-local server
-  // as `localhost`, `127.0.0.1` or `[::1]`. Canonicalize BOTH sides of the
-  // comparison (idempotent) so alias spellings of one loopback interface
-  // pass while every genuinely different origin still refuses.
+  // Accept equivalent spellings of device loopback on both sides of the origin check.
   if (
     opts.expectedOrigin !== undefined &&
     canonicalOrigin(actualOrigin) !== canonicalOrigin(opts.expectedOrigin)
@@ -876,18 +793,8 @@ async function request(
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let response: Response;
-  // TRANSPORT TRUST POSTURE (2026-09-26 audit MEDIUM, accepted risk):
-  // this fetch trusts the PLATFORM TLS stack — system CAs, no SPKI pinning.
-  // Deliberate: pinning needs a native networking interceptor (OkHttp
-  // CertificatePinner / NSURLSession trust evaluation), i.e. a new native
-  // dependency this client does not carry. The compensating mitigations
-  // are the first-login origin pin (M-3: a phished "support server" URL is
-  // visible before the password is ever typed), redirect:"error" below
-  // (a hostile origin cannot bounce credentials off-site), and the
-  // cleartext refusal for every non-loopback host. The residual — a MITM
-  // with a system-trusted certificate on the REAL origin — is documented
-  // in docs/SECURITY_RESIDUALS.md ("Mobile transport residuals") together
-  // with the native-pin design for when a native CI build exists.
+  // Requests rely on the platform TLS trust store. Separate origin and redirect checks limit where
+  // credentials can be sent.
   try {
     assertOwnership();
     dispatched = true;
@@ -964,13 +871,8 @@ async function request(
   assertOwnership();
   if (response.status === 204)
     return opts.includeResponse ? { data: null, response } : null;
-  // BODY-READ TIMEOUT (audit 2026-09-28): the headers-phase timer above is
-  // cleared the moment fetch() resolves — i.e. when the response HEADERS
-  // arrived — which left the body read below unbounded: a server that
-  // trickles its body could park the caller forever. Re-arm the SAME
-  // controller for the read; an abort during it must surface as the typed
-  // timeout, never fall through to the malformed-JSON {} fallback (an
-  // empty payload that looks like success).
+  // Give the body read its own deadline after fetch returns headers. A timed-out read must surface
+  // as a timeout.
   const bodyTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const abortBodyRead = (): void => {
     rejectBodyRead(new ApiError(0, `request timed out after ${REQUEST_TIMEOUT_MS / 1000}s`));
@@ -1010,10 +912,7 @@ async function request(
     // A valid JSON null is still a malformed error envelope. Keep it on
     // the typed failure surface rather than dereferencing it as a record.
     data ??= {};
-    // Audit 2026-09-25: a 410 only means account death when the server says
-    // so in its code (account_deleted/gone, exactly the web client's gate).
-    // A status-only check would spuriously lock the vault if a future
-    // resource-level 410 endpoint appears; 401 stays unconditional.
+    // Other resources can also return 410. Only an account-deletion code invalidates the session.
     const deathCode = sanitizeCode((data as { code?: unknown }).code);
     const explicitAccountLifecycle =
       path === `${API_PREFIX}/account` ||
@@ -1024,11 +923,7 @@ async function request(
         (deathCode === "gone" && explicitAccountLifecycle));
     const isAccountDeath = response.status === 401 || accountDeleted;
     if (isAccountDeath && token !== null) {
-      // The bearer token we sent was rejected: the session is dead. A 401
-      // is expiry/epoch death; a 410 is account deletion from another
-      // device (WEB_PLAN D-8 parity with the web client) — both must lock
-      // the vault app-wide BEFORE the caller sees the error, and a hook
-      // failure must never mask the ApiError itself.
+      // An authenticated 401 or confirmed account deletion invalidates the session.
       try {
         const callback = onUnauthorized?.({
           status: response.status as 401 | 410,
@@ -1043,11 +938,7 @@ async function request(
         // a hook must never mask the ApiError below
       }
     }
-    // Some network stacks / mocked responses carry no headers object at
-    // all — treat Retry-After as absent rather than crashing the path.
-    // L-54: the backend attaches Retry-After to 503 maintenance responses
-    // as well as 429s; parsing only 429 made the offline queue fall back to
-    // its 30 s+ exponential backoff on an explicit server advisory.
+    // Some response implementations omit headers. In that case there is no retry delay.
     const retryAfter =
       (response.status === 429 || response.status === 503) &&
       typeof response.headers?.get === "function"
@@ -1091,10 +982,7 @@ function entriesRevisionConflict(): ApiError {
   );
 }
 
-/** The measures twin (audit 2026-09-28): the backend answers 409
- *  collection_changed on a stale X-Measures-Revision, and a client-side pin
- *  mismatch maps to the same retryable shape — one-restart semantics,
- *  exactly the entries contract. */
+/** Measures use the same snapshot-retry contract as entries. */
 function measuresRevisionConflict(): ApiError {
   return new ApiError(
     409,
@@ -1121,12 +1009,9 @@ export interface ListedEntry {
   blob: string;
   entry_date: string;
   received_at: string;
-  /** Content generation (audit fix M-2, 2026-09-20): 1 on the server's
-   *  first store of the id, +1 per replacement. Absent on pre-2026-09-20
-   *  servers — callers treat absence as legacy (version-unverified). */
+  /** Starts at one and advances on each replacement. Older servers can omit this field. */
   content_version?: number;
-  /** Unexpired kept-recording metadata (VOICE_PLAN 2026-09-29); absent on
-   *  entries without audio and on pre-voice backends. */
+  /** Only present while a kept recording remains available. */
   audio?: { attachment_id: string; expires_at: string } | null;
 }
 
@@ -1151,9 +1036,7 @@ export interface ListedEntriesPage {
 
 export interface ListEntriesPageOptions {
   since?: string;
-  /** 2026-09-30 wave 1: EXCLUSIVE upper date bound (wire `until`) — pairs
-   *  with `since` so one month of a multi-year journal is one bounded
-   *  walk, not a linear page-through of every newer entry first. */
+  /** Exclusive upper bound paired with since for a calendar interval. */
   until?: string;
   limit?: number;
   offset?: number;
@@ -1174,8 +1057,7 @@ export interface ListedMeasure {
   received_at: string;
 }
 
-/** A byte-bounded measures response — the same contract shape as
- *  ListedEntriesPage (audit 2026-09-28). */
+/** A byte-bounded page of encrypted measures. */
 export interface ListedMeasuresPage {
   measures: ListedMeasure[];
   nextOffset: number | null;
@@ -1201,12 +1083,7 @@ function invalidPageResponse(
   );
 }
 
-/** Parse the paging signal as a strict, non-ambiguous integer. The modern
- *  server promises offset + returned-row-count, so accepting a guessed or
- *  malformed offset could skip history or create an unbounded sync loop. An
- *  older server ignores `page_bytes` and has no header; its only safe fallback
- *  is the legacy rule that an exactly-full requested page has another page.
- *  Shared by the entries and measures walks (audit 2026-09-28). */
+/** Accept only a nonnegative integer cursor within the supported range. */
 function pageNextOffset(
   collection: "entry" | "measure" | "consent",
   header: string | null,
@@ -1262,11 +1139,7 @@ export const api = {
     username?: string,
     options: { stillCurrent?: () => boolean; issuedAtOrigin?: string } = {},
   ) => {
-    // L-7 (2026-09-20): a server-controlled account id becomes the vault's
-    // owner binding and the AAD owner part of every stored blob — only the
-    // backend's exact id shape may be adopted. A mismatched shape is a
-    // hostile server relabeling the account; refusing here fails the login
-    // visibly instead of corrupting all future ciphertext silently.
+    // Validate the account ID before binding the vault or encrypted records to it.
     if (!USER_ID_PATTERN.test(userId)) {
       throw new ApiError(
         0,
@@ -1349,8 +1222,7 @@ export const api = {
     try { await publishing; }
     finally { if (sessionPublication?.done === publishing) sessionPublication = null; }
   },
-  /** M-3: the first origin this device ever authenticated against (null
-   *  before the first login, or if the pin could not be stored). */
+  /** The first successful login origin on this device, if one was recorded. */
   pinnedOrigin: async (): Promise<string | null> => {
     try {
       return await secureStore.getItem(PINNED_ORIGIN_KEY);
@@ -1358,17 +1230,14 @@ export const api = {
       return null;
     }
   },
-  /** M-3: whether the currently selected server differs from the pinned
-   *  origin — the LoginScreen warning state. Canonicalized comparison so
-   *  loopback alias spellings do not false-alarm. */
+  /** Compare canonical origins before showing the server-change warning. */
   originPinChanged: async (): Promise<boolean> => {
     const pinned = await secureStore.getItemStrict(PINNED_ORIGIN_KEY);
     if (pinned === null) return false;
     const current = canonicalOrigin(await originOf(await getBaseUrl()));
     return current !== pinned;
   },
-  /** M-3: explicitly trust the currently selected origin (called from the
-   *  warning's confirm action after the user has verified the URL). */
+  /** Record the selected origin after the user confirms the change. */
   confirmCurrentOrigin: async (): Promise<void> => {
     const epoch = localWriteScopeEpoch();
     await serializedCredentials(async () => {
@@ -1455,12 +1324,7 @@ export const api = {
 
   meta: () => request("GET", `${API_PREFIX}/meta`),
 
-  /** v2 registration (2026-09-26): kdf_params and wrapped_data_key arrive
-   *  together or not at all — the pair is enforced HERE (mirroring the
-   *  server's 422) so a caller bug can never strand a v1 account whose
-   *  client then tries to unwrap, or a v2 registration the server rejects.
-   *  The wrapped key is opaque to the server (see crypto/keyEnvelope.ts);
-   *  sensitive = the verifier + envelope ship together, redirect-refused. */
+  /** Supply both KDF parameters and the wrapped data key for a v2 registration. */
   register: (
     username: string,
     saltB64: string,
@@ -1549,22 +1413,14 @@ export const api = {
     }
   },
   clearCachedSalt: async (username: string) => {
-    // Both forms: a clear must be complete whether or not a read ever got
-    // to migrate the legacy key across (audit 2026-09-28).
+    // Clear both key formats even if no read has migrated the legacy record.
     return currentCredentialCache(async (check) => {
       await AsyncStorage.removeItem(saltKey(username));
       check();
       await AsyncStorage.removeItem(legacySaltKey(username));
     });
   },
-  /** v2 key-envelope cache (2026-09-26): the last server-known envelope for
-   *  this username FROM THE CURRENT SERVER. The wrapped data key is
-   *  password-locked ciphertext (exactly what the server stores — a device
-   *  backup yields nothing without the password), so caching it locally is
-   *  what makes OFFLINE unlock possible for v2 accounts: unwrap the cached
-   *  envelope, and the GCM authentication is the password proof. Origin-
-   *  bound like the salt cache; the record carries the scheme so an
-   *  offline unlock also knows a v1 account when it sees one. */
+  /** Cache only the envelope returned by this server for this username. */
   cacheKeyEnvelope: async (
     username: string,
     record: KeyEnvelopeCacheRecord,
@@ -1622,15 +1478,7 @@ export const api = {
     });
   },
   login: (username: string, authKeyB64: string) =>
-    // noBearer: a login 401 means the VERIFIER was wrong (wrong password),
-    // never that the stored bearer died — so the vault-lock hook must not
-    // fire on it (biometric sessions use this endpoint for the online
-    // re-auth check; see reauth.ts).
-    // TOKEN OPACITY (2026-09-26): the bearer is an opaque string here — the
-    // client never parses it, so the server's newer claims (jti, purpose,
-    // ksv) and response fields (key_scheme, role, expires_in) pass through
-    // untouched. Consumers read body.token/body.user_id only; keyScheme.ts
-    // reads key_scheme separately when it needs the scheme.
+    // A verifier failure during login must leave an existing bearer session intact.
     request(
       "POST",
       `${API_PREFIX}/auth/login`,
@@ -1644,7 +1492,6 @@ export const api = {
    *  password-locked ciphertext — so it ships as a plain GET. */
   keyEnvelope: (): Promise<KeyEnvelopeResponse> =>
     request("GET", `${API_PREFIX}/auth/key-envelope`),
-  // --- key-recovery envelope (wave 3, 2026-09-30) -------------------------
   recoveryStatus: (): Promise<{
     enabled: boolean;
     set_at: string | null;
@@ -1664,8 +1511,7 @@ export const api = {
         password_verifier: passwordVerifierB64,
         verifier: recoveryVerifierB64,
         wrapped_key: wrappedKeyB64,
-        // 2026-10-01 audit C1: v2 = the verifier is domain-separated HKDF
-        // material; the raw recovery key never leaves the device.
+        // The v2 verifier is domain-separated from the raw recovery key, which stays on the device.
         scheme,
       },
       {},
@@ -1712,10 +1558,7 @@ export const api = {
       { "X-Processing-Token": processingToken },
       { sensitive: true },
     ),
-  /** Per-device sign-out (2026-09-26): the server revokes THIS bearer's
-   *  jti; other devices' sessions for the account stay valid. The
-   *  account-wide epoch bump now lives only where invalidating everything
-   *  is the point (credential rotation, password change, deletion). */
+  /** Revoke only this device’s bearer session. */
   logout: () => request("POST", `${API_PREFIX}/auth/logout`),
 
   createEntry: (
@@ -1739,7 +1582,6 @@ export const api = {
       {},
       { localWritePermit },
     ),
-  /** MBC measures (2026-09-19): opaque encrypted questionnaire records. */
   createMeasure: (
     clientMeasureId: string,
     blobB64: string,
@@ -1757,14 +1599,7 @@ export const api = {
       {},
       { localWritePermit },
     ),
-  /** One bounded ciphertext page of the patient's own measures, newest
-   *  first (the server orders by (measure_date, received_at, id) DESC — a
-   *  deterministic total order, so offset pages tile cleanly).
-   *  Audit 2026-09-28 (LOW): the entries paging contract, mirrored — sends
-   *  page_bytes so a byte-heavy page continues via X-Next-Offset instead of
-   *  answering 413, and pins the X-Measures-Revision snapshot the server
-   *  serves (backend measures.py) so a concurrent create answers 409
-   *  collection_changed rather than silently shifting offset windows. */
+  /** Read one ciphertext page in the server’s deterministic, newest-first order. */
   listMeasuresPage: async (
     options: ListMeasuresPageOptions = {},
   ): Promise<ListedMeasuresPage> => {
@@ -1834,15 +1669,7 @@ export const api = {
       revision,
     };
   },
-  /** All stored measures, newest first. M-4/L-55 (2026-09-20): the write
-   *  quota is 2000 but a single unpaged GET returned only the server's
-   *  default page of 100 — everything older was stored and quota-charged
-   *  yet invisible to the patient. Walk byte-bounded pages via
-   *  listMeasuresPage (audit 2026-09-28: page_bytes + X-Next-Offset + the
-   *  revision pin, exactly the entries walk), dedup by id (a concurrent
-   *  insert shifts offset windows by one), and stop at the quota bound so a
-   *  lying server cannot keep the app paging forever. One clean restart on
-   *  a revision conflict obtains a fresh snapshot; a second is surfaced. */
+  /** Walk the bounded pages so the result covers the entire measures collection. */
   listMeasures: async (): Promise<any[]> => {
     for (let attempt = 0; attempt <= MAX_LIST_SNAPSHOT_RESTARTS; attempt += 1) {
       try {
@@ -1934,11 +1761,10 @@ export const api = {
         expectedUserId: localWritePermit?.userId,
       },
     ),
-  /** One entry by its stable client id (audit fix M-5, 2026-09-20): the
-   *  idempotivity-verification primitive. The offline queue proves a 409
-   *  "already exists" answer is REAL before discarding its only local copy
-   *  — a hostile/flaky server that 409s without persisting surfaces as a
-   *  404 here. Optionally origin-pinned like the queue upload. */
+  /**
+   * Read the stored ciphertext by stable entry ID so the offline queue can verify an ambiguous
+   * upload.
+   */
   getEntry: async (
     clientEntryId: string,
     expectedOrigin?: string,
@@ -1959,12 +1785,10 @@ export const api = {
       },
     ) as Promise<ListedEntry>;
   },
-  /** Atomically replace an existing encrypted entry. The client id stays
-   *  stable, so the encrypted blob remains AAD-bound to the same account and
-   *  record. This deliberately avoids delete-then-create data loss.
-   *  contentVersion (M-2): the version bound into the replacement blob's
-   *  v2 AAD — must be stored+1; a 409 version_conflict means another device
-   *  edited first (refetch, re-encrypt, retry). */
+  /**
+   * Replace the ciphertext under the same entry ID and owner binding. The expected content version
+   * protects concurrent edits.
+   */
   updateEntry: async (
     clientEntryId: string,
     blobB64: string,
@@ -2142,10 +1966,7 @@ export const api = {
     }
     throw new ApiError(0, "could not obtain a stable journal history snapshot");
   },
-  /** 2026-09-30 wave 1 (history date-jump): every entry in [since, until)
-   *  (dates ISO, until EXCLUSIVE), one bounded walk with the same snapshot
-   *  discipline as listEntries. Capped rows per window so a hostile server
-   *  cannot pin the phone the way the linear walk's caps prevent. */
+  /** Fetch the half-open calendar interval [since, until) within one bounded traversal. */
   listEntriesWindow: async (
     since: string,
     until: string,
@@ -2265,9 +2086,8 @@ export const api = {
   questionToday: (stillCurrent?: () => boolean) =>
     request("GET", `${API_PREFIX}/questions/today`, undefined, {}, { stillCurrent }),
 
-  // 2026-09-26 audit LOW: the account export is a sensitive request like
-  // deleteAccount/login/rekey — it ships the bearer and must refuse an
-  // unverifiable final URL (strict redirect refusal) instead of trusting it.
+  // Exports carry the bearer and private account data. Apply the sensitive request transport
+  // policy.
   exportAccount: () =>
     request(
       "GET",
@@ -2291,7 +2111,6 @@ export const api = {
   /** Explicit, re-authenticated opt-in for third-party transcript translation. */
   getLlmConsent: (): Promise<ThirdPartyConsentState> =>
     request("GET", `${API_PREFIX}/account/llm-consent`),
-  // --- voice journaling (VOICE_PLAN 2026-09-29) ---------------------------
   /** Transcript (spoken language preserved) + detected language + English
    *  translation of the text. Audio exists server-side only for the
    *  upstream call — never stored. */
@@ -2328,10 +2147,7 @@ export const api = {
         duration_seconds: durationSeconds,
       },
       {},
-      // 2026-10-01 audit H1: a queued take is pinned to the origin it was
-      // recorded under — without the pin, a mid-flush server switch made
-      // the remaining rows upload to the NEW origin (404) and the 404
-      // handler below DELETED the only copy of the recording.
+      // Keep the upload bound to the origin where the recording was queued.
       {
         expectedOrigin,
         localWritePermit,
@@ -2385,12 +2201,6 @@ export const api = {
       { sensitive: true, stillCurrent },
     ),
 
-  // --- credential & key rotation (audit fix H-1/M-3, 2026-09-20) -----------
-  // The recovery path for a captured key or phished verifier: rekey the
-  // stored blobs (old data key -> new), re-wrap live therapist grants, then
-  // rotate the login credential. See src/rotation.ts for the orchestration
-  // and the required ordering (rekey FIRST; the credential rotation kills
-  // every bearer at the end).
   /** Server-side re-encryption of every stored blob under a new data key.
    *  Both keys arrive as single-use processing-session tokens; the OLD
    *  password proof gates the operation. All-or-nothing. */
@@ -2441,20 +2251,7 @@ export const api = {
       {},
       { sensitive: true },
     ),
-  /** v2 password change (2026-09-26): swap the credential AND the data-key
-   *  envelope in ONE server transaction — the client unwrapped the random
-   *  data key locally with the old password and re-wrapped the SAME key
-   *  under the new salt (O(1), no corpus rekey). Old-password verifier
-   *  proof gates it; the epoch bump still kills every bearer, so the
-   *  caller must re-login afterwards. new_kdf_params is optional — omit it
-   *  to keep the account's current cost profile (the default blob on v1
-   *  accounts upgrading through this endpoint).
-   *  M-1 (2026-09-28 wire change): the endpoint also demands POSSESSION of
-   *  the current data key on every call — processingToken is a live,
-   *  owner-bound session token opened with the UNWRAPPED key (the same
-   *  probe the v1→v2 migration path ships), carried in X-Processing-Token.
-   *  A missing token answers 422 processing_session_required; an
-   *  invalid/expired one 403 processing_session_invalid. */
+  /** Change the v2 credential and its data-key envelope in a single transaction. */
   changePassword: (
     oldVerifierB64: string,
     newSaltB64: string,
@@ -2476,14 +2273,7 @@ export const api = {
       { "X-Processing-Token": processingToken },
       { sensitive: true },
     ),
-  /** v1→v2 self-service upgrade (2026-09-26): wrap the account's CURRENT
-   *  data key under the password-derived KEK and upload — the account
-   *  flips to key_scheme="v2" and future password changes become O(1).
-   *  Two independent proofs: the password verifier (header) and POSSESSION
-   *  of the current data key (a processing-session token whose key
-   *  authenticates stored ciphertext — a wrong key answers 403
-   *  envelope_key_mismatch, and storing an envelope over it would brick
-   *  every future unlock). */
+  /** Wrap the existing data key with the password-derived KEK when upgrading to v2. */
   upgradeKeyEnvelope: (
     kdfParams: KdfParams,
     wrappedDataKeyB64: string,
@@ -2519,7 +2309,6 @@ export const api = {
     );
   },
 
-  // --- therapist sharing (2026-09-16) ---------------------------------------
   /** Resolve a pairing code to WHO it belongs to. No data moves yet — the
    *  user must see the therapist's name before confirming anything. */
   pairingLookup: (code: string): Promise<PairingLookup> =>

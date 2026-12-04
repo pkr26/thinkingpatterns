@@ -18,10 +18,7 @@ export interface BottomNavItem {
   help?: boolean;
 }
 
-// Labels resolve PER RENDER (2026-09-29 deep audit, P2): the in-app
-// language override changes currentLocale at runtime, and a module-load
-// table froze whatever locale happened to be active at import time —
-// the exact drift the 2026-09-26 i18n guard warned about.
+// Resolve labels during render so changing the app language updates the navigation.
 export function bottomNavItems(): readonly BottomNavItem[] {
   return [
     { key: "Entry", label: tr("nav.today") },

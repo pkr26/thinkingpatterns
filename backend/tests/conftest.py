@@ -24,18 +24,7 @@ from app import main as main_module
 from app.config import Settings
 from app.main import create_app
 
-# Pin the test process to UTC (2026-09-21, simulation finding): the
-# server's calendar is server-UTC everywhere (_utc_today, entry/measure
-# date bounds, question pinning — the L-1/L-5 fixes), but many tests
-# anchor on the emulated client's host-local ``date.today()``. On hosts
-# west of UTC the local evening (00:00–07:00 UTC) puts that anchor a day
-# BEHIND the server's calendar, so accounts registered "now" reject
-# "yesterday"-dated entries (created_at is UTC) and question AADs miss —
-# 12 spurious failures that never show on UTC CI. Aligning the process
-# timezone with the server's is the same environment CI already runs
-# under; this runs at conftest-import time, which pytest completes
-# BEFORE any test module evaluates its module-level TODAY, and the app
-# itself never reads local time (every clock is explicit-UTC).
+# Keep test dates in UTC to match the server's calendar.
 os.environ["TZ"] = "UTC"
 time.tzset()
 
@@ -151,11 +140,6 @@ def _restore_audit_process_configuration():
                 setattr(_audit, name, value)
 
 
-# ---------------------------------------------------------------------------
-# MINDPATTERN_TEST_DB_URL support (added 2026-09-07; default path unchanged)
-# ---------------------------------------------------------------------------
-
-
 def _test_db_url() -> str:
     """External test database URL, or "" for the in-memory default."""
     return os.environ.get("MINDPATTERN_TEST_DB_URL", "").strip()
@@ -163,26 +147,8 @@ def _test_db_url() -> str:
 
 @pytest_asyncio.fixture(autouse=True)
 async def _shared_test_db_cleanup(request):
-    """Wipe rows between tests when the suite runs against a SHARED database.
-
-    The default in-memory SQLite gives every test a fresh database through
-    the app fixture; an external URL (the Postgres CI job) does not, so rows
-    would leak between tests. Children are deleted before parents to respect
-    FK order; the schema itself is never dropped. Cheap no-op when the env
-    var is unset.
-
-    Safety rails: this DELETES EVERY ROW of every app table after each test,
-    so a non-SQLite URL must name a database containing "test" (the CI
-    contract uses .../mindpattern_test). Parallel pytest workers would need
-    one database each — the CI job runs serially.
-
-    L-42 (2026-09-20): a SQLite URL used to skip the name guard entirely,
-    so pointing MINDPATTERN_TEST_DB_URL at a real existing sqlite FILE (a
-    dev mindpattern.db, say) wiped it on the first test. A file-backed
-    sqlite URL is now accepted only when the file does NOT exist yet, or
-    lives under the system temp directory, or the destructive intent is
-    explicit (MINDPATTERN_TEST_DB_ALLOW_EXISTING_SQLITE=1). In-memory
-    sqlite (empty database component) stays always-allowed.
+    """Clear tables between tests that share an external database. The default SQLite fixture
+    creates a fresh database for each test.
     """
     # Explicit SQLite-only tests use a private in-memory database even
     # during a PostgreSQL run. They must not touch the external database.

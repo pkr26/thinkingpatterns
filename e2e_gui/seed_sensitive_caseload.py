@@ -1,13 +1,7 @@
-"""Audit seed addendum: an ACTIVE sensitive-pattern patient + date realism.
+"""Extend the development caseload with an active sensitive-pattern patient.
 
-* audit-gina — 70 days with a recurring crisis-adjacent phrase (the
-  sensitive card), granted and left ACTIVE so the caseload sensitive
-  banner, sensitive-first triage sort, and the non-quoting sensitive
-  pattern card all render.
-* Backdates consents (granted_at / revoked_at) and therapist note
-  timestamps so the caseload and notes list show varied, realistic
-  dates instead of everything "today".
-"""
+Backdate the consent and note timestamps to exercise sorting, and keep the
+patient’s share active to exercise the sensitive card and caseload banner."""
 
 from __future__ import annotations
 
@@ -83,8 +77,7 @@ async def main() -> None:
             await caseload.grant(client, gina, therapist)
             await caseload.recompute(client, gina)
 
-    # --- date realism, directly in sqlite (server offline rules don't apply:
-    #     created_at/granted_at are display fields for the drill) ----------
+    # Adjust fixture timestamps directly in the local test database.
     import sqlite3
 
     conn = sqlite3.connect(args.db_file)

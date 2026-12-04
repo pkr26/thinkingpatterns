@@ -253,12 +253,8 @@ describe("HistoryScreen pins: hostile row shapes", () => {
   });
 });
 
-// NOTE on the initial `loading`/`offline` state values (the useState(true)/
-// useState(false) mutants): in this environment the pre-effect first commit
-// is not observable — react-test-renderer defers the initial render until
-// act's exit drain, where the load() effect's corrections apply in the same
-// flush (verified: outside act nothing commits at all). Those two mutants
-// are suppressed in src as test-seam equivalents.
+// The renderer flushes initial effects inside act, so assertions observe the settled loading and
+// offline state.
 
 describe("HistoryScreen pins: badge chrome", () => {
   it("the mood badge carries its exact style array and accent meta text", async () => {
@@ -285,7 +281,7 @@ describe("HistoryScreen pins: list chrome and row contract", () => {
     const root = await render(<HistoryScreen navigation={nav} />);
     await flush();
 
-    // E-9 (2026-09-21): the list scroller is a windowed FlatList.
+    // The list scroller is a windowed FlatList.
     const scroll = root.root.findAllByType(FlatList);
     expect(scroll).toHaveLength(1);
     expect(scroll[0].props.style).toEqual([{ flex: 1 }, { backgroundColor: "#211e1a" }]);
@@ -302,9 +298,8 @@ describe("HistoryScreen pins: list chrome and row contract", () => {
       { backgroundColor: "#2a2620", borderRadius: 12, minHeight: 44 },
     ]);
 
-    // Audit 2026-09-28 (INFO): the card date renders through
-    // formatEntryDate (the raw ISO string read as machine output) — the
-    // style pin targets the FORMATTED date text now.
+    // The card date renders through formatEntryDate (the raw ISO string read as machine output) —
+    // the style pin targets the FORMATTED date text now.
     const dateText = root.root.findAllByType(Text).find((n: any) => flat(n.props.children) === "Thursday, September 3, 2026");
     expect(dateText!.props.style).toEqual({ color: "#a29a8c", fontSize: 12 });
     expect(dateText!.parent.props.style).toEqual({

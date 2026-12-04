@@ -1,29 +1,17 @@
-# Local development overlay only.  Always combine it with docker-compose.yml:
-#
-#   docker compose --env-file .env \
-#     -f docker-compose.yml -f docker-compose.dev.yml up --build
-#
-# The base compose file intentionally contains no source builds so a
-# production deployment can only consume release-image references.  These
-# build stanzas are therefore kept in a separate, explicit overlay.
-# `.env` still needs the image variables because Compose expands the base
-# file before it applies this overlay. Use the local tags in deploy/README.md.
+# Follow “Local source-build stack” in deploy/README.md to prepare the secret files,
+# set all three local image names, and start this overlay with docker-compose.yml.
 services:
   api:
     build:
       context: ./backend
     image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to mindpattern-api:local for the development overlay}
-    # VOICE_PLAN (2026-09-29): dev parity for the S3 audio store — point the
-    # API at the MinIO service below. Create the bucket with an S3 client
-    # or your provisioning. The local-dir fallback is also available.
+    # Development audio storage uses the MinIO service below. Provision its bucket
+    # with an S3 client before uploading attachments.
     environment:
       MINDPATTERN_AUDIO_ENABLED: "true"
       MINDPATTERN_AUDIO_BUCKET: mindpattern-audio-dev
       MINDPATTERN_AUDIO_BUCKET_REGION: us-east-1
-      # M4 remediation (audit 2026-09-29): without an endpoint override
-      # boto3 resolves the bucket against REAL AWS and the dev
-      # round-trip can never work. Path-style addressing is applied
-      # automatically when the endpoint is set.
+      # The explicit endpoint enables path-style requests to the local store.
       MINDPATTERN_AUDIO_S3_ENDPOINT: http://audio-minio:9000
       MINDPATTERN_AWS_ACCESS_KEY_ID: minioadmin
       MINDPATTERN_AWS_SECRET_ACCESS_KEY: minioadmin
@@ -45,8 +33,7 @@ services:
       target: backup
     image: ${MINDPATTERN_BACKUP_IMAGE:?set MINDPATTERN_BACKUP_IMAGE to mindpattern-backup:local for the development overlay}
 
-  # S3-compatible scratch object store for kept voice recordings in dev
-  # (docs/plans/voice-plan.md P2). NOT part of any production deployment: production
+  # S3-compatible scratch storage for development. Production
   # points MINDPATTERN_AUDIO_BUCKET at a real, dedicated bucket with
   # least-privilege IAM credentials supplied via compose secrets.
   audio-minio:

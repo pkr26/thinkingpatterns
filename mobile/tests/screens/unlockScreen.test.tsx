@@ -20,9 +20,8 @@ vi.mock("../../src/unlockProof", () => ({
   unlockProofExists: vi.fn(async () => false),
 }));
 
-// S-5 (2026-09-26 pentest): the escalating failure pad is unit-pinned in
-// tests/unlockBackoff.test.ts; here it is stubbed flat so screen tests do
-// not really sleep, while the RECORD/CLEAR wiring stays assertable.
+// The escalating failure pad is unit-pinned in tests/unlockBackoff.test.ts; here it is stubbed flat
+// so screen tests do not really sleep, while the RECORD/CLEAR wiring stays assertable.
 const recordUnlockFailure = vi.fn(async () => 1);
 const clearUnlockFailures = vi.fn(async () => {});
 vi.mock("../../src/unlockBackoff", async (importOriginal) => {
@@ -35,8 +34,8 @@ vi.mock("../../src/unlockBackoff", async (importOriginal) => {
   };
 });
 
-// Biometric unlock (2026-09-19): defaults to "unsupported device" so every
-// pre-existing test sees the plain password gate.
+// Biometric unlock: defaults to "unsupported device" so every pre-existing test sees the plain
+// password gate.
 const biometricsSupported = vi.fn(async () => false);
 const hasBiometricUnlock = vi.fn(async () => false);
 const unwrapBiometricDataKey = vi.fn(async (): Promise<Buffer | null> => null);
@@ -171,7 +170,7 @@ describe("UnlockScreen", () => {
     expect(api.cacheSalt).toHaveBeenCalledWith("alice", SALT_B64);
   });
 
-  // M7: unlocking the vault must not require the network.
+  // Unlocking the vault must not require the network.
   it("unlocks OFFLINE using the cached salt — no login round-trip, no token", async () => {
     vi.mocked(api.saltFor).mockRejectedValue(new ApiError(0, "server unreachable"));
     vi.mocked(api.getCachedSalt).mockResolvedValue(SALT_B64);
@@ -551,8 +550,8 @@ describe("UnlockScreen biometric unlock (offered only when a wrap exists)", () =
     expect(unwrapBiometricDataKey).toHaveBeenCalledWith("user-1");
     expect(vault.isUnlocked()).toBe(true);
     expect(vault.ownerUserId()).toBe("user-1");
-    // H-2: the authKey slot is honestly marked UNKNOWN (placeholder zeros)
-    // — reauth.ts must verify online rather than compare against zeros.
+    // The authKey slot is honestly marked UNKNOWN (placeholder zeros) — reauth.ts must verify
+    // online rather than compare against zeros.
     expect(vault.get().authKeyKnown).toBe(false);
     expect(vault.get().authKey.equals(Buffer.alloc(32))).toBe(true);
     expect(refreshActiveDays).toHaveBeenCalledTimes(1);
@@ -607,10 +606,9 @@ describe("UnlockScreen biometric unlock (offered only when a wrap exists)", () =
     expect(vault.isUnlocked()).toBe(true);
   });
 
-  // Audit fix 8 (2026-09-21): the biometric path must VERIFY the unwrapped
-  // key against the sealed proof — a stale wrap (rotation / re-enrollment
-  // left the OLD key sealed) otherwise unlocks under the wrong key and the
-  // journal reads as tamper failures.
+  // The biometric path must VERIFY the unwrapped key against the sealed proof — a stale wrap
+  // (rotation / re-enrollment left the OLD key sealed) otherwise unlocks under the wrong key and
+  // the journal reads as tamper failures.
   it("a STALE wrap fails the proof, is DELETED, and the password path takes over", async () => {
     biometricsSupported.mockImplementation(async () => true);
     hasBiometricUnlock.mockImplementation(async () => true);
@@ -640,14 +638,13 @@ describe("UnlockScreen biometric unlock (offered only when a wrap exists)", () =
   });
 });
 
-// --- v2 key envelope (2026-09-26) --------------------------------------------
+// V2 key envelope
 //
-// The mocked deriveKeysAsync returns FIXED keys (masterKey alloc(32,1)); the
-// v2 envelope below is built with the REAL crypto modules under that same
-// mocked master + the mock salt, so the screen's unwrap path runs the exact
-// shipping keyScheme code against a wrap that genuinely opens.
-// REAL crypto module (no mock): builds envelopes that genuinely open under
-// the mocked derivation's fixed master key.
+// The mocked deriveKeysAsync returns FIXED keys (masterKey alloc(32,1)); the v2 envelope below is
+// built with the REAL crypto modules under that same mocked master + the mock salt, so the screen's
+// unwrap path runs the exact shipping keyScheme code against a wrap that genuinely opens. REAL
+// crypto module (no mock): builds envelopes that genuinely open under the mocked derivation's fixed
+// master key.
 const { envelopeKek, wrapDataKey, defaultKdfParams } = await import("../../src/crypto/keyEnvelope");
 
 describe("UnlockScreen v2 key envelope", () => {
@@ -742,11 +739,7 @@ describe("UnlockScreen v2 key envelope", () => {
     );
   });
 
-  // Re-audit 2026-09-27 (M): ONLINE, the v2 account whose envelope can be
-  // neither fetched nor read from cache used to fall through to v1
-  // semantics — the vault unlocked on the v1-DERIVED data key, the sealed
-  // proof was refreshed under it, and entries written that session became
-  // permanently unreadable. The session is now refused.
+  // Verify that a v2 account cannot unlock through the v1 path when its envelope is unavailable.
   it("ONLINE login + UNREACHABLE envelope + no cache REFUSES the session: no unlock, no proof refresh", async () => {
     // The password was accepted (login succeeded), the envelope endpoint
     // failed, and this device has never cached an envelope.

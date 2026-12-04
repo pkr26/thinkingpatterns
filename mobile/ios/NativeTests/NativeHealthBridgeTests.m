@@ -64,7 +64,7 @@ static void ObserveRequest(id store, SEL selector, NSSet *share, NSSet *read,
   observedReadTypes = [read copy];
 }
 
-// The invalid-argument mutant must never write health data during a test.
+// Deny writes while testing invalid input so the test cannot change health data.
 static HKAuthorizationStatus DenyWrites(id store, SEL selector, HKObjectType *type) {
   (void)store; (void)selector; (void)type;
   return HKAuthorizationStatusSharingDenied;

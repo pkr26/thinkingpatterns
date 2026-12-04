@@ -1,75 +1,8 @@
-"""The v3 mini-brain: a stateful, evidence-anchored pattern engine.
-
-v3 keeps everything v2 stood for (persistent encrypted memory, pattern
-lifecycle, decayed evidence, deterministic purity) and rebuilds the
-*analysis* on the methodological standards of intensive-longitudinal
-clinical research. Every detector below maps to a citable source; see
-docs/research.md for the full bibliography. The changes that matter:
-
-  * **Within-person analysis** (Bolger & Laurenceau 2013, *Intensive
-    Longitudinal Methods*): every mood association is computed on
-    residuals against the user's own rolling baseline, not on raw pooled
-    scores. Raw pooling confounds slow mood trends with day-level
-    associations — v2 manufactured false "your mood is higher when X
-    comes up" claims whenever the user's mood trended (proven by
-    probe_brain.py: five false correlations at p <= 1e-6). Residuals kill
-    that class of false positives.
-  * **Graded sentiment** (VADER-style, Hutto & Gilbert 2014): a graded
-    lexicon with intensifier boosters, downtoners, damped negation
-    (x-0.74 scalar) and "but" re-weighting replaces the binary word
-    lists. Still pure and deterministic.
-  * **Lagged day-after links** (Konjarski et al. 2018, *Sleep Medicine
-    Reviews* systematic review of daily-diary sleep→affect studies; Bolger
-    et al. 1989 spillover): "the day after 'sleep' comes up, your entries
-    read lower" — the literal pattern *linking* the product is named for.
-    Welch's t + Cohen's d on residuals, gated like every statistical
-    claim.
-  * **Mood dynamics**: inertia (lag-1 autocorrelation; Kuppens, Allen &
-    Sheeber 2010; Houben et al. 2015 meta-analysis) and instability
-    (rolling spread) are meta-analytically tied to lower wellbeing and
-    are surfaced only as *changes from the user's own norm*.
-  * **Rumination framing** (Ehring & Watkins 2008, transdiagnostic
-    repetitive negative thinking; Al-Mosaiwi & Johnstone 2018 for
-    absolutist language): a recurring near-duplicate phrase cluster
-    whose members read negative is surfaced as a repeated *worry*, with
-    absolutist-word density in the detail — not as a neutral "phrase".
-  * **Emergent topic discovery**: the fixed lexicon covers nine universal
-    themes; everything else a life revolves around — a new relationship, a
-    startup, grief, guitar — is found by deterministic n-gram mining of
-    recurring content phrases, surfaced when RISING against the user's own
-    earlier-window base rate (exact binomial, BH-corrected) or a persistent
-    presence. Presence claims clear two anti-boilerplate bars (distinct
-    followers, and NOT covered by the run's own recurring-phrase clusters
-    — a repeated sentence is a phrase card, not a topic). The audit's
-    "topic blindness" finding, closed.
-  * **Honest multiple testing**: every significance test that runs —
-    weekday concentrations (every candidate weekday, not the argmax
-    alone), mood ties, links, dynamics, shifts, rising topics — enters
-    one Benjamini-Hochberg family for the run, computed BEFORE any
-    effect-size gate is applied; the gates then filter the corrected
-    survivors. Selecting on extremeness first and correcting only the
-    survivors is selection-then-test and voids FDR control (measured:
-    ~half of pure-noise corpora surfaced a false statistical card).
-  * **Replication before surfacing**: statistical claims must re-qualify
-    on >= 2 distinct recompute days before they earn a card, and the
-    second qualification must bring INDEPENDENT evidence — consecutive
-    recomputes share ~179 of 180 window days, so "qualified twice" on
-    consecutive days is the same data scored twice (see
-    STATISTICAL_KINDS). Direct measurements (a literally repeated
-    sentence, a persistent topic presence) may surface at once.
-  * **EWMA tuning** (Smit, Schat & Ceulemans 2023 methods paper):
-    lambda 0.18 inside their validated 0.05-0.25 band, baseline over
-    the first quarter of the window (min 10 days).
-
-Determinism is absolute: ``update(state, entries, today)`` is a pure
-function of its arguments. No wall clock, no RNG, no network. The store
-is a JSON payload the caller encrypts under the user's data key.
-
-Scope guardrails (deliberate, see docs/research.md "never do"): no
-critical-slowing-down claims (mixed replications), no bipolar language,
-no relapse *prediction* claims (FDA wellness boundary) — observations of
-the user's own data, always phrased within-person ("than usual for
-you"), never diagnoses.
+"""Detect patterns against the journal writer's own baseline. The engine derives signals
+from writing dates, text and explicit tags, controls for repeated statistical tests,
+and tracks evidence across recomputes. update is deterministic for a given state,
+entry set and date. The caller encrypts the returned state. See docs/research.md for
+the methods and references.
 """
 
 from __future__ import annotations
@@ -119,14 +52,8 @@ STATISTICAL_KINDS = frozenset(
         "inertia",
         "instability",
         "mood_shift",
-        # 2026-09-20 audit H-9: the newer statistical kinds were missing —
-        # they took the direct-measurement promotion path and surfaced on
-        # their FIRST qualification (their sample floors are >=
-        # STRONG_EVIDENCE by construction, so the direct paths were always
-        # satisfied). That is exactly the single-run-fluke surfacing the
-        # replication gate exists to stop (A/B-proven: gated `inertia`
-        # stayed candidate while ungated `energy_inertia` surfaced on
-        # identical machinery; `cadence` surfaced first-run).
+        # Statistical findings need independent confirmation before they can surface as
+        # cards.
         "cadence",
         "avoidance",
         "energy_inertia",
@@ -138,24 +65,8 @@ STATISTICAL_KINDS = frozenset(
     }
 )
 
-# The two flavors of statistical claim, replicated differently (the "2
-# distinct recompute days" bar alone was measured at ~17% false-card rate
-# on daily-cadence pure noise: consecutive recomputes share ~179/180 window
-# days, so day N+1 is not an independent replication of day N).
-#   * EVIDENCE_DATE_KINDS anchor on concrete days (theme days, outcome
-#     days): qualification needs at least two distinct evidence days after
-#     the first qualification.
-#   * WINDOW_STAT_KINDS are computed on the sliding window itself (an
-#     ~11-day EWMA memory re-qualifies one fluke for days running): the
-#     two qualification days must be at least
-#     WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS apart.
-# Flavor assignments for the 2026-09-20 additions (audit H-9): the inertia
-# family and energy_mood_coupling ride EWMA/window machinery → WINDOW_STAT;
-# sense_making/activity_diversity/avoidance anchor on concrete high-density
-# or silent days → EVIDENCE_DATE. "topic" appears in EVIDENCE_DATE_KINDS
-# only for its RISING form (see _is_statistical_kind): a steady-presence
-# topic is a direct measurement, but "taking up more space lately" is a
-# p-value-tested inference the same gate must cover.
+# Date-based claims need new observations. Window statistics need enough elapsed time for
+# the windows to sample different data.
 EVIDENCE_DATE_KINDS = frozenset(
     {
         "temporal",
@@ -181,22 +92,11 @@ WINDOW_STAT_KINDS = frozenset(
 )
 REPLICATION_MIN_SPREAD_DAYS = 2
 
-# 2026-09-29 deep-audit HIGH: for WINDOW-STAT kinds, 2 days of spread is
-# persistence-of-excursion, not independence. mood_shift's rule reads the
-# last 5 points; qualification on day N and day N+2 share 3 of those 5
-# points, and the EWMA's own memory is 1/lambda ~= 5.5 days — the "second
-# observation" is the SAME excursion, one day older. A longer spread for
-# window-stat kinds requires the observation to persist beyond that memory.
+# Separate window-based confirmations far enough that the two EWMA windows do not merely
+# repeat the same excursion.
 WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS = 7
 
-# The complete kind taxonomy the engine itself can emit (item 12, 2026-09-26
-# statistical review). A stored record whose kind is NOT in this set is a
-# foreign/hand-crafted payload: it must never flow into lifecycle promotion
-# or surfacing — _stored_from_dict demotes it to "archived" on load (inert:
-# invisible, never re-qualified by any detector since detectors only emit
-# known kinds, and eventually dropped by the aging sweep). The phrase kinds
-# are spelled literally because PHRASE_KINDS is defined further down (near
-# its consumer); tests pin the two stay in sync.
+# Keep unrecognized stored pattern kinds out of the promotion lifecycle.
 KNOWN_PATTERN_KINDS: frozenset[str] = (
     STATISTICAL_KINDS
     | EVIDENCE_DATE_KINDS
@@ -206,11 +106,9 @@ KNOWN_PATTERN_KINDS: frozenset[str] = (
 
 
 def _is_statistical(kind: str, detail: dict[str, Any]) -> bool:
-    """The replication gate's kind test: STATISTICAL_KINDS membership, plus
-    the topic RISING trend (audit H-9) — a rising-trend claim carries a
-    p-value and can fluke past it once, exactly like every other inference
-    kind, while a steady-presence topic merely reports what is literally in
-    the text and keeps direct-measurement surfacing."""
+    """Return whether this finding needs statistical replication, including rising topic
+    trends.
+    """
     if kind in STATISTICAL_KINDS:
         return True
     return kind == "topic" and detail.get("trend") == "rising"
@@ -221,9 +119,8 @@ ALPHA = 0.05
 TEMPORAL_MIN_N = 8
 TEMPORAL_MIN_DAY_K = 4  # per-weekday floor before a weekday is tested at all
 TEMPORAL_MIN_FRACTION = 0.35
-# P3 (2026-09-21): the temporal card's optional time-of-day narrowing
-# — at least this many tod-bearing entries on the weekday, with this
-# dominant fraction, before "Sunday" may become "Sunday evening".
+# Narrow a weekday to a time of day only when enough entries report a dominant writing
+# window.
 TEMPORAL_MIN_TOD_N = 3
 TEMPORAL_MIN_TOD_FRACTION = 0.7
 # A word in ~every entry is journaling boilerplate ("unique day", "ordinary
@@ -235,9 +132,7 @@ MOOD_MIN_EFFECT = 0.5  # Cohen's d
 MOOD_SD_FLOOR = 0.05  # lexicon mood always carries at least this measurement noise
 LINK_MIN_PER_SIDE = 8  # lagged day-after links: transitions per side
 LINK_MAX_GAP_DAYS = 2  # "next day" survives a one-day skip in journaling
-# Day-after phrasing floor (item 4, 2026-09-26 review): gap-1 exposures
-# must be at least this share of the measured exposed outcomes (and the
-# strict mode) before the card may say "the day after".
+# Use day-after phrasing only when one-day gaps dominate the measured exposures.
 LINK_DAY_AFTER_SHARE = 0.70
 PHRASE_MIN_OCCURRENCES = 3
 PHRASE_MIN_SPAN_DAYS = 7
@@ -265,16 +160,8 @@ RUMINATION_MIN_NEGATORS = 2  # ... or non-positive + negation-heavy phrasing
 MOOD_SHIFT_MIN_DAYS = 21
 MOOD_SHIFT_BASELINE_MIN = 10
 MOOD_SHIFT_LAMBDA = 0.18  # inside the validated 0.05–0.25 band
-# Control-limit multiplier. 2.7 (the "standard ARL choice") was recalibrated
-# 2026-09-26 (statistical review, item 2): a one-off Monte Carlo of the EXACT
-# rule below (40k-100k runs per cell; AR(1) daily mood with unit marginal
-# variance; chart sigma estimated from the baseline quarter exactly as the
-# code does; AR(1) limit inflation (1+phi)/(1-phi) applied with the TRUE phi)
-# measured the per-recompute false-alarm probability at phi=0.5 as 5.2-7.3%
-# for windows of 21-40 days — over the 5% line. L=3.1 brings the worst cell
-# (phi=0.5, n≈40) to 4.7% <= 5% while keeping detection power for real
-# shifts high (a sustained 2-sigma shift over the last 10 days still fires
-# with probability 0.92 at n=60; 1-sigma, phi=0: 0.31).
+# This limit multiplier is calibrated for the five-point EWMA run rule on autocorrelated
+# daily observations.
 MOOD_SHIFT_LIMIT = 3.1
 MOOD_SHIFT_TAIL = 5  # most recent EWMA points inspected
 MOOD_SHIFT_RUN = 3  # beyond-limit points required in the tail
@@ -334,70 +221,15 @@ _MOOD_SHIFT_ALARM_S: tuple[tuple[float, ...], ...] = (
 )
 _MOOD_SHIFT_P_FLOOR = 1e-12
 
-# Re-audit (2026-09-27), EWMA item: the p-table lookup must be CONSERVATIVE
-# in the autocorrelation estimate, not point-identified. The limits are
-# widened with the SHRUNK phi_hat = max(0, r - 2/sqrt(n-1)) — deliberately
-# biased LOW so iid noise never widens them — but indexing the alarm table
-# by that same low estimate made the reported p anti-conservative under a
-# genuinely autocorrelated null: the realized P(p <= 0.05) through the real
-# detector measured 13.4% at phi=0.5/n=40 and 28.1% at phi=0.8/n=21 (the
-# alarm probability the table returns was calibrated with limits widened by
-# the TRUE phi, while production's limits are widened by a noisy
-# downward-biased estimate and therefore fire far more often). Fix: index
-# the lookup by the estimator's UPPER branch,
-#
-#     phi_eff = min(_MOOD_SHIFT_PHI_EFF_MAX, phi_hat + K/sqrt(n-1))
-#
-# i.e. the same 1/sqrt(n-1) standard error the shrinkage subtracts, added
-# back so the chart and the lookup share ONE phi. Independent audit
-# 2026-09-27, stated honestly: at K = 2.0 the added term EXACTLY cancels
-# the shrinkage — phi_eff equals the raw clamped autocorrelation estimate
-# wherever r cleared 2 SE, and 0 where it did not. There is no extra
-# conservatism beyond the raw estimate; the shrinkage acts purely as a
-# significance GATE (noise-only charts run phi=0, bit-identical to the
-# pre-fix iid behavior). The MC calibration (independent seeds included)
-# still holds the deployed false-alarm band at the corners BECAUSE the
-# limits and the p-table are indexed by the same phi_eff — the property
-# that matters — not because phi_eff is biased high. A future change that
-# shrinks phi_hat harder without re-deriving K re-narrows the limits and
-# silently invalidates the table: re-run scripts/mc_phi_eff.py first.
-# phi_eff saturates at _MOOD_SHIFT_PHI_EFF_MAX, where the table lookup's
-# own extrapolation cap (_MOOD_SHIFT_ALARM_MAX) takes over.
-#
-# K=2.0 is the measured frontier (seeded sweep, 2026-09-27, K in
-# {1.0, 2.0, ...}): K=1.0 leaves the phi=0.8 short-n nulls at 15-23%
-# false alarms; K=2.0 holds every cell at 3-7% (independent replication:
-# 3.7-8.0%) at a deployed power of ~0.68. Validity was bought with power
-# — deliberately: a false "your mood has shifted" card is the harm vector
-# here, and the downstream seven-day repeat-qualification gate further
-# suppresses the residual. The (1+phi)/(1-phi) limit inflation is an UPPER
-# bound on the exact EWMA variance (1.26x at phi=0.5, 1.87x at phi=0.8
-# for lambda=0.18) — conservative for false alarms, a further documented
-# power cost. Recovering 0.8+ deployed power needs a different lever (a
-# longer chart or a length-scaled L), not a smaller K.
+# Use a conservative autocorrelation estimate for the probability lookup. The estimate that
+# sets control limits is deliberately shrunk.
 _MOOD_SHIFT_PHI_EFF_K = 2.0
 _MOOD_SHIFT_PHI_EFF_MAX = 0.99
 
 
 def _ewma_alarm_probability(phi_hat: float, n_points: int, z_obs: float) -> float:
-    """P(run-rule alarm fires on one recompute | null), calibrated.
-
-    Bilinear interpolation (piecewise-linear in phi_hat and in the chart
-    length, clamped at both edges) over _MOOD_SHIFT_ALARM_TABLE, times the
-    magnitude-conditioning factor S(n, z_obs) — the deterministic,
-    monotone fit the 2026-09-26 calibration left behind (see the two
-    constant blocks above for exactly what was simulated and how the
-    joint p is assembled). Above the phi grid the last segment's slope
-    extrapolates, capped at _MOOD_SHIFT_ALARM_MAX. This REPLACES the
-    marginal erfc tail of the last EWMA point, which ignored both that
-    the alarm is a SCAN (last point beyond AND >= 3 of the last 5
-    beyond, same sign) over an autocorrelated chart and that the
-    excursion's magnitude carries evidence the scan-adjusted p must
-    reflect. The reported p is conditional on phi_hat (the same estimate
-    the limits were widened with); the residual risk that phi_hat
-    UNDERSTATES a short window's true autocorrelation (and the real rate
-    therefore exceeds the table) is an honest limitation, dampened by
-    the 2-SE shrinkage in _detect_mood_shift.
+    """Interpolate the calibrated null alarm probability for the chart length and
+    autocorrelation. Clamp inputs to the calibration grid.
     """
     phis, ns = _MOOD_SHIFT_ALARM_PHIS, _MOOD_SHIFT_ALARM_NS
     table = _MOOD_SHIFT_ALARM_TABLE
@@ -464,22 +296,8 @@ DROP_DAYS = 90  # archived patterns are dropped after this
 PROMOTE_AGE_DAYS = 7  # candidate → emerging by age without re-qualification
 CONFIRM_AGE_DAYS = 21  # emerging → confirmed by age
 
-# --- language gate (2026-09-17) ----------------------------------------------------
-# The lexicons are English. Non-Latin journals already read as "honest
-# nothing" (WORD_RE strips them); LATIN-script non-English is the dangerous
-# case: German/French/Spanish function words ("nicht", "mais", "para") are
-# not in TOPIC_STOPWORDS, pass topic eligibility, and can surface as
-# garbage topic cards ("'nicht' is a steady presence in your writing"),
-# while lexicon collisions ("Bad" German=bath, English=bad) score mood
-# from noise. Gate: the share of window tokens the engine actually
-# recognizes; below the floor, topic mining is suppressed, text-derived
-# sentiment stops feeding the mood detectors (explicit client mood tags
-# still count — they are the user's own report, never a translation
-# guess), and rumination's English negativity classifier steps aside
-# (recurring phrases still surface for the TOKENIZABLE scripts — the
-# [a-z']+ tokenizer reads Latin-script text only; Cyrillic/Greek/etc.
-# journals yield no sentence tokens, so phrase repetition itself steps
-# aside for them too, audit M-10).
+# For languages without a supported text lexicon, keep explicit mood tags and skip
+# unsupported text-derived claims.
 LANGUAGE_MIN_TOKENS = 50  # too little text to judge a language honestly
 LANGUAGE_HIT_FLOOR = 0.10  # ~10% recognized = English with names/slang;
 # Latin-script non-English prose lands ~2-5%
@@ -514,10 +332,7 @@ QUALIFICATION_DAYS_CAP = 60
 MAX_STORED_PATTERNS = 200
 MAX_SURFACED = 20
 NEW_PATTERN_WINDOW_DAYS = 7
-# Per-pattern mutes (2026-09-19): muted patterns surface with
-# detail.muted=true (after the unmuted top-N, so they never displace live
-# cards) and never feed question generation. The store cap bounds the
-# payload; the surfaced cap bounds the client's muted section.
+# Muted patterns remain available after visible cards and cannot contribute a question.
 MUTED_STORED_CAP = 100
 MUTED_SURFACED_CAP = 10
 
@@ -723,19 +538,7 @@ THEME_WORDS: dict[str, str] = {
     word: theme for theme, words in THEME_LEXICON.items() for word in words
 }
 
-# Spanish theme set (2026-09-21 audit Phase 2 workstream 1, delivered by the
-# independent verification follow-up): the same nine canonical themes with
-# journal-common Spanish words so temporal/mood_correlation/link cards fire
-# for Spanish corpora. Lookups are LANGUAGE-GATED (theme_for/extract_themes
-# select the map by the detected language): a union would let English theme
-# words misread Spanish text ("son las cinco" -> family "son"), and ES words
-# never fire on English corpora. Spellings are PRE-FOLDED (no diacritics,
-# n-tilde as "n") because tokenization folds before [a-z']+ matching
-# (audit H-8) — "sueño" must be stored as "sueno" to ever match. Spanish
-# plurals need no separate entries: word_forms' final-s strip already maps
-# "trabajos" -> "trabajo". High-precision by design — ambiguous everyday
-# words ("solo", "te", "noche") are deliberately absent; a missed synonym
-# only costs sensitivity, a false member costs card honesty.
+# Spanish journals use the same canonical theme names with Spanish vocabulary.
 THEME_LEXICON_ES: dict[str, tuple[str, ...]] = {
     "work": (
         "trabajo",
@@ -986,28 +789,11 @@ THEME_WORDS_ES: dict[str, str] = {
     word: theme for theme, words in THEME_LEXICON_ES.items() for word in words
 }
 
-# --- graded sentiment lexicon (VADER-inspired; Hutto & Gilbert 2014) ------------
-# Valences in [-4, 4]; magnitudes follow the VADER convention (a "terrible"
-# outweighs a "bad"). Curated for journal register; superset of the v2 word
-# lists so historical corpora score consistently ("relaxed" kept from v2).
-# Curation rule: a word whose DOMINANT journal sense is not sentiment is
-# dropped, whatever its dictionary valence — a false valence costs trust.
-# Removed on that rule: "kind" (+1.9 — the hedge "kind of <adj>" is far more
-# common than the compliment and flipped hedged negatives positive), "fed"
-# (-1.5 — "fed up" is rare next to "i fed the cat"), "present" (0.8 — gift /
-# attendance / "presented" via -ed stemming outnumber the mindful sense).
-# "miss" stays: in first-person journal text the longing sense dominates and
-# the collision senses ("missed the bus") read mildly negative anyway.
-# 2026-09-17: the graded lexicon is now CURATED-OVER-VADER. The VADER
-# base (7,200+ words, MIT) ships in services/sentiment_lexicon.py; every
-# value curated HERE wins word-for-word (the curation rules documented
-# above stay authoritative), and the emoji map scores alongside WORD_RE.
+# Use VADER-style graded valence on its native range. Journal-specific overrides take
+# precedence over dictionary values.
 from .sentiment_lexicon import EMOJI_VALENCES, VADER_BASE  # noqa: E402
 
-# 2026-09-19: the first non-English lexicon. Spanish assets merge with
-# ENGLISH WINS on collision (see SENTIMENT_LEXICON below): shared short
-# words union in the grammatical sets, graded entries never silently
-# override an English reading.
+# English and Spanish scoring resolve shared vocabulary in the detected language.
 from .sentiment_lexicon_es import (  # noqa: E402
     ABSOLUTIST_WORDS_ES,
     BUT_WORDS_ES,
@@ -1128,8 +914,7 @@ CURATED_SENTIMENT: dict[str, float] = {
     "bad": -1.9,
     "meh": -0.9,
     "off": -0.8,
-    # 2026-09-28 polysemy remediation (found by the 1-year, 10-user
-    # simulation, reports/simulation1y): at -1.3 the particle sense
+    # At -1.3 the particle sense
     # ("took it down", "wrote it down", "calmed down") scored a whole
     # cluster past the -0.30 rumination bar on its own — a chore journal
     # surfaced as a "repeated worry". VADER's own weight for the
@@ -1149,15 +934,8 @@ CURATED_SENTIMENT: dict[str, float] = {
     "bleak": -1.9,
     "gloomy": -1.8,
     "mehh": -1.0,
-    # 2026-09-28 polysemy remediation, part 2 (same simulation finding):
-    # VADER ships "stop" at -1.2, so perseverative negation INVERTED it —
-    # "can't sleep, my mind won't stop" scored +0.222 (the x-0.74
-    # negation scalar flips the negative to positive) and the flagship
-    # worry phrase escaped the rumination kind entirely. The word's
-    # affect lives in what is stopped ("can't stop crying" is carried by
-    # "crying"); scored neutral, "won't stop" phrasing lands at <= 0 and
-    # classifies through the negation-heavy rumination path (>= 2
-    # negators) that exists for exactly this perseverative shape.
+    # Treat "stop" as neutral so the negation in "can't stop" cannot turn a persistent
+    # negative state into a positive one.
     "stop": 0.0,
     "awkward": -1.3,
     "annoyed": -1.7,
@@ -1296,17 +1074,7 @@ SENTIMENT_LEXICON_EN: dict[str, float] = {**VADER_BASE, **CURATED_SENTIMENT}
 
 
 def _fold_canonicalize_lexicon(mapping: dict[str, float]) -> dict[str, float]:
-    """2026-09-26 audit follow-up N-11: fold-invariance for the MERGED maps.
-
-    Text is scored post-fold (_fold_sentiment_text), so an accented key
-    whose folded twin also sits in the map is unreachable for lookup —
-    but when the two carry DIFFERENT values the map contradicts the
-    fold-invariance the ES tables are held to (M-B4). Align the accented
-    (unreachable) entry to the value its twin actually scores; the
-    observable default-path behavior never changes, and the class is
-    pinned by test_mb4_* over the merged maps too. Consistent pairs
-    (the ES tables ship both forms deliberately) are left untouched.
-    Plain NFD+Mn-strip, same Latin family _fold_sentiment_text folds."""
+    """Keep merged lexicon values consistent with their diacritic-folded lookup keys."""
     import unicodedata
 
     for key in [
@@ -1328,20 +1096,7 @@ def _fold_canonicalize_lexicon(mapping: dict[str, float]) -> dict[str, float]:
 SENTIMENT_LEXICON: dict[str, float] = _fold_canonicalize_lexicon(
     {**VADER_BASE_ES, **SENTIMENT_LEXICON_EN}
 )
-# L-3 (2026-09-26): the SPANISH-scoring lookup — the mirror merge, Spanish
-# winning every collision. The single EN-winning SENTIMENT_LEXICON above
-# stays the pinned artifact (shared/brain_lexicon.json + the mobile TS
-# copy) and the default for language-neutral callers; ``_word_valence``
-# selects THIS map when the corpus's detected language is "es", so the 13
-# shared words ("perfecto", "genial", "fatal", "terrible", ...) score
-# their Spanish weights instead of muted English ones — mirroring how
-# theme_for() already selects the theme lexicon by language. The
-# on-device port SHIPPED with this change (2026-09-26 L-3): mobile and
-# web src/brain/sentiment.ts select the ES mirror merge on detected
-# "es" with identical detection constants and negator scoping, keeping
-# server/local-recompute/on-device ES corpora identical (the golden
-# vectors pin default-language scoring, which is unchanged; the
-# brainLanguage parity suites pin the ES-gated path on both clients).
+# Resolve collisions in favor of Spanish when scoring a Spanish corpus.
 SENTIMENT_LEXICON_ES: dict[str, float] = _fold_canonicalize_lexicon(
     {**SENTIMENT_LEXICON_EN, **VADER_BASE_ES}
 )
@@ -1376,22 +1131,10 @@ INTENSIFIERS: dict[str, float] = {
 }
 NEGATION_SCALAR = -0.74  # VADER's damped flip: "not good" < "bad"
 
-# 2026-09-29 deep audit (engine MEDIUM x2): |valence| at or beyond this is a
-# STRONG word whose negation means ABSENCE, not a flipped positive —
-# "i am not suicidal" must never score positive (it measured +0.5; "not
-# suicidal anymore" and "feeling okay" hit the +1.0 clamp). Applies to the
-# negative side only: "not happy" staying mildly negative is VADER-correct.
+# Negating a strong negative describes absence of that state. A neutral contribution avoids
+# assigning positive affect.
 STRONG_NEGATION_ABS = 2.5
-# 2026-10-01 deep audit (stats M5): a perseverative frame in the negator
-# window means the negated state IS ongoing — "can't stop crying" /
-# "won't stop the tears" / "can't stop smiling". The negation flip (and
-# the strong-absence zero) are both suppressed for that word: crying
-# keeps -2.4 (it measured +0.444 through the x-0.74 flip — a direction
-# inversion the module's own invariant forbids), and smiling keeps its
-# positive valence ("can't stop smiling" is joy, which the old flip also
-# got backwards). "dejar" covers the Spanish frame ("no puedo dejar de
-# llorar"). Pinned in shared/brain_lexicon.json word_sets by the dump
-# script; mirrored in both on-device engines.
+# In a phrase such as "can't stop crying", the state is ongoing. Preserve its polarity.
 PERSEVERATIVE_FRAMES = frozenset({"stop", "quit", "dejar"})
 BUT_WORDS_EN = frozenset({"but", "however", "although", "though", "yet"})
 BUT_WORDS = BUT_WORDS_EN | BUT_WORDS_ES
@@ -1431,15 +1174,8 @@ NEGATORS = frozenset(
 )
 NEGATORS_EN = NEGATORS
 NEGATORS = NEGATORS_EN | NEGATORS_ES
-# L-3 (2026-09-26): the negator set is language-SCOPED at scoring time.
-# The union above stays the pinned/default set (shared/brain_lexicon.json
-# word_sets), but "sin" and "ni" are English letter strings too — an
-# English corpus mentioning sin (the noun) or Ni (clipped in a note) was
-# silently negated by Spanish grammar rules. _negators_for() returns the
-# English-only set for "en" corpora; "es" keeps the union (every ES
-# negator is genuine Spanish); the None/"other" default keeps the union so
-# language-neutral callers (the cross-platform sentiment vectors, the TS
-# port) are byte-identical to the pre-change behavior.
+# Scope negators to the detected language so ordinary words in the other language cannot
+# invert sentiment.
 
 
 def _negators_for(language: str | None) -> frozenset[str]:
@@ -1478,38 +1214,11 @@ ABSOLUTIST_WORDS = frozenset(
 ABSOLUTIST_WORDS_EN = ABSOLUTIST_WORDS
 ABSOLUTIST_WORDS = ABSOLUTIST_WORDS_EN | ABSOLUTIST_WORDS_ES
 
-# --- emergent topic discovery (beyond the fixed theme lexicon) --------------------
-# The lexicon covers nine universal themes; everything else a user's life
-# revolves around — a new relationship, a startup, grief, guitar — must be
-# DISCOVERED. Deterministic n-gram mining: content n-grams (never function
-# words, never words the lexicon/sentiment layers already own) that recur
-# across enough distinct days, surfaced either because they are RISING
-# (share of entries vs the user's own earlier-window base rate, exact
-# binomial into the BH family) or a PERSISTENT presence (a direct
-# measurement — share of entries — so no significance test applies).
-# --- structured channels (entry payload v2, 2026-09-17) ------------------------
-# Sleep quality is the best-validated lagged daily-diary channel (Konjarski
-# 2018 systematic review: sleep QUALITY → next-day affect). The user's 1-5
-# rating becomes a within-person binary: nights rated strictly below the
-# user's OWN median are "poor sleep" days (a 3 means something different
-# for someone who averages 4 than for someone averaging 2 — never pooled).
-# The synthetic theme rides the SAME detector machinery as every lexicon
-# theme: weekday concentration, same-day mood correlation, and the day-after
-# link, all gated and multiple-comparison-corrected identically. Activity
-# tags merge into the theme set directly — a tagged day is by definition a
-# themed day, and "your mood on days you tag 'family'" is exactly the
-# Daylio-style question asked with real statistics instead of a bar chart.
+# Discover recurring topics outside the fixed theme vocabulary.
 SLEEP_CHANNEL_THEME = "poor sleep"
 SLEEP_MIN_RATED_NIGHTS = 10  # distinct rated nights before the split is claimable
 
-# --- cadence signals (2026-09-17) ------------------------------------------------
-# The server already holds the writing CALENDAR (metadata, no decryption
-# beyond what recompute already does): two honest signals live there.
-# AVOIDANCE: theme-days followed by SILENCE (no entry the next calendar
-# day, with later writing proving the silence was a choice, not an end) —
-# "the day after conflict comes up, you go quiet". Exact binomial against
-# the user's own base skip rate, one-sided (more silence than usual), in
-# the BH family like every other claim.
+# Use intervals between writing days to measure cadence.
 AVOIDANCE_MIN_OBSERVED = 10  # theme-days with an observable next-day outcome
 AVOIDANCE_MIN_SKIPS = 5
 AVOIDANCE_MIN_LIFT = 0.20  # skips share must exceed base rate by this
@@ -1518,26 +1227,11 @@ AVOIDANCE_MIN_LIFT = 0.20  # skips share must exceed base rate by this
 # instability detector, applied to gaps between writing days.
 CADENCE_MIN_DAYS = 12  # journaling days per window half
 
-# --- person anchoring (2026-09-17) ------------------------------------------------
-# "My mood dips after seeing my mom, not my dad" is the most-requested
-# real-world insight. Deterministic extraction: mid-sentence CAPITALIZED
-# tokens (proper names survive the lowercase tokenizer's fold only by
-# re-reading the raw text) and "my <relation>" bigrams, recurring on
-# enough distinct days. Strict bars — a false person theme costs trust —
-# and the candidates ride the SAME detector machinery as every theme
-# (weekday concentration, mood ties, day-after links), so no new claims
-# are possible without the usual gating and correction.
+# Repeated mid-sentence names can anchor a pattern to a particular person.
 PERSON_MIN_DISTINCT_DAYS = 6
 PERSON_MIN_TOTAL_MENTIONS = 8
-# Hard ceiling on how many person candidates ride the theme machinery per
-# run (2026-09-19 DoS remediation). The corpus budgets bound chars and
-# entries but never distinct-name cardinality: a 30-day-old account can
-# pack tens of thousands of qualifying names into the 2M-char analysis
-# budget, and the per-name corpus rescan made ONE recompute cost minutes
-# of CPU on the single-process deployment. Real journals name a handful
-# of people; the most-established names win, selected deterministically
-# (mentions, then distinct days, then name) — the same contract as
-# TOPIC_MAX_CANDIDATES.
+# Bound distinct person candidates because each candidate runs through the theme detectors
+# across the corpus.
 PERSON_MAX_CANDIDATES = 24
 
 TOPIC_MIN_ENTRIES = 6  # entries mentioning it before it can be tested
@@ -1562,12 +1256,7 @@ TOPIC_PRESENCE_MIN_CONTEXTS = 4
 # presence card on top would be the same measurement wearing a second hat.
 TOPIC_PRESENCE_CLUSTER_COVER = 0.8
 TOPIC_MAX_CANDIDATES = 12  # tested per run (by document frequency)
-# Same cardinality bound for the client-controlled tag vocabulary (2026-09-19
-# DoS remediation): tags are capped per entry (<=8) but unbounded across a
-# corpus, and every distinct tag rides the same O(entries) theme machinery
-# a hostile corpus can drive to tens of thousands. Top tags by (distinct
-# days, mentions, tag) — deterministic; origin marking still reports
-# source="tag" for any survivor.
+# Bound distinct tags across the corpus as well as tags per entry.
 TAG_MAX_THEMES = 24
 TOPIC_MAX_SIGNALS = 6  # surfaced per run, rising first
 
@@ -1933,8 +1622,7 @@ IRREGULAR_FORMS: dict[str, str] = {
     "grieved": "grieve",
     "missed": "miss",
     "loathed": "loathe",
-    # 2026-09-29 deep audit: "dying" is 5 letters, so the >5 -ing stemmer
-    # skipped it and "i am dying inside" scored ZERO ("die" is -2.9).
+    # Handle "dying" explicitly because it is too short for the general suffix rule.
     "dying": "die",
 }
 
@@ -2046,9 +1734,7 @@ _KNOWN_TOKENS: frozenset[str] = (
     | frozenset(IRREGULAR_FORMS)
     | {word for words in THEME_LEXICON.values() for word in words}
 )
-# The Spanish twin (2026-09-19): function words + the ES lexicon's own
-# grammatical sets. Detection compares the two shares — Spanish prose
-# lands ~35-55% here and ~2-8% on the English side, and vice versa.
+# Compare English and Spanish function-word shares to choose the scoring lexicon.
 _KNOWN_TOKENS_ES: frozenset[str] = (
     LANGUAGE_FUNCTION_WORDS_ES
     | frozenset(VADER_BASE_ES)
@@ -2057,20 +1743,7 @@ _KNOWN_TOKENS_ES: frozenset[str] = (
     | frozenset(SENSE_WORDS_ES)
 )
 
-# --- emoji tokens (item 10, 2026-09-26 statistical review) -----------------------
-# Emoji were counted with text.count(key) over the raw entry text, which
-# (a) missed every BARE base spelling — "❤" without the U+FE0F variation
-# selector scored nothing while "❤️" scored 3.0 (the Unicode consortium
-# treats both as the same grapheme; users and keyboards mix them freely),
-# and (b) would double-count shared-base keys if two map entries ever
-# shared a base (each key's count() scans the same characters again).
-# Counting now runs on a VS16-CANONICALIZED view: one regex pass matching
-# each distinct base with an OPTIONAL trailing U+FE0F (longest bases
-# first, so no base can eat another's prefix), each occurrence emitted
-# once as the map's canonical key — bare and fully-qualified spellings
-# score identically, shared bases count once, and pinned outputs for
-# fully-qualified emoji are byte-identical (the canonical key is the map
-# key the old count produced).
+# Normalize emoji spellings so optional variation selectors do not change their valence.
 _VS16 = "\ufe0f"
 _EMOJI_BASE_TO_KEY: dict[str, str] = {}
 for _emoji_key in EMOJI_VALENCES:  # dict order: deterministic on every run
@@ -2103,36 +1776,14 @@ def _emoji_tokens(text: str) -> list[str]:
 
 # --- NLP primitives -------------------------------------------------------------
 
-# Per-character fold cache for _fold_sentiment_text: journals repeat the
-# same accented characters thousands of times, and NFKD per call would
-# otherwise be the recompute's hottest loop after the regex itself.
-# 2026-09-21 audit D-8: single-character KEYS kept growth slow in
-# practice, but nothing ENFORCED it — a process fed adversarial Unicode
-# grew the map for its lifetime. Hard cap + clear: the working set of any
-# real journal corpus is a few dozen characters, 4096 distinct codepoints
-# is two orders of magnitude beyond that, and the rare clear is one cheap
-# pass that cannot change behavior (the cache is a pure memo).
+# Cache character folds for repeated accented letters in the journal window.
 _FOLD_CACHE: dict[str, str] = {}
 _FOLD_CACHE_LIMIT = 4096
 
 
 def _fold_sentiment_text(text: str) -> str:
-    """Fold Latin diacritics to base letters and U+2019 to ASCII ' BEFORE
-    [a-z']+ tokenization (2026-09-20 audit H-8).
-
-    Without the fold the tokenizer mangles every accented word
-    ("depresión" -> "depresi" + "n"), scoring accented Spanish 0.0 while
-    an unaccented typo of the same word scored normally — 70 of the ES
-    lexicon's keys were structurally unreachable. And iOS Smart
-    Punctuation substitutes U+2019 for ', defeating every contraction
-    negator ("don’t feel good" read POSITIVE). Both spellings of every ES
-    key live in the lexicon, so folding cannot drift lookup values.
-
-    Same Latin-only rule as the crisis engine's _fold_latin_marks: only a
-    decomposable char whose BASE is Latin (below U+0250) with pure
-    combining marks reduces, so Devanagari/Arabic vowel marks survive.
-    MUST stay behavior-identical to mobile's foldSentimentText (the
-    brain-vector fixtures pin both engines).
+    """Fold Latin diacritics and typographic apostrophes before tokenizing so spelling
+    variants remain whole words.
     """
     if text.isascii():
         return text  # fast path: pure-ASCII English needs no folding
@@ -2204,15 +1855,7 @@ def word_forms(token: str) -> list[str]:
 
 
 def theme_for(token: str, language: str = "en") -> str | None:
-    """Theme of a token under the corpus language's lexicon.
-
-    Language-gated (2026-09-21 audit Phase 2, ES theme set): "es" corpora
-    read the Spanish map only — a union would let English theme words
-    misread Spanish text ("son las cinco" -> family "son") — and English
-    corpora are untouched. "other" keeps the historical English-map
-    behavior (themes were never language-gated before and detector output
-    for non-en/es corpora must not change).
-    """
+    """Look up a theme using the detected language's vocabulary."""
     lexicon = THEME_WORDS_ES if language == "es" else THEME_WORDS
     for form in word_forms(token):
         theme = lexicon.get(form)
@@ -2227,9 +1870,6 @@ def _word_valence(token: str, language: str | None = None) -> float:
     emoji = EMOJI_VALENCES.get(token)
     if emoji is not None:
         return emoji
-    # L-3 (2026-09-26): "es" corpora score against the ES-winning merge;
-    # every other language (and the None default of the vector/TS callers)
-    # keeps the pinned EN-winning SENTIMENT_LEXICON unchanged.
     lexicon = SENTIMENT_LEXICON_ES if language == "es" else SENTIMENT_LEXICON
     for form in word_forms(token):
         valence = lexicon.get(form)
@@ -2239,18 +1879,10 @@ def _word_valence(token: str, language: str | None = None) -> float:
 
 
 def _valence_walk(tokens: list[str], language: str | None = None) -> list[float]:
-    """The per-word graded valences of the sentiment walk (deterministic).
-
-    This is the exact accumulation ``sentiment_score`` nets into its
-    compound; extracted so the PA/NA components reader can sum the same
-    numbers by sign. Behavior must stay byte-identical to the pre-2026-09-19
-    inline loop — sentiment outputs are pinned by vectors and regression
-    suites.
+    """Return each word's graded valence in sequence, applying the same language rules
+    for overall sentiment and its positive and negative components.
     """
     sentiments: list[float] = []
-    # L-3 (2026-09-26): language-scoped negators — see _negators_for. The
-    # default (None/"other") is the historical union, byte-identical to
-    # the pre-change walk (pinned by the cross-platform sentiment vectors).
     negators = _negators_for(language)
     # "but" re-weighting: find the LAST contrastive; damp before, boost after.
     split = max((i for i, t in enumerate(tokens) if t in BUT_WORDS), default=-1)
@@ -2265,17 +1897,8 @@ def _valence_walk(tokens: list[str], language: str | None = None) -> list[float]
 
     for seg, seg_weight in segments:
         for i, token in enumerate(seg):
-            # 2026-09-29 deep audit: a negator DOING NEGATION WORK (a
-            # scored NON-negator word within BOOSTER_SCOPE ahead) carries
-            # no valence of its own. "no" both scored -1.2 AND negated the
-            # next word — double-counting the canonical depressive register
-            # and letting a preceding negator flip a bare "no" POSITIVE. A
-            # STRANDED negator ("no." as a whole answer, "no no no" as
-            # emphasis) is CONTENT, not grammar: it keeps its own valence,
-            # never negation-flipped by a preceding negator ("no no" is
-            # emphasis, not a logical double negative) — the flip was the
-            # measured artifact ("no appetite, no point" read POSITIVE).
-            # VADER special-cases "no" for exactly this class of collision.
+            # A negator acting on a scored word should not also contribute its own signed
+            # valence.
             if token in negators:
                 ahead = seg[i + 1 : i + 1 + BOOSTER_SCOPE]
                 working = any(
@@ -2295,11 +1918,8 @@ def _valence_walk(tokens: list[str], language: str | None = None) -> list[float]
             if valence == 0.0:
                 continue
             window = seg[max(0, i - BOOSTER_SCOPE) : i]
-            # Boosters compound; a negator in scope flips the valence ONCE
-            # with damping (VADER's x-0.74: "not good" is mildly negative).
-            # A perseverative frame in the same window ("can't stop
-            # crying") suppresses the flip — the state is ongoing, so the
-            # word keeps its own valence (2026-10-01 deep audit, stats M5).
+            # Apply negation once after collecting boosters. Perseverative phrases preserve
+            # the state being described.
             boost = 1.0
             negated = False
             perseverative = False
@@ -2312,10 +1932,7 @@ def _valence_walk(tokens: list[str], language: str | None = None) -> list[float]
                     perseverative = True
             valence *= boost
             if negated and not perseverative:
-                # A negated STRONG negative is the ABSENCE of the state —
-                # "i am not suicidal" contributes nothing instead of a
-                # damped positive (2026-09-29 deep audit; the "stop" fix
-                # of 2026-09-26 generalized to every |v| >= 2.5 word).
+                # A negated strong negative contributes zero.
                 if valence <= -STRONG_NEGATION_ABS:
                     continue
                 valence *= NEGATION_SCALAR
@@ -2325,26 +1942,13 @@ def _valence_walk(tokens: list[str], language: str | None = None) -> list[float]
 
 
 def sentiment_score(tokens: list[str], language: str | None = None) -> float:
-    """Graded lexicon sentiment in [-1, 1] (VADER-style, deterministic).
-
-    Intensifiers scale the next sentiment word; negation flips it with
-    damping ("not good" is mildly negative, not catastrophic — the
-    VADER x-0.74 scalar); "but" re-weights the sentence so the clause
-    after the contrast carries the meaning.
-
-    L-3 (2026-09-26): ``language`` selects the scoring merge and scopes
-    the negator set (see SENTIMENT_LEXICON_ES / _negators_for). The
-    default keeps the historical union+EN-winning behavior byte-identical
-    — the cross-platform sentiment vectors pin it.
+    """Return deterministic, VADER-style sentiment in [-1, 1], accounting for
+    intensifiers, negation and contrast.
     """
     sentiments = _valence_walk(tokens, language)
     if not sentiments:
         return 0.0
-    # E-7 (2026-09-26 audit follow-up): naive left-to-right accumulation,
-    # NOT builtin sum() — Python 3.12+ sums floats with Neumaier
-    # compensation while both TS ports reduce naively, so bit-identical
-    # walks could still disagree in the last ULP and break the
-    # float-equality port contract (pinned by the divergent vector).
+    # Accumulate left to right to match JavaScript floating-point results across clients.
     total = 0.0
     for v in sentiments:
         total += v
@@ -2352,22 +1956,13 @@ def sentiment_score(tokens: list[str], language: str | None = None) -> float:
 
 
 def sentiment_components(tokens: list[str], language: str | None = None) -> tuple[float, float]:
-    """(positive, negative) affect magnitudes, each in [0, 1].
-
-    Same deterministic walk as sentiment_score, summed by SIGN instead of
-    netted. Positive and negative affect are separable constructs, not two
-    ends of one scale (Emmons & Diener 1985; differential affect dynamics —
-    Abitante et al. 2024) — the PA/NA inertia detectors need each stream.
-    Computed from TEXT-SCORED entries only: an explicit mood check-in is a
-    single valence judgment that cannot be honestly split.
-
-    L-3 (2026-09-26): ``language`` as in sentiment_score.
+    """Return positive and negative affect magnitudes in [0, 1] from the same valence
+    walk. Independent totals preserve mixed affect.
     """
     sentiments = _valence_walk(tokens, language)
     if not sentiments:
         return (0.0, 0.0)
-    # E-7: naive accumulation matching the TS ports' loop (see
-    # sentiment_score).
+    # Accumulate left to right to match JavaScript floating-point results across clients.
     positive_total = 0.0
     negative_total = 0.0
     for v in sentiments:
@@ -2389,17 +1984,8 @@ def absolutist_density(tokens: list[str]) -> float:
 
 
 def _dominant_tod(tod_seen: list[str]) -> tuple[str, int]:
-    """The dominant writing-window bucket and its count.
-
-    L-1 (2026-09-26): deterministic tie-break. The former
-    ``max(...) over set(tod_seen)`` returned whichever tied bucket the
-    SET happened to yield first — set iteration order for strings is
-    hash-randomization dependent, so two processes could disagree on a
-    tied dominant bucket, violating the module's absolute-determinism
-    contract (and, in principle, the on-device parity pins). Iterating
-    the SORTED candidates makes the lexicographically-first tied bucket
-    win on every platform — the same tie rule as phrases.py's
-    ``_representative``.
+    """Return the most frequent writing-window bucket and its count. Lexicographic order
+    breaks ties across platforms.
     """
     dominant = max(sorted(set(tod_seen)), key=lambda b: tod_seen.count(b))
     return dominant, tod_seen.count(dominant)
@@ -2413,8 +1999,7 @@ def sentences_of(text: str) -> list[str]:
     """Normalized sentences of at least MIN_SENTENCE_TOKENS tokens."""
     out: list[str] = []
     for raw in SENTENCE_RE.findall(text):
-        # Folded before tokenization (audit H-8): accented words must
-        # survive as whole tokens, and iOS U+2019 must not split "don't".
+        # Fold before tokenizing so accented words and typographic apostrophes stay intact.
         tokens = WORD_RE.findall(_fold_sentiment_text(raw.lower()))
         if len(tokens) >= MIN_SENTENCE_TOKENS:
             out.append(" ".join(tokens))
@@ -2457,32 +2042,8 @@ def _personal_baselines(day_sentiments: list[tuple[date, float]]) -> dict[date, 
 
 
 def _strip_weekday_effects(day_residuals: dict[date, float]) -> dict[date, float]:
-    """Per-weekday centering of the residual series (within-person).
-
-    Weekly-cycle deconfounding (2026-09-26 statistical review, item 1 —
-    docs/research.md §5 row 1 promised "also detrend weekly cycles"; Golder &
-    Macy 2011 mandate removing day-of-week cycles before computing
-    OTHER associations). A ±7-day rolling baseline absorbs slow TRENDS
-    but not the weekly CYCLE: a theme that co-occurs with a weekday mood
-    dip (work-Mondays) could surface through the shared rhythm alone —
-    the theme rides the Monday dip, the dip depresses the theme-day
-    residual mean, and the Welch test reads a "mood tie" that is just
-    the calendar. Subtracting each weekday's own mean residual is the
-    OLS solution of regressing the residuals on weekday dummies (the
-    within-person version — group means never enter, only this user's
-    own Mondays vs their own Tuesdays), so a theme that appears ONLY on
-    Mondays measures against the user's own average Monday: zero mean
-    by construction, no association unless the THEME-Mondays differ
-    from the non-theme Mondays. Iteration is over SORTED days and a
-    weekday-ordered table — deterministic under every PYTHONHASHSEED.
-
-    Honest boundary (independent audit 2026-09-27): the ≤6 removed
-    weekday means are NOT reflected in the downstream Welch/Satterthwaite
-    degrees of freedom, and a weekday with a SINGLE observation centers to
-    exactly 0.0 (suppression, the safe direction). For sparse writers the
-    df are therefore overstated by up to ~6 — negligible at the operating
-    point (~180-day window, ~25 days/weekday), noted here so nobody reads
-    the p-values as exact for very short journals.
+    """Remove within-person weekday effects from mood residuals before testing theme
+    associations. Each observed day's residual is centered on its weekday's mean.
     """
     by_weekday: dict[int, list[float]] = {}
     for day in sorted(day_residuals):
@@ -2596,13 +2157,8 @@ def _stored_from_dict(raw: Any, pid: str) -> StoredPattern | None:
     label = raw.get("label")
     if not isinstance(kind, str) or not isinstance(label, str):
         return None
-    # Kind-taxonomy validation (item 12, 2026-09-26): an unknown kind is a
-    # foreign payload (a hand-crafted store, a schema from another engine).
-    # The record is kept — audit/evidence continuity — but forced INERT:
-    # state "archived" never surfaces, never promotes (no detector emits a
-    # foreign kind, so nothing ever re-qualifies it), and the aging sweep
-    # drops it in due course. A surfacing-eligible state on an unknown kind
-    # used to flow straight into the surfaced payload.
+    # Retain unrecognized pattern kinds for continuity while keeping them out of the active
+    # lifecycle.
     kind_is_known = kind in KNOWN_PATTERN_KINDS
     iso_or_none = lambda v: _parse_iso(v)  # noqa: E731
     qualification_days = (
@@ -2678,9 +2234,7 @@ def load_state(raw: bytes | None) -> dict:
         for h in history
         if isinstance(h, list) and len(h) == 2 and isinstance(h[0], str) and isinstance(h[1], list)
     ][:HISTORY_DAYS]
-    # Per-pattern mutes (2026-09-19): hostile-shape rules like everywhere —
-    # a corrupt entry is dropped, never a crash. Only well-formed pids with
-    # a truthy flag survive; the cap bounds the store's size.
+    # Accept only valid muted pattern IDs and bound how many can enter the saved state.
     muted_raw = parsed.get("muted")
     muted: dict[str, bool] = {}
     if isinstance(muted_raw, dict):
@@ -2691,14 +2245,9 @@ def load_state(raw: bytes | None) -> dict:
 
 
 def dump_state(state: dict) -> bytes:
-    """Byte-stable serialization (sort_keys) so identical brains dump identically.
-
-    Pattern records may arrive as plain dicts — direct callers holding
-    JSON-shaped state (audit L-16). They are re-validated through
-    _stored_from_dict instead of crashing on the StoredPattern attribute
-    seam, degrading to amnesia for records that fail validation, exactly
-    like load_state; the docstring's "whatever the caller held is
-    re-validated" promise now holds on both legs of the roundtrip."""
+    """Serialize state in a stable key order, validating JSON-shaped records supplied by
+    direct callers.
+    """
     patterns: dict[str, StoredPattern] = {}
     for pid, rec in state.get("patterns", {}).items():
         if isinstance(rec, StoredPattern):
@@ -2712,9 +2261,7 @@ def dump_state(state: dict) -> bytes:
         "v": state.get("v", STATE_VERSION),
         "patterns": {pid: rec.to_dict() for pid, rec in patterns.items()},
         "history": state.get("history") or [],
-        # Per-pattern mutes (2026-09-19): a patient-side presentation
-        # preference. Must survive the update() copy-on-entry roundtrip
-        # (dump_state → load_state) or every recompute would forget it.
+        # Persist mute preferences across the copy of state taken at each recompute.
         "muted": state.get("muted") or {},
     }
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -2870,19 +2417,8 @@ def _person_candidates(window: list[JournalEntry]) -> set[str]:
     return set(ranked[:PERSON_MAX_CANDIDATES])
 
 
-# Spanish person anchoring (item 14, 2026-09-26 statistical review): the
-# EN anchor reads "recurring mid-sentence CAPITALIZED token", which is
-# unworkable for Spanish (no capitalization signal) and was correctly
-# suppressed for every non-English language — the German-caps
-# false-positive class. The ES heuristic uses ONLY unambiguous
-# possessive-relation bigrams ("mi madre", "mi jefe"): a closed set of
-# kinship/work superiors behind the possessive "mi", matched on FOLDED
-# text with word boundaries. No capitalization anywhere (Spanish
-# sentence-start caps cannot fire it), no open-vocabulary noun guessing
-# (German "Meine Arbeit" folds to "meine arbeit" — the first word is not
-# "mi", so the class is suppressed by design). Feminine/masculine forms
-# are enumerated explicitly; plurals ("mis padres") are deliberately NOT
-# matched (the singular set is the documented, reviewable surface).
+# Use Spanish relationship words to anchor people when capitalization cannot identify
+# recurring names.
 _ES_RELATION_NOUNS: tuple[str, ...] = (
     "madre",
     "padre",
@@ -2990,21 +2526,8 @@ def _detect_themes(
         ]
         without_theme = [(e, s) for e, _, th, s, _, _ in per_entry if theme not in th]
 
-        # 2026-09-29 deep audit (HIGH — idiographic integrity): a
-        # text-scored mood on a theme-bearing day was computed over the
-        # SAME tokens that minted the theme, and theme words ARE strong
-        # sentiment words ("insomnia" -2.6, "exhausted" -2.8, "lonely"
-        # -2.4) — so the tie test read the LEXICON, not the person, and
-        # every tag-less journal mentioning sleep got "entries read lower
-        # when 'sleep' comes up" as a personalized discovery. For UNTAGGED
-        # entries the tie mood is re-scored without the theme's own
-        # tokens and their contribution to the rolling baseline/weekday
-        # centering; an entry whose kept
-        # tokens are empty contributed nothing but the theme itself and
-        # carries no independent mood evidence. Explicit client tags are
-        # the user's own report and are never re-scored; tag-minted and
-        # rating-minted themes (no lexicon words) are unaffected by
-        # construction.
+        # Exclude theme vocabulary from inferred mood on theme-bearing days so the same
+        # words cannot generate both sides of a correlation.
         def _tie_mood(
             entry: JournalEntry, tokens: list[str], residual: float, raw: float, tagged: bool
         ) -> float | None:
@@ -3069,11 +2592,7 @@ def _detect_themes(
                     - clean_weekdays.get(e.entry_date, 0.0)
                 )
                 (with_theme if has_theme else without_theme).append((e, residual))
-        # Day-level Bernoulli (2026-09-17): a user who writes 4 entries
-        # every Sunday contributes 4 CORRELATED trials to one weekday —
-        # one calendar day, one observation. The entry-level version
-        # over-counted clustered journals and inflated significance;
-        # TEMPORAL_MIN_N now reads in theme-DAYS, honestly.
+        # Treat each writing day as one observation regardless of its number of entries.
         days = sorted({e.entry_date for e, _, _th, _s, _raw, _tagged in all_with})
         count = len(days)
         if count < TEMPORAL_MIN_N:
@@ -3100,13 +2619,8 @@ def _detect_themes(
         # p-values by up to the number of weekdays). update() keeps, per
         # theme, only the best SURVIVOR after correction.
         for weekday, k, fraction, pvalue, gate_ok in candidates:
-            # P3 (2026-09-21): the "Sunday EVENING" refinement. When the
-            # weekday's theme-entries carry the optional coarse
-            # writing-window bucket and one bucket dominates strongly, it
-            # rides the detail — a temporal card may say "Sunday evenings"
-            # instead of the flat weekday. Absent on v1 corpora (no tod
-            # channel) and when the writing times are genuinely mixed:
-            # the claim only narrows when the data actually supports it.
+            # Refine the weekday label only when a single coarse writing window has
+            # sufficient support.
             tod_detail: dict[str, str] = {}
             tod_seen = [
                 e.tod
@@ -3114,8 +2628,6 @@ def _detect_themes(
                 if e.entry_date.weekday() == weekday and e.tod is not None
             ]
             if len(tod_seen) >= TEMPORAL_MIN_TOD_N:
-                # L-1 (2026-09-26): _dominant_tod's lexicographic
-                # tie-break keeps this deterministic (see its docstring).
                 dominant, dominant_k = _dominant_tod(tod_seen)
                 if dominant_k / len(tod_seen) >= TEMPORAL_MIN_TOD_FRACTION:
                     tod_detail = {"time_of_day": dominant}
@@ -3140,25 +2652,15 @@ def _detect_themes(
                 )
             )
 
-        # Day-level mood groups (2026-09-20 audit M-8): clustered same-day
-        # entries are not independent observations — a user who journals
-        # five times on a theme-day contributed five trials to the Welch
-        # test (10 theme-days x 5 entries measured n=50 on 10 independent
-        # days, p=2.4e-46, d=4.8). One calendar day, one mean residual —
-        # exactly the correction the weekday Bernoulli above already has.
+        # Group mood by day before testing. Entries written on the same day are correlated.
         def _day_means(pairs: list[tuple[JournalEntry, float]]) -> list[float]:
             buckets: dict[date, list[float]] = {}
             for e, s in pairs:
                 buckets.setdefault(e.entry_date, []).append(s)
             return [sum(v) / len(v) for _, v in sorted(buckets.items())]
 
-        # Audit round 2 (2026-09-21) F-3: the D-3 rule on the association
-        # side. Budget truncation blanks text but keeps client tags, so a
-        # blanked entry still joins its theme group above (the tag is a
-        # real activity signal for prevalence/cadence) — but with no text
-        # and no explicit mood tag it carries zero mood evidence, and its
-        # fabricated 0.0 residual must stay out of the mood groups. A
-        # blanked entry WITH a mood tag is the user's own report and stays.
+        # An entry with only activity tags can establish a theme exposure but supplies no
+        # text-based mood observation.
         mood_with_theme = [(e, s) for e, s in with_theme if e.text or e.sentiment is not None]
         mood_without_theme = [(e, s) for e, s in without_theme if e.text or e.sentiment is not None]
         moods_with = _day_means(mood_with_theme)
@@ -3195,35 +2697,8 @@ def _detect_links(
     today: date,
     lag1: float | None = None,
 ) -> list[_Signal]:
-    """Lagged day-after links: theme today → mood deviation tomorrow.
-
-    The best-validated lagged association in the daily-diary literature
-    is sleep → next-day affect (Konjarski et al. 2018, *Sleep Medicine
-    Reviews* systematic review); stress spillover (Bolger et al. 1989) has the
-    same shape. We test every theme's next-day residual mood against the
-    user's own baseline — the literal "pattern linking" the product
-    promises. Only lag-1/lag-2 are tested: they are the interpretable,
-    best-replicated lags, and each extra lag doubles the multiple-testing
-    burden.
-
-    Two honesty details:
-
-      * GAP LABELING: a one-day journaling skip must not erase the link
-        (a skip-day pair still measures "the day after the theme came
-        up" for the WRITER — they just didn't write that day), so
-        transitions with gap <= LINK_MAX_GAP_DAYS are admitted. The
-        label then reports the exposed gap mix (detail.lag_days with
-        per-gap counts): "the day after" is said only when gap-1 is the
-        STRICT mode AND >= LINK_DAY_AFTER_SHARE of the measured exposed
-        outcomes (item 4, 2026-09-26) — a nearly even gap mixture gets
-        the honest lag-generic copy. Restricting to gap == 1 was tried
-        and rejected: for anyone who skips a weekday the exposed group
-        collapses below the sample floor and true links vanish.
-      * EFFECTIVE SAMPLE SIZE: consecutive-day residuals are
-        autocorrelated (that carryover is the inertia detector's whole
-        subject), so the per-side n is deflated by the series' lag-1
-        autocorrelation before the Welch test — treating them as
-        independent made every link p-value anti-conservative.
+    """Compare subsequent measured mood residuals for days with and without a theme.
+    Evidence and gap counts determine whether a link supports next-day wording.
     """
     days = sorted(day_themes)
     transitions: list[tuple[date, date]] = []
@@ -3238,11 +2713,8 @@ def _detect_links(
     themes = sorted({t for theme_set in day_themes.values() for t in theme_set})
     for theme in themes:
         exposed_pairs = [(prev, cur) for prev, cur in transitions if theme in day_themes[prev]]
-        # Audit round 2 (2026-09-21) F-3: a theme day conferred by TAGS on
-        # blank truncated entries has no mood residual to read (D-3 kept
-        # those days out of the mood series). The exposure stays real, but
-        # an outcome day without mood evidence measures nothing — skip it
-        # rather than KeyError (or fabricate a value) for an unmeasured day.
+        # Require a measured mood outcome. An activity tag can establish the exposure on
+        # its own.
         exposed = [day_residuals[cur] for _, cur in exposed_pairs if cur in day_residuals]
         unexposed = [
             day_residuals[cur]
@@ -3254,28 +2726,12 @@ def _detect_links(
         delta = sum(unexposed) / len(unexposed) - sum(exposed) / len(exposed)
         effect = statsig.cohens_d(exposed, unexposed, variance_floor=MOOD_SD_FLOOR)
         _, pvalue = statsig.welch_test(exposed, unexposed, variance_floor=MOOD_SD_FLOOR, lag1=lag1)
-        # Independent audit 2026-09-27: the gap census counts MEASURED
-        # outcome pairs only (cur in day_residuals), matching the
-        # denominator. The previous numerator counted every gap-1
-        # transition including unmeasured outcome days (the F-3 blanked
-        # class), so a corpus with 5 measured + 3 unmeasured gap-1 and 6
-        # measured gap-2 passed the 70% gate on a 45% measured share —
-        # "the day after" copy on a measured minority.
+        # Count only measured pairs in both the gap distribution and its denominator.
         measured_pairs = [pair for pair in exposed_pairs if pair[1] in day_residuals]
         gap1 = sum(1 for prev, cur in measured_pairs if (cur - prev).days == 1)
         gap2 = len(measured_pairs) - gap1
-        # Evidence follows what was MEASURED (see the F-3 filter above):
-        # unmeasured outcome days back no part of the claim.
         outcome_days = [cur for _, cur in exposed_pairs if cur in day_residuals]
-        # Day-after phrasing gate (2026-09-26 statistical review, item 4):
-        # "the day after" may be said ONLY when gap-1 exposures are a
-        # DOMINANT majority of the measured exposed outcomes — strictly
-        # the mode AND >= LINK_DAY_AFTER_SHARE of them. The old tie-break
-        # (gap1 >= gap2) let a 5-vs-4 gap-2 mixture print "the day after";
-        # a nearly even gap mix must fall through to the lag-generic
-        # "in the days after" copy instead. detail.lag_days and the
-        # gap1/gap2 counts ride along unchanged; the renderers key off
-        # lag_days exactly as before (lag != 1 renders the generic copy).
+        # Reserve day-after wording for a dominant majority of one-day gaps.
         day_after = gap1 > gap2 and gap1 >= LINK_DAY_AFTER_SHARE * len(exposed)
         signals.append(
             _Signal(
@@ -3312,32 +2768,8 @@ def _inertia_signal(
     today: date,
     channel: str | None = None,
 ) -> _Signal | None:
-    """Lag-1 autocorrelation of a daily channel, recent vs the user's own
-    earlier norm (Fisher z difference test). Shared by the mood and energy
-    channels (2026-09-19): the payload-v2 energy pick is a client-reported
-    channel like the mood tag, so it rides the identical machinery — same
-    evidence bars, same BH family, same lifecycle. Returns None when either
-    window lacks the minimum consecutive-day pairs.
-
-    Boundary ownership (2026-09-26 statistical review, item 8): the two
-    windows' pair sets must not share an OBSERVATION — the pair anchored
-    ON the cutoff day (cutoff-1 -> cutoff) and the first recent pair
-    (cutoff -> cutoff+1) both contain the cutoff day's value, which fed
-    both sample correlations and broke the Fisher-z independence
-    premise at exactly the seam the test compares. The boundary day's
-    own pair is now dropped from the EARLIER window (the recent window
-    keeps the observation through its cutoff -> cutoff+1 pair), so the
-    two correlation samples are built on disjoint observations FOR THE
-    GAP-1 PAIRS this argument is about. A GAP-2 pair can still share one
-    observation across the seam: the earlier window's last pair anchored
-    at cutoff-1 spans cutoff-3 -> cutoff-1 and the recent window's first
-    pair anchored at cutoff+1 may span cutoff-1 -> cutoff+1, both
-    containing the cutoff-1 value — one shared point out of >=
-    2 * INERTIA_MIN_PAIRS >= 20 per comparison, an overlap an order of
-    magnitude below the Fisher-z test's own sampling error. The strict
-    seam exclusion (the cutoff-anchored pair belongs to NEITHER window)
-    still removes the boundary day itself, which is the case that broke
-    the independence premise by construction.
+    """Compare recent and earlier lag-one autocorrelation for a daily mood or energy
+    series using a Fisher z difference test.
     """
     recent_cutoff = today - timedelta(days=INERTIA_RECENT_DAYS)
     consecutive: list[tuple[date, float, float]] = []
@@ -3424,8 +2856,6 @@ def _coupling_signal(
         gate_ok=(r_recent >= INERTIA_RECENT_MIN and r_recent - r_earlier >= INERTIA_DELTA),
     )
 
-
-# --- sense-making trajectory + activity diversity (2026-09-19 wave 3) ------------
 
 # LIWC-style causal+insight dictionary (deterministic, hand-curated to
 # unambiguous forms — no stemming adventures). The evidence anchor: people
@@ -3538,33 +2968,8 @@ def _detect_sense_making(day_densities: list[tuple[date, float]], today: date) -
     )
 
 
-# Activity variety: Shannon entropy (bits) over the week's activity-tag
-# frequencies. Greater VARIETY of pleasant activities tracks fewer
-# depressive symptoms (Ong et al. 2023) — surfaced as BOTH directions
-# ("narrowed" / "widened"), each an honest observation about the person's
-# own tagging, never a symptom claim. Needs real variety to exist: a
-# person who ever used fewer than two distinct tags has no variety to
-# lose or gain, and no claim is made for them.
-#
-# Estimator + sample floors (2026-09-26 statistical review, item 3):
-#   * Miller-Madow bias correction: MLE plug-in entropy is DOWNWARD biased
-#     by ~(m-1)/(2N) nats (the observed distribution is lumpier than the
-#     truth); simulation measured -0.56 bits on weeks of this engine's
-#     shape — larger than the 0.35-bit effect gate, so the raw estimator
-#     could manufacture or swallow a whole claim. Miller (1955)/Madow
-#     gives the closed-form first-order correction (m-1)/(2N ln 2) bits
-#     (m = distinct tags that week, N = tag occurrences); the minimum-
-#     bias choice among the simple corrections, and deterministic.
-#   * Tag-volume floor: weeks with < DIVERSITY_MIN_TAG_DAYS tagged days
-#     or < DIVERSITY_MIN_DISTINCT_TAGS distinct tags are EXCLUDED from
-#     the sample (not scored as zero): a one-tag week's "entropy" is a
-#     sample-size artifact of how little the user journaled, and
-#     low-volume weeks otherwise systematically drag the mean down.
-#   * DIVERSITY_MIN_WEEKS raised 3 -> 4: the comparison is a Welch t over
-#     per-week entropy observations; at 3 weeks per side Welch-Satterthwaite
-#     df land at ~3-4, where the t critical value is inflated ~40% over
-#     normal and the 0.35-bit gate rides almost pure noise. 4 per side
-#     (df ~6-7) is the smallest sample where the gate means what it says.
+# Measure activity variety with the Shannon entropy of weekly activity-tag frequencies in
+# bits.
 DIVERSITY_RECENT_WEEKS = 4
 DIVERSITY_MIN_WEEKS = 4  # weekly entropy observations per window
 DIVERSITY_DELTA = 0.35  # bits of entropy change vs the earlier window
@@ -3671,17 +3076,8 @@ def _detect_mood_dynamics(
     if len(recent_vals) >= INSTABILITY_MIN_DAYS and len(earlier_vals) >= INSTABILITY_MIN_DAYS:
         sd_recent = statsig.sample_sd(recent_vals)
         sd_earlier = statsig.sample_sd(earlier_vals)
-        # Spread claim → Brown-Forsythe (median-centered Levene) p-value
-        # (2026-09-17), in the BH family whether or not the effect gates
-        # (spread floor, ratio) pass. The variance-ratio F-test it replaced
-        # assumed iid normal observations and was notoriously kurtosis-
-        # sensitive — the input is bounded, platykurtic residual sentiment,
-        # often literally discrete 5-point mood tags — and unlike its
-        # sibling detectors it carried NO autocorrelation deflation. The
-        # spread ratio stays the reported EFFECT (gates below); the TEST
-        # now deflates df by the residual series' own lag-1 autocorrelation
-        # (the same Bartlett deflation Welch applies). Degenerate inputs
-        # fail closed to p=1: "no evidence", never a crash.
+        # Include the Brown-Forsythe spread test in the multiple-testing family even when
+        # effect-size gates fail.
         resid_phi = _daily_lag1_autocorr(day_residuals)
         pvalue = statsig.brown_forsythe_upper_p(
             recent_vals,
@@ -3713,20 +3109,8 @@ def _detect_mood_dynamics(
 
 
 def _phrase_pid(kind: str, cluster_members: list[phrase_miner.SentenceRef]) -> str:
-    """Stable pattern id for a phrase cluster: anchored on its earliest member.
-
-    Anchoring on the representative sentence made the pid flip whenever
-    the most-frequent variant changed between runs, fragmenting the
-    pattern's lifecycle. The earliest member persists as the cluster
-    gains members, so the identity is stable within the analysis window.
-
-    The CLASSIFICATION does not participate in the id (2026-09-20 audit
-    L-17): a cluster whose mean negativity oscillates across the
-    rumination bar used to flip between "rumination:<digest>" and
-    "recurring_phrase:<digest>" — two pids for one underlying pattern,
-    churning the lifecycle and double-carding it outside the
-    semantic-flip machinery. ``kind`` stays in the signature so callers
-    keep naming the classification; the identity is the cluster alone.
+    """Derive the phrase pattern ID from the earliest member so changes to the
+    representative sentence do not normally change the ID.
     """
     anchor = min(cluster_members, key=lambda r: (r.day, r.text))
     digest = hashlib.blake2b(anchor.text.encode("utf-8"), digest_size=6).hexdigest()
@@ -3795,12 +3179,7 @@ def _detect_phrases(
     for cluster in clusters:
         days = sorted({ref.day for ref in cluster.members})
         variants = sorted({ref.text for ref in cluster.members})
-        # Language-threaded (2026-09-28 deep audit): these used to score
-        # with the EN-winning merge and the negator UNION even when the
-        # corpus detected Spanish — muted weights on the exact 14 EN/ES
-        # collision words the per-language selectors exist to fix, and a
-        # negativity detail inconsistent with the corpus's own mood
-        # scoring two functions up.
+        # Score phrases using the corpus language's lexicon and negators.
         member_languages = [
             sentence_languages.get((ref.day, ref.text), "other")
             if sentence_languages is not None
@@ -3839,21 +3218,12 @@ def _detect_phrases(
             "first": days[0].isoformat(),
             "last": days[-1].isoformat(),
             "variants": variants[:3],
-            # 2026-09-21 audit D-6: the pid below is anchored on this
-            # sentence's TEXT. Persisting the anchor (variants above
-            # persist alongside) lets a later recompute re-link a cluster
-            # to this record after window/budget rotation evicts the
-            # anchor itself and the pid derivation moves to a newer
-            # member — see _phrase_alias_pid in the lifecycle merge.
+            # Keep the anchor text so an overlapping phrase cluster can recover its
+            # identity after window rotation.
             "phrase_anchor": anchor.text[:200],
         }
-        # Suppress-tier tripwire over EVERY variant (2026-09-20 audit
-        # L-18): the stored display list is trimmed to three, but a
-        # suppress-tier variant sorted 4th+ must still flag the record at
-        # surfacing. Detection-time bit, stored only when true; it can
-        # only ever err conservative (a stored True may over-suppress if
-        # the phrase contract later narrows — it can never under-suppress,
-        # and the label/variants checks stay recomputed live).
+        # Check every cluster variant before trimming the display list so a suppressed
+        # phrase cannot disappear from the safety decision.
         if any(crisis.matches_suppress(variant) for variant in variants):
             detail["suppress_variant_seen"] = True
         if is_rumination:
@@ -3879,20 +3249,8 @@ def _detect_avoidance(
     entry_days: set[date],
     today: date,
 ) -> list[_Signal]:
-    """Theme-days followed by journaling SILENCE vs the user's own rhythm.
-
-    The observation is the writing calendar alone (metadata the server
-    already holds). For a theme-day d the next-day outcome is observable
-    when journaling continued afterwards: wrote on d+1, or skipped d+1 but
-    wrote later — a corpus that simply ENDS after d carries no evidence.
-    Censoring-honest, base-rate-corrected, one-sided into the BH family.
-
-    The null is PER WEEKDAY of the theme-day (2026-09-17 audit): the skip
-    rate after the theme-day's own weekday, pooled only when that weekday
-    has fewer than three observable transitions. A weekly writing calendar
-    is not avoidance — the Mon-Fri writer's Friday->Saturday silence has
-    p=1 under their own rhythm and must not print a card. The tail is the
-    exact Poisson-binomial over the per-day probabilities.
+    """Test whether writing gaps after theme days differ from the user's ordinary
+    writing rhythm.
     """
     days_sorted = sorted(entry_days)
     if len(days_sorted) < 2:
@@ -3973,21 +3331,8 @@ def _detect_avoidance(
 
 
 def _detect_cadence(entry_days: set[date], today: date) -> list[_Signal]:
-    """Journaling-rhythm regularity, recent vs the user's earlier norm.
-
-    Same comparative shape as instability — never an absolute verdict —
-    applied to the gaps between writing days. Brown-Forsythe on the gap
-    deviations (gaps are counts; the median-centered test is robust to
-    their skew), failing closed on degenerate windows.
-
-    n_eff deflation (2026-09-26 statistical review, item 6 — mirrors the
-    instability detector's n_eff machinery around brain.py:3498): ADJACENT inter-writing
-    gaps share a calendar day by construction (gap_i ends where gap_{i+1}
-    begins), so the two sides' gap series are structurally dependent — a
-    one-day skip moves BOTH neighbouring gaps in opposite directions.
-    The pooled lag-1 autocorrelation of the whole window's gap sequence
-    deflates each side's effective n before the F df are computed, the
-    same Bartlett honesty Welch applies to the mood tests.
+    """Compare recent and earlier writing-gap regularity using the Brown-Forsythe spread
+    test.
     """
     days_sorted = sorted(entry_days)
     recent_cutoff = today - timedelta(days=INERTIA_RECENT_DAYS)
@@ -4070,18 +3415,9 @@ def _mood_reanchor_day(store: dict, today: date) -> date | None:
 
 
 def _detect_mood_shift(day_sentiments: list[tuple[date, float]]) -> list[_Signal]:
-    """EWMA control chart over daily mood: sustained shifts vs personal baseline.
-
-    The chart estimates the user's own in-control mood (mean and spread
-    over the first quarter of the window, min 10 days), then tracks an
-    exponentially weighted moving average (lambda 0.18, inside the
-    0.05-0.25 band validated by Smit, Schat & Ceulemans 2023); a run of
-    points beyond +/-3.1 sigma_ewma in the recent tail reports a
-    trajectory shift (Snippe et al. 2024 used this exact family of
-    charts on EMA mood series). The limit multiplier and the reported
-    p-value are CALIBRATED (2026-09-26 statistical review, item 2): see
-    MOOD_SHIFT_LIMIT and _ewma_alarm_probability for the one-off
-    simulation both come from.
+    """Detect sustained shifts from the user's daily mood baseline with an EWMA control
+    chart. The baseline uses the first quarter of the window with at least ten
+    observations.
     """
     n = len(day_sentiments)
     if n < MOOD_SHIFT_MIN_DAYS:
@@ -4091,48 +3427,13 @@ def _detect_mood_shift(day_sentiments: list[tuple[date, float]]) -> list[_Signal
     mu = sum(values) / len(values)
     sigma = max(statsig.sample_sd(values), MOOD_SHIFT_SIGMA_FLOOR)
     sigma_ewma = sigma * math.sqrt(MOOD_SHIFT_LAMBDA / (2 - MOOD_SHIFT_LAMBDA))
-    # The textbook EWMA variance assumes iid observations. Daily mood is
-    # precisely the autocorrelated series this engine's own inertia
-    # detector exists to find: for AR(1) with lag-1 correlation phi the
-    # long-run variance inflates by ~ (1+phi)/(1-phi) (phi = 0.5 → ~2.4x),
-    # and unadjusted ±3.1 "sigma" limits would be effectively ±2.0.
-    # phi estimation (item 2b, recalibrated 2026-09-26): the OLD trigger
-    # read phi from the ~15-point baseline alone (SE ≈ 0.27 — the 0.35
-    # trigger sat at ~1.3 SE, a coin flip) and only inflated above it.
-    # The estimate now uses the FULL chart series (baseline + window,
-    # typically 60-180 points, SE = 1/sqrt(n-1) ≈ 0.07-0.13) shrunk
-    # James-Stein-style toward 0: the raw r must clear TWO of its own
-    # standard errors before it buys any inflation (phi_hat = max(0,
-    # r - 2/sqrt(n-1))), so iid noise (~half of all r draws are positive)
-    # never widens the limits while genuinely autocorrelated mood (r
-    # 0.5-0.85) clears the bar comfortably. Residual limitation, stated
-    # honestly: on very short charts (n ≈ 21-30, SE ≈ 0.2) the 2-SE
-    # shrink can understate strong autocorrelation, and the realized
-    # false-alarm rate then exceeds the calibrated table below — the
-    # BH family, the >= MOOD_SHIFT_RUN run rule and the replication
-    # gate all still stand between that residual and a surfaced card.
+    # Adjust EWMA variance for autocorrelation in the daily series.
     phi_raw = _lag1_autocorr([s for _, s in day_sentiments])
-    # Clamp before the division: a constant-within-float-noise series
-    # computes r == 1.0 exactly and (1+phi)/(1-phi) divides by zero — the
-    # 2026-09-16 red-team corpus (35 near-identical daily entries) bricked
-    # every future recompute for such accounts. phi = 0.99 already
-    # saturates the inflation cap below, so the clamp changes no honest
-    # statistical outcome.
+    # Clamp the correlation before division. A nearly constant series can round to one.
     phi_hat = 0.0
     if phi_raw is not None:
         phi_hat = max(0.0, min(phi_raw, 0.99) - 2.0 / math.sqrt(max(1, n - 1)))
-    # Two-sided estimator handling (re-audit, 2026-09-27 — see the
-    # _MOOD_SHIFT_PHI_EFF_K constant block for the full argument and the MC
-    # evidence): phi_hat is deliberately biased LOW (the 2-SE shrink exists
-    # so iid noise never widens the limits), but a low estimate under true
-    # AR(1) leaves the limits too narrow and makes BOTH the realized alarm
-    # rate AND the reported p invalid — measured 13-31% of recomputes
-    # reporting p <= 0.05 under pure phi=0.5/0.8 nulls. The chart therefore
-    # runs on the estimator's UPPER branch: phi_eff = min(0.99, phi_hat +
-    # k/sqrt(n-1)) drives the AR(1) limit inflation AND the alarm-table
-    # lookup together, restoring the table's calibration condition (limits
-    # widened with the SAME phi the table row assumes). phi_hat == 0 keeps
-    # phi_eff == 0: an iid chart is bit-identical to the pre-fix behavior.
+    # Use separate estimates for widening the limits and looking up the alarm probability.
     phi_eff = phi_hat
     if phi_hat > 0.0:
         phi_eff = min(
@@ -4281,30 +3582,15 @@ def _detect_topics(
     recent_idx = {i for i, (d, _) in enumerate(doc_tokens) if d >= split}
     earlier_n = n - len(recent_idx)
 
-    # 2026-09-29 deep-audit HIGH: the rising binomial used to count ENTRIES
-    # ("one entry, one trial"), the exact clustered-journal flaw the weekday
-    # detector was already fixed for ("a user who writes 4 entries every
-    # Sunday contributes 4 correlated trials"). A 10-entries-a-day writer
-    # multiplied n ~10x and minted "significantly rising" cards out of any
-    # word slightly more frequent per entry. The trial is now ONE CALENDAR
-    # DAY (day-level Bernoulli, mirroring _detect_themes): a day counts if
-    # ANY entry that day mentions the topic, and both halves' denominators
-    # are distinct journaling days. Presence stays entry-based by design —
-    # it is a direct measurement of "share of entries", never a tested
-    # claim, so clustered entries do not inflate a p-value there.
+    # A writing day contributes one trial regardless of how many entries mention the topic.
     all_days = {d for d, _ in doc_tokens}
     recent_days = {d for d in all_days if d >= split}
     earlier_days = all_days - recent_days
     recent_days_n = len(recent_days)
     earlier_days_n = len(earlier_days)
 
-    # 2026-09-21 audit D-2: TOPIC_STOPWORDS is English-only, so on a
-    # Spanish corpus the eligibility filter let every function word
-    # through ("para", "cuando", "porque", "ahora" …) and presence cards
-    # surfaced for filler. Under language "es" the Spanish function-word
-    # set joins the exclusions — same rule the English side always had.
-    # (The grammatical sets below — NEGATORS, BUT_WORDS, ABSOLUTIST_WORDS,
-    # INTENSIFIERS, SENTIMENT_LEXICON — are already EN+ES unions.)
+    # Exclude stopwords for the detected language so function words cannot become topic
+    # cards.
     eligibility_stopwords: frozenset[str] = (
         TOPIC_STOPWORDS | LANGUAGE_FUNCTION_WORDS_ES if language == "es" else TOPIC_STOPWORDS
     )
@@ -4408,8 +3694,6 @@ def _detect_topics(
             "share": round(share, 3),
             "share_earlier": round(share_earlier, 3),
             "share_recent": round(share_recent, 3),
-            # The day-level rates the rising test actually ran (2026-09-29
-            # deep audit): one calendar day, one trial.
             "day_share_earlier": round(day_share_earlier, 3),
             "day_share_recent": round(day_share_recent, 3),
         }
@@ -4464,18 +3748,8 @@ PHRASE_KINDS = frozenset({"rumination", "recurring_phrase"})
 
 
 def _phrase_alias_pid(signal: _Signal, patterns: dict[str, StoredPattern]) -> str:
-    """The stored pid for a phrase signal whose anchor rotated out of the
-    window (2026-09-21 audit D-6), or its own pid when nothing matches.
-
-    Cluster membership churns at the 180-day window and sentence-budget
-    edges; the recurring thought itself does not. A stored record's
-    anchor sentence and top variants carry that identity across the
-    rotation. Match at the clusterer's own DEFAULT_JACCARD bar — two
-    texts the miner would have merged ARE one pattern — keeping the
-    highest-similarity record (insertion order wins ties, so the result
-    is deterministic). Without this bridge, a chronic rumination's pid
-    re-derived from a newer member minted a fresh candidate and restarted
-    the lifecycle the day the original anchor left the window.
+    """Reuse a stored phrase pattern ID when cluster overlap identifies an anchor
+    outside the current window.
     """
     incoming = [
         phrase_miner.shingles(text.split())
@@ -4527,55 +3801,14 @@ def _iso(day: date) -> str:
 
 
 def _replication_satisfied(record: StoredPattern, signal: _Signal) -> bool:
-    """True when a statistical claim qualifies again with enough new evidence or time.
-
-    Two distinct qualification days are necessary but not sufficient:
-    consecutive recomputes share ~179 of 180 window days, so "qualified
-    again tomorrow" used to mean "the same fluke, scored twice" — measured:
-    ~17% of daily-cadence pure-noise runs surfaced at least one false
-    statistical card (mostly mood_shift's ~11-day EWMA memory re-qualifying
-    a single excursion). The repeat-qualification gate depends on the claim
-    (see EVIDENCE_DATE_KINDS / WINDOW_STAT_KINDS above).
-
-      * evidence-date kinds: the evidence accumulated since the FIRST
-        qualification must contain >= 2 distinct new evidence days
-        (2026-09-26 statistical review, item 5 — one new day can be a
-        single clustered mention, exactly the same fluke shape the gate
-        exists to stop; two days is the smallest honest "the data grew,
-        and it still says so"). "New" means the evidence day POSTDATES
-        first_qualified: days after the first qualification cannot have
-        produced it, and being the newest observations they survive every
-        EVIDENCE_DATES_CAP (the 2026-09-21 D-1 eviction exploit compared
-        against capped-away OLD days; post-first_qualified days are by
-        construction the newest, so the cap cannot fake them). A recompute
-        of an UNCHANGED corpus contributes nothing — its evidence all
-        predates first_qualified — and a same-day rerun contributes
-        nothing either.
-      * window-stat kinds: the first and latest qualification days must
-        be >= WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS calendar days apart.
-        The shifted windows still overlap, so this gate measures persistence
-        across repeated recomputes.
-
-    An evidence-date claim from daily writing can surface two days after
-    its first qualification when both days contribute fresh evidence and
-    the detector qualifies again.
+    """Require distinct qualification dates plus fresh evidence or sufficient movement
+    of the analysis window, depending on the pattern kind.
     """
     if len(record.qualification_days) < 2:
         return False
     if record.kind in EVIDENCE_DATE_KINDS:
-        # New = evidence days STRICTLY AFTER first_qualified. Deliberately
-        # cumulative (counted against the FIRST qualification, not the
-        # latest merge): a daily writer's intermediate recomputes each
-        # absorb their own day into the stored evidence, so comparing
-        # against the newest stored day would reset the count every run
-        # and the gate could never open. Cap safety (2026-09-21 audit
-        # D-1): days after first_qualified are by construction the NEWEST
-        # observations, so the EVIDENCE_DATES_CAP (which keeps the newest
-        # 60) can never evict them — an unchanged-corpus recompute
-        # contributes nothing (its evidence all predates first_qualified)
-        # and cannot fake replication. A hostile store that stuffs future
-        # evidence days only pushes the comparison further out and fails
-        # closed.
+        # Count new evidence from the first qualification so intermediate recomputes cannot
+        # reset progress.
         first_qualified = record.first_qualified
         if not first_qualified:
             return False
@@ -4585,12 +3818,8 @@ def _replication_satisfied(record: StoredPattern, signal: _Signal) -> bool:
         date.fromisoformat(record.qualification_days[-1])
         - date.fromisoformat(record.qualification_days[0])
     ).days
-    # 2026-09-29 deep-audit HIGH: window-stat kinds need the window to have
-    # moved BEYOND the EWMA memory (see WINDOW_STAT_REPLICATION_MIN_SPREAD_
-    # DAYS) — a 2-day spread re-scores the same excursion. Evidence-date
-    # kinds keep the 2-day bar (their replication gate is the >=2 NEW
-    # evidence days above, which window-stat kinds cannot use because the
-    # sliding window's evidence is not "new" in that sense).
+    # Require fresh time coverage for window statistics and new observations for date-based
+    # claims.
     minimum = (
         WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS
         if record.kind in WINDOW_STAT_KINDS
@@ -4606,13 +3835,8 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
 
     for signal in qualified:
         if signal.pid not in patterns and signal.kind in PHRASE_KINDS:
-            # 2026-09-21 audit D-6: window/budget rotation can evict the
-            # sentence a phrase pid was anchored on, so the re-derived pid
-            # misses its own record and a chronic pattern restarts as a
-            # fresh candidate. Re-link first: a cluster whose text is
-            # near-duplicate (the clusterer's own bar) of a stored phrase
-            # record's anchor/variants IS that pattern — continue its
-            # lifecycle under the stored pid.
+            # Reconnect an overlapping phrase cluster when the original anchor sentence
+            # leaves the window.
             signal.pid = _phrase_alias_pid(signal, patterns)
         record = patterns.get(signal.pid)
         if record is not None and _semantic_flip(record, signal):
@@ -4630,14 +3854,8 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
             elif record.state == "candidate":
                 record.state = "archived"
             base_pid = signal.pid
-            # REUSE before minting (2026-09-20 audit H-11): detectors
-            # always emit the base pid, and the base record's semantic
-            # detail froze at this flip — every later run re-flips against
-            # it. Without reuse each run minted ~3, ~4, … each holding one
-            # qualification day, so the genuinely-supported flipped claim
-            # could never re-establish itself (and the store churned one
-            # record per recompute). A fork whose STORED semantic detail
-            # equals the incoming signal's IS that claim — continue it.
+            # Reuse the matching semantic fork so repeated recomputes cannot mint another
+            # ID for the same change.
             semantic_key = _SEMANTIC_DETAIL_KEYS.get(signal.kind)
             reuse: StoredPattern | None = None
             if semantic_key is not None:
@@ -4722,13 +3940,7 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
             ):
                 promoted = True
             if promoted:
-                # 2026-09-21 audit D-5: the confirm clock starts at the
-                # EMERGING transition, not at first candidate qualification.
-                # first_qualified used to stay at the day the pattern first
-                # qualified as a candidate, so a claim that sat as candidate
-                # >= CONFIRM_AGE_DAYS (e.g. waiting on replication) jumped
-                # candidate -> confirmed in one run and the first card the
-                # user ever saw carried the highest-confidence label.
+                # Start the confirmation clock when the candidate becomes emerging.
                 record.state = "emerging"
                 record.first_qualified = today_iso
         if record.state == "emerging":
@@ -4747,23 +3959,14 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
                 record.state = "emerging"
                 record.first_qualified = today_iso
 
-    # Aging: patterns that stopped qualifying fade, archive, then are dropped.
-    # A candidate NEVER surfaced — promoting it to "fading" would surface a
-    # card the user has never seen, for a claim that never earned one
-    # (audit M-9: a 4-occurrence phrase with one qualification day showed
-    # up as a "fading" card nine days after it left the corpus). Statistical
-    # candidates skip fading for the same reason plus the replication
-    # verdict; every candidate therefore archives quietly. Only patterns
-    # that actually surfaced (emerging/confirmed) fade visibly.
+    # Age an unseen candidate without promoting it to a visible fading card.
     for pid in sorted(patterns):
         record = patterns[pid]
         if pid in qualified_pids:
             continue
         if not record.last_qualified:
-            # Corrupt store (audit L-14): an empty timestamp used to skip
-            # aging entirely — the record surfaced forever and never
-            # dropped. Treat it as maximally stale so this run archives
-            # (and, on a later run, drops) it.
+            # Treat an invalid timestamp as stale so a corrupt record cannot stay visible
+            # indefinitely.
             record.state = "archived"
             if (today - date.fromisoformat(record.first_seen or "1970-01-01")).days > DROP_DAYS:
                 del patterns[pid]
@@ -4801,8 +4004,7 @@ def _record_is_sensitive(record: StoredPattern) -> bool:
     often the mildest phrasing of a darker cluster)."""
     if crisis.matches_suppress(record.label):
         return True
-    # Detection-time bit set when ANY cluster variant tripped the suppress
-    # tier (audit L-18) — the stored display list is trimmed to three.
+    # The detection-time flag covers variants omitted from the display list.
     if record.detail.get("suppress_variant_seen") is True:
         return True
     variants = record.detail.get("variants")
@@ -4845,30 +4047,14 @@ def update(
         store = fresh_state()
 
     cutoff = today - timedelta(days=WINDOW_DAYS)
-    # 2026-09-29 deep audit (determinism): Python's stable sort preserved
-    # CALLER order for same-date entries, so day means summed floats in
-    # caller order — float addition is not associative, and the same
-    # corpus presented in a different order could flip a BH-boundary
-    # decision in the last ULP. The server path was deterministic only
-    # because the DB cursor orders by (entry_date, received_at, id); the
-    # TS ports and any future caller had no enforced tie-break. The text
-    # is the canonical tie-break: same-date entries are fully ordered by
-    # content, and identical texts sum identically in any order.
+    # Break same-day ties deterministically so floating-point sums do not depend on input
+    # order.
     ordered = sorted(entries, key=lambda e: (e.entry_date, e.text))
-    # Calendar validity boundary (independent audit 2026-09-27): update()
-    # is a pure transform over the entries it is GIVEN and deliberately
-    # does NOT clamp entry_date to `today` — the engine's own contract
-    # tests (test_structured_channels) run recomputes behind their fresh
-    # evidence to exercise the replication gate, and a client's local
-    # calendar may legitimately lead the server's UTC day by the API's
-    # forward grace (entries.py FORWARD_GRACE_DAYS = 1, enforced on every
-    # write). Every production path into this function is API-validated;
-    # a NEW caller that feeds unvalidated dates owns that validation.
+    # The caller selects the calendar scope. This pure transform processes the supplied
+    # dates without reference to a wall clock.
     window = [e for e in ordered if e.entry_date >= cutoff][-MAX_WINDOW_ENTRIES:]
 
-    # Structured channels (2026-09-17): the sleep-quality split is decided
-    # BEFORE the per-entry pass so every entry on a poor night carries the
-    # synthetic theme; tags merge into the theme set as-is.
+    # Compute poor-sleep days before adding the synthetic theme to entries on those days.
     day_sleep_vals: dict[date, list[float]] = {}
     for entry in window:
         if entry.sleep_quality is not None:
@@ -4898,11 +4084,8 @@ def update(
     # tags ride the per-theme O(entries) detectors.
     kept_tags = _select_tag_themes(tag_entries_count, tag_distinct_days)
 
-    # Tokens first (two passes): language DETECTION must run before themes
-    # are extracted, because the theme lexicon is language-gated (2026-09-21
-    # audit Phase 2, ES theme set) — the same folded tokenization as always
-    # (audit H-8: every accented word must survive [a-z']+ as one whole
-    # token, and iOS U+2019 must read as ' so contraction negators fire).
+    # Tokenize first so language detection can choose the theme vocabulary before
+    # extraction.
     entry_tokens: list[list[str]] = []
     entry_languages: list[str] = []
     window_latin_letters = 0
@@ -4925,36 +4108,9 @@ def update(
         tokens.extend(_emoji_tokens(entry.text))
         entry_tokens.append(tokens)
 
-    # Language gate (2026-09-17): see the LANGUAGE_* constants. When the
-    # window's text is not something the lexicons know, mood analyses keep
-    # only explicitly tagged entries (the user's own report) and topic
-    # mining / rumination classification step aside. Scored over tokens of
-    # >= 3 letters only (2026-09-17 audit): Spanish function words ("no",
-    # "me", "a", "y") are English tokens too, and counting them let
-    # negation-dense Spanish through at ~25% "known" — enough to mint
-    # English-lexicon rumination cards on Spanish prose.
+    # Unsupported languages can still use explicit mood tags.
     scored = [t for tokens in entry_tokens for t in tokens if len(t) >= 3]
-    # Language DETECTION (2026-09-19): English and Spanish each score a
-    # share of the window's tokens against their own detection sets; the
-    # higher share wins if it clears the floor, otherwise the language is
-    # "other" and the historical suppressions apply (topics, text
-    # sentiment, rumination classification step aside; client mood tags
-    # still count). Phrase repetition needs WORD_RE tokenization, so it
-    # steps aside for non-Latin scripts too (M-10, 2026-09-20: the README
-    # promise was corrected to match).
-    #
-    # Zero-token and short windows (2026-09-26 statistical review, item 9):
-    # a corpus with ZERO [a-z']+ tokens (CJK/Cyrillic/Greek, emoji-only)
-    # used to fall through to the English default and score lexicon mood
-    # from nothing; it now reports "other" whenever any raw text exists —
-    # "we do not know this language" is the honest verdict, and the
-    # clients already render a dedicated note card for it. Short windows
-    # (< LANGUAGE_MIN_TOKENS scored tokens) apply the SAME share rule
-    # instead of defaulting to English: with few tokens the share is a
-    # noisy estimate, so low-EN-share short windows default AWAY from EN
-    # scoring (length-aware tie rule) rather than guessing English. Only
-    # the fully EMPTY corpus (no tokens, no text at all) keeps the
-    # historical English default — nothing is being suppressed there.
+    # Compare language-specific vocabulary coverage across the same token window.
     language = _analysis_language(
         scored, window_latin_letters, window_letters, any(entry.text for entry in window)
     )
@@ -4971,14 +4127,7 @@ def update(
             # back to scoring the text.
             sentiment = max(-1.0, min(1.0, entry.sentiment))
         else:
-            # L-3 (2026-09-26): scoring under the DETECTED language — the
-            # merge selection and negator scoping live inside
-            # sentiment_score; the None default (vector/TS callers) keeps
-            # the pinned historical behavior.
             sentiment = sentiment_score(tokens, entry_language)
-        # Themes under the DETECTED language's lexicon (Phase 2 ES theme
-        # set): Spanish corpora read Spanish words, English corpora English
-        # ones; client tags (English wire values) join unchanged.
         text_themes = (
             extract_themes(tokens, entry_language)
             if language_ok and entry_language != "other"
@@ -4989,16 +4138,7 @@ def update(
             themes.add(SLEEP_CHANNEL_THEME)
         per_entry.append((entry, tokens, themes, sentiment))
 
-    # Person anchoring: computed once per run over the raw window. The EN
-    # heuristic reads "a recurring MID-SENTENCE capitalized token" as a
-    # name — German-style orthography capitalizes every noun, so under
-    # language "other" (or Spanish sentence starts) common nouns
-    # masquerade as people and a mood-tagging user gets source="person"
-    # cards for ordinary words (2026-09-21 audit D-4; English is the only
-    # orthography where that signal means what it says). Spanish gets its
-    # OWN anchor (item 14, 2026-09-26): unambiguous possessive-relation
-    # bigrams ("mi madre", "mi jefe") with no capitalization dependence —
-    # see _person_candidates_es. Every other language anchors nothing.
+    # Compute person anchors once across the window, using the detected language's rules.
     person_window = [
         entry
         for entry, entry_language in zip(window, entry_languages)
@@ -5044,23 +4184,13 @@ def update(
 
     day_buckets: dict[date, list[float]] = {}
     for entry, _, _, sentiment in mood_entries:
-        # 2026-09-21 audit D-3: an entry with NO text and NO explicit mood
-        # tag carries zero mood evidence — it is a corpus-budget truncation
-        # (the API layer blanks the oldest over-budget entries) or an empty
-        # submit, and scoring it injected a fabricated neutral 0.0 day into
-        # means/baselines/EWMA for prolific long-term users. The day still
-        # counts for cadence/calendar below (entry_day_set comes from
-        # `window`, untouched); only the mood series drops it.
+        # Empty text with no explicit mood has no measured mood value.
         if not entry.text and entry.sentiment is None:
             continue
         day_buckets.setdefault(entry.entry_date, []).append(sentiment)
     day_sentiments = sorted((day, sum(v) / len(v)) for day, v in day_buckets.items())
 
-    # Energy channel (2026-09-19): the payload-v2 energy pick is a
-    # client-reported daily channel like the mood tag — it is NOT language
-    # gated (the user's own report, not scored text) and rides the inertia
-    # machinery unchanged: same evidence bars, same BH family, surfaced
-    # only as a within-person CHANGE ("more than usual for you").
+    # Explicit energy reports form a separate daily channel.
     day_energy_buckets: dict[date, list[float]] = {}
     for entry in window:
         if entry.energy is not None and math.isfinite(entry.energy):
@@ -5069,12 +4199,8 @@ def update(
             )
     day_energies = sorted((day, sum(v) / len(v)) for day, v in day_energy_buckets.items())
 
-    # PA/NA split (2026-09-19): positive and negative affect are separable
-    # streams, not ends of one scale (Emmons & Diener 1985; differential
-    # dynamics — Abitante et al. 2024). Computed from TEXT-SCORED entries
-    # only and only when the language gate passed: an explicit mood
-    # check-in is a single valence judgment that cannot be honestly split,
-    # and a lexicon that doesn't know the language cannot split anything.
+    # Track positive and negative affect separately so mixed feelings do not cancel each
+    # other out.
     day_pa_buckets: dict[date, list[float]] = {}
     day_na_buckets: dict[date, list[float]] = {}
     if language_ok:
@@ -5084,9 +4210,7 @@ def update(
             if entry.sentiment is not None:
                 continue
             if not entry.text:
-                # Budget-truncated/empty entry (audit D-3): no text means no
-                # affect components either — (0.0, 0.0) would be fabricated
-                # neutral PA/NA days, the same lie as the mood series.
+                # Skip entries that supply no affect evidence.
                 continue
             pa, na = sentiment_components(tokens, entry_language)
             day_pa_buckets.setdefault(entry.entry_date, []).append(pa)
@@ -5094,11 +4218,7 @@ def update(
     day_pa = sorted((day, sum(v) / len(v)) for day, v in day_pa_buckets.items())
     day_na = sorted((day, sum(v) / len(v)) for day, v in day_na_buckets.items())
 
-    # Sense-making densities (2026-09-19): per-day causal+insight word
-    # density over EVERY entry's text (a mood-tag override says nothing
-    # about the text's cognitive organization, so — unlike PA/NA — the
-    # override does not exclude the entry), language-gated like every
-    # lexicon measurement.
+    # Aggregate causal and insight-word densities by day.
     day_sense_buckets: dict[date, list[float]] = {}
     if language_ok:
         for (entry, tokens, _, _), entry_language in zip(per_entry, entry_languages):
@@ -5124,22 +4244,11 @@ def update(
     # statement about levels, not deviations.
     baselines = _personal_baselines(day_sentiments)
     day_residuals = {day: mood - baselines.get(day, mood) for day, mood in day_sentiments}
-    # Weekly-cycle deconfounding (2026-09-26 statistical review, item 1):
-    # the residual series still carries the weekly cycle (the rolling
-    # baseline spans ±7 days, so a stable weekday dip survives it), and a
-    # theme co-varying with that rhythm would surface through the calendar
-    # alone. Per-weekday centering (see _strip_weekday_effects) feeds the
-    # ASSOCIATION tests — mood_correlation, link, the energy↔mood coupling
-    # and the nuisance lag-1 deflation they share. Two consumers keep the
-    # pre-centering series deliberately: the instability detector (a
-    # weekly dip IS a swing the user feels — spread claims describe
-    # excursions, not contrasts) and the EWMA chart (a LEVEL claim
-    # against the baseline quarter, not a between-days contrast).
+    # Center residuals by weekday so a weekly rhythm alone cannot create a theme
+    # association.
     assoc_residuals = _strip_weekday_effects(day_residuals)
     weekday_adjustment = {day: day_residuals[day] - assoc_residuals[day] for day in day_residuals}
-    # 2026-09-29 deep audit: the raw score and the tagged flag ride along
-    # so the mood-tie test can de-contaminate text-scored theme-days (see
-    # _detect_themes) — the residual itself stays exactly as computed.
+    # Retain raw mood and its source so theme-word removal applies only to inferred values.
     residual_per_entry: list[tuple[JournalEntry, list[str], set[str], float, float, bool]] = [
         (
             entry,
@@ -5208,15 +4317,7 @@ def update(
         )
         signals.extend(_detect_mood_shift(shift_series))
         signals.extend(_detect_links(day_themes, assoc_residuals, today, resid_lag1))
-        # Writing calendar from ALL window entry dates (2026-09-20 audit
-        # H-10): avoidance and cadence observe WHEN the user journaled —
-        # pure writing-metadata, not something the lexicon scored. Under
-        # language "other" the mood-day calendar held only mood-TAGGED
-        # days, so a daily journal without tags manufactured silence that
-        # never happened (probe: a 30/30-day German journal surfaced an
-        # "avoidance" card for a user with zero silent days). Mood-day
-        # censoring stays where it belongs: the mood series and the
-        # weekday mood base rate above.
+        # Count every writing date, including days with no usable mood observation.
         entry_day_set = {entry.entry_date for entry in window}
         signals.extend(_detect_avoidance(day_themes, entry_day_set, today))
         signals.extend(_detect_cadence(entry_day_set, today))
@@ -5268,9 +4369,6 @@ def update(
         coupling = _coupling_signal(energy_residuals, assoc_residuals, today)
         if coupling is not None:
             signals.append(coupling)
-        # Sense-making trajectory and activity variety (2026-09-19): the
-        # two Pennebaker-lineage / behavioral-activation-adjacent kinds.
-        # Both are comparative within-person claims in the same BH family.
         if language_ok:
             sense_making = _detect_sense_making(day_sense, today)
             if sense_making is not None:
@@ -5286,16 +4384,9 @@ def update(
             ]
             signals.extend(_detect_topics(text_entries, clusters, language, entry_language_by_id))
 
-    # Origin marking (2026-09-17): patterns fed by the user's own tags or
-    # structured ratings say so — "you tagged it" is a different evidence
-    # statement than "your words mentioned it", and the card copy can be
-    # honest about which.
+    # Disclose whether a pattern uses patient-supplied tags.
     for signal in signals:
-        # 2026-09-28 deep audit (LOW): the tag mark used to fire on label
-        # membership alone — a text-mined topic sharing a name with a tag
-        # used elsewhere claimed "you tagged it" with zero tag evidence on
-        # its own days. The mark now requires at least one evidence day
-        # that actually carried the tag.
+        # Attribute a tag to the pattern only when it contributed evidence.
         tag_days = tag_distinct_days.get(signal.label)
         if (
             signal.label in tag_vocab
@@ -5364,11 +4455,7 @@ def update(
 
     _merge_lifecycle(store, qualified, today)
 
-    # Question feedback (2026-09-17): "this resonated / not me" taps ride
-    # with the next recompute (encrypted like everything else) and land in
-    # the pattern's stored memory — question selection reads them below.
-    # Unknown pids are ignored (patterns retire); the counts are capped so
-    # a stuck button cannot dominate forever.
+    # Apply explicit question feedback to future question selection.
     if feedback:
         for pid, resonated in feedback[:100]:
             record = store["patterns"].get(pid)
@@ -5379,13 +4466,7 @@ def update(
             counts[key] = min(99, counts.get(key, 0) + 1)
             record.feedback = counts
 
-    # Per-pattern mutes (2026-09-19): "stop showing me this" rides the same
-    # encrypted feedback channel as the resonated/not_me taps. A mute is a
-    # presentation preference, not evidence removal: the pattern's lifecycle
-    # keeps evolving underneath, question generation skips it, and the card
-    # surfaces with detail.muted=true so the client can offer the unmute.
-    # Unknown pids are ignored (patterns retire); the store is capped so a
-    # stuck button cannot grow it forever.
+    # Muting changes presentation while preserving the pattern's evidence and lifecycle.
     if muted or unmuted:
         muted_store = dict(store.get("muted") or {})
         for pid in (muted or [])[:100]:
@@ -5469,10 +4550,8 @@ def update(
                     # Question-feedback taps (encrypted at rest with the rest
                     # of the state): powers feedback-aware question ranking.
                     "feedback": dict(record.feedback),
-                    # Patient-side mute (2026-09-19): the client collapses
-                    # these cards and the question engine skips them; the
-                    # flag rides the payload so the unmute has something to
-                    # act on. Computed at surfacing time from the muted set.
+                    # Expose the saved mute preference with the card so clients can unmute
+                    # it.
                     **({"muted": True} if is_muted else {}),
                     # Crisis interlock: when the wording itself is suppress-tier,
                     # the card is marked so the client renders the NON-QUOTING
@@ -5492,13 +4571,8 @@ def update(
     else:
         history[-1] = [_iso(today), surfaced_pids]
 
-    # Audit round 2 (2026-09-21) F-2: the D-3 rule for the reported average
-    # — an entry with NO text and NO explicit mood tag is a corpus-budget
-    # truncation or empty submit carrying zero mood evidence, and averaging
-    # its fabricated neutral 0.0 pulled "average reading" (portal) toward
-    # the middle. Tagged entries keep counting: the user's own report.
-    # Blank/unrated rows can carry real activity tags for prevalence, but
-    # carry no numeric mood evidence (the day-bucket pass has the same rule).
+    # Average only entries with observed mood. An empty or truncated entry is not a neutral
+    # observation.
     mood_observations = [
         item
         for item in mood_entries
@@ -5521,13 +4595,10 @@ def update(
     )
     stats = {
         "total_entries": len(per_entry),
-        # Honesty signal (2026-09-19): the detected analysis language;
-        # "other" means the engine stepped aside for text-derived claims
-        # (clients render an honest note instead of silence).
+        # Expose the detected language so clients can explain when text analysis was
+        # unavailable.
         "language": language,
-        # Distinct WRITING days (audit H-10): under language "other" the
-        # mood-bucket calendar counted only mood-tagged days and understated
-        # the user's actual journaling cadence.
+        # Count writing days independently of mood tags and analysis language.
         "active_days": len({entry.entry_date for entry in window}),
         "avg_sentiment": round(sum(sentiments) / len(sentiments), 3) if sentiments else None,
         "mood_summary": {

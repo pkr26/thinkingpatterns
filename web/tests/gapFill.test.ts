@@ -1,8 +1,8 @@
-/** Coverage-gap fillers (2026-09-29 deep audit P2): the default
- *  `npm test` gate enforces 85% functions coverage; these suites pin the
- *  small, load-bearing branches that had no tests — crypto core's
- *  parameter guards, the stats helpers the on-device brain leans on, and
- *  the recorder's failure paths. */
+/**
+ * Coverage-gap fillers: the default `npm test` gate enforces 85% functions coverage; these suites
+ * pin the small, load-bearing branches that had no tests — crypto core's parameter guards, the
+ * stats helpers the on-device brain leans on, and the recorder's failure paths.
+ */
 
 import { describe, expect, it } from "vitest";
 

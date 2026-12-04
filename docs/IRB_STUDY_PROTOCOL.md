@@ -1,16 +1,13 @@
 # Draft usability study protocol for institutional review
 
-Status as of October 3, 2026: proposed protocol; no institutional approval,
-registration, recruitment, clinical review or completed study is recorded.
+This proposal covers a four-week usability and acceptability study.
 Risk classification, screening/referral procedures, investigator roles,
 retention, consent and recruitment require the reviewing institution's
 determination before study execution. The engineering validation plan is
-in [VALIDATION_TO_90.md](VALIDATION_TO_90.md).
+described in the [validation guide](validation.md).
 
-Purpose: convert the PsyberGuide self-assessment (docs/
-PSYBERGUIDE_SELF_ASSESSMENT.md) into publishable, IRB-reviewed evidence.
-This document is a submission draft. Its proposed privacy controls do not
-establish a minimal-risk classification or a legal no-PHI determination.
+The study would evaluate how participants use the app and interpret its
+observations. Institutional review must precede recruitment or data collection.
 
 ## 1. Design
 

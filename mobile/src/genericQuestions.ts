@@ -1,17 +1,6 @@
 /**
- * GENERIC_QUESTIONS — EMBEDDED COPY of shared/generic_questions.json
- * (the cross-platform source of truth; Metro cannot import outside the
- * project root). Sync is enforced by tests/genericQuestions.test.ts,
- * which reads the shared file from disk and pins array-for-array parity.
- *
- * Invariants (pinned on BOTH platforms by test):
- *  - every entry ends with "?" (questions, never instructions)
- *  - the word "should" never appears (no advice language)
- *
- * 2026-09-17: expanded 8 -> 60 across evidence-informed reflective
- * families — noticing, self-compassion, gratitude, meaning, emotion
- * granularity, connection, energy, honest difficulty, curiosity. Every
- * phrasing stays observational, never prescriptive.
+ * Metro bundles this local copy of shared/generic_questions.json. Keep the questions aligned with
+ * that file and use reflective, non-prescriptive wording.
  */
 
 import { localDateISO } from "./moodLog";
@@ -93,10 +82,10 @@ function seedFromDate(date: string): number {
   return hash;
 }
 
-/** The day's question for the given LOCAL calendar date (YYYY-MM-DD);
- *  defaults to today. E-3 (2026-09-21 audit): the pre-threshold baseline
- *  loop is localized — the Spanish pool (below) is position-parity with
- *  the English one, so the same rotation picks the equivalent question. */
+/**
+ * Select the prompt from the active locale using a device-local calendar date. The localized pools
+ * share the same indices.
+ */
 export function genericQuestionForDate(
   date: string = localDateISO(),
   locale: Locale = "en",
@@ -105,14 +94,13 @@ export function genericQuestionForDate(
   return pool[seedFromDate(date) % pool.length]!;
 }
 
-/** GENERIC_QUESTIONS_ES — embedded copy of shared/generic_questions_es.json
- *  (E-3, 2026-09-21 audit: the entire 30-day baseline question loop used
- *  to be English-only). Position-parity with the English pool: index i in
- *  each pool is the same question. Invariants (pinned by test, including
- *  the shared-file sync and the parity itself): every entry ends with "?",
- *  and "debería" (advice language) never appears — the Spanish mirror of
- *  the English "should" rule. Usted register, matching the app's Spanish
- *  catalog. */
+/**
+ * GENERIC_QUESTIONS_ES — embedded copy of shared/generic_questions_es.json. Position-parity with
+ * the English pool: index i in each pool is the same question. Invariants (pinned by test,
+ * including the shared-file sync and the parity itself): every entry ends with "?", and "debería"
+ * (advice language) never appears — the Spanish mirror of the English "should" rule. Usted
+ * register, matching the app's Spanish catalog.
+ */
 export const GENERIC_QUESTIONS_ES: readonly string[] = [
   "¿Qué ocupó la mayor parte de su mente hoy?",
   "¿Qué se sintió diferente hoy en comparación con ayer?",
@@ -133,9 +121,8 @@ export const GENERIC_QUESTIONS_ES: readonly string[] = [
   "¿Qué tres cosas salieron más o menos bien hoy?",
   "¿Quién hizo su día un poco más ligero hoy?",
   "¿Hay algo que espera con ilusión?",
-  // Audit 2026-09-28 (LOW): usted-register pronoun — "la" was the only
-  // person-referring feminine clitic in the pool; every other entry uses
-  // le/lo. shared/ now carries the same fixed string (2026-10-01).
+  // usted-register pronoun — "la" was the only person-referring feminine clitic in the pool; every
+  // other entry uses le/lo. shared/ now carries the same fixed string.
   "¿Qué le confortó hoy?",
   "¿Qué vale la pena conservar de hoy?",
   "¿Qué fue lo que más le importó hoy?",

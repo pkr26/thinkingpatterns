@@ -28,8 +28,8 @@ vi.mock("../src/api", async (importOriginal) => {
         wrap_pub_key: "P".repeat(124),
         wrap_key_blob: "KQ==",
       })),
-      // 2026-09-26 audit M-P1: lockDown fires this best-effort before the
-      // local teardown on every lock route (sign-out, idle, 401, bfcache).
+      // lockDown fires this best-effort before the local teardown on every lock route (sign-out,
+      // idle, 401, bfcache).
       logout: vi.fn(async () => null),
       patients: vi.fn(async () => []),
       patientInsights: vi.fn(async () => ({
@@ -54,8 +54,8 @@ vi.mock("../src/crypto", async (importOriginal) => {
   return {
     ...actual,
     deriveMasterKey: vi.fn(async () => new Uint8Array(32)),
-    // Audit fix P-1 (2026-09-20): the verifier is raw bytes (base64 derived
-    // only at the send); key generation returns the sealed blob directly.
+    // The verifier is raw bytes (base64 derived only at the send); key generation returns the
+    // sealed blob directly.
     derivePortalKeys: vi.fn(async () => ({
       authKey: new Uint8Array(32),
       wrapKek: new Uint8Array(32),

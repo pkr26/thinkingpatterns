@@ -1,6 +1,6 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * Audit fixes 2026-09-26 (docs/archive/audits/AUDIT_FULL_CODEBASE_2026-09-26.md, portal):
+ * Portal regression checks.
  *
  *  M-P1 — every lock boundary (sign-out, idle lock, 401 expiry, bfcache
  *         restore) fires POST /auth/logout best-effort before the local
@@ -130,9 +130,7 @@ beforeEach(() => {
   runTestControl(resetInsightsFreshness);
 });
 
-// ---------------------------------------------------------------------------
 // L — the insights state_seq rollback guard
-// ---------------------------------------------------------------------------
 
 describe("2026-09-26 audit L: insights state_seq guard", () => {
   it("a MATCHING seq loads the chart, and the drill-down still renders after the guard", async () => {
@@ -230,9 +228,7 @@ describe("2026-09-26 audit L: insights state_seq guard", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // L — the measures snapshot-revision traversal
-// ---------------------------------------------------------------------------
 
 describe("2026-09-26 audit L: measures snapshot-revision traversal", () => {
   const row = (id: string, date: string) => ({

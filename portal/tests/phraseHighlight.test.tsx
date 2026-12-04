@@ -1,8 +1,8 @@
-/** Span-level phrase highlighting (deep audit 2026-09-29, HIGH): the
- *  drilldown used to <mark> the WHOLE entry whenever the pattern label
- *  appeared anywhere in it — highlighting everything is highlighting
- *  nothing. These pins hold the normalized-match → raw-offset mapping and
- *  the mark-only-the-span rendering. */
+/**
+ * Span-level phrase highlighting: the drilldown used to <mark> the WHOLE entry whenever the pattern
+ * label appeared anywhere in it — highlighting everything is highlighting nothing. These pins hold
+ * the normalized-match → raw-offset mapping and the mark-only-the-span rendering.
+ */
 import { describe, expect, it } from "vitest";
 import React from "react";
 

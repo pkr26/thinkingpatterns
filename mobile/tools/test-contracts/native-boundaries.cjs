@@ -78,19 +78,20 @@ exports.healthBridge = {
           'RCT_EXPORT_METHOD(saveStateOfMind',
           /RCTPromiseResolveBlock/g,
           /@available\(iOS 18\.0, \*\)/g,
-          'stateOfMindWithDate:kind:valence:labels:associations:metadata:',
+          'stateOfMindWithDate:date',
           'HKStateOfMindKindDailyMood',
           /\[HKObjectType stateOfMindType\]/g,
-          'saveObject:withCompletion:',
+          'saveObject:stateOfMind',
           /readTypes:nil/g,
         ],
         bridgeGate,
       ),
-      ...tokenCases(
+      [
         project,
-        [/RCTAppleHealthKit\+MindPatternStateOfMind\.m in Sources \*\//g],
-        bridgeGate,
-      ),
+        /(isa\s*=\s*PBXSourcesBuildPhase;[^{}]*?\bfiles\s*=\s*)\([^)]*\);/g,
+        '$1();',
+        [bridgeGate],
+      ],
     ]);
   },
 };
@@ -167,11 +168,12 @@ exports.packageSurfaces = {
         'Metro static native crypto resolution',
       ),
       ...tokenCases(plist, ['NSFaceIDUsageDescription'], 'Face ID usage declaration'),
-      ...tokenCases(
+      [
         project,
-        [/PrivacyInfo\.xcprivacy in Resources/g],
-        'iOS bundled privacy manifest',
-      ),
+        /(isa\s*=\s*PBXResourcesBuildPhase;[^{}]*?\bfiles\s*=\s*)\([^)]*\);/g,
+        '$1();',
+        ['iOS bundled privacy manifest'],
+      ],
       ...tokenCases(
         'ios/MindPattern/PrivacyInfo.xcprivacy',
         [

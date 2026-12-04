@@ -113,10 +113,7 @@ def test_non_finite_exp_rejected():
 
 
 def test_huge_integer_exp_rejected_not_overflow():
-    """H-17 (2026-09-20): JSON integers are arbitrary precision, so
-    json.loads yields exp = 10**400 happily — and math.isfinite() raises
-    OverflowError converting it to float, which used to escape as a 500 from
-    a module whose contract is TokenError-or-payload, never an exception."""
+    """Reject expiration values too large for the platform timestamp conversion."""
     import base64
     import hashlib
     import hmac as hmac_mod
@@ -163,9 +160,7 @@ def test_absurd_but_finite_exp_rejected_by_bound():
 
 
 def test_payload_field_types_hardened():
-    """L-2: uid must be a non-empty str (it is used as a DB key downstream),
-    ep must be an int or None — JSON ``true`` compares equal to epoch 1 in
-    deps.require_user, so a bool ep must not survive verification."""
+    """Require a nonempty string user ID and an integer or absent token epoch."""
     import base64
     import hashlib
     import hmac as hmac_mod

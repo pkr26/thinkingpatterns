@@ -56,14 +56,8 @@ from tests.helpers import ClientEmulator, daterange
 T0 = date.today()
 
 
-# ===========================================================================
-# app/api/account.py — cross-user isolation, export shape, verifier paths
-# ===========================================================================
-
-
 async def test_account_delete_never_touches_other_users_rows(client, app):
-    """The campaign's worst survivor: `delete(Insight).where(user_id == id)`
-    mutated to `!=` (wipe every OTHER user's insights) passed the suite."""
+    """Keep the second account's rows intact while deleting the first."""
     alice = ClientEmulator("delalice", "pw-alice-is-long")
     bob = ClientEmulator("delbob", "pw-bob-is-long-too")
     await alice.register(client)
@@ -143,11 +137,6 @@ async def test_export_stream_has_no_duplicate_collection_keys(client):
     assert text.count('"insights":') == 1
     parsed = json.loads(text)
     assert parsed["entries"] and parsed["entries"][0]["client_entry_id"]
-
-
-# ===========================================================================
-# app/api/auth.py — decoy determinism, timing-equalization, contract codes
-# ===========================================================================
 
 
 def test_decoy_salt_is_deterministic_across_versions():
@@ -321,11 +310,6 @@ async def test_login_known_user_bad_b64_verifier_uses_empty_bytes(client, monkey
     assert calls and calls[0][0] == b""
 
 
-# ===========================================================================
-# app/api/entries.py — unique-violation classifier, dialect branch, details
-# ===========================================================================
-
-
 class _Orig(SimpleNamespace):
     """Duck-typed driver error: pgcode (psycopg) / sqlstate (asyncpg)."""
 
@@ -391,12 +375,7 @@ async def test_entry_integrity_error_path_returns_409_contract(monkeypatch, sett
 
         async def execute(self, stmt):
             self.executions += 1
-            # Call order follows the handler: the duplicate idempotency
-            # pre-check runs BEFORE the quota read (audit L-6, 2026-09-20 —
-            # a retry at the quota boundary must answer 409, not 413).
-            # Wave 4 (2026-09-30): the quota read is now O(1) off the User
-            # row (no corpus SELECT) — execution #2 is the revision advance
-            # and #3 the counter UPDATE, both modeled as successful DML.
+            # The duplicate lookup precedes the quota check.
             if self.executions == 1:
                 return PreCheckResult()
             if self.executions == 2:
@@ -466,11 +445,6 @@ async def test_entry_before_account_detail(client):
         "detail": "entry_date is before this account existed",
         "code": "validation_error",
     }
-
-
-# ===========================================================================
-# app/api/insights.py — parse budget/clamp/tolerance, classifiers, contracts
-# ===========================================================================
 
 
 def _payload(text="x", sentiment=None, created_at=None):
@@ -862,20 +836,12 @@ async def test_recompute_runs_on_the_wired_analyze_limiter(client, app):
 
     app.state.analyze_limiter = gate
     try:
-        # Correctly wired: analysis blocks on the exhausted gate -> the
-        # wait_for cancellation (or the 500 it produces) raises. Detached
-        # (mutant): the default pool runs it and recompute SUCCEEDS, so no
-        # exception fires and this raises a failure.
+        # An exhausted gate blocks analysis until the request is cancelled.
         with pytest.raises((asyncio.TimeoutError, AssertionError)):
             await asyncio.wait_for(emu.recompute(client), timeout=10.0)
     finally:
         app.state.analyze_limiter = real_limiter
         gate.release()
-
-
-# ===========================================================================
-# app/schemas.py — DoS ceilings as observable 422 boundaries
-# ===========================================================================
 
 
 async def test_request_size_ceilings_are_enforced_at_the_edge(client):
@@ -942,11 +908,6 @@ async def test_processing_session_requires_data_key(client):
     assert "Field required" in r.json()["detail"]
 
 
-# ===========================================================================
-# app/deps.py — rollback recovery keeps a usable user
-# ===========================================================================
-
-
 async def test_require_user_commit_failure_recovers_user(monkeypatch):
     user = User(id="u-flaky", is_active=True, token_epoch=1)
 
@@ -982,11 +943,6 @@ async def test_require_user_commit_failure_recovers_user(monkeypatch):
     )
     result = await require_user(request, f"Bearer {token}", FlakySession())
     assert result is user, "a failed commit must keep the authenticated user usable"
-
-
-# ===========================================================================
-# app/main.py — envelope fallbacks, limits, validation detail, ops endpoints
-# ===========================================================================
 
 
 def test_main_logger_channel_name():
@@ -1100,11 +1056,6 @@ async def test_readyz_reports_database_unavailable(client, app, caplog):
         r.getMessage() == "readiness check failed: database or schema unavailable"
         for r in caplog.records
     )
-
-
-# ===========================================================================
-# app/middleware.py — exact envelope bodies on every hardening path
-# ===========================================================================
 
 
 _OVERSIZE = b'{"detail": "request body too large", "code": "payload_too_large"}'
@@ -1250,15 +1201,7 @@ async def test_middleware_xff_warns_once_with_exact_message(caplog):
     )
 
 
-# ===========================================================================
-# app/cache.py — window arithmetic and eviction batching
-# ===========================================================================
-
-
 def test_eviction_batch_is_a_tenth_of_the_cap():
-    # 2026-09-26 audit item 3: the cap rose 10_000 -> 50_000 (identity-flood
-    # headroom — an attacker must mint 50k distinct rate-limit identities
-    # before ANY active bucket is evicted); the batch stays a tenth of it.
     assert EVICTION_BATCH == MAX_TRACKED_KEYS // 10 == 5_000
     assert MAX_TRACKED_KEYS == 50_000
 
@@ -1274,9 +1217,7 @@ def test_counter_window_must_be_positive():
 
 
 def test_counter_window_reset_and_retry_after_math():
-    # 2026-09-26 audit item 2: sliding semantics. A hit ages out exactly
-    # `window` after IT landed; retry_after points at the oldest retained
-    # hit's expiry, so a late limiter sees a small honest number.
+    # Each hit ages out relative to its own timestamp.
     counter = SlidingWindowCounter()
     first = counter.hit("k", 60, now=100.0)
     assert (first.count, first.retry_after) == (1, 61)
@@ -1320,11 +1261,6 @@ def test_counter_eviction_overflow_edges():
     assert len(counter._hits) <= MAX_TRACKED_KEYS
 
 
-# ===========================================================================
-# app/locks.py — lock-table growth bound
-# ===========================================================================
-
-
 def test_user_locks_default_cap_is_ten_thousand():
     default = inspect.signature(UserLocks.__init__).parameters["max_keys"].default
     assert default == 10_000
@@ -1341,8 +1277,7 @@ async def test_user_locks_evict_down_to_cap():
             await gate.wait()
 
     tasks = [asyncio.create_task(hold_until_released(k)) for k in ("a", "b", "c")]
-    # 2026-09-26 audit item 7: overflow is sharded; the third key falls back
-    # to its OWN shard's lock (total_overflow_refs sums the shards).
+    # The third key waits on its designated overflow shard.
     for _ in range(200):  # two dedicated holders + one shard-overflow holder
         if len(locks._locks) == 2 and locks.total_overflow_refs() == 1:
             break
@@ -1355,11 +1290,6 @@ async def test_user_locks_evict_down_to_cap():
     async with locks.hold("e"):  # four idle entries at the crossing
         assert len(locks._locks) == 2, "eviction must clear down to the cap"
     assert len(locks._locks) == 2
-
-
-# ===========================================================================
-# app/config.py — fail-closed defaults and validation boundaries
-# ===========================================================================
 
 
 def _prod_settings(**overrides) -> Settings:
@@ -1465,11 +1395,6 @@ def test_settings_llm_transport_gates(caplog):
     )
 
 
-# ===========================================================================
-# app/security/* — canonical forms, boundaries, zeroization, error text
-# ===========================================================================
-
-
 def test_b64url_canonical_forms():
     # encode: canonical unpadded wire form
     assert tokens._b64url_encode(b"\x00") == "AA"
@@ -1521,11 +1446,6 @@ async def test_keystore_expiry_boundary_zeroizes_and_messages(monkeypatch):
     token2 = store.create(key, ttl_seconds=10, now=100.0, owner="u1")
     with pytest.raises(enclave.KeyNotFound, match=r"^processing session belongs to another user$"):
         store.pop(token2, now=105.0, owner="someone-else")
-
-
-# ===========================================================================
-# api/meta + envelopes through real HTTP (defaults path)
-# ===========================================================================
 
 
 async def test_unknown_route_uses_default_error_code(client):

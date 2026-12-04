@@ -32,8 +32,8 @@ vi.mock("../src/api", async (importOriginal) => {
       checkPatientSharing: vi.fn(async () => null),
       patientInsights: vi.fn(async () => ({
         phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "BLOB==",
-        // 2026-09-26 audit L: the echoed generation now travels with every
-        // insights summary; the default payload below decrypts to seq 7.
+        // The echoed generation now travels with every insights summary; the default payload below
+        // decrypts to seq 7.
         state_seq: 7,
       })),
       patientEntries: vi.fn(async () => ({ entries: [], nextOffset: null })),
@@ -57,8 +57,8 @@ vi.mock("../src/crypto", async (importOriginal) => {
   return {
     ...actual,
     deriveMasterKey: vi.fn(async () => new Uint8Array(32)),
-    // Audit fix P-1 (2026-09-20): the verifier is raw bytes (base64 derived
-    // only at the send); key generation returns the sealed blob directly.
+    // The verifier is raw bytes (base64 derived only at the send); key generation returns the
+    // sealed blob directly.
     derivePortalKeys: vi.fn(async () => ({
       authKey: new Uint8Array(32),
       wrapKek: new Uint8Array(32),
@@ -78,7 +78,7 @@ vi.mock("../src/crypto", async (importOriginal) => {
     decryptCaseloadSummary: vi.fn(async () => null),
     decryptMeasure: vi.fn(async () => null),
     decryptInsights: vi.fn(async () => ({
-      // 2026-09-26 audit L: matches the default patientInsights echo above.
+      // Matches the default patientInsights echo above.
       state_seq: 7,
       stats: {
         patterns: [
@@ -131,6 +131,13 @@ const joinedLabel = (n: { props: { children?: unknown } }): string => {
   return parts.join("");
 };
 
+async function saveNoteToCompletion(root: Awaited<ReturnType<typeof render>>): Promise<void> {
+  const button = root.root.findAllByType("button").find(node => rtr.textOfNode(node) === "Save note");
+  if (!button || button.props.disabled) throw new Error("The current Save note control is not enabled");
+  // The save handler returns after draft encryption, the API write, and the final state update.
+  await act(async () => { await button.props.onClick(); });
+}
+
 async function confirmMinimumAge(root: Awaited<ReturnType<typeof render>>): Promise<void> {
   const checkbox = root.root.findAllByType("input").find((node) => node.props.type === "checkbox");
   if (!checkbox) throw new Error("minimum-age confirmation checkbox is missing");
@@ -159,12 +166,16 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-05T12:00:00Z"));
   vi.clearAllMocks();
+  // Discard unused one-shot responses if a note operation stopped before reaching a later step.
+  for (const mock of [
+    mockedApi.notes, mockedApi.noteRevisions, mockedApi.createNote, mockedApi.updateNote, mockedApi.deleteNote,
+    mockedCrypto.encryptNote, mockedCrypto.decryptNote, mockedCrypto.decryptNoteAny,
+  ]) mock.mockReset();
   window.localStorage.clear();
-  // L-75 (2026-09-20): delta anchors now live in per-tab sessionStorage
-  // (the shim provides it), so tests that pin anchor behavior seed it there.
+  // Delta anchors now live in per-tab sessionStorage (the shim provides it), so tests that pin
+  // anchor behavior seed it there.
   window.sessionStorage.clear();
-  // 2026-09-26 audit round (M, UX copy): the scan confirmation's
-  // "don't ask again" latch is module state — every test starts un-asked,
+  // The scan confirmation's "don't ask again" latch is module state — every test starts un-asked,
   // exactly like a fresh page load.
   resetScanConfirmation();
 });
@@ -235,8 +246,8 @@ describe("LoginView", () => {
 
   it("signs in: salt -> derive -> login -> onReady", async () => {
     const onReady = vi.fn();
-    // P-1 (2026-09-20): the verifier is derived as raw bytes and its base64
-    // exists only inside the login request; the bytes are wiped right after.
+    // The verifier is derived as raw bytes and its base64 exists only inside the login request; the
+    // bytes are wiped right after.
     const authKey = new Uint8Array(32).map((_, i) => i + 1);
     const expectedVerifier = mockedCrypto.toBase64(authKey);
     mockedCrypto.derivePortalKeys.mockResolvedValueOnce({ authKey, wrapKek: new Uint8Array(32), noteKey: new Uint8Array(32) });
@@ -276,7 +287,7 @@ describe("LoginView", () => {
     await typeInto(root, "Password", "wrong");
     await press(root, "Sign in");
     await flush();
-    // 2026-09-28 audit F6: the raw server detail is mapped to actionable copy.
+    // The raw server detail is mapped to actionable copy.
     expect(textOf(root)).toContain("Sign-in failed — check your username and password.");
   });
 
@@ -368,8 +379,8 @@ describe("LoginView", () => {
     await typeInto(root, "Repeat password", "Strong!pass123");
     await press(root, "Create account");
     await flush();
-    // P-1 (2026-09-20): sealing happens inside generateTherapistKeyPair now —
-    // the flow hands the registration only the sealed blob.
+    // Sealing happens inside generateTherapistKeyPair now — the flow hands the registration only
+    // the sealed blob.
     expect(mockedCrypto.generateTherapistKeyPair).toHaveBeenCalledWith(expect.any(Uint8Array), "drnew");
     expect(mockedAuth.registerTherapist).toHaveBeenCalledWith(
       expect.any(String),
@@ -473,7 +484,7 @@ describe("PatientsView", () => {
     expect(textOf(root)).not.toContain("482 913");
   });
 
-  // --- independent audit 2026-09-27: local wrap-key fingerprint cross-check ---
+  // Local wrap-key fingerprint cross-check
 
   /** Drive the SAS flow on a session-backed view and return the root. */
   const sasWithSession = async (): Promise<Awaited<ReturnType<typeof render>>> => {
@@ -644,17 +655,20 @@ describe("PatientsView", () => {
   });
 });
 
-/** 2026-09-26 audit round (M, UX copy): every scan begins with the one-time
- *  confirmation naming the access footprint; this helper arms and confirms
- *  it in one step (the confirmation's own copy/cancel/don't-ask behavior is
- *  pinned in its own describe below). */
+/**
+ * Every scan begins with the one-time confirmation naming the access footprint; this helper arms
+ * and confirms it in one step (the confirmation's own copy/cancel/don't-ask behavior is pinned in
+ * its own describe below).
+ */
 async function startScan(root: Awaited<ReturnType<typeof render>>): Promise<void> {
   await press(root, "Scan caseload for triage");
   await press(root, "Start the triage scan");
 }
 
-/** 2026-09-17: cards render in REVIEW ORDER (sensitive/down-shifts lead),
- *  so tests open a specific card by title fragment instead of position. */
+/**
+ * Cards render in REVIEW ORDER (sensitive/down-shifts lead), so tests open a specific card by title
+ * fragment instead of position.
+ */
 async function openCard(root: Awaited<ReturnType<typeof render>>, titlePart: string): Promise<void> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const titles = root.root.findAllByType("h2").map((n) => String(n.props.children)).join("|");
@@ -707,7 +721,7 @@ describe("PatientView", () => {
       "user-1",
       expect.objectContaining({ since: "2026-09-01", until: "2026-09-08" }),
     );
-    // Only the pattern's evidence dates are kept (2026-09-09 dropped).
+    // Only the pattern's evidence dates are kept.
     expect(textOf(root)).toContain("decrypted e-1");
     expect(textOf(root)).toContain("decrypted e-2");
     expect(textOf(root)).toContain("decrypted e-4"); // same calendar day: distinct row keys
@@ -877,14 +891,13 @@ describe("PatientView", () => {
     });
     const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
     await flush();
-    // 2026-09-17: cards are review-ordered (sensitive/down-shifts lead),
-    // so open the temporal:work card specifically — find its drill-down
-    // button among the "See the evidence" buttons by card position.
+    // Cards are review-ordered (sensitive/down-shifts lead), so open the temporal:work card
+    // specifically — find its drill-down button among the "See the evidence" buttons by card
+    // position.
     await openCard(root, "temporal — work");
     await flush();
     await typeTextarea(root, "Note about this pattern…", "Discuss Sunday dread next session.");
-    await press(root, "Save note");
-    await flush();
+    await saveNoteToCompletion(root);
     expect(mockedApi.createNote).toHaveBeenCalledWith(
       "user-1",
       expect.objectContaining({ pattern_pid: "temporal:work", blob: "SEALEDNOTE==" }),
@@ -892,8 +905,7 @@ describe("PatientView", () => {
     expect(textOf(root)).toContain("Discuss Sunday dread next session.");
 
     mockedApi.deleteNote.mockResolvedValueOnce(null);
-    // M-23 (2026-09-20): deletion is two-step — the first press arms the
-    // confirmation and must NOT reach the API.
+    // Deletion is two-step — the first press arms the confirmation and must NOT reach the API.
     await press(root, "Delete");
     await flush();
     expect(mockedApi.deleteNote).not.toHaveBeenCalled();
@@ -918,11 +930,9 @@ describe("PatientView", () => {
     await flush();
     mockedApi.createNote.mockRejectedValueOnce("offline");
     await typeTextarea(root, "Note about this patient…", "text");
-    await press(root, "Save note");
-    await flush();
+    await saveNoteToCompletion(root);
     expect(textOf(root)).toContain("could not save the note");
 
-    // note delete (two-step confirm first, M-23)
     mockedApi.notes.mockResolvedValueOnce({
       notes: [
         { id: "nd", client_note_id: "cd", pattern_pid: null, blob: "b", created_at: "2026-09-16T00:00:00Z", updated_at: "2026-09-16T00:00:00Z" },
@@ -986,8 +996,7 @@ describe("PatientView", () => {
   });
 
   it("restarts the evidence traversal after a collection_changed snapshot conflict", async () => {
-    // Review ordering makes the sensitive pattern (whose only evidence date
-    // is 2026-09-02) the first drill-down action.
+    // Review ordering makes the sensitive pattern the first drill-down action.
     const stale = {
       id: "stale-entry", client_entry_id: "stale-client", blob: "stale",
       entry_date: "2026-09-02", received_at: "2026-09-02T00:00:00Z",
@@ -1190,8 +1199,8 @@ describe("PatientView", () => {
     window.sessionStorage.setItem("mindpattern.lastVisit.therapist-1.user-1", "2026-08-01T00:00:00.000Z");
     const root2 = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
     await flush();
-    // 2026-09-17: the delta anchor is explicit — the copy names the anchor
-    // date instead of implying a per-open reset.
+    // The delta anchor is explicit — the copy names the anchor date instead of implying a per-open
+    // reset.
     expect(textOf(root2)).toContain("1 pattern new since you marked reviewed 2026-08-01");
     expect(textOf(root)).not.toContain("pattern new since");
   });
@@ -1209,12 +1218,12 @@ describe("PatientView 2026-09-17 wave", () => {
 
     await press(root, "Mark reviewed (update the delta anchor)");
     await flush();
-    // L-80 (2026-09-20): the new anchor is the CLINICIAN-LOCAL calendar
-    // date (YYYY-MM-DD), not a UTC instant — a plain date string here.
+    // The new anchor is the CLINICIAN-LOCAL calendar date (YYYY-MM-DD), not a UTC instant — a plain
+    // date string here.
     expect(window.sessionStorage.getItem("mindpattern.lastVisit.therapist-1.user-1")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(window.sessionStorage.getItem("mindpattern.lastVisit.therapist-1.user-1")).not.toBe("2026-08-01T00:00:00.000Z");
     expect(textOf(root)).not.toContain("pattern new since");
-    // The anchor copy names the local-calendar basis explicitly (L-80).
+    // The anchor copy names the local-calendar basis explicitly.
     expect(textOf(root)).toContain("on this computer's calendar");
   });
 
@@ -1254,8 +1263,8 @@ describe("PatientView 2026-09-17 wave", () => {
     await typeTextarea(root, "Editing note…", "Edited session note.");
     await press(root, "Save edit");
     await flush();
-    // Deep-audit 2026-09-28: the edit must carry the version it was based
-    // on — the server 400s a body without base_version.
+    // The edit must carry the version it was based on — the server 400s a body without
+    // base_version.
     expect(mockedApi.updateNote).toHaveBeenCalledWith("n0", "SEALEDNOTE==", 4);
     expect(textOf(root)).toContain("Edited session note.");
     expectPublicView(root, "versioned edited note and revision controls");
@@ -1282,9 +1291,8 @@ describe("PatientView 2026-09-17 wave", () => {
       ],
       nextOffset: null,
     });
-    // H-13 (2026-09-20): the sparkline exists only over GENUINE mood picks.
-    // Two numeric sentiments are needed for a line; nulls are dropped, not
-    // fabricated as 0 (the old pin leaned on that fabrication).
+    // The sparkline exists only over GENUINE mood picks. Two numeric sentiments are needed for a
+    // line; nulls are dropped, not fabricated as 0 (the old pin leaned on that fabrication).
     vi.mocked(mockedCrypto.decryptEntry)
       .mockResolvedValueOnce({ text: "decrypted e-1", sentiment: 0.25 })
       .mockResolvedValueOnce({ text: "decrypted e-2", sentiment: -0.4 });
@@ -1371,9 +1379,8 @@ describe("PatientView recorded measures (MBC, 2026-09-19)", () => {
     );
     await rtr.flush();
     expect(rtr.textOf(root)).toContain("Recorded measures (2)");
-    // L-76 (2026-09-20): the decrypted INSTRUMENT name renders beside its
-    // readings — a bare number is only interpretable next to the scale
-    // that produced it.
+    // The decrypted INSTRUMENT name renders beside its readings — a bare number is only
+    // interpretable next to the scale that produced it.
     expect(rtr.textOf(root)).toContain("PHQ-9 (depression): 2026-09-04: 14  ·  2026-09-11: 9");
     expect(rtr.textOf(root)).toContain("interpretation is yours");
     expectPublicView(root, "recorded measure interpretation");
@@ -1397,11 +1404,12 @@ describe("PatientView recorded measures (MBC, 2026-09-19)", () => {
   });
 });
 
-/** Item 9 (clinical review 2026-09-27): an endorsed PHQ-9 item 9 mandates
- *  clinical follow-up regardless of the total — the raw response rides
- *  the payload now, and the measures card (plus the printed summary)
- *  surfaces it as a bordered fact row. No score interpretation, no
- *  diagnosis language; item9=0/absent and gad7 render nothing extra. */
+/**
+ * Item 9: an endorsed PHQ-9 item 9 mandates clinical follow-up regardless of the total — the raw
+ * response rides the payload now, and the measures card (plus the printed summary) surfaces it as a
+ * bordered fact row. No score interpretation, no diagnosis language; item9=0/absent and gad7 render
+ * nothing extra.
+ */
 describe("PatientView item-9 surfacing (2026-09-27)", () => {
   const insightsOk = (): void => {
     mockedApi.patientInsights.mockResolvedValueOnce({
@@ -1484,8 +1492,6 @@ describe("PatientView item-9 surfacing (2026-09-27)", () => {
   });
 });
 
-/** Audit-fix regressions (2026-09-20): H-13, M-21, M-22, M-23, L-76,
- *  L-77, L-78, L-79, L-81, L-82. */
 describe("audit fixes 2026-09-20", () => {
   it("H-13: null-sentiment entries render but never fabricate sparkline points", async () => {
     // No entry carries a numeric sentiment (the normal case: mobile keeps
@@ -1607,19 +1613,15 @@ describe("audit fixes 2026-09-20", () => {
     expect(textOf(root)).toContain("existing note text");
     expect(textOf(root)).not.toContain("Loading decrypted patterns");
     expect(textOf(root)).not.toContain("Mark reviewed");
-    // The therapist can still write against their own record.  F1 follow-up:
-    // the response must be contract-shaped (NoteOut carries id/created_at) —
-    // the notes-only chart now renders the appended note too, so a bare {}
-    // mock would render an id-less row.
+    // Return a complete note with an ID and creation time so the notes-only chart can render it.
     mockedApi.createNote.mockResolvedValueOnce({
       id: "n1", client_note_id: "c1", pattern_pid: null, blob: "b",
       created_at: "2026-09-16T00:00:00Z", updated_at: "2026-09-16T00:00:00Z",
     });
     await typeTextarea(root, "Note about this patient…", "post-revoke follow-up");
-    await press(root, "Save note");
-    await flush();
+    await saveNoteToCompletion(root);
     expect(mockedApi.createNote).toHaveBeenCalledWith("user-1", expect.objectContaining({ blob: "SEALEDNOTE==" }));
-    // F1: the saved note is part of the whole-chart list in notes-only mode.
+    // The saved note is part of the whole-chart list in notes-only mode.
     expect(textOf(root)).toContain("post-revoke follow-up");
   });
 
@@ -1741,11 +1743,10 @@ describe("audit fixes 2026-09-20", () => {
     expect(textOf(root)).not.toContain("Recorded measures");
   });
 
-  // F1 (GUI drill 2026-09-28): a revoke removes the pattern selector but
-  // NOT the therapist's pattern-anchored notes — the API serves the whole
-  // chart at any consent status, and the list row promises the notes stay.
-  // The notes-only chart must therefore render anchored notes too, each
-  // carrying its pid as the one surviving anchor.
+  // A revoke removes the pattern selector but NOT the therapist's pattern-anchored notes — the API
+  // serves the whole chart at any consent status, and the list row promises the notes stay. The
+  // notes-only chart must therefore render anchored notes too, each carrying its pid as the one
+  // surviving anchor.
   it("F1: pattern-anchored notes render in the notes-only chart with their pid anchor", async () => {
     const stopped = {
       ...patient,
@@ -1767,7 +1768,7 @@ describe("audit fixes 2026-09-20", () => {
     // the whole-chart title, and its pid rides along as the anchor.
     expect(textOf(root)).toContain("My notes about this patient");
     expect(textOf(root)).toContain("existing note text");
-    // 2026-09-28 audit F8: the anchor renders in human terms, not the raw pid.
+    // The anchor renders in human terms, not the raw pid.
     expect(textOf(root)).toContain("on a recurring phrase");
     // The anchored note keeps the full affordances of its own record:
     // pressing Edit opens the editor (Save edit / Cancel mount).
@@ -1990,7 +1991,6 @@ describe("audit fixes 2026-09-20", () => {
   });
 });
 
-// --- Audit round 2 (2026-09-21): F-8 banner fold + F-11 unpinned fixes --------
 
 describe("PatientsView banner fold (audit round 2, 2026-09-21, F-8)", () => {
   // The scan/sort bar (and therefore any scan) only exists for a caseload
@@ -1998,8 +1998,7 @@ describe("PatientsView banner fold (audit round 2, 2026-09-21, F-8)", () => {
   // Every once-queue below is fully consumed — a stray payload leaks into
   // the next test's scan (clearAllMocks does not clear once-queues).
   const calmScan = {
-    // 2026-09-26 follow-up (portal N-1): scan payloads carry the same
-    // generation the chart guard checks; the echo default is 7.
+    // Scan payloads carry the same generation the chart guard checks; the echo default is 7.
     state_seq: 7,
     stats: { patterns: [
       { kind: "temporal", label: "quiet", occurrences: 3, confidence: 0.4, detail: { pattern_pid: "t:quiet", evidence_dates: [] } },
@@ -2202,8 +2201,8 @@ describe("PatientView per-context note drafts (audit round 2, 2026-09-21, F-11)"
   });
 });
 
-// --- 2026-09-26 audit round (portal): scan footprint confirmation, dead-view
-// cancellation, honest history failure, idempotent note creation --------------
+// Scan footprint confirmation, dead-view cancellation, honest history failure, idempotent note
+// creation
 
 describe("PatientsView triage-scan confirmation (2026-09-26 audit round, M/UX)", () => {
   const second = { ...patient, user_id: "user-2", username: "patientb" };
@@ -2358,8 +2357,7 @@ describe("PatientView authoritative note edit indicators", () => {
 
 describe("PatientView note history decrypt failure (2026-09-26 audit round, L)", () => {
   it("a revision blob that fails to decrypt is NOT rendered as 'no earlier text recorded'", async () => {
-    // One edited note; the live blob decrypts, the revision blob does not
-    // (the cross-key/corrupt-history case the audit found).
+    // The live note decrypts while a damaged or differently keyed revision fails.
     mockedApi.notes.mockResolvedValueOnce({
       notes: [
         { id: "n0", client_note_id: "c0", pattern_pid: null, blob: "b", created_at: "2026-09-10T00:00:00Z", updated_at: "2026-09-12T00:00:00Z" },
@@ -2395,14 +2393,6 @@ describe("PatientView note history decrypt failure (2026-09-26 audit round, L)",
 });
 
 describe("PatientView idempotent note creation (2026-09-26 audit round, L)", () => {
-  const saveNoteToCompletion = async (root: Awaited<ReturnType<typeof render>>) => {
-    const button = root.root.findAllByType("button").find(node => rtr.textOfNode(node) === "Save note");
-    if (!button || button.props.disabled) throw new Error("The current Save note control is not enabled");
-    // Button forwards saveNote's original Promise; await both encrypted writes,
-    // the public API response, and the handler's final busy-state reset.
-    await act(async () => { await button.props.onClick(); });
-  };
-
   it("a failed save retries with the SAME client_note_id; success produces exactly one note; the next note mints a fresh id", async () => {
     const noteRow = (id: string, clientNoteId: string) => ({
       id, client_note_id: clientNoteId, pattern_pid: null, blob: "b",

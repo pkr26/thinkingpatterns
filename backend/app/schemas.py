@@ -16,12 +16,9 @@ CLIENT_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 class StrictRequestModel(BaseModel):
-    """Base for every request body: unknown fields are a 422, not silent
-    data loss (2026-09-20 audit fix L-27). A typo like ``pattern_pid`` →
-    ``pattrn_pid`` used to save a general note while the client believed
-    it had attached a pattern; response models stay plain BaseModel —
-    additive response fields are the compatibility mechanism, and clients
-    must never be broken by a server ADDING a field."""
+    """Reject unknown request fields so a misspelling cannot silently discard part of a
+    write.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -33,20 +30,13 @@ MAX_SALT_B64 = 128
 MAX_VERIFIER_B64 = 64
 MAX_DATA_KEY_B64 = 44  # b64(32 bytes) exactly — the endpoint enforces KEY_SIZE
 MAX_BLOB_B64 = 1_500_000  # ~1.07 MiB decoded
-# 2026-09-26 audit follow-up N-8: local-recompute STATE blobs are validated
-# by the route against settings.max_user_blob_bytes (config-ceiling
-# MAX_USER_BLOB_BYTES, 8 GiB). The schema cap here mirrors that hard
-# CONFIG ceiling instead of the journal-sized MAX_BLOB_B64 — the first cut
-# pre-empted the route authority at ~1.07 MiB, so a legitimately larger
-# brain state could never be uploaded regardless of configuration (the
-# request body is still bounded much earlier by max_body_bytes
-# middleware, default 2 MiB / ceiling 64 MiB).
+# Base64-encoded state can exceed the decoded byte limit. The route also enforces the
+# deployment's configured storage limit.
 from .config import MAX_USER_BLOB_BYTES as _MAX_USER_BLOB_BYTES  # noqa: E402
 
 MAX_STATE_BLOB_B64 = (_MAX_USER_BLOB_BYTES // 3 + 1) * 4  # b64 of the ceiling
 
-# 2026-09-26 v2 key scheme: the wrapped data key is nonce(12)+ct(32)+tag(16)
-# = 60 decoded bytes -> 80 b64 chars. The cap sits just above the exact size.
+# A wrapped data key is 60 decoded bytes including its nonce and authentication tag.
 MAX_WRAPPED_DATA_KEY_B64 = 128
 
 
@@ -59,14 +49,8 @@ class RegisterRequest(StrictRequestModel):
     # Affirmative, versioned minimum-age gate; the backend stores only this
     # version and server time, never a date of birth.
     age_attestation: Literal["minimum_age_confirmed_v1"]
-    # v2 registration (2026-09-26 envelope remediation) — BOTH fields come
-    # together or neither does (the route enforces the pairing): the
-    # versioned client KDF parameters blob (validated/canonicalized by
-    # security.kdf.validate_kdf_params) and the opaque AES-GCM envelope of
-    # the random 32-byte data key (server stores bytes it cannot decrypt).
-    # Typed ``object`` deliberately: pydantic coercion must not silently
-    # accept 600000.0-as-int or true-as-1 — the KDF bounds are judged by
-    # the one validator that also canonicalizes the blob for the AAD rule.
+    # V2 registration supplies the client KDF parameters and opaque wrapped data key
+    # together.
     kdf_params: object | None = None
     wrapped_data_key: str | None = Field(
         default=None, min_length=1, max_length=MAX_WRAPPED_DATA_KEY_B64
@@ -76,12 +60,7 @@ class RegisterRequest(StrictRequestModel):
 class LoginRequest(StrictRequestModel):
     username: str = Field(pattern=USERNAME_PATTERN)
     verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
-    # Optional therapist second factor (2026-09-22). Absent on the first
-    # attempt; the server answers 401 totp_required when the account has
-    # TOTP enabled, and the client re-sends with this field filled. Width
-    # covers BOTH accepted forms (2026-09-26 pentest S-3): the six-digit
-    # authenticator code or a 10-char single-use recovery code; anything
-    # that is neither simply fails the second factor.
+    # A login that receives totp_required can retry with an authenticator or recovery code.
     totp_code: str | None = Field(default=None, min_length=6, max_length=16)
 
 
@@ -89,13 +68,7 @@ class TokenResponse(BaseModel):
     token: str
     user_id: str
     expires_in: int
-    # Additive (2026-09-16): the portal branches on it; existing clients
-    # ignore the extra field. Every pre-sharing account is "user".
     role: str = "user"
-    # Additive (2026-09-26 v2 key scheme): which client crypto flow the
-    # account is on. "v1" = password-derived data key (rekey-on-change);
-    # "v2" = random data key behind a password-wrapped envelope (fetch the
-    # envelope material via GET /auth/key-envelope and unwrap locally).
     key_scheme: str = "v1"
     mfa_enrollment_required: bool = False
 
@@ -129,35 +102,24 @@ class EntryCreate(StrictRequestModel):
     client_entry_id: str = Field(pattern=CLIENT_ID_PATTERN)
     blob: str = Field(min_length=1, max_length=MAX_BLOB_B64)  # b64 envelope
     entry_date: date
-    # v2 AAD contract (2026-09-20 audit fix M-2): a create is ALWAYS the
-    # first content generation — the server rejects any other value so the
-    # version the client bound into its AAD is the version the row stores.
+    # The authenticated data for a newly created entry binds generation one.
     content_version: int = Field(default=1, ge=1, le=2**63 - 1)
 
 
 class AudioAttachmentMeta(BaseModel):
-    """Non-secret listing metadata (rides EntryOut pages and the portal's
-    entries listing) so clients can render play buttons and expiry labels
-    without fetching blobs. Defined here — before EntryOut — because
-    EntryOut annotates with it (VOICE_PLAN 2026-09-29)."""
+    """Recording availability and expiry metadata for patient and therapist entry
+    listings.
+    """
 
     attachment_id: str
     expires_at: datetime
 
 
 class EntryReplace(StrictRequestModel):
-    """Atomic replacement payload for an existing entry.
-
-    The client entry id remains in the path (and therefore remains part of
-    the ciphertext AAD); allowing it to change would turn an edit into a
-    delete/create sequence with the same data-loss failure mode this route
-    exists to remove.
-
-    ``content_version`` (2026-09-20 audit fix M-2): modern clients send the
-    version they bound into the new blob's v2 AAD; it must equal the stored
-    version + 1 (409 ``version_conflict`` otherwise, so the client can
-    refetch and retry). Legacy clients omit it; the stored version still
-    advances so v2 clients observe a monotonic sequence.
+    """Replace an entry under its existing client ID. For version-bound ciphertext, send
+    the stored content_version plus one. A concurrent edit returns 409
+    version_conflict. Legacy clients may omit the version. Changed content still
+    advances it.
     """
 
     blob: str = Field(min_length=1, max_length=MAX_BLOB_B64)
@@ -171,12 +133,9 @@ class EntryOut(BaseModel):
     blob: str
     entry_date: date
     received_at: datetime
-    # Additive (2026-09-20): the row's monotonic content generation — v2
-    # clients bind it into the entry AAD and keep a per-id high-water mark.
+    # Clients can compare the bound generation with their per-entry high-water mark.
     content_version: int = 1
-    # Additive (2026-09-29, VOICE_PLAN): unexpired kept-recording metadata
-    # for this entry, joined server-side (no decryption involved). Absent
-    # on every pre-voice deployment and on entries without kept audio.
+    # Expose recording metadata only for an available, unexpired attachment.
     audio: AudioAttachmentMeta | None = None
 
 
@@ -212,12 +171,7 @@ class RekeyRequest(StrictRequestModel):
 
 
 class RekeyResponse(BaseModel):
-    """Result of POST /processing/rekey (2026-09-20, audit fix H-1).
-
-    Counts of rows re-encrypted from the old data key to the new one, so the
-    client can verify nothing was silently skipped (each count must equal the
-    collection sizes it knows from its own sync state).
-    """
+    """Counts of entries and other encrypted records processed during data-key rotation."""
 
     entries: int
     insights: int
@@ -240,11 +194,8 @@ class RecomputeResponse(BaseModel):
     # v2 mini-brain lifecycle counters (absent/0 for old clients is fine).
     patterns_new: int = 0
     patterns_fading: int = 0
-    # Analysis generation (2026-09-19): equals the ``state_seq`` embedded in
-    # the encrypted patterns payload just stored. Clients verify equality
-    # after decrypting and alarm if the value ever moves BACKWARDS across
-    # sessions — that is the rollback-replay detection contract (a valid-GCM
-    # old blob otherwise replays silently; see the Insight.state_seq note).
+    # Clients compare this generation with the value embedded in the encrypted patterns
+    # payload.
     state_seq: int = 0
 
 
@@ -278,23 +229,8 @@ class StepUpResponse(BaseModel):
 
 
 class CredentialRotateRequest(StrictRequestModel):
-    """Rotate the LOGIN credential (2026-09-20, audit fix H-1/M-3).
-
-    Re-authenticated with the CURRENT verifier: a stolen bearer alone must
-    not be able to swap the credential (which would lock the real user out)
-    and a phished verifier alone cannot survive the user rotating it. The
-    new salt/verifier are exactly the register payload's shape (16-byte and
-    32-byte values, base64). Rotation also bumps the token epoch and purges
-    every processing session: all devices re-login under the new credential.
-
-    Deliberately login-credential-only: the journal's data key is untouched,
-    so no stored ciphertext changes meaning. A data-key change is the separate
-    POST /processing/rekey flow (run BEFORE this endpoint with both keys).
-
-    v2 accounts (2026-09-26): this endpoint answers 409 key_scheme_conflict
-    — swapping a v2 account's salt WITHOUT re-wrapping the envelope would
-    destroy the only copy of the data key's locker. v2 clients use
-    PUT /account/password, which swaps credential AND envelope atomically.
+    """Legacy credential-only rotation request. The endpoint returns 409. Use the
+    account's atomic password or credential-and-data-key rotation flow.
     """
 
     verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
@@ -303,22 +239,9 @@ class CredentialRotateRequest(StrictRequestModel):
 
 
 class PasswordChangeRequest(StrictRequestModel):
-    """PUT /account/password — the v2 password change (2026-09-26).
-
-    One atomic swap of EVERYTHING the old password protects: the login
-    credential (salt + scrypt verifier, exactly the register payload's
-    shape) AND the data-key envelope. The client unwraps its random data
-    key locally with the OLD password, derives a fresh salt + kdf_params
-    from the NEW password, and uploads the re-wrapped envelope — the data
-    key itself NEVER changes, so NO corpus rekey and no per-consent
-    re-wrap is needed (the stored ciphertext and every therapist wrap
-    keep opening under the same random key). The old-password verifier
-    proof and the same lifecycle fence as PUT /account/credential apply;
-    the token epoch bumps (all bearers die) and processing sessions
-    purge. A v1 account that sends this endpoint migrates to v2 (the
-    envelope upload IS the migration — it must wrap the account's CURRENT
-    data key, which the client proves by opening a processing session
-    with it first).
+    """Replace the password credential and envelope together. Wrap the account's current
+    data key with the new password so stored ciphertext and therapist wraps remain
+    usable. A v1 account can migrate by wrapping its existing data key.
     """
 
     verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
@@ -344,17 +267,13 @@ class RecoverySetupRequest(StrictRequestModel):
     password_verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
     verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
     wrapped_key: str = Field(min_length=1, max_length=MAX_WRAPPED_DATA_KEY_B64)
-    # 2026-10-01 audit C1: "v2" = the verifier is the domain-separated
-    # HKDF(recovery_key, "…/recovery-verifier/v2") — the server never sees
-    # key material able to open wrapped_key. "v1" is accepted only when
-    # recovering an already-enrolled legacy kit; new setup requires v2.
+    # Existing kits identify their verifier scheme. New enrollment requires v2.
     scheme: Literal["v1", "v2"]
 
 
 class RecoveryStatusResponse(BaseModel):
     enabled: bool
     set_at: datetime | None = None
-    # 2026-10-01 audit C1: which scheme the stored kit verifies under.
     scheme: Literal["v1", "v2"]
 
 
@@ -383,8 +302,6 @@ class RecoveryLoginResponse(BaseModel):
     key_scheme: str = "v1"
     # The client-sealed data-key copy: only the recovery key opens it.
     recovery_wrapped_data_key: str
-    # 2026-10-01 audit C1: the stored kit's scheme — the client unseals
-    # with the matching HKDF label.
     recovery_scheme: Literal["v1", "v2"] = "v1"
 
 
@@ -451,10 +368,9 @@ class TotpSetupResponse(BaseModel):
 
 
 class TotpEnableResponse(BaseModel):
-    """Enable confirmation + the one-time recovery-code set (2026-09-26
-    pentest S-3). The codes are returned EXACTLY ONCE, here: the server
-    keeps only HMAC digests, so a lost set cannot be re-displayed — losing
-    every code AND the authenticator is the documented operator path."""
+    """Recovery codes returned once when authenticator enrollment succeeds. Store them
+    before closing the response.
+    """
 
     backup_codes: list[str]
     session: TokenResponse
@@ -503,7 +419,7 @@ class VoiceConsentResponse(BaseModel):
     voice_consent_policy: str | None = None
 
 
-# Voice journaling request/response schemas (docs/plans/voice-plan.md). The audio_b64
+# Voice journaling request/response schemas. The audio_b64
 # ceiling is a generous STATIC bound: the live route cap is the middleware's
 # route-scoped settings.audio_max_body_bytes (4 MiB default); this field cap
 # only bounds pydantic's own work before the route runs.
@@ -594,9 +510,8 @@ class MetaResponse(BaseModel):
     sharing_available: bool = False
     sharing_disclosure_version: str | None = None
     sharing_access_log_retention_days: int | None = None
-    # Voice journaling (2026-09-29, additive — older clients ignore it).
-    # Same L-31 discipline as llm_*: every stt_* field is None unless the
-    # feature flag AND an STT endpoint are both live.
+    # Advertise transcription details only when the feature and provider are both
+    # configured.
     audio_available: bool = False
     stt_provider_name: str | None = None
     stt_data_retention: str | None = None
@@ -626,15 +541,13 @@ class InsightOut(BaseModel):
     for_date: date | None
     blob: str
     created_at: datetime
-    # 2026-09-28 deep audit (models INFO): additive state_seq — the export
-    # bundle is the only insight read that omitted it, so a client
-    # re-importing its own document could not run the echo-vs-embedded
-    # equality check the live API contract promises. 0 for legacy bundles.
+    # Include the generation so the importing client can verify it against the encrypted
+    # payload.
     state_seq: int = 0
 
 
 class AudioExportRow(BaseModel):
-    """One kept recording in the account export (additive, 2026-09-29)."""
+    """An encrypted recording and its metadata in an account export."""
 
     id: str
     client_entry_id: str
@@ -697,42 +610,17 @@ class ExportBundle(BaseModel):
     access_log: list[AccessLogExportRow] = []
     entries: list[EntryOut]
     insights: list[InsightOut]
-    # Kept voice recordings (2026-09-29 deep audit, additive): the export
-    # used to omit every kept AudioAttachment, so "export my data" before
-    # deletion silently destroyed the patient's recordings (portability
-    # gap, GDPR Art. 20). Each row is the attachment's metadata plus the
-    # base64 ciphertext object exactly as stored (still client-encrypted;
-    # decrypts with the data key under the audio AAD binding).
     audio: list[AudioExportRow] = []
-    # Wellbeing measures (2026-09-20 audit fix H-3): the export bundle used
-    # to omit every Measure row, so the README's export-then-delete flow
-    # silently destroyed the patient's entire PHQ-9 history. Additive — old
-    # bundles decrypt unchanged; rows are the same MeasureOut shape the
-    # /measures endpoints serve, ciphertext bound to AAD
-    # ("measure", user_id, client_measure_id) exactly as the client
-    # encrypted it.
     measures: list[MeasureOut] = []
-    # v2 key scheme (2026-09-26, additive): the wrapped data-key envelope and
-    # the account's kdf_params travel with the user's own document — for a
-    # v2 account they are as essential as the salt (without them the random
-    # data key is unrecoverable and the export is undecryptable after
-    # account deletion). Null/absent for v1 accounts and old bundles: the
-    # password-derived flow needs only the salt.
+    # Restoring a v2 account requires its client KDF parameters and wrapped data key.
     key_scheme: str = "v1"
     wrapped_data_key: str | None = None
     kdf_params: dict[str, int | str] | None = None
 
 
 def entry_out(row: Entry, audio: "AudioAttachmentMeta | None" = None) -> EntryOut:
-    """Entry row -> wire shape; the one construction shared by the entries
-    router and the account export.
-
-    ``content_version`` coalesces to 1: the column default applies at flush
-    time, so an unflushed ORM instance (test doubles, in-memory constructs)
-    still renders — and no stored row can legitimately be below 1.
-    ``audio`` (VOICE_PLAN 2026-09-29) is the caller's joined unexpired-
-    attachment metadata, if any — kept a parameter so callers that do not
-    join (account export) simply omit it.
+    """Render an entry with a content version of at least one and any unexpired
+    recording metadata supplied by the caller.
     """
     return EntryOut(
         id=row.id,
@@ -745,25 +633,10 @@ def entry_out(row: Entry, audio: "AudioAttachmentMeta | None" = None) -> EntryOu
     )
 
 
-# ---------------------------------------------------------------------------
-# Therapist sharing (2026-09-16) — see app/security/sharing.py for the wrap
-# construction and app/api/{consents,therapist}.py for the flows.
-# ---------------------------------------------------------------------------
-
-# b64(91-byte SPKI P-256) = 124 chars; the AES-GCM wrap of a 32-byte data
-# key is 60 raw bytes -> 80 b64 chars. Caps sit just above the exact sizes.
 MAX_SPKI_B64 = 128
 MAX_WRAP_B64 = 512
-# AES-GCM(PKCS8 DER P-256 private key ~=138 bytes) ~= 170 raw -> 232 b64.
 MAX_THERAPIST_KEY_BLOB_B64 = 1024
-# Display names render on consent screens, where a spoofed identity is a
-# consent decision, not cosmetics. The old pattern only excluded \n and \t;
-# every OTHER control character and — worse — the bidi/format controls
-# (RLM/LRM, directional embeddings and isolates, zero-width spaces) were
-# admitted, letting a crafted name visually re-order or invisibly pad
-# itself (2026-09-20 audit fix L-28). It is a single-line field: \n and \t
-# stay excluded (now via the \x00-\x1f control range), and the whole Cc,
-# invisible-Cf, Zl/Zp zoo is refused alongside them.
+# Reject controls and bidirectional formatting that can disguise a name on consent screens.
 DISPLAY_NAME_FORBIDDEN = (
     "\x00-\x1f"  # Cc controls — includes \n and \t (single-line field)
     "\x7f-\x9f"  # Cc controls (DEL + C1 range)
@@ -784,7 +657,6 @@ class TherapistRegisterRequest(StrictRequestModel):
     verifier: str = Field(min_length=1, max_length=MAX_VERIFIER_B64)
     age_attestation: Literal["minimum_age_confirmed_v1"]
     display_name: str = Field(pattern=DISPLAY_NAME_PATTERN)
-    # b64 SPKI DER P-256 — validated server-side by security.sharing.
     wrap_pub_key: str = Field(min_length=1, max_length=MAX_SPKI_B64)
     # b64 AES-GCM(PKCS8 DER private key) under the therapist's
     # password-derived KEK; opaque to the server, size-capped only.
@@ -797,8 +669,6 @@ class TherapistMeResponse(BaseModel):
     display_name: str
     wrap_pub_key: str
     wrap_key_blob: str
-    # Additive (2026-09-22): lets the security panel show the honest TOTP
-    # state without a probing round-trip. Existing clients ignore it.
     totp_enabled: bool = False
     notes_keyring_blob: str | None = None
     custody_version: int = 0
@@ -822,10 +692,7 @@ class TherapistPasswordRequest(TherapistCustodyRequest):
 
 
 class WrapKeyRotateRequest(StrictRequestModel):
-    """A fresh therapist wrap keypair (2026-09-21 audit C-2): the new
-    public half patients re-wrap their data keys to, and the private half
-    as a blob under the (current or new) password-derived KEK — same
-    shape and validation as registration."""
+    """The therapist's replacement public sharing key and encrypted private wrap."""
 
     wrap_pub_key: str = Field(min_length=1, max_length=MAX_SPKI_B64)
     wrap_key_blob: str = Field(min_length=1, max_length=MAX_THERAPIST_KEY_BLOB_B64)
@@ -833,11 +700,9 @@ class WrapKeyRotateRequest(StrictRequestModel):
 
 
 class PatientAccessLogOut(BaseModel):
-    """One row of WHO-ACCESSED-MY-DATA (2026-09-21 audit B-4): the
-    patient's consent-scoped view of their own audit trail. `actor` is
-    "self" for the patient's own lifecycle actions (grant, revoke,
-    rewrap) and "therapist" for portal reads; `actor_name` is the
-    therapist's display name (the patient chose to share with them)."""
+    """One patient access-log row. The actor identifies a patient action or a therapist
+    action and includes the available actor display name.
+    """
 
     at: datetime
     action: str
@@ -872,14 +737,8 @@ class PairingLookupResponse(BaseModel):
     therapist_id: str
     display_name: str
     wrap_pub_key: str
-    # SAS out-of-band verification (2026-09-26 remediation): the 6-digit
-    # string ("123 456") derived from HMAC(pairing_code, wrap-key DER +
-    # patient user id) and the wrap key's SHA-256 fingerprint (first 16
-    # hex). The therapist's portal derives and displays the SAME pair for
-    # the same live pairing session (GET /therapist/pairing/sas); the two
-    # humans compare them out of band before the patient confirms the
-    # grant — a malicious server substituting its own wrap key changes
-    # both values. Additive fields: older clients ignore them.
+    # Clients compare the six-digit verification string and wrap-key fingerprint before
+    # confirming a grant.
     sas: str = ""
     wrap_key_fingerprint: str = ""
 
@@ -918,15 +777,9 @@ class ConsentOut(BaseModel):
     status: str
     granted_at: datetime
     revoked_at: datetime | None = None
-    # Additive (2026-09-20, rotation flow): the therapist's public wrap key,
-    # so a client that rotated its data key can re-wrap it to the same
-    # therapist (PUT /consents/{id}/rewrap) without a new pairing round-trip.
-    # Absent on legacy rows is impossible (registration requires the key);
-    # the None default keeps the field additive for older serialized copies.
+    # A patient can use the therapist public key to rewrap a rotated data key without
+    # pairing again.
     therapist_wrap_pub_key: str | None = None
-    # Additive (2026-09-29, VOICE_PLAN): whether the patient lets this
-    # therapist fetch kept voice recordings (default false; toggled via
-    # PUT /consents/{id}/share-voice).
     share_voice: bool = False
 
 
@@ -945,11 +798,7 @@ class ConsentRewrapRequest(StrictRequestModel):
 
 
 class ShareVoiceRequest(StrictRequestModel):
-    """Toggle the per-therapist voice-sharing grant (VOICE_PLAN 2026-09-29).
-
-    Password re-auth rides the X-Account-Verifier header (the revoke
-    convention): a stolen bearer must not be able to widen a share to the
-    patient's actual voice."""
+    """The requested voice-sharing permission for a single active therapist grant."""
 
     enabled: bool
 
@@ -967,17 +816,12 @@ class PatientOut(BaseModel):
     # Absent while revoked — there is nothing left to unwrap.
     ephemeral_pub: str | None = None
     wrapped_key: str | None = None
-    # Caseload summary (2026-09-19): the ECIES-wrapped per-consent summary
-    # written at the patient's last post-grant recompute. Absent while
-    # revoked and until that first recompute — the portal renders "—".
+    # The first eligible recompute after a grant creates the summary encrypted for the
+    # therapist.
     summary_blob: str | None = None
     summary_eph_pub: str | None = None
     summary_updated_at: datetime | None = None
-    # Voice-sharing grant (VOICE_PLAN P5, remediation 2026-09-29): present
-    # (true/false) on ACTIVE consents so the portal roster can show which
-    # patients let this therapist hear recordings; None while revoked
-    # (a revoked grant shares nothing, and the older backend contract
-    # predating the field also yields None — consumers fail closed).
+    # Revoked grants omit the voice permission. Active grants report its current value.
     share_voice: bool | None = None
 
 
@@ -1000,21 +844,16 @@ class MeasureOut(BaseModel):
 
 
 class MeasureDeleteResponse(BaseModel):
-    """Outcome of the verifier-gated measure correction delete (2026-09-26
-    audit item 21). The post-delete collection marker is echoed in the body
-    AND the X-Measures-Revision header, so a paged-sync client can resume
-    without an extra GET — exactly how the entry delete exposes its
-    marker."""
+    """The measures revision after deletion, also returned in X-Measures-Revision for
+    paged sync.
+    """
 
     measures_revision: int
 
 
 class NoteCreateRequest(StrictRequestModel):
     client_note_id: str = Field(pattern=CLIENT_ID_PATTERN)
-    # min_length=1 (2026-09-20 audit fix L-29): an EMPTY string is not a
-    # pid, and silently coercing it to the NULL "general note" semantics
-    # let a client bug attach (or detach) a note from a pattern without
-    # any error. Explicit null remains the only way to say "no pattern".
+    # A null pattern ID means a general note. An empty string cannot name a pattern.
     pattern_pid: str | None = Field(default=None, min_length=1, max_length=200)
     blob: str = Field(min_length=1, max_length=MAX_BLOB_B64)
 
@@ -1022,7 +861,7 @@ class NoteCreateRequest(StrictRequestModel):
 
 
 class NoteRekeyRevisionItem(StrictRequestModel):
-    """One revision row to swap during a note rekey (2026-10-01 audit C3)."""
+    """Replacement ciphertext for one historical note revision."""
 
     revision_id: str = Field(min_length=1, max_length=32)
     blob: str = Field(min_length=1, max_length=MAX_BLOB_B64)
@@ -1038,14 +877,9 @@ class NoteRekeyItem(StrictRequestModel):
 
 
 class NoteRekeyRequest(StrictRequestModel):
-    """PUT /therapist/notes/rekey payload (2026-10-01 audit C3).
-
-    The portal's notes used to be sealed directly under the password-
-    derived key, so a password change permanently orphaned every note and
-    revision. New notes seal under a password-INDEPENDENT identity key;
-    this batch endpoint performs the one-time migration of legacy blobs
-    while both keys are available, WITHOUT creating revisions (a rekey
-    preserves content, it is not an edit) or advancing versions.
+    """Batch of legacy notes and revisions resealed under the therapist's independent
+    identity key. The operation preserves source bytes and advances note and
+    collection versions without creating edit revisions.
     """
 
     expected_wrap_pub_key: str | None = Field(default=None, min_length=1, max_length=MAX_SPKI_B64)
@@ -1055,14 +889,9 @@ class NoteRekeyRequest(StrictRequestModel):
 
 
 class NoteUpdateRequest(StrictRequestModel):
-    """PATCH /therapist/notes/{id} payload (2026-09-26 audit item 15).
-
-    Clinical notes now carry optimistic concurrency: the client MUST name
-    the note version its edit was based on. ``base_version`` absent is a
-    400 ``version_required`` (fail-closed — these are clinical notes, and
-    last-write-wins would silently destroy a clinician's edit); a mismatch
-    is a 409 ``version_conflict`` (refetch and re-apply). The same
-    code convention as the entries' version-bound replacement.
+    """Replace a note based on the version displayed to the clinician. An absent
+    base_version returns 400 version_required. A stale version returns 409
+    version_conflict.
     """
 
     blob: str = Field(min_length=1, max_length=MAX_BLOB_B64)
@@ -1078,27 +907,15 @@ class NoteOut(BaseModel):
     blob: str
     created_at: datetime
     updated_at: datetime
-    # Additive (2026-09-26 audit item 15): the note's optimistic-concurrency
-    # version — 1 on create, +1 on every changing PATCH. Clients echo it
-    # back as NoteUpdateRequest.base_version; older serialized copies
-    # without the field still decode (additive response-field rule).
+    # Send this version as base_version when editing the note.
     version: int = 1
 
 
 class LocalRecomputeRequest(StrictRequestModel):
-    """Phase 3 (2026-09-21): the on-device analysis upload. A client that
-    ran the deterministic brain LOCALLY ships the two client-encrypted
-    blobs (brain state + patterns payload, same AAD contracts the app
-    already uses to decrypt what GET /insights serves) plus the analysis
-    date-scope it claims. The server never sees the data key — no
-    processing session exists on this path.
-
-    2026-09-26 audit (LOW, batch item g): schema hardening for symmetry
-    with EntryCreate/MeasureCreate — the blob fields carry the same
-    max_length envelope (the route-level size checks in insights.py
-    remain the authority; this bounds the parsed request earlier) and
-    analysis_dates entries carry the ISO-date pattern so a malformed date
-    is a 422 at validation instead of reaching the route loop."""
+    """Encrypted brain state and patterns produced on-device, together with the claimed
+    analysis dates and base state sequence. The server uses stored entry dates for
+    unlock eligibility.
+    """
 
     base_state_seq: int  # the seq of the brain state the client built on
     state_blob: str = Field(min_length=1, max_length=MAX_STATE_BLOB_B64)
@@ -1106,18 +923,14 @@ class LocalRecomputeRequest(StrictRequestModel):
     analysis_dates: list[Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]] = Field(
         min_length=1, max_length=366
     )
-    # 2026-09-26 audit item 13: the client-declared count of patterns in the
-    # opaque payload, so the response can report patterns_stored honestly.
-    # The server CANNOT count them itself (the blob is client-encrypted and
-    # this path exists precisely so the data key never crosses the wire), so
-    # the truthful server-only alternative is 0; absent keeps that old value.
+    # The server cannot count patterns in an opaque client-encrypted payload.
     patterns_count: int | None = Field(default=None, ge=0, le=10_000)
 
 
 class NoteRevisionOut(BaseModel):
-    """One superseded revision of a note (P3, 2026-09-21): the prior
-    blob (same AAD as the live note — client_note_id is stable) and the
-    moment it was superseded."""
+    """A note's superseded ciphertext and replacement time. The stable client note ID
+    supplies the same authenticated data as the live note.
+    """
 
     representation: Literal["original", "migrated"] = "original"
     id: str

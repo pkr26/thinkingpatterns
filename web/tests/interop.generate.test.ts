@@ -1,14 +1,6 @@
 /**
- * Interop-fixture GENERATOR (run with GEN_INTEROP=1; skipped otherwise).
- * Encrypts canonical blobs with the REAL web crypto modules and writes the
- * `web_generated` section of shared/interop_fixtures.json. The mobile
- * suite generates the symmetric `mobile_generated` section the same way;
- * BOTH suites' pin tests then decrypt BOTH sections with their own real
- * modules — cross-platform byte interop in both directions (WEB_PLAN
- * P5.6, D-2).
- *
- *   cd web && GEN_INTEROP=1 npx vitest run tests/interop.generate.test.ts
- *   cd mobile && GEN_INTEROP=1 npx vitest run tests/interop.generate.test.ts
+ * Set GEN_INTEROP=1 to regenerate the web_generated section of shared/interop_fixtures.json with
+ * the web crypto implementation.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

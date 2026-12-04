@@ -49,9 +49,8 @@ export function makeApiMock() {
   cacheSalt: vi.fn(async () => {}),
   getCachedSalt: vi.fn(async () => null),
   clearCachedSalt: vi.fn(async () => {}),
-    // v2 key envelope (2026-09-26): default v1 — a scheme this app's v1
-    // paths treat exactly as before. Tests for the v2 unlock/register/
-    // rotation/upgrade flows override keyEnvelope with a wrapped blob.
+    // V2 key envelope: default v1 — a scheme this app's v1 paths treat exactly as before. Tests for
+    // the v2 unlock/register/ rotation/upgrade flows override keyEnvelope with a wrapped blob.
     keyEnvelope: vi.fn(async () => ({ key_scheme: "v1", salt: SALT_B64, kdf_params: null, wrapped_data_key: null })),
     cacheKeyEnvelope: vi.fn(async () => {}),
     getCachedKeyEnvelope: vi.fn(async () => null),
@@ -69,25 +68,24 @@ export function makeApiMock() {
     // Keep older screen tests that seed listEntries meaningful while the
     // production client consumes bounded pages.
     listEntriesPage: vi.fn(async () => ({ entries: await listEntries(), nextOffset: null, revision: null })),
-    // 2026-09-30 wave 1 (history date-jump): default empty month window —
-    // month-navigation tests override it with encrypted old rows.
+    // Default empty month window — month-navigation tests override it with encrypted old rows.
     listEntriesWindow: vi.fn(async () => []),
     listEntries,
     deleteEntry: vi.fn(async () => ({})),
-    // Single-entry fetch (audit fix M-5, 2026-09-20): default 404 shape —
-    // tests exercising the queue's 409-verification override it.
+    // Single-entry fetch: default 404 shape — tests exercising the queue's 409-verification
+    // override it.
     getEntry: vi.fn(async () => {
       throw new ApiError(404, "entry not found", "not_found");
     }),
-    // Origin pin (M-3): no warning by default; tests flip it to true.
+    // Origin pin: no warning by default; tests flip it to true.
     originPinChanged: vi.fn(async () => false),
     pinnedOrigin: vi.fn(async () => null),
     confirmCurrentOrigin: vi.fn(async () => {}),
-    // Rotation flow (H-1, 2026-09-20)
+    // Rotation flow
     rekeyStoredData: vi.fn(async (_old: string, _next: string, _verifier: string, body: { operation_id: string }) => ({ entries: 0, insights: 0, measures: 0, credential_rotated: true, operation_id: body.operation_id })),
     rotateCredential: vi.fn(async () => ({})),
     rewrapConsent: vi.fn(async () => ({})),
-    // MBC measures (2026-09-19)
+    // MBC measures
     createMeasure: vi.fn(async () => ({})),
     listMeasures: vi.fn(async () => []),
     insights: vi.fn(async () => ({ phase: "baseline", active_days: 0, days_remaining: 30 })),
@@ -98,8 +96,8 @@ export function makeApiMock() {
     deleteAccount: vi.fn(async () => ({})),
     getLlmConsent: vi.fn(async () => ({ enabled: false, active_for_current_policy: false })),
     setLlmConsent: vi.fn(async () => ({ enabled: true, active_for_current_policy: true })),
-    // Voice journaling (VOICE_PLAN 2026-09-29): the endpoint surface the
-    // Entry/Settings/Share/History screens drive; defaults are neutral.
+    // Voice journaling: the endpoint surface the Entry/Settings/Share/History screens drive;
+    // defaults are neutral.
     transcribeAudio: vi.fn(async () => ({
       language: "en",
       language_raw: "en-US",
@@ -113,7 +111,7 @@ export function makeApiMock() {
     getVoiceConsent: vi.fn(async () => ({ enabled: false, active_for_current_policy: false })),
     setVoiceConsent: vi.fn(async () => ({ enabled: true, active_for_current_policy: true })),
     setShareVoice: vi.fn(async () => ({ id: "a".repeat(32), share_voice: true })),
-    // Therapist sharing (2026-09-16)
+    // Therapist sharing
     pairingLookup: vi.fn(async () => ({
       therapist_id: "therapist-1",
       display_name: "Dr. Mock",

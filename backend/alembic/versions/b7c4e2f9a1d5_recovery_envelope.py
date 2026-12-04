@@ -1,15 +1,9 @@
-"""Key-recovery envelope (wave 3, 2026-09-30)
+"""Store an optional recovery verifier and client-sealed copy of the data key. Existing
+accounts have no recovery kit until enrollment.
 
 Revision ID: b7c4e2f9a1d5
 Revises: e8a4c2f7b1d6
 Create Date: 2026-09-30
-
-The zero-knowledge design means a forgotten password destroys the journal.
-The optional recovery envelope adds a second, user-held credential: a
-random 32-byte recovery key (shown once as a downloadable kit) whose
-scrypt verifier the server stores, plus a client-sealed copy of the data
-key that only the recovery key opens. All three columns are nullable —
-the feature is strictly opt-in per account.
 """
 
 from collections.abc import Sequence

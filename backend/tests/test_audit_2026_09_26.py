@@ -1,25 +1,4 @@
-"""Regression tests for the 2026-09-26 full-codebase audit remediations.
-
-Each test maps to a finding in docs/archive/audits/AUDIT_FULL_CODEBASE_2026-09-26.md and is
-annotated with its finding id, mirroring the repo's convention of pinning
-every fix to the audit that demanded it:
-
-  * H-6  — note revision rows/bytes in the chart quota + per-note cap
-           with oldest eviction,
-  * H-7  — the therapist patient-list cap counts ACTIVE consents only,
-  * M-B1 — verifier re-auth runs against the fresh row and every
-           verifier-gated route fences on the token epoch (M-2 pattern),
-  * M-B2 — caseload summaries are disclosure-gated on write AND serve,
-  * M-B3 — post-threshold questions render in the detected language,
-  * M-B4 — ES lexicon fold-invariance (dead keys / divergent twins),
-  * L-1  — deterministic temporal time-of-day tie-break,
-  * L-2  — exotic homoglyphs (ʂ/ᵴ) fold to "s",
-  * L-3  — ES corpora score against the ES-winning sentiment merge with
-           language-scoped negators,
-  * LOW  — the small-batch hardening items (CORS expose list, create_note
-           pre-lock commit, local_recompute epoch fence, /meta rate
-           bucket, max_body_bytes ceiling, LocalRecomputeRequest schema).
-"""
+"""Regression tests for clinical quotas, authorization, analysis and API limits."""
 
 from __future__ import annotations
 
@@ -34,10 +13,6 @@ from sqlalchemy import select, update
 
 from app.deps import ApiError
 from tests.helpers import ClientEmulator, TherapistEmulator
-
-# =========================================================================
-# H-6 — note revision storage is quota'd and capped
-# =========================================================================
 
 
 async def _note_fixture(client, label: str):
@@ -65,9 +40,7 @@ async def _note_fixture(client, label: str):
 
 
 async def test_h6_revision_cap_evicts_oldest_beyond_the_cap(client, monkeypatch):
-    """H-6 (2026-09-26): edits past MAX_NOTE_REVISIONS_PER_NOTE evict the
-    OLDEST revisions deterministically — the edit history is a bounded
-    ring, not an unbounded byte faucet."""
+    """Evict the oldest superseded ciphertexts when a note reaches its revision limit."""
     from app.api import therapist as therapist_api
     from app.models import TherapistNoteRevision
 
@@ -95,8 +68,7 @@ async def test_h6_revision_cap_evicts_oldest_beyond_the_cap(client, monkeypatch)
     rows = revisions.json()
     assert len(rows) == 3, "the per-note revision cap must bound stored history"
 
-    # The survivors are the three NEWEST superseded blobs (v2, v3, v4 —
-    # v0's and v1's revisions were evicted oldest-first), newest first.
+    # Keep the three newest superseded ciphertexts.
     from app.security import crypto as note_crypto
 
     aad = note_crypto.build_aad("note", therapist.user_id or "", patient.user_id or "", "h6-note")
@@ -134,9 +106,7 @@ async def test_h6_revision_cap_evicts_oldest_beyond_the_cap(client, monkeypatch)
 
 
 async def test_h6_revisions_consume_the_chart_byte_budget(client, monkeypatch):
-    """H-6: the byte quota counts revision bytes — once the stored HISTORY
-    reaches the budget, further edits refuse (the live notes still fit;
-    the preserved superseded blobs do not)."""
+    """Reject an edit when retained revisions have consumed the chart's byte budget."""
     from app.api import therapist as therapist_api
 
     therapist, patient, note = await _note_fixture(client, "bytes")
@@ -169,17 +139,7 @@ async def test_h6_revisions_consume_the_chart_byte_budget(client, monkeypatch):
 
 
 async def test_h6_note_bytes_count_once_per_chart_not_once_per_revision(client, monkeypatch):
-    """2026-09-26 audit follow-up (quota fan-out): the chart byte budget
-    sums the LIVE note blob once, no matter how many revisions sit beside
-    it. The first H-6 cut summed note bytes across the revision outer
-    join, so a note with N revisions was charged ~2N blobs while the real
-    footprint is N+1 — edited charts hit the byte cap at roughly half the
-    budget and a revision-capped note could never be edited again.
-
-    Budget here fits live + exactly 3 preserved revisions (blob×4). Under
-    the fan-out math edit v3 already refuses (2×3 blobs > 4); under the
-    corrected math v1-v3 fit and only v4 — whose history genuinely
-    overflows — refuses."""
+    """Count each live note once when computing a chart's storage use."""
     from app.api import therapist as therapist_api
 
     therapist, patient, note = await _note_fixture(client, "fanout")
@@ -207,11 +167,6 @@ async def test_h6_note_bytes_count_once_per_chart_not_once_per_revision(client, 
     )
     assert overflow.status_code == 413, overflow.text
     assert overflow.json()["code"] == "blob_quota_exceeded"
-
-
-# =========================================================================
-# H-7 — the patient-list cap counts ACTIVE consents only
-# =========================================================================
 
 
 async def _seed_consent(app, therapist_id: str, label: str, status: str) -> None:
@@ -242,10 +197,7 @@ async def _seed_consent(app, therapist_id: str, label: str, status: str) -> None
 
 
 async def test_h7_list_cap_counts_active_consents_only(client, app):
-    """H-7 (2026-09-26): revoked consents never expire a clinician's
-    caseload list — the therapist-side twin of the patient list's F-9
-    rule. 100 ACTIVE + 4 revoked rows must still list; a 101st ACTIVE
-    row is still the loud 413."""
+    """Only active consents count toward a clinician's caseload limit."""
     therapist = TherapistEmulator("h7-therapist", "deep-password")
     await therapist.register(client)
 
@@ -267,31 +219,10 @@ async def test_h7_list_cap_counts_active_consents_only(client, app):
     assert oversized.json()["code"] == "payload_too_large"
 
 
-# =========================================================================
-# M-B1 — verifier re-auth against the fresh row + epoch fences
-# =========================================================================
-
-
 async def _stale_auth_user(app, session, user_id: str):
-    """The M-B1 race: load the auth-time ORM snapshot, then commit a
-    concurrent logout (epoch bump) AFTER it — the request continues with
-    a bearer whose epoch is now retired.
-
-    2026-09-26 audit follow-up N-3: the snapshot MUST be attached to the
-    route's own session. Production loads the request user through the
-    FastAPI get_session dependency, so the identity map holds it and
-    _require_verifier's ``populate_existing`` re-read REFRESHES it in
-    place. The first cut of these tests loaded the snapshot in a closed
-    (detached) session, where the refresh is a no-op — green tests that
-    could not see the capture-after-proof ordering bug (N-2) they existed
-    to pin. Attached, an epoch fence that reads ``user.token_epoch`` after
-    the proof would adopt the post-bump epoch and these tests fail loudly.
-
-    The bump UPDATE runs on a SEPARATE session with
-    synchronize_session=False: SQLAlchemy's default "evaluate" strategy
-    would apply ``token_epoch + 1`` to the loaded snapshot in memory,
-    silently re-arming the stale object with the NEW epoch
-    (expire_on_commit never gets a chance to matter)."""
+    """Keep the authentication snapshot attached to its original session while another session
+    advances the user epoch.
+    """
     from app.models import User
 
     stale = await session.get(User, user_id)
@@ -314,8 +245,9 @@ def _request(app) -> SimpleNamespace:
 
 
 async def test_mb1_stale_epoch_cannot_grant_consent(client, app):
-    """M-B1: a pre-rotation bearer+verifier pair queued behind the grant
-    fences cannot widen disclosure."""
+    """Prevent a grant from widening disclosure when credential rotation occurs while the
+    request waits.
+    """
     from app.api import consents as consents_api
     from app.schemas import ConsentGrantRequest
     from tests.helpers import patient_wrap_for
@@ -565,10 +497,7 @@ async def test_mb1_stale_epoch_cannot_change_totp(client, app, monkeypatch):
 
 
 async def test_mb1_rotated_verifier_fails_the_fresh_row_comparison(client, app):
-    """M-B1's other half: after a full credential rotation the OLD
-    verifier must fail inside _require_verifier itself — the comparison
-    runs against the re-read row, not the auth-time snapshot whose
-    scrypt_salt still holds the pre-rotation bytes."""
+    """After rotation, compare the verifier with the current user row inside the fence."""
     from app.api import account as account_api
     from app.models import User
     from app.schemas import LlmConsentRequest
@@ -634,11 +563,6 @@ async def test_mb1_local_recompute_fences_on_epoch(client, app):
     assert raised.value.status_code == 401
 
 
-# =========================================================================
-# M-B2 — caseload summaries are disclosure-gated (write AND serve)
-# =========================================================================
-
-
 async def _mature_shared_pair(client, label: str):
     """A therapist/patient pair whose patient is INSIGHT-phase."""
     from tests.helpers import daterange
@@ -674,9 +598,7 @@ async def _grant_direct(app, patient_id: str, therapist_id: str, disclosure: str
 
 
 async def test_mb2_v1_disclosure_gets_no_summary_written_or_served(client, app):
-    """M-B2: a v1-disclosure consent is skipped at the summary WRITE and
-    treated as no-summary at the SERVE path — the same gate the measures
-    read has enforced since H-14."""
+    """Older disclosure versions cannot authorize writing or serving a caseload summary."""
     from app.models import Consent
 
     therapist, patient = await _mature_shared_pair(client, "v1")
@@ -747,10 +669,6 @@ async def test_mb2_stale_v1_summary_is_not_served_after_the_gate(client, app):
     row = listed.json()[0]
     assert row["summary_blob"] is None
 
-
-# =========================================================================
-# M-B3 — post-threshold questions in the detected language
-# =========================================================================
 
 WORK_ES = "me siento ansioso por el trabajo y la reunion con el jefe"
 CALM_ES = "me siento tranquilo y agradecido, paseo y leo con calma"
@@ -852,11 +770,6 @@ async def test_mb3_es_corpus_stores_a_spanish_daily_question(client):
     assert "What " not in text
 
 
-# =========================================================================
-# M-B4 — ES lexicon fold-invariance
-# =========================================================================
-
-
 def _fold_key(key: str) -> str:
     """The engine's per-token fold (brain._fold_sentiment_text), applied
     to a lexicon key: NFKC compose, then reduce Latin base + combining
@@ -879,10 +792,7 @@ def _fold_key(key: str) -> str:
 
 
 def test_mb4_every_es_lexicon_key_is_fold_invariant():
-    """M-B4: tokenization folds diacritics BEFORE every lookup, so each
-    ES lexicon key must fold to itself or to another key carrying the
-    SAME value — otherwise the accented spelling is dead weight (never
-    matched) or, worse, documents a valence scoring can contradict."""
+    """Folding a Spanish lexicon key must preserve its score."""
     from app.services import sentiment_lexicon_es as es
 
     sets: dict[str, object] = {
@@ -912,13 +822,7 @@ def test_mb4_every_es_lexicon_key_is_fold_invariant():
 
 
 def test_mb4_merged_lexicons_carry_no_divergent_fold_twins():
-    """2026-09-26 audit follow-up N-11: the MERGED runtime maps must obey
-    the same fold-invariance the ES tables do. The merged EN-winning map
-    used to carry 'tensión'=-2.2 beside its folded twin 'tension'=-1.3 —
-    the accented spelling is unreachable post-fold (dead weight), but a
-    divergent value documents a valence the engine can never produce.
-    _fold_canonicalize_lexicon aligns unreachable accented entries to
-    the value their twin actually scores; this pins the class."""
+    """Folding a token must select the same valence in both merged lexicons."""
     from app.services import brain
 
     for name, mapping in (
@@ -955,16 +859,8 @@ def test_mb4_the_cited_dead_keys_and_twins_are_gone():
     assert es.VADER_BASE_ES["pérdida"] == es.VADER_BASE_ES["perdida"] == -2.0
 
 
-# =========================================================================
-# L-1 — deterministic temporal time-of-day tie-break
-# =========================================================================
-
-
 def test_l1_tod_tie_breaks_lexicographically():
-    """L-1: a tied dominant bucket resolves to the lexicographically
-    first candidate on every platform (set iteration order for strings is
-    hash-randomization dependent — the pre-fix code was
-    process-order-dependent)."""
+    """Break a tie between leading time-of-day buckets lexicographically on every platform."""
     from app.services import brain
 
     tie = brain._dominant_tod(["morning", "evening", "morning", "evening", "night"])
@@ -996,10 +892,7 @@ def test_l1_tied_tod_corpus_stays_deterministic_and_unnarrowed():
 
     today = t0 + timedelta(weeks=8)
     first = brain.update(brain.load_state(None), corpus, today)
-    # Two fresh evidence days (2026-09-26 item 5: a single new clustered
-    # mention is not replication) that preserve the EXACT tie: one more
-    # evening, one more morning — 5:5 keeps the 70% dominance bar out of
-    # reach on every seed.
+    # Supply two distinct evidence days for replication.
     grown = corpus + [
         JournalEntry("another busy work day", today + timedelta(days=1), tod="evening"),
         JournalEntry("another busy work day", today + timedelta(days=2), tod="morning"),
@@ -1012,15 +905,8 @@ def test_l1_tied_tod_corpus_stays_deterministic_and_unnarrowed():
     assert "time_of_day" not in cards[0].detail
 
 
-# =========================================================================
-# L-2 — exotic homoglyphs fold to ASCII
-# =========================================================================
-
-
 def test_l2_exotic_s_homoglyphs_fire_the_dialog_tier():
-    """L-2: U+0282 (ʂ) and U+1D74 (ᵴ) have no NFKC decomposition, so the
-    homoglyph map — not the normalize step — must fold them: "ʂuicide"
-    and "ᵴuicide" now read as plain "suicide"."""
+    """Exercise homoglyph mappings for characters that NFKC leaves unchanged."""
     from app.services import crisis
 
     assert crisis.matches_dialog("ʂuicide")
@@ -1056,15 +942,8 @@ def test_l2_every_homoglyph_entry_has_no_nfkc_decomposition():
         )
 
 
-# =========================================================================
-# L-3 — ES corpora score against the ES-winning merge, EN negators scoped
-# =========================================================================
-
-
 def test_l3_es_scoring_uses_the_es_winning_merge():
-    """L-3: the 13 shared words score their SPANISH weights under
-    language="es" ("perfecto" 2.8, not the muted English 1.3), while the
-    default (vector/TS callers) keeps the pinned EN-winning merge."""
+    """Select the Spanish valences for words present in both languages' lexicons."""
     from app.services import brain
 
     tokens = ["perfecto"]
@@ -1079,12 +958,7 @@ def test_l3_es_scoring_uses_the_es_winning_merge():
 
 
 def test_l3_sin_ni_negation_is_es_scoped():
-    """L-3: "ni" is a Spanish negator AND a bare English letter pair —
-    under "en" it must not negate ("ni feliz" stays positive); under "es"
-    it flips with VADER damping; the default keeps the historical union.
-    ("sin" carries its own graded valence in the merged lexicon, so "ni"
-    is the clean probe; "sin" is additionally pinned OUT of the English
-    negator set.)"""
+    """The Spanish negator "ni" must not negate a phrase scored as English."""
     from app.services import brain
 
     en = brain.sentiment_score(["ni", "feliz"], "en")
@@ -1104,19 +978,12 @@ def test_l3_es_merge_contains_every_es_key_with_es_priority():
 
     for word, valence in brain.VADER_BASE_ES.items():
         assert brain.SENTIMENT_LEXICON_ES[word] == valence
-    # The pinned artifact dict is untouched by L-3 (EN-winning merge).
+    # Check the English-winning merge used in the shared lexicon.
     assert brain.SENTIMENT_LEXICON["perfecto"] == brain.SENTIMENT_LEXICON_EN["perfecto"]
 
 
-# =========================================================================
-# LOW batch — small hardening items
-# =========================================================================
-
-
 def test_low_cors_exposes_the_measures_marker_and_access_log_cursor(app):
-    """LOW item a: browser clients can read X-Measures-Revision and
-    X-Next-Cursor — both were missing from the CORS expose list while
-    the headers were already being set by their routes."""
+    """Expose the measure revision and access-log cursor to browser clients."""
     cors = None
     for middleware in app.user_middleware:
         if middleware.cls.__name__ == "CORSMiddleware":
@@ -1131,8 +998,7 @@ def test_low_cors_exposes_the_measures_marker_and_access_log_cursor(app):
 
 
 async def test_low_meta_joins_the_ops_rate_bucket(client, app):
-    """LOW item d: /meta is throttled by the shared ops bucket — the
-    free unauthenticated flood surface is gone."""
+    """Charge metadata reads to the shared operations bucket."""
     app.state.settings.ops_rate_limit = 3
     app.state.settings.ops_rate_window = 60
     statuses = [(await client.get("/api/meta")).status_code for _ in range(5)]
@@ -1141,8 +1007,7 @@ async def test_low_meta_joins_the_ops_rate_bucket(client, app):
 
 
 def test_low_max_body_bytes_has_an_explicit_ceiling():
-    """LOW item f: the A-8-style fail-fast bound — a unit mistake above
-    the 64 MiB ceiling refuses to boot."""
+    """Reject body-limit settings above the 64 MiB ceiling at startup."""
     from app.config import MAX_BODY_BYTES, Settings
 
     assert Settings(environment="development").max_body_bytes <= MAX_BODY_BYTES
@@ -1151,13 +1016,7 @@ def test_low_max_body_bytes_has_an_explicit_ceiling():
 
 
 def test_low_local_recompute_request_schema_hardening():
-    """LOW item g: blob envelopes and the ISO-date pattern are enforced
-    at the schema, mirroring EntryCreate/MeasureCreate.
-
-    2026-09-26 audit follow-up (N-8): the state-blob envelope mirrors the
-    CONFIG ceiling (MAX_USER_BLOB_BYTES, b64-encoded) — not the
-    journal-sized MAX_BLOB_B64, which pre-empted the route's
-    settings.max_user_blob_bytes authority at ~1.07 MiB."""
+    """Validate encrypted envelope shapes and ISO dates at the request boundary."""
     import pydantic
 
     from app.config import MAX_USER_BLOB_BYTES
@@ -1203,10 +1062,7 @@ def test_low_local_recompute_request_schema_hardening():
 async def test_low_create_note_releases_its_read_txn_before_the_chart_lock(
     client, app, monkeypatch
 ):
-    """LOW item b: create_note closes the pre-lock read transaction
-    before queueing on the chart lock (the list_notes/update_note
-    pooling discipline) — verified by observing, at lock-acquisition
-    time, that the request's session holds no open transaction."""
+    """Close the read transaction before waiting on the chart lock."""
     import contextlib
 
     from app.api import therapist as therapist_api

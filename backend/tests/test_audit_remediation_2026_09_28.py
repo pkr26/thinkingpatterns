@@ -1,22 +1,4 @@
-"""2026-09-28 audit remediation pins (docs/archive/audits/AUDIT_SESSIONS_2026-09-28.md).
-
-Behavioral coverage for the fixes from the deep audit of the last two
-sessions:
-
-  * H-1 — rekey resume RE-WALKS every stage: rows written under the old
-           key after an interrupted run are rekeyed (the old stage-skip
-           silently finalized over them), stale journals cannot short-
-           circuit a fresh rotation, and the response counts describe
-           the current run only.
-  * M-1 — PUT /account/password requires the processing-session
-           possession probe on EVERY key scheme (v2→v2 included): a
-           bearer + verifier alone can no longer overwrite the envelope.
-  * L-1 — token-revocation hydration marks the cache overflowed when the
-           durable table exceeds the cap (the point-query fallback must
-           engage at boot, not only after a runtime eviction).
-  * M-5 — audit-journal single-pass heads + retention-aligned
-           compaction.
-"""
+"""Regression tests for resumable rekey, password rotation, and revocation-cache hydration."""
 
 from __future__ import annotations
 
@@ -89,17 +71,10 @@ async def _seed_journal(app, user_id: str, **values) -> None:
         await session.commit()
 
 
-# ---------------------------------------------------------------------------
-# H-1: rekey resume re-walks every stage
-# ---------------------------------------------------------------------------
-
-
 async def test_rekey_resume_rekeys_rows_written_after_the_interrupted_run():
-    """The exact data-loss path from the audit: a journal left at
-    stage="measures" by a crashed run, further OLD-key entries written in
-    the window, then a retry. The old stage-skip never walked those rows
-    and finalized 'successfully' over undecryptable blobs; the retry must
-    rekey every one of them."""
+    """Resume at the measures stage with additional old-key entries written after the
+    interruption. The retry must rekey those entries too.
+    """
     http = await _make_client()
     try:
         emu = ClientEmulator("resume1", "pw-resume-one-1")
@@ -264,11 +239,6 @@ async def test_rekey_resume_counts_already_new_measures_without_mismatch():
         await http.aclose()
 
 
-# ---------------------------------------------------------------------------
-# L-1: hydration truncation engages the point-query fallback
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 async def chain_sessionmaker():
     """A standalone engine (the app fixture's single shared connection
@@ -309,11 +279,6 @@ async def test_hydration_truncation_marks_the_cache_overflowed(chain_sessionmake
         # The truncated (oldest-expiry) revocation still answers revoked via
         # the durable point query, not the incomplete memory mirror.
         assert await store.is_revoked_checked(session, "trunc" + "0" * 29)
-
-
-# ---------------------------------------------------------------------------
-# M-5: journal single-pass heads + retention-aligned compaction
-# ---------------------------------------------------------------------------
 
 
 def test_journal_heads_map_matches_the_per_user_read(tmp_path):

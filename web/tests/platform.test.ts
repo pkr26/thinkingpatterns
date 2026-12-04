@@ -1,5 +1,3 @@
-/** The platform seam: origin + storage + downloads + locks + connectivity
- *  all degrade safely when the DOM is absent or hostile (WEB_PLAN R-7). */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   currentOrigin,
@@ -99,11 +97,9 @@ describe("downloadTextFile seam", () => {
       createObjectURL: () => "blob:opaque",
       revokeObjectURL: (url: string) => revoked.push(url),
     });
-    // 2026-10-01 audit L-5: the revoke moved to a 60 s delay — the
-    // next-macrotask revoke could abort an in-progress multi-MB download.
-    // Fake timers BEFORE the call so the delay is observable without
-    // waiting a real minute; nothing is revoked immediately, the URL is
-    // reclaimed after the window.
+    // The revoke moved to a 60 s delay — the next-macrotask revoke could abort an in-progress
+    // multi-MB download. Fake timers BEFORE the call so the delay is observable without waiting a
+    // real minute; nothing is revoked immediately, the URL is reclaimed after the window.
     vi.useFakeTimers();
     try {
       expect(downloadTextFile("export.json", "{}", "application/json")).toBe(true);
@@ -233,12 +229,13 @@ describe("unsafe localStorage lease fallback is refused", () => {
  });
 });
 
-/** T-1 (pentest 2026-09-29): with neither Web Locks NOR usable storage
- *  (locked-down private modes) the fallback used to run the section
- *  UNLOCKED — two same-tab read-modify-writes over the offline queue could
- *  interleave and last-write-wins dropped a queued entry. The per-name
- *  in-memory mutex closes the same-tab half; cross-tab was never possible
- *  without storage and stays delegated to server-side idempotency. */
+/**
+ * With neither Web Locks NOR usable storage (locked-down private modes) the fallback used to run
+ * the section UNLOCKED — two same-tab read-modify-writes over the offline queue could interleave
+ * and last-write-wins dropped a queued entry. The per-name in-memory mutex closes the same-tab
+ * half; cross-tab was never possible without storage and stays delegated to server-side
+ * idempotency.
+ */
 describe("withLock without any shared exclusion primitive",()=>{
  it("rejects every mutation without running its critical section",async()=>{
    const saved = (globalThis as {window?:unknown}).window;

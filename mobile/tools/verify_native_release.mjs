@@ -1,58 +1,12 @@
 /**
- * Fail-closed release preflight for the native projects and their
- * hardening surface.
- *
- * The JavaScript secure-store layer intentionally has no AsyncStorage key
- * fallback, and the HealthKit State of Mind mirror (src/healthkit.ts)
- * requires the two Health usage strings once ios/ exists. The ios/ and
- * android/ projects are committed (2026-09-21 audit E-1); this preflight
- * keeps a JS-only CI run from being mistaken for a signed, hardened
- * mobile artifact.
- *
- * Every check prints PASS/FAIL and the tool exits nonzero if ANY check
- * failed — including checks that could not run because the projects are
- * missing (unverifiable is failed, not green). Checks:
- *   1. ios/ and android/ native project directories exist.
- *   2. react-native-keychain is a direct dependency in package.json
- *      (src/secureStore.ts + src/biometricUnlock.ts depend on it; removal
- *      must fail preflight, not a device build).
- *   3. react-native-keychain is autolinked by the installed React Native CLI.
- *   4. iOS Info.plist carries NSHealthShareUsageDescription +
- *      NSHealthUpdateUsageDescription — required whenever src/healthkit.ts
- *      is imported anywhere in the app source (the dependency is grepped,
- *      not assumed).
- *   5. Android's main manifest sets android:allowBackup="false".
- *   6. Android: FLAG_SECURE in MainActivity + windowSoftInputMode
- *      "adjustResize" on the activity (2026-09-22 round 3: the 2026-09-21
- *      E-1 hardening shipped these; preflight must notice a regression).
- *   7. iOS: the HealthKit entitlement file exists, carries
- *      com.apple.developer.healthkit, and BOTH target configurations sign
- *      it (CODE_SIGN_ENTITLEMENTS).
- *   8. iOS: the State-of-Mind bridge
- *      (MindPattern/HealthBridge/RCTAppleHealthKit+MindPatternStateOfMind.m)
- *      is referenced by the project, exports the three seam-contract
- *      methods promise-based, gates them on @available(iOS 18.0, *), and
- *      keeps the write-only posture (readTypes:nil) — 2026-09-22 round 3,
- *      NEW-2: react-native-health@1.19.0 has no State of Mind path, so
- *      this category IS the HealthKit mirror.
- *   9. Android: release signing reads a private keystore.properties and
- *      NEVER the committed debug keystore (audit F-1, 2026-09-26), with a
- *      taskGraph guard that fails release demands without it.
- * 10. Android: R8 minification is enabled for release (audit F-1) with
- *      obfuscation deliberately off.
- * 11. Android: network_security_config.xml trusts system CAs only and
- *      forbids cleartext outside explicit loopback hosts (audit F-2),
- *      and the manifest references it.
- * 12. iOS: the native app-switcher shield exists (audit F-3) — a
- *      synchronous willResignActive cover so the snapshot race the JS
- *      overlay can lose is closed natively.
- * 13. The release keystore material itself is NOT tracked by git (only
- *      the .example template and the debug keystore are).
+ * Check the native release configuration, autolinking, signing, and privacy declarations from the
+ * mobile package directory.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { readAppBuildPhases } from "./xcodeBuildPhases.mjs";
 import propertyList from "plist";
 
 let failed = 0;
@@ -69,7 +23,6 @@ function fail(name, detail) {
   console.error(`Native release preflight: FAIL ${name} — ${detail}`);
 }
 
-// --- 1. The native projects themselves -----------------------------------
 const iosExists = existsSync("ios");
 const androidExists = existsSync("android");
 const missing = [!iosExists && "ios", !androidExists && "android"].filter(Boolean);
@@ -83,9 +36,6 @@ if (missing.length === 0) {
   );
 }
 
-// --- 2. The keystore dependency is declared ------------------------------
-// (Assertions like this one run from package.json alone, so they stay
-//  verifiable even while the native projects are absent.)
 let keychainDeclared = false;
 try {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
@@ -104,7 +54,6 @@ if (keychainDeclared) {
   );
 }
 
-// --- 3. Autolinking --------------------------------------------------------
 if (missing.length > 0) {
   fail(
     "react-native-keychain autolinking",
@@ -138,11 +87,7 @@ if (missing.length > 0) {
   }
 }
 
-// --- 4. Health usage strings on iOS ---------------------------------------
-/** Does the app source import the HealthKit seam? Grep, don't assume.
- *  Returns true, false, or null when the source tree could not be read
- *  (an unreadable tree fails toward "imported" — the strings are then
- *  demanded, never waived). */
+/** Return null if imports cannot be checked so the preflight still requires HealthKit usage descriptions. */
 function healthkitImported() {
   const importRe = /\bfrom\s+["'][^"']*healthkit["']/;
   const readableFiles = [];
@@ -202,7 +147,6 @@ if (!healthUsed) {
   }
 }
 
-// --- 5. Android: no platform backups of app data --------------------------
 const MANIFEST_PATH = join("android", "app", "src", "main", "AndroidManifest.xml");
 if (!androidExists) {
   fail(
@@ -224,7 +168,6 @@ if (!androidExists) {
   );
 }
 
-// --- 6. Android hardening: FLAG_SECURE + adjustResize (round 3) -------------
 if (!androidExists) {
   fail("Android FLAG_SECURE/adjustResize", "android/ is missing (check 1 must pass first).");
 } else {
@@ -249,7 +192,7 @@ if (!androidExists) {
   try {
     adjustResize = readFileSync(MANIFEST_PATH, "utf8").includes('android:windowSoftInputMode="adjustResize"');
   } catch {
-    /* manifest already failed check 5 if missing */
+    /* A missing manifest already fails the backup check. */
   }
   if (adjustResize) {
     pass("Android adjustResize", 'activity sets android:windowSoftInputMode="adjustResize"');
@@ -262,7 +205,6 @@ if (!androidExists) {
   }
 }
 
-// --- 7. iOS HealthKit entitlement (round 3, NEW-2) ----------------------------
 const ENTITLEMENTS_PATH = join("ios", "MindPattern", "MindPattern.entitlements");
 if (!iosExists) {
   fail("iOS HealthKit entitlement", "ios/ is missing (check 1 must pass first).");
@@ -295,38 +237,40 @@ if (!iosExists) {
   }
 }
 
-// --- 8. iOS State-of-Mind bridge (round 3, NEW-2) ------------------------------
 const BRIDGE_PATH = join("ios", "MindPattern", "HealthBridge", "RCTAppleHealthKit+MindPatternStateOfMind.m");
+let appBuildPhases = new Map();
+if (iosExists) {
+  try {
+    appBuildPhases = readAppBuildPhases(process.cwd());
+  } catch (error) {
+    fail("iOS Xcode project", `Cannot read the application target's build phases: ${error.message}`);
+  }
+}
+
 if (!iosExists) {
   fail("iOS State-of-Mind bridge", "ios/ is missing (check 1 must pass first).");
 } else if (!existsSync(BRIDGE_PATH)) {
   fail(
     "iOS State-of-Mind bridge",
     `${BRIDGE_PATH} is missing — react-native-health@1.19.0 has NO State of Mind path, so without this ` +
-      "category the HealthKit mirror (src/healthkit.ts) is permanently unavailable (audit NEW-2).",
+      "category the HealthKit mirror (src/healthkit.ts) is unavailable.",
   );
 } else {
-  const bridge = readFileSync(BRIDGE_PATH, "utf8");
+  const bridge = readFileSync(BRIDGE_PATH, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   const required = [
     "RCT_EXPORT_METHOD(requestAuthorization",
     "RCT_EXPORT_METHOD(getAuthorizationStatus",
     "RCT_EXPORT_METHOD(saveStateOfMind",
     "RCTPromiseResolveBlock",
     "@available(iOS 18.0, *)",
-    "stateOfMindWithDate:kind:valence:labels:associations:metadata:",
     "HKStateOfMindKindDailyMood",
     "[HKObjectType stateOfMindType]",
-    "saveObject:withCompletion:",
     "readTypes:nil",
   ];
   const missingBits = required.filter((needle) => !bridge.includes(needle));
-  let inSources = false;
-  try {
-    const pbx = readFileSync(join("ios", "MindPattern.xcodeproj", "project.pbxproj"), "utf8");
-    inSources = pbx.includes("RCTAppleHealthKit+MindPatternStateOfMind.m in Sources */");
-  } catch {
-    inSources = false;
-  }
+  if (!/\[HKStateOfMind\s+stateOfMindWithDate:\w+\s+kind:HKStateOfMindKindDailyMood\s+valence:\w+\s+labels:nil\s+associations:nil\s+metadata:nil\]/.test(bridge)) missingBits.push("HKStateOfMind daily mood factory");
+  if (!/\[\w+\s+saveObject:\w+\s+withCompletion:\^/.test(bridge)) missingBits.push("HealthKit save completion");
+  const inSources = appBuildPhases.get("PBXSourcesBuildPhase")?.has(BRIDGE_PATH);
   if (missingBits.length === 0 && inSources) {
     pass("iOS State-of-Mind bridge", "all three contract methods present, iOS-18-gated, write-only, included in target sources");
   } else {
@@ -338,7 +282,6 @@ if (!iosExists) {
   }
 }
 
-// --- 9-10. Android release hardening: signing + R8 (audit F-1) --------------
 const GRADLE_PATH = join("android", "app", "build.gradle");
 if (!androidExists) {
   fail("Android release signing", "android/ is missing (check 1 must pass first).");
@@ -351,8 +294,7 @@ if (!androidExists) {
     /* missing file -> both checks fail below */
   }
   const buildTypesBlock = gradle.match(/buildTypes\s*\{[\s\S]*?\n    \}/)?.[0] ?? "";
-  // The RELEASE buildType's own sub-block (debug keeps its debug signing —
-  // that is correct; only release must never reference it).
+  // Inspect the release block separately because debug signing is expected in debug builds.
   const releaseBlockInBuildTypes = buildTypesBlock.match(/release\s*\{[\s\S]*?\n        \}/)?.[0] ?? "";
   const guardPresent =
     gradle.includes("keystore.properties") &&
@@ -376,7 +318,7 @@ if (!androidExists) {
       "Android release signing",
       "the release buildType must sign from a private android/keystore.properties (signingConfigs.release + " +
         "taskGraph.whenReady GradleException guard) and must NEVER reference signingConfigs.debug — the committed " +
-        "debug keystore is public and provides no artifact authenticity (audit F-1, 2026-09-26).",
+        "debug keystore is public and provides no artifact authenticity.",
     );
   }
 
@@ -407,7 +349,6 @@ if (!androidExists) {
   }
 }
 
-// --- 11. Android network security config (audit F-2) -------------------------
 const NSC_PATH = join("android", "app", "src", "main", "res", "xml", "network_security_config.xml");
 if (!androidExists) {
   fail("Android network security config", "android/ is missing (check 1 must pass first).");
@@ -423,7 +364,7 @@ if (!androidExists) {
   try {
     manifestReferences = readFileSync(MANIFEST_PATH, "utf8").includes('android:networkSecurityConfig=');
   } catch {
-    /* manifest already failed check 5 if missing */
+    /* A missing manifest already fails the backup check. */
   }
   // User CAs are allowed ONLY inside <debug-overrides>; strip that block
   // before asserting the release posture (system anchors, no user anchors).
@@ -447,12 +388,11 @@ if (!androidExists) {
       "Android network security config",
       `required: manifest references @xml/network_security_config; base-config cleartextTrafficPermitted="false" ` +
         'with system-only trust anchors (user CAs allowed ONLY inside <debug-overrides>); the sole cleartext ' +
-        "domain-config covers exactly the loopback hosts (audit F-2, 2026-09-26).",
+        "domain-config covers exactly the loopback hosts.",
     );
   }
 }
 
-// --- 12. iOS native app-switcher shield (audit F-3) ---------------------------
 const APP_DELEGATE_PATH = join("ios", "MindPattern", "AppDelegate.swift");
 if (!iosExists) {
   fail("iOS snapshot shield", "ios/ is missing (check 1 must pass first).");
@@ -477,26 +417,20 @@ if (!iosExists) {
     fail(
       "iOS snapshot shield",
       `AppDelegate.swift is missing: ${missingBits.join(", ")} — the JS shield renders asynchronously through the ` +
-        "bridge and can lose the race against the switcher snapshot (audit F-3, 2026-09-26).",
+        "bridge and can lose the race against the switcher snapshot.",
     );
   }
 }
 
-// --- 13. No release keystore material in git ----------------------------------
 const tracked = spawnSync("git", ["ls-files", "-z"], { encoding: "utf8" });
 if (tracked.status !== 0) {
   fail("git keystore hygiene", "`git ls-files` could not run (not a git checkout?)");
 } else {
   const files = tracked.stdout.split("\0");
-  // 2026-09-28 audit: the old pattern only matched files literally NAMED
-  // "keystore.*" — `release-signing.jks`, `prod.p12`, `client.keystore`
-  // or a provisioning profile all sailed through. Any key-material
-  // EXTENSION is now matched, with the reviewed debug/example allowlist
-  // carved out explicitly.
+  // Check private key and provisioning extensions regardless of their filenames.
   const KEY_MATERIAL = /\.(jks|keystore|p12|pfx|mobileprovision)$/i;
   const KEY_DEBUG_ALLOWLIST = new Set([
-    // The RN Android template's public debug keystore (password "android",
-    // shipped by the template itself — zero release value).
+    // Exclude the public debug keystore distributed with the React Native template.
     // Git reports repository-relative paths with forward slashes on Windows.
     "android/app/debug.keystore",
   ]);
@@ -532,8 +466,11 @@ try {
   else fail("Metro static native crypto resolution", "native crypto must statically import the linked backend and must not fall back to Node");
   if (hasPurposeString("NSFaceIDUsageDescription")) pass("Face ID usage declaration"); else fail("Face ID usage declaration", "missing NSFaceIDUsageDescription");
   const pbx = readFileSync("ios/MindPattern.xcodeproj/project.pbxproj", "utf8");
-  const resources = pbx.match(/Begin PBXResourcesBuildPhase section[\s\S]*?End PBXResourcesBuildPhase section/)?.[0] ?? "";
-  if (resources.includes("PrivacyInfo.xcprivacy in Resources")) pass("iOS bundled privacy manifest"); else fail("iOS bundled privacy manifest", "PrivacyInfo.xcprivacy must be in the app Resources phase");
+  if (appBuildPhases.get("PBXResourcesBuildPhase")?.has(join("ios", "MindPattern", "PrivacyInfo.xcprivacy"))) {
+    pass("iOS bundled privacy manifest");
+  } else {
+    fail("iOS bundled privacy manifest", "PrivacyInfo.xcprivacy must be in the app Resources phase");
+  }
   let collectedTypes = [];
   try {
     const manifest = propertyList.parse(readFileSync("ios/MindPattern/PrivacyInfo.xcprivacy", "utf8"));
@@ -585,7 +522,6 @@ try {
   }
 } catch (error) { fail("extended native launch/resource contracts", error.message); }
 
-// --- verdict ---------------------------------------------------------------
 if (failed > 0) {
   console.error(`Native release preflight failed: ${failed} of ${total} checks did not pass.`);
   process.exit(1);

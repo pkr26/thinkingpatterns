@@ -21,23 +21,12 @@ API_VERSION = "v1"
 @router.get(
     "",
     response_model=MetaResponse,
-    # 2026-09-26 audit (LOW, batch item d): /meta joins the shared generous
-    # ops bucket (the L-2 healthz/readyz pattern) — it does not touch the
-    # database, but it recomputes the policy fingerprint per request and
-    # was the last unthrottled unauthenticated endpoint: a free
-    # cheap-request flood surface for anyone.
+    # Share the operational rate limit across unauthenticated service metadata requests.
     dependencies=[Depends(make_rate_limiter("ops-health", "ops_rate_limit", "ops_rate_window"))],
 )
 async def get_meta(request: Request) -> MetaResponse:
     settings = request.app.state.settings
-    # L-31 (2026-09-20): when the LLM path is off, EVERY llm_* field must be
-    # None — the provider/retention env vars are only validated (and only
-    # meaningful) when a URL is configured, so an operator can legitimately
-    # leave them populated on a deployment with MINDPATTERN_LLM_URL unset.
-    # Serving them under llm_available=false was contract drift: clients
-    # would render provider/retention consent copy for a path that cannot
-    # run. processing_policy_fingerprint already returns None for an empty
-    # URL, so it agrees by construction.
+    # Expose provider and retention details only when external processing is configured.
     llm_available = bool(settings.llm_url.strip())
     return MetaResponse(
         version=__version__,
@@ -55,11 +44,8 @@ async def get_meta(request: Request) -> MetaResponse:
         sharing_access_log_retention_days=(
             settings.access_log_retention_days if settings.therapist_sharing_enabled else None
         ),
-        # Voice journaling (2026-09-29): the mic button renders only when
-        # the flag is on AND an STT endpoint exists — and per the L-31
-        # discipline, every stt_* declaration is None otherwise, so a
-        # client can never render provider/retention consent copy for a
-        # path that cannot run.
+        # Advertise voice recording and its processing policy only when the feature and
+        # transcription provider are available.
         audio_available=bool(settings.audio_enabled and settings.stt_url.strip()),
         stt_provider_name=(
             (settings.stt_provider_name.strip() or None)

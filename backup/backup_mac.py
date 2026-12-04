@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""Create or verify an authenticated backup sidecar.
-
-OpenSSL ``enc`` deliberately does not offer an AEAD mode.  The backup worker
-therefore encrypts its pg_dump with AES-256-CBC/PBKDF2 and authenticates the
-result with a domain-separated HMAC-SHA-256.  Keeping this tiny operation in
-Python avoids placing BACKUP_KEY in a process argument (which ``openssl dgst
--hmac`` would do) and gives operators one exact verification command.
+"""Encrypt and restore backup archives. Authenticate ciphertext with a domain-separated
+HMAC before decryption and pass the backup key to OpenSSL through a file descriptor.
 """
 
 from __future__ import annotations
@@ -26,18 +21,7 @@ DOMAIN = b"mindpattern-backup-hmac-v1"
 
 
 def _resolve_backup_key() -> str:
-    """Resolve the backup key exactly like app.config._secret_env.
-
-    2026-09-28 audit (CRITICAL): the compose backup worker delivers the key
-    as a mounted FILE (BACKUP_KEY_FILE=/run/secrets/backup_key) and sets the
-    plain env var to "" — the old env-only read raised on every run, so the
-    entrypoint's && chain failed and zero backups were published. Resolution
-    order mirrors backend/app/config.py: env BACKUP_KEY first (dev overlay
-    path), else the file named by BACKUP_KEY_FILE with surrounding
-    whitespace stripped. The env var is deliberately NOT exported in
-    compose: keeping it out of the container environment preserves the
-    docker-inspect posture the file mount was introduced for.
-    """
+    """Prefer BACKUP_KEY, then read the mounted BACKUP_KEY_FILE as the API does."""
     raw = os.environ.get("BACKUP_KEY", "").strip()
     if raw:
         return _validate_secret(raw)
@@ -141,18 +125,15 @@ def _crypt_file(action: str, ciphertext: Path, sidecar: Path, *, seal: bool = Fa
         if result == 0 and seal:
             _write_tag(ciphertext, sidecar, secret, header)
         return result
-    # Authenticate a private ciphertext snapshot, then decrypt that snapshot.
-    # Holding the original fd defeats path replacement, but does not stop an
-    # in-place writer changing its bytes after verification. Use disk-backed
-    # scratch beside the backup by default: dumps can exceed /tmp's tmpfs cap.
-    # A read-only source may use an explicit writable BACKUP_SNAPSHOT_DIR.
+    # Copy the ciphertext to private scratch space so authentication and decryption use
+    # identical bytes even if the source changes. Large dumps may exceed tmpfs. Set
+    # BACKUP_SNAPSHOT_DIR when the source directory is read-only.
     scratch = os.environ.get("BACKUP_SNAPSHOT_DIR") or str(ciphertext.parent)
     expected_sha256 = os.environ.get("BACKUP_EXPECTED_SHA256")
     with (
         ciphertext.open("rb") as source,
         tempfile.TemporaryFile(dir=scratch) as snapshot,
     ):
-        # Read one stable private snapshot. Both formats authenticate those exact bytes.
         legacy = _mac(secret, b"")
         identity = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -197,14 +178,7 @@ def _write_tag(ciphertext: Path, sidecar: Path, secret: str, header: bytes) -> N
 
 
 def _prune(directory: Path, days: str) -> int:
-    """Delete backup artifacts at the precise retention cutoff.
-
-    `find -mtime +N` rounds to day buckets and therefore retains a nominal
-    N-day backup for almost N+2 days. This helper owns the exact wall-clock
-    policy used by the compose worker: all final ciphertexts and sidecars at
-    or before `now - N*24h` are removed. Orphan sidecars are safe and are
-    deliberately eligible too.
-    """
+    """Remove ciphertexts and sidecars, including orphan sidecars, at the exact retention cutoff."""
     try:
         retention_days = int(days)
     except ValueError as exc:

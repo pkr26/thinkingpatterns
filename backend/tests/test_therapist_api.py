@@ -92,9 +92,6 @@ async def _expire_all_pairing_codes(client) -> None:
         await session.commit()
 
 
-# --- registration & roles ------------------------------------------------------
-
-
 async def test_therapist_register_login_me(client):
     th = TherapistEmulator("dromega", "pw-therapist", "Dr. Omega")
     body = await th.register(client)
@@ -247,9 +244,6 @@ class TestRoleSeparation:
             assert response.status_code == 401
 
 
-# --- pairing ------------------------------------------------------------------
-
-
 class TestPairing:
     async def test_create_and_lookup(self, client):
         th = TherapistEmulator("drpair", "pw")
@@ -334,9 +328,6 @@ class TestPairing:
         response = await client.post("/api/therapist/pairing-codes", headers=th.headers)
         assert response.status_code == 201
         assert response.json()["expires_in"] == 900
-
-
-# --- consent grant / revoke -----------------------------------------------------
 
 
 class TestConsentGrant:
@@ -552,9 +543,6 @@ class TestConsentRevoke:
         other = ClientEmulator("otherrevoke", "pw")
         await other.register(client)
         assert (await other.revoke_consent(client, consent_id)) == 404
-
-
-# --- therapist reads -------------------------------------------------------------
 
 
 class TestTherapistReads:
@@ -880,9 +868,6 @@ class TestTherapistReads:
         assert response.status_code == 404
 
 
-# --- notes -----------------------------------------------------------------------
-
-
 class TestNotes:
     async def _shared(self, client):
         patient = ClientEmulator("notep", "pw")
@@ -1031,14 +1016,7 @@ class TestNotes:
             )
 
         first = await make("one")
-        # Independent audit 2026-09-27: the idempotency contract on the
-        # create channel is now EXACTLY the offline-queue replay — the
-        # SAME ciphertext BYTES (what a queue actually re-sends; a fresh
-        # encryption has a fresh GCM nonce and different bytes) replays
-        # as success, while different bytes under an existing
-        # client_note_id are a 409 (last-write-wins was the exact
-        # semantics item 15 closed for PATCH; edits go through PATCH +
-        # base_version).
+        # An idempotent create must carry the same ciphertext as the stored row.
         replay_blob = first.json()["blob"]
         second = await client.post(
             f"/api/therapist/patients/{patient.user_id}/notes",
@@ -1162,9 +1140,6 @@ class TestNotes:
         assert (
             await client.delete(f"/api/therapist/notes/{note_id}", headers=th2.headers)
         ).status_code == 404
-
-
-# --- audit log & cascades ---------------------------------------------------------
 
 
 class TestAuditAndCascades:
@@ -1317,13 +1292,7 @@ class TestAuditAndCascades:
         }
 
     async def test_therapist_account_delete_survives_a_sharing_shutdown(self, client, app):
-        """2026-09-26 audit follow-up (deletion-availability reversal):
-        self-erasure is NOT a sharing surface. A feature shutdown must
-        block sharing (pairing 404s) while the therapist can still delete
-        their own account — restoring the 2026-09-21 guarantee that the
-        audit's LOW batch item e had inadvertently retired (a gated delete
-        during shutdown stranded right-to-erasure behind a feature flag).
-        """
+        """Preserve the ability to delete a therapist account when sharing is disabled."""
         th = TherapistEmulator("drshutdown", "pw")
         await th.register(client)
         app.state.settings.therapist_sharing_enabled = False
@@ -1365,9 +1334,6 @@ class TestAuditAndCascades:
         assert share["share_voice"] is False
 
 
-# --- evidence drill-down data ------------------------------------------------------
-
-
 class TestEvidenceDates:
     @staticmethod
     def _advance_a_day(monkeypatch):
@@ -1403,12 +1369,8 @@ class TestEvidenceDates:
             assert isinstance(dates, list) and dates
             assert len(dates) <= 60  # EVIDENCE_DATES_CAP
             assert all(d in seeded for d in dates), "evidence must be real corpus days"
-            # The stable pattern id for note attachment. Pids are
-            # "<kind>:..." for theme/statistical patterns; the phrase
-            # cluster family uses the kind-agnostic "phrase:<digest>"
-            # namespace (2026-09-20: the pid no longer embeds the
-            # classification kind, so a cluster whose mean negativity
-            # oscillates cannot flip its own pid).
+            # Phrase clusters keep the same ID across changes in classification so notes
+            # stay attached.
             assert detail["pattern_pid"]
             assert detail["pattern_pid"].startswith(pattern["kind"]) or detail[
                 "pattern_pid"
@@ -1461,9 +1423,6 @@ class TestEvidenceDates:
             )
         )
         assert payload["text"]
-
-
-# --- caseload summaries (2026-09-19) ----------------------------------------------
 
 
 async def test_recompute_wraps_a_summary_the_therapist_can_decrypt(client):

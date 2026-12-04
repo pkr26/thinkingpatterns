@@ -51,9 +51,8 @@ describe("portal-only HKDF subkeys", () => {
 
   it("auth, wrap, and notes are three DISTINCT subkeys of one master", async () => {
     const master = await deriveMasterKey(VECTOR.password, unb64(VECTOR.salt));
-    // Audit fix P-1 (2026-09-20): the auth verifier is returned as raw bytes
-    // (its base64 is derived only at the network send), so this pin encodes
-    // the derivation instead of reading a string field.
+    // The auth verifier is returned as raw bytes (its base64 is derived only at the network send),
+    // so this pin encodes the derivation instead of reading a string field.
     const { authKey, wrapKek, noteKey } = await derivePortalKeys(master);
     const b64 = (b: Bytes) => btoa(String.fromCharCode(...b));
     expect(b64(authKey)).not.toBe(b64(wrapKek));
@@ -68,10 +67,7 @@ describe("identity cross-binding", () => {
     const { wrapKek } = await derivePortalKeys(master);
     const sealed = await sealPrivateKeyForUpload(
       wrapKek,
-      // Any PKCS#8-shaped bytes suffice — the failure must happen at the
-      // GCM authentication layer, before key parsing. Audit fix P-1
-      // (2026-09-20): the DER is passed as raw bytes; a base64 string of a
-      // private key no longer exists anywhere in the flow.
+      // Use raw private-key bytes so tampering fails authentication before key parsing.
       unb64("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQGGdG0="),
       "alice",
     );
@@ -113,16 +109,15 @@ describe("envelope guards", () => {
   });
 });
 
-/** G (2026-09-26 v2-envelope wave): the portal NEVER derives a patient's
- *  data key. Patient keys arrive exclusively as consent wraps opened by
- *  unwrapPatientDataKey (ECDH + HKDF over the grant's keys — pinned
- *  byte-for-byte by the wrap_vectors suite in tests/crypto.test.ts, which
- *  is why the v2 scheme changes nothing here: a v2 account's data key is a
- *  random key the patient re-wraps the SAME way). This pin guards the
- *  boundary: no password-based patient-key derivation may ever appear in
- *  the portal's crypto surface — a portal holding a patient-key DERIVATION
- *  would mean the patient's password-derived schedule leaked into the
- *  therapist client. */
+/**
+ * G: the portal NEVER derives a patient's data key. Patient keys arrive exclusively as consent
+ * wraps opened by unwrapPatientDataKey (ECDH + HKDF over the grant's keys — pinned byte-for-byte by
+ * the wrap_vectors suite in tests/crypto.test.ts, which is why the v2 scheme changes nothing here:
+ * a v2 account's data key is a random key the patient re-wraps the SAME way). This pin guards the
+ * boundary: no password-based patient-key derivation may ever appear in the portal's crypto surface
+ * — a portal holding a patient-key DERIVATION would mean the patient's password-derived schedule
+ * leaked into the therapist client.
+ */
 describe("patient-key custody boundary (v2 envelope, 2026-09-26)", () => {
   it("the portal crypto surface exposes no patient-data-key derivation — patient keys only unwrap", async () => {
     const surface = await import("../src/crypto");

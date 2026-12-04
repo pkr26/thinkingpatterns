@@ -31,13 +31,12 @@ describe("kdf validation", () => {
     for (const bad of ["", "1234567"]) {
       expect(() => deriveMasterKey("pw", Buffer.from(bad, "utf8"))).toThrow(/salt must be at least 8 bytes/);
     }
-    // 8 bytes is the accepted boundary (iterations at the 2026-09-16 floor).
+    // 8 bytes is the accepted boundary.
     expect(deriveMasterKey("pw", Buffer.alloc(8, 1), MIN_ITERATIONS).length).toBe(32);
   });
 
   it("rejects iteration counts below the runtime floor", () => {
-    // 2026-09-16 (red-team finding A4): the library floors iterations at
-    // MIN_ITERATIONS — nothing below it derives, ever.
+    // The library floors iterations at MIN_ITERATIONS — nothing below it derives, ever.
     expect(() => deriveMasterKey("pw", SALT, 0)).toThrow(/iterations must be at least/);
     expect(() => deriveMasterKey("pw", SALT, -5)).toThrow(/iterations must be at least/);
     expect(() => deriveMasterKey("pw", SALT, MIN_ITERATIONS - 1)).toThrow(/iterations must be at least/);
@@ -252,9 +251,7 @@ describe("envelope", () => {
 });
 
 describe("journalCrypto payload helpers", () => {
-  // Derived lazily INSIDE tests: a module- or suite-scope derivation would
-  // turn many crypto mutants into collection-time failures, which mutation
-  // runners classify as "no tests ran" rather than kills.
+  // Derive keys inside each test so derivation errors are reported with the operation that failed.
   let cache: Keys | null = null;
   const keys = () => (cache ??= deriveKeys("correct horse battery staple", SALT));
 
@@ -304,10 +301,7 @@ describe("journalCrypto payload helpers", () => {
     const k = keys();
     const blobOf = (payload: unknown) =>
       encrypt(k.dataKey, Buffer.from(JSON.stringify(payload)), buildAad("entry", "user-9", "e-f")).toString("base64");
-    // A future schema roll must fail LOUDLY, not be silently miscast as a
-    // v1/v2 shape (the same loud-fail contract decryptInsights carries).
-    // v3 is a KNOWN version since VOICE_PLAN (2026-09-29); the unknown
-    // future roll is v4 now.
+    // A known v3 envelope remains readable. An unknown future schema must be rejected.
     expect(() =>
       decryptEntry(k, "user-9", "e-f", blobOf({ v: 4, text: "x", sentiment: null, created_at: "2026-09-01" })),
     ).toThrow(/unsupported entry payload version: 4/);
@@ -355,16 +349,15 @@ describe("journalCrypto payload helpers", () => {
   });
 });
 
-// Pairing key fingerprint (2026-09-17 audit): the human-verifiable hash of
-// a therapist's wrap key. The portal's WebCrypto twin computes the SAME
-// string — both suites pin this constant against the shared wrap vector's
-// fixed therapist key, so the two platforms can never drift apart.
+// Pairing key fingerprint: the human-verifiable hash of a therapist's wrap key. The portal's
+// WebCrypto twin computes the SAME string — both suites pin this constant against the shared wrap
+// vector's fixed therapist key, so the two platforms can never drift apart.
 describe("therapist key fingerprint", () => {
   const wrapVectors = JSON.parse(
     readFileSync(join(here, "..", "..", "shared", "vectors.json"), "utf8"),
   ).wrap_vectors as { therapist_pub_spki: string }[];
   const FIXED_SPKI_B64 = wrapVectors[0].therapist_pub_spki;
-  const EXPECTED = "CB54 DE22 C976 DF43 08B6 7F8F 112B D4D7"; // sha256(spk)[0:16] hex groups — portal-pinned (L-5, 2026-09-20)
+  const EXPECTED = "CB54 DE22 C976 DF43 08B6 7F8F 112B D4D7"; // sha256(spk)[0:16] hex groups — portal-pinned
 
   it("formats the shared-vector key identically to the portal", async () => {
     const { therapistKeyFingerprint } = await import("../src/crypto/sharing");

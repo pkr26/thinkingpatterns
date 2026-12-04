@@ -1,6 +1,7 @@
-/** Theme module (hardening 2026-09-26 ii): pure resolution logic, the
- *  storage-key contract shared with the pre-paint script, and the
- *  palette-change notification that keeps JS-drawn charts in sync. */
+/**
+ * Theme module: pure resolution logic, the storage-key contract shared with the pre-paint script,
+ * and the palette-change notification that keeps JS-drawn charts in sync.
+ */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -110,9 +111,7 @@ describe("palette change notification", () => {
   });
 });
 
-// 2026-09-29 (P2 coverage gate): the DOM-touching half of the module —
-// writeThemePref / applyThemePref / initTheme — was untested (22%
-// functions). Minimal document/window stubs exercise them in node.
+// Use minimal DOM stubs to exercise theme selection and application in Node.
 describe("applyThemePref / initTheme / writeThemePref (DOM half)", () => {
   function stubDom(prefersDark: boolean): { restore: () => void; dataset: Record<string, string> } {
     const dataset: Record<string, string> = {};

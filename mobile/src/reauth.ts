@@ -1,12 +1,4 @@
-/**
- * Password re-authentication for destructive actions (H2 fix).
- *
- * "Confirm with your sign-in key" used to read the authKey straight from
- * the unlocked vault — two taps on an unattended, foregrounded phone could
- * delete the journal. These helpers re-derive the auth key from a password
- * the user types RIGHT NOW and compare it to the vault's key in constant
- * time; the caller only gets the verifier when the password is correct.
- */
+/** Require fresh password verification for sensitive account operations. */
 import { api, ApiError } from "./api/client";
 import { deriveKeysAsync } from "./crypto/journalCrypto";
 import { zeroize } from "./crypto/kdf";
@@ -21,11 +13,12 @@ function keysEqual(a: Buffer, b: Buffer): boolean {
   return diff === 0;
 }
 
-/** L-49: pad the local-mismatch feedback loop exactly like UnlockScreen's
- *  offline-proof delay (FAILED_PROOF_DELAY_MS). PBKDF2 already costs
- *  ~100-400ms per guess; without this pause a caller looping wrong
- *  passwords through the dialog gets a tight retry cadence on top of the
- *  derivation cost. Exported for the pin test. */
+/**
+ * Pad the local-mismatch feedback loop exactly like UnlockScreen's offline-proof delay
+ * (FAILED_PROOF_DELAY_MS). PBKDF2 already costs ~100-400ms per guess; without this pause a caller
+ * looping wrong passwords through the dialog gets a tight retry cadence on top of the derivation
+ * cost. Exported for the pin test.
+ */
 export const LOCAL_MISMATCH_DELAY_MS = 500;
 
 async function delayLocalMismatch(): Promise<void> {
@@ -37,21 +30,8 @@ export type ReauthResult =
   | { ok: false; reason: "locked" | "no-account" | "wrong-password" | "offline" };
 
 /**
- * Verify `password` against the vault's unlocked auth key. Returns the
- * base64 auth key (the server "verifier") only on a match; every derived
- * buffer is zeroized either way.
- *
- * H-2: a session unlocked with BIOMETRICS has no real auth key in the
- * vault (the slot holds placeholder zeros) — comparing a fresh derivation
- * against those zeros reported every correct password as "Wrong password",
- * permanently blocking account deletion and LLM consent in an app with no
- * password reset. When authKeyKnown is false the derived auth key — which
- * IS the login verifier — is checked ONLINE via api.login instead; on
- * success the real key is adopted back into the vault so later re-auths
- * compare locally again. Fails closed: only a definitive 401 reads as
- * "wrong-password"; an unreachable server is reported as "offline" (which
- * callers render as "cannot verify your password offline right now" —
- * never "Wrong password").
+ * Compare the derived auth key with the vault’s known key or verify it online after biometric
+ * unlock. Wipe derived buffers on every exit.
  */
 export async function verifyPasswordForVault(password: string, options?: { saltB64: string }): Promise<ReauthResult> {
   if (!password) return { ok: false, reason: "wrong-password" };

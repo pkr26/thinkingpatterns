@@ -1,8 +1,9 @@
-/** App-level legacy mute adoption (2026-09-26 audit follow-up, B-6): the
- *  pre-fix plaintext mute list must move into the encrypted kv blob at
- *  SIGN-IN — without the user ever visiting Patterns. Mirrors app.test's
- *  mocked-LoginView harness (deterministic, no PBKDF2 waits) but runs on
- *  REAL timers so the adoption's real AES-GCM round-trip can settle. */
+/**
+ * App-level legacy mute adoption: the pre-fix plaintext mute list must move into the encrypted kv
+ * blob at SIGN-IN — without the user ever visiting Patterns. Mirrors app.test's mocked-LoginView
+ * harness (deterministic, no PBKDF2 waits) but runs on REAL timers so the adoption's real AES-GCM
+ * round-trip can settle.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { vault } from "../src/vault";

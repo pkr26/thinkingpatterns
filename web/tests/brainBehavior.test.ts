@@ -5,8 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let brain: typeof import("../src/brain/sentiment");
 beforeEach(async () => {
-  // The engine tables initialize after the runner has activated the mutant.
-  // Fresh module state also prevents one language case's caches influencing another.
+  // Reload the engine for each language case to isolate its cached tables.
   vi.resetModules();
   brain = await import("../src/brain/sentiment");
 });

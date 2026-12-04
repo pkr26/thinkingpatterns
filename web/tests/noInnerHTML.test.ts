@@ -1,7 +1,4 @@
-/** XSS floor (WEB_PLAN P1.7): the app renders decrypted journal text, so
- *  raw-HTML sinks are forbidden outright in src/. React's escaping is the
- *  only path from data to markup; this scan keeps it that way and the P9
- *  red-team corpus builds on it. */
+/** Check that decrypted journal text only reaches escaped React rendering paths. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

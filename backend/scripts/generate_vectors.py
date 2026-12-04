@@ -1,14 +1,6 @@
-"""Generate shared/vectors.json — cross-platform crypto test vectors.
-
-Each vector pins the exact bytes produced by the client-side crypto stack
-(PBKDF2 master key, HKDF auth/data keys, AES-256-GCM envelope with AAD) at
-production parameters (600k iterations). The mobile repo verifies the same
-file with Node's webcrypto (mobile/tools/verify_vectors.mjs), proving the
-React Native implementation matches the backend byte-for-byte.
-
-The PBKDF2 result is cross-checked between hashlib.pbkdf2_hmac and
-cryptography's PBKDF2HMAC before writing, so a bug in either implementation
-cannot silently poison the vectors.
+"""Generate shared/vectors.json for cross-platform key derivation, encryption and
+associated-data encoding. Cross-check the PBKDF2 result with hashlib and cryptography
+before writing.
 """
 
 from __future__ import annotations
@@ -122,29 +114,11 @@ ENCRYPT_CASES = [
 ]
 
 
-# --- v2 key-scheme vectors (2026-09-26 crypto-architecture wave) ---------------
-#
-# Three NEW cross-platform pins, all append-only under their own top-level
-# section "envelope_vectors" (existing sections keep their exact entries):
-#   1. The FOUR-PART v2 entry AAD (context, user, id, content_version) —
-#      the pre-2026-09-20 blobs above are all three-part; nothing pinned
-#      what a current client emits for the version-bound binding.
-#   2. A TAMPERED-blob NEGATIVE vector: same inputs, one flipped
-#      ciphertext byte, "expect": "tamper" — platforms must fail
-#      authentication, never return plaintext or a 500.
-#   3. The random data-key ENVELOPE construction (security/envelope.py):
-#      KEK = HKDF-SHA256(master_key, salt, "mindpattern/envelope/v2"),
-#      wrapped = AES-256-GCM(kek, random 32-byte data_key) with AAD
-#      canonical JSON {context, kdf_params, user_id}, plus its own tampered
-#      negative. kdf_params stay pbkdf2-sha256 here: the server never
-#      computes Argon2id (no dependency, by design) and vectors must be
-#      generatable by every platform's shipped crypto stack.
 ENVELOPE_ENTRY_CASE = {
     "password": "envelope-entry-v2-pin",
     "salt": bytes(range(160, 176)),
     "plaintext": b'{"v":1,"text":"version-bound AAD pin","sentiment":0.1,"created_at":"2026-09-26"}',
-    # The FOUR-PART v2 binding: the fourth part is the row's monotonic
-    # content_version (2026-09-20 audit fix M-2).
+    # Bind the v2 ciphertext to the row's content version.
     "aad_parts": ["entry", "user-909", "entry-2026-09-26-v2", "3"],
     "nonce": bytes(range(48, 60)),
 }

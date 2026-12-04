@@ -330,7 +330,9 @@ async def _offline_recovery(command: str, directory: Path | None) -> None:
                 await require_recovery_approval(connection)
                 return
             if not await connection.scalar(text("SELECT pg_try_advisory_xact_lock(727273)")):
-                raise RecoveryRefusal("another recovery operation or API process owns this database")
+                raise RecoveryRefusal(
+                    "another recovery operation or API process owns this database"
+                )
             state = await _quarantine(connection, lock=True)
             if state is None or state["restored_at"] is None or state["approved_at"] is not None:
                 raise RecoveryRefusal("the target is not an unapproved completed restore")

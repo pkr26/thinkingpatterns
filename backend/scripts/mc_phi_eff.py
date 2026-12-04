@@ -1,9 +1,5 @@
-"""Scratch MC harness (re-audit item 2): measure the realized P(p <= 0.05)
-of the REAL _detect_mood_shift under AR(1) nulls across candidate phi_eff
-constants (monkeypatched onto the real module — the harness always drives
-the production code path).
-
-Run: ../.venv/bin/python scripts/mc_phi_eff.py [scan|final] [reps]
+"""Estimate the false-positive rate of the production mood-shift detector under AR(1) nulls
+across candidate phi_eff values. Run scripts/mc_phi_eff.py [scan|final] [reps].
 """
 
 from __future__ import annotations
@@ -43,16 +39,10 @@ def run_cell(n: int, phi: float, reps: int) -> tuple[float, float]:
 
 
 def scan(reps: int) -> None:
-    # Restore the ORIGINALS, not hardcoded values (2026-09-28 audit): the
-    # old tail wrote 2.0/0.99 back unconditionally — correct only by
-    # coincidence while those happen to be the module defaults; a tuning
-    # change upstream would leave the imported brain monkeypatched at this
-    # scan's last cell for anything importing it afterwards.
+    # Restore the original detector settings so repeated simulations remain independent.
     original_k = brain._MOOD_SHIFT_PHI_EFF_K
     original_max = brain._MOOD_SHIFT_PHI_EFF_MAX
-    # K=1.0 included (independent audit 2026-09-27): it is the
-    # contrast the 'K=2.0 is the measured frontier' claim rests on — the
-    # phi=0.8 short-n nulls sit at 15-23% there vs 3-7% at K=2.0.
+    # Compare the candidate setting against K=1.0.
     for k in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0):
         for cap in (0.99, 2.2):
             brain._MOOD_SHIFT_PHI_EFF_K = k

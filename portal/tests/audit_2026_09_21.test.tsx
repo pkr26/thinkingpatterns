@@ -1,5 +1,5 @@
 /**
- * Audit-fix regressions (2026-09-21, docs/archive/audits/AUDIT_2026-09-21.md section 1.4):
+ * Portal printing, layout and accessibility regressions.
  * FIX 15 — only the .print-only session summary prints; the evidence
  *           drill-down's decrypted journal text never reaches paper.
  * FIX 16 — multi-line notes and journal entries keep their line breaks
@@ -145,12 +145,11 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-describe("audit fixes 2026-09-21 (docs/archive/audits/AUDIT_2026-09-21.md 1.4)", () => {
-  // 2026-09-26 CSP hardening: the print rules moved from an inline <style>
-  // tag (rendered by the chart) to public/print.css — a real stylesheet
-  // loaded via <link media="print"> — which is what lets style-src drop
-  // 'unsafe-inline'. Print assertions read the stylesheets from disk, and
-  // the chart must render NO <style> element at all anymore.
+describe("portal printing, layout and accessibility", () => {
+  // The print rules moved from an inline <style> tag (rendered by the chart) to public/print.css —
+  // a real stylesheet loaded via <link media="print"> — which is what lets style-src drop
+  // 'unsafe-inline'. Print assertions read the stylesheets from disk, and the chart must render NO
+  // <style> element at all anymore.
   const portalCss = readFileSync(join(__dirname, "../public/portal.css"), "utf8");
   const printCss = readFileSync(join(__dirname, "../public/print.css"), "utf8");
 
@@ -244,9 +243,8 @@ describe("audit fixes 2026-09-21 (docs/archive/audits/AUDIT_2026-09-21.md 1.4)",
 
     const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
     await flush();
-    // The rendered note keeps the typed line breaks — .note carries
-    // white-space: pre-wrap in portal.css (class-based since the 2026-09-26
-    // CSP hardening; the rule itself is unchanged)…
+    // The rendered note keeps the typed line breaks — .note carries white-space: pre-wrap in
+    // portal.css …
     const noteP = root.root.findAllByType("p").find((n) => deepText(n).includes("line one"));
     expect(String(noteP?.props.className)).toContain("note");
     expect(portalCss).toMatch(/\.note \{[^}]*white-space: pre-wrap/);
@@ -351,12 +349,7 @@ describe("audit fixes 2026-09-21 (docs/archive/audits/AUDIT_2026-09-21.md 1.4)",
   });
 
   it("FIX 18 (2026-09-28 audit F1): the primary actions are REAL submit buttons — Enter submits in a browser", async () => {
-    // The 2026-09-21 fix claimed Enter-to-submit but the UI kit rendered
-    // every button type=button, so the multi-field form had NO submit
-    // control and implicit submission did nothing (verified live in a real
-    // browser). These pins hold the actual root cause: the primary button
-    // is type=submit and carries no onClick of its own (a click routes
-    // through the form's onSubmit, exactly like the browser).
+    // Ensure the form has a submit control so Enter works with multiple fields.
     const login = await render(<LoginView onReady={vi.fn()} />);
     const signIn = login.root.findAllByType("button").find((n) => textOfNode(n) === "Sign in");
     expect(signIn?.props.type).toBe("submit");

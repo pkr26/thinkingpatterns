@@ -113,18 +113,16 @@ describe("client pins: insecure consent records only insecure servers", () => {
 
 describe("client pins: sanitizeDetail regex vectors", () => {
   it("a URL fragment after scheme-whitespace is NOT stripped (the \\S is load-bearing)", () => {
-    // "https://" followed by whitespace matches neither the http nor the
-    // generic scheme regex (both require \\S+ right after "://") — replacing
-    // \\S with \\s here would swallow the "https://" and change the message.
-    // The bare "evil.example" domain IS stripped (2026-09-19: every alpha
-    // TLD now, not an allowlist), so the surviving scheme text is the
-    // observable pin; a \\s regression would yield "see now".
+    // "https://" followed by whitespace matches neither the http nor the generic scheme regex (both
+    // require \\S+ right after "://") — replacing \\S with \\s here would swallow the "https://"
+    // and change the message. The bare "evil.example" domain IS stripped, so the surviving scheme
+    // text is the observable pin; a \\s regression would yield "see now".
     expect(detailToMessage("see https:// evil.example now", 400)).toBe("see https:// now");
   });
 
   it("an 'xhttp://' URL loses only its http:// part — the 'x' prefix survives", () => {
-    // The http(s) regex matches mid-token, so "x" is left behind; only the
-    // later generic-scheme pass could eat the whole token (https-only mutant).
+    // The HTTP pattern can match inside a token. The generic scheme pass removes the remaining
+    // prefix.
     expect(detailToMessage("go xhttp://a now", 400)).toBe("go x now");
   });
 
@@ -137,8 +135,8 @@ describe("client pins: sanitizeDetail regex vectors", () => {
 
 describe("client pins: parseRetryAfter boundaries", () => {
   it("negative seconds clamp to 0 via the date fallback — never a negative retryAfterMs", () => {
-    // "-5" fails seconds >= 0, and V8's Date.parse("-5") is a past date that
-    // clamps to 0; a || / >=0→true mutant would return -5000 instead.
+    // A negative numeric header is invalid as a delay in seconds. V8 also parses this example as a
+    // past date.
     expect(parseRetryAfter("-5")).toBe(0);
     // Infinity is not finite and not a date: undefined, never the ceiling.
     expect(parseRetryAfter("Infinity")).toBeUndefined();

@@ -10,10 +10,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { t } from "./strings";
 import { moodFaceColors, usePaletteVersion } from "./tokens";
 
-/* ------------------------------------------------------------------ icons
-   A tiny hand-rolled stroke icon set (no icon dependency). Decorative by
-   contract: aria-hidden, and every control carrying one also carries a
-   text/aria label. */
+/*
+ * icons A tiny hand-rolled stroke icon set (no icon dependency). Decorative by contract:
+ * aria-hidden, and every control carrying one also carries a text/aria label.
+ */
 export type IconName =
   | "home" | "book" | "sparkles" | "help" | "clipboard" | "share" | "sliders"
   | "shield" | "flame" | "sun" | "moon" | "chevron-left" | "chevron-right"
@@ -72,9 +72,10 @@ export function Icon(props: { name: IconName; size?: number }): React.JSX.Elemen
   );
 }
 
-/* ------------------------------------------------------------------ brand
-   Abstract bloom mark — soft, non-clinical, no people imagery
-   (trauma-informed: decorative shapes only). */
+/*
+ * brand Abstract bloom mark — soft, non-clinical, no people imagery (trauma-informed: decorative
+ * shapes only).
+ */
 export function Logo({ size = 30 }: { size?: number }): React.JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -86,7 +87,7 @@ export function Logo({ size = 30 }: { size?: number }): React.JSX.Element {
   );
 }
 
-/* ----------------------------------------------------------------- button */
+/* button */
 export function Button(props: {
   label: string;
   onPress: () => void;
@@ -118,11 +119,11 @@ export function Button(props: {
   );
 }
 
-/* ------------------------------------------------------------------- chip
-   One-tap option button (activity tags, measure answers, feedback).
-   Selected = aria-pressed + soft sage fill + check — never danger red.
-   `toggle={false}` renders a PLAIN action chip (prompt seeds): those are
-   one-shot inserts, not on/off states, so aria-pressed would be a lie. */
+/*
+ * chip One-tap option button (activity tags, measure answers, feedback). Selected = aria-pressed +
+ * soft sage fill + check — never danger red. `toggle={false}` renders a PLAIN action chip (prompt
+ * seeds): those are one-shot inserts, not on/off states, so aria-pressed would be a lie.
+ */
 export function Chip(props: {
   label: string;
   onPress: () => void;
@@ -147,7 +148,7 @@ export function Chip(props: {
   );
 }
 
-/* ------------------------------------------------------------------- card */
+/* card */
 export function Card(props: {
   children: ReactNode;
   deep?: boolean;
@@ -166,7 +167,7 @@ export function Card(props: {
   );
 }
 
-/* ------------------------------------------------------------------ forms */
+/* forms */
 export function Field(props: {
   label: string;
   value: string;
@@ -217,7 +218,7 @@ export function TextArea(props: {
   );
 }
 
-/* ------------------------------------------------------------------ notes */
+/* notes */
 export function Note(props: { children: ReactNode; tone?: "muted" | "ok" | "danger" | "warn" | "lead"; role?: "status" }): React.JSX.Element {
   const classes = ["note"];
   if (props.tone && props.tone !== "lead") classes.push(`note--${props.tone}`);
@@ -249,7 +250,7 @@ export function ErrorBanner({ message }: { message: string }): React.JSX.Element
   );
 }
 
-/* ----------------------------------------------------------------- switch */
+/* switch */
 export function Toggle(props: {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -272,7 +273,7 @@ export function Toggle(props: {
   );
 }
 
-/* --------------------------------------------------------------- checkbox */
+/* checkbox */
 export function Checkbox(props: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }): React.JSX.Element {
   return (
     <label className="checkbox">
@@ -290,10 +291,10 @@ export function Checkbox(props: { checked: boolean; onChange: (checked: boolean)
   );
 }
 
-/* ------------------------------------------------------- segmented control
-   Radiogroup with the full keyboard pattern: the checked option is the
-   tab stop (roving tabindex); Arrow keys/Home/End move and select —
-   what role=radiogroup promises (audit 2026-09-26 fix). */
+/*
+ * Segmented control Radiogroup with the full keyboard pattern: the checked option is the tab stop
+ * (roving tabindex); Arrow keys/Home/End move and select — what role=radiogroup promises.
+ */
 export function SegmentedControl(props: {
   options: { id: string; label: string }[];
   activeId: string;
@@ -337,7 +338,7 @@ export function SegmentedControl(props: {
   );
 }
 
-/* --------------------------------------------------------------- navigation */
+/* navigation */
 export interface NavItem { id: string; label: string; icon: IconName }
 
 export function NavTabs(props: { items: NavItem[]; activeId: string | null; onSelect: (id: string) => void }): React.JSX.Element {
@@ -381,10 +382,11 @@ export function BottomNav(props: { items: NavItem[]; activeId: string | null; on
 
 export interface MoreMenuItem { id: string; label: string; icon?: IconName; danger?: boolean }
 
-/** Overflow menu (desktop: after the tabs; mobile: above the bottom bar).
- *  Full menu keyboard pattern: opening focuses the first item, arrows/
- *  Home/End roam, Escape/outside closes and returns focus to the trigger
- *  (audit 2026-09-26 fix — role=menu promises arrows). */
+/**
+ * Overflow menu (desktop: after the tabs; mobile: above the bottom bar). Full menu keyboard
+ * pattern: opening focuses the first item, arrows/ Home/End roam, Escape/outside closes and returns
+ * focus to the trigger.
+ */
 export function MoreMenu(props: {
   label: string;
   items: MoreMenuItem[];
@@ -475,16 +477,10 @@ export function MoreMenu(props: {
   );
 }
 
-/* ----------------------------------------------------------------- dialog
-   Accessible modal: role=dialog + aria-modal, focus is trapped while
-   open and restored on close, Escape closes, backdrop click closes.
-   Effects no-op where the DOM doesn't exist (node test environment).
-
-   Hardening 2026-09-26 (ii): the trap used to re-run on every identity
-   change of `onClose` (App passes an inline arrow), which re-stole focus
-   mid-dialog and captured "previous" from INSIDE the dialog — close then
-   restored focus to body. The close callback now lives in a ref and the
-   effect runs exactly once per mount. */
+/*
+ * Trap focus while the dialog is open and restore it on close. Keep the trap active across handler
+ * changes.
+ */
 export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }): React.JSX.Element {
   const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(props.onClose);
@@ -567,12 +563,13 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
   );
 }
 
-/* ------------------------------------------------------------------ toast */
+/* toast */
 export interface ToastItem { id: number; message: string; tone: "ok" | "warn" | "info" }
 
-/** The live region stays MOUNTED (empty included): a region that appears
- *  together with its first toast is one some screen-reader combinations
- *  miss announcing (audit 2026-09-26 fix). */
+/**
+ * The live region stays MOUNTED (empty included): a region that appears together with its first
+ * toast is one some screen-reader combinations miss announcing.
+ */
 export function ToastHost({ items }: { items: ToastItem[] }): React.JSX.Element {
   return (
     <div className="toast-host" role="status" aria-live="polite">
@@ -586,7 +583,7 @@ export function ToastHost({ items }: { items: ToastItem[] }): React.JSX.Element 
   );
 }
 
-/* --------------------------------------------------------------- skeleton */
+/* skeleton */
 export function Skeleton(props: { lines?: number; title?: boolean }): React.JSX.Element {
   const lines = props.lines ?? 3;
   return (
@@ -599,7 +596,7 @@ export function Skeleton(props: { lines?: number; title?: boolean }): React.JSX.
   );
 }
 
-/* --------------------------------------------------------- progress pieces */
+/* progress pieces */
 export function ProgressDots(props: { total: number; current: number; label: string }): React.JSX.Element {
   return (
     <div className="dots" role="img" aria-label={props.label}>
@@ -621,13 +618,7 @@ export function ProgressTrack(props: { progress: number; label: string }): React
   );
 }
 
-/* ------------------------------------------------------- check-in controls
-   The one-tap visual scales (Daylio-style frictionless check-in). Faces
-   carry per-level ring colors AND per-level expressions (brows + mouth
-   bend with the level so five side-by-side faces are told apart at a
-   glance, not five near-identical circles — audit 2026-09-26 fix);
-   selection is aria-pressed + check badge + ring + scale, never a
-   color-only cue. Face colors are theme-aware (tokens.moodFaceColors). */
+/* Distinguish check-in levels through expression, color, and pressed state. */
 export interface ScaleOption { value: number; labelKey: string }
 
 /** Mouth path for a scale position 0..1 (heaviest → lightest). */
@@ -694,9 +685,10 @@ export function MoodScale(props: { groupLabel?: string; options: readonly ScaleO
   );
 }
 
-/** The 1–5 sleep scale (and any short numeric pick): labeled round dots.
- *  The accessible name is "{n} — {label}" (not the concatenated spans,
- *  which read as "1Rough" — audit 2026-09-26 fix). */
+/**
+ * The 1–5 sleep scale (and any short numeric pick): labeled round dots. The accessible name is "{n}
+ * — {label}".
+ */
 export function DotScale(props: { groupLabel?: string; options: readonly ScaleOption[]; value: number | null; onChange: (value: number | null) => void }): React.JSX.Element {
   return (
     <div className="dot-scale" role="group" aria-label={props.groupLabel ?? t("entry.sleepQuestion")}>
@@ -720,9 +712,10 @@ export function DotScale(props: { groupLabel?: string; options: readonly ScaleOp
   );
 }
 
-/** Short qualitative pick rendered as filled energy bars (Drained 1/3 →
- *  Energized 3/3) — energy is NOT a mood, so it stops borrowing smiley
- *  faces (audit 2026-09-26 fix); bars make the direction obvious. */
+/**
+ * Short qualitative pick rendered as filled energy bars (Drained 1/3 → Energized 3/3) — energy is
+ * NOT a mood, so it stops borrowing smiley faces; bars make the direction obvious.
+ */
 export function BarScale(props: { options: readonly ScaleOption[]; value: number | null; onChange: (value: number | null) => void; groupLabel: string }): React.JSX.Element {
   return (
     <div className="bar-scale" role="group" aria-label={props.groupLabel}>
@@ -750,32 +743,28 @@ export function BarScale(props: { options: readonly ScaleOption[]; value: number
   );
 }
 
-/* ------------------------------------------------------------------ avatar */
+/* avatar */
 export function Avatar({ name }: { name: string }): React.JSX.Element {
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("") || "?";
   return <span className="avatar" aria-hidden="true">{initials}</span>;
 }
 
-/* --------------------------------------------------------------- app frame */
-/** App chrome: sticky header (brand + the crisis entry point that must be
- *  one interaction from every screen — WEB_PLAN P8.1, present from day
- *  one) and the responsive content column. Safety-visible copy resolves
- *  through t() — never hardcoded English. */
+/* app frame */
+/** Keep crisis resources within one interaction from every screen. */
 export function AppFrame(props: { title: string; onCrisis: () => void; children: ReactNode }): React.JSX.Element {
   return (
     <>
-      {/* The skip link is the first tabbable element; visual users never
-          see it until it has focus (keyboard a11y floor, P8.3). */}
       <a href="#app-content" className="skip-link">{t("nav.skipToContent")}</a>
       <header className="app-header">
         <h1 className="brand__name" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Logo />
           {props.title}
         </h1>
-        {/* The crisis entry point stays one tap from every screen. The
-            warm amber treatment keeps it calm while making it VISIBLE —
-            a safety action should not be the quietest control on the
-            screen (audit 2026-09-26 fix; still never danger-red). */}
+        {/*
+          * The crisis entry point stays one tap from every screen. The warm amber treatment keeps
+          * it calm while making it VISIBLE — a safety action should not be the quietest control on
+          * the screen.
+          */}
         <button type="button" className="btn btn--help btn--small" onClick={props.onCrisis}>
           <Icon name="phone" size={15} />
           {t("nav.getHelp")}

@@ -24,8 +24,10 @@ interface Tables {
   butWords: Set<string>;
   negators: Set<string>;
   negatorsEn: Set<string>;
-  /** 2026-10-01 deep audit (stats M5): frames whose presence in a negator
-   *  window means the negated state IS ongoing — suppress the flip. */
+  /**
+   * Frames whose presence in a negator window means the negated state IS ongoing — suppress the
+   * flip.
+   */
   perseverativeFrames: Set<string>;
   intensifiers: Record<string, number>;
   irregularForms: Record<string, string>;
@@ -36,14 +38,13 @@ interface Tables {
   emojiOrder: string[];
 }
 let tables: Tables | null = null;
-/** Null-prototype copies for every lexicon table used as a Record lookup
- *  (2026-09-20 audit H-18): a plain object literal resolves inherited
- *  Object.prototype names, so the all-lowercase token "constructor"
- *  (the only inherited name matching WORD_RE) returned the inherited
- *  FUNCTION — arithmetic yielded NaN, NaN rode into the mood log, and
- *  the log's sanitizer dropped the whole day. With null prototypes the
- *  lookup is undefined like any unknown word, and the server parity
- *  (score 0.0) holds. */
+/**
+ * Null-prototype copies for every lexicon table used as a Record lookup: a plain object literal
+ * resolves inherited Object.prototype names, so the all-lowercase token "constructor" (the only
+ * inherited name matching WORD_RE) returned the inherited FUNCTION — arithmetic yielded NaN, NaN
+ * rode into the mood log, and the log's sanitizer dropped the whole day. With null prototypes the
+ * lookup is undefined like any unknown word, and the server parity (score 0.0) holds.
+ */
 function nullProto<T>(src: Record<string, T>): Record<string, T> {
   return Object.assign(Object.create(null) as Record<string, T>, src);
 }
@@ -93,13 +94,13 @@ function T(): Tables {
 /** The engine's word tokenizer: [a-z']+ on lowered text (patterns.WORD_RE). */
 const WORD_RE = /[a-z']+/g;
 
-/** Fold Latin diacritics to base letters and U+2019 to ASCII ' before
- *  tokenization (2026-09-20 audit H-8) — brain._fold_sentiment_text,
- *  behavior-identical (the brain-vector fixtures pin both engines).
- *  Without it [a-z']+ mangles every accented word ("depresión" ->
- *  "depresi" + "n") and iOS Smart Punctuation's U+2019 splits "don't",
- *  defeating every contraction negator. Same Latin-only rule as the
- *  crisis engine's foldLatinMarks: Devanagari/Arabic marks survive. */
+/**
+ * Fold Latin diacritics to base letters and U+2019 to ASCII ' before tokenization —
+ * brain._fold_sentiment_text, behavior-identical (the brain-vector fixtures pin both engines).
+ * Without it [a-z']+ mangles every accented word ("depresión" -> "depresi" + "n") and iOS Smart
+ * Punctuation's U+2019 splits "don't", defeating every contraction negator. Same Latin-only rule as
+ * the crisis engine's foldLatinMarks: Devanagari/Arabic marks survive.
+ */
 export function foldSentimentText(text: string): string {
   // Fast path: pure-ASCII English (the common case) needs no folding.
   if (/^[\x00-\x7f]*$/.test(text)) return text;
@@ -161,11 +162,12 @@ export function wordForms(token: string): string[] {
   return deduplicated;
 }
 
-/** brain._negators_for (L-3, 2026-09-26): the negator set is
- *  language-SCOPED at scoring time. The union stays the default (the
- *  cross-platform sentiment vectors pin it byte-identical); "en" excludes
- *  the ES-only negators ("sin", "ni", ...) that are English letter
- *  strings too — "washed away my sin and guilt" must not negate. */
+/**
+ * brain._negators_for: the negator set is language-SCOPED at scoring time. The union stays the
+ * default (the cross-platform sentiment vectors pin it byte-identical); "en" excludes the ES-only
+ * negators ("sin", "ni", ...) that are English letter strings too — "washed away my sin and guilt"
+ * must not negate.
+ */
 function negatorsFor(language: string | undefined): Set<string> {
   return language === "en" ? T().negatorsEn : T().negators;
 }
@@ -174,9 +176,8 @@ function wordValence(token: string, language: string | undefined): number {
   // Emoji are their own tokens (extracted alongside WORD_RE matches).
   const emoji = T().emojiValences[token];
   if (emoji !== undefined) return emoji;
-  // L-3 (2026-09-26): "es" text scores against the ES-winning mirror
-  // merge; every other language (and the undefined default of the
-  // vector callers) keeps the pinned EN-winning merge unchanged.
+  // "es" text scores against the ES-winning mirror merge; every other language (and the undefined
+  // default of the vector callers) keeps the pinned EN-winning merge unchanged.
   const lexicon = language === "es" ? T().sentimentLexiconEs : T().sentimentLexicon;
   for (const form of wordForms(token)) {
     const valence = lexicon[form];
@@ -185,9 +186,7 @@ function wordValence(token: string, language: string | undefined): number {
   return 0.0;
 }
 
-/** The per-word graded valences of the sentiment walk — brain._valence_walk.
- *  L-3 (2026-09-26): the optional language selects the scoring merge and
- *  scopes the negator set (undefined keeps the historical default). */
+/** Compute each word’s graded valence with the selected language’s scores and negators. */
 export function valenceWalk(tokens: string[], language?: string): number[] {
   const sentiments: number[] = [];
   let split = -1;
@@ -204,11 +203,9 @@ export function valenceWalk(tokens: string[], language?: string): number[] {
 
   for (const [seg, segWeight] of segments) {
     for (let i = 0; i < seg.length; i++) {
-      // 2026-09-29 deep audit: a negator DOING NEGATION WORK (a scored
-      // NON-negator within booster scope ahead) carries no valence of its
-      // own; a STRANDED negator ("no.", "no no no") is content — it keeps
-      // its own valence and is never flipped by a preceding negator.
-      // Mirrors brain._valence_walk exactly.
+      // A negator DOING NEGATION WORK (a scored NON-negator within booster scope ahead) carries no
+      // valence of its own; a STRANDED negator ("no.", "no no no") is content — it keeps its own
+      // valence and is never flipped by a preceding negator. Mirrors brain._valence_walk exactly.
       const token = seg[i]!;
       const negs = negatorsFor(language);
       if (negs.has(token)) {
@@ -256,22 +253,19 @@ export function valenceWalk(tokens: string[], language?: string): number[] {
  *  plus every emoji occurrence as its own token, appended in the
  *  engine's own emoji-map iteration order. */
 export function tokenize(text: string): string[] {
-  // Lowercase FIRST, then fold — the server's exact order. The fold is
-  // what keeps accented words and iOS U+2019 contractions whole (H-8).
+  // Lowercase FIRST, then fold — the server's exact order. The fold is what keeps accented words
+  // and iOS U+2019 contractions whole.
   const tokens = (foldSentimentText(text.toLowerCase()).match(WORD_RE) ?? []) as string[];
   tokens.push(...emojiTokens(text));
   return tokens;
 }
 
-// Independent audit 2026-09-27 (VS16 parity): the per-key split() loop was
-// the same dead counter the backend generator had — it missed every BARE
-// base spelling ("❤" without U+FE0F scored nothing while "❤️" scored), and
-// the new bare-spelling vector rows in shared/brain_vectors.json exposed
-// it. Mirror the backend's canonical counter exactly: one regex pass per
-// distinct base with an OPTIONAL trailing U+FE0F (longest bases first, so
-// no base can eat another's prefix), each occurrence emitted once as the
-// map's canonical key — bare and fully-qualified spellings score
-// identically on every platform.
+// The per-key split() loop was the same dead counter the backend generator had — it missed every
+// BARE base spelling ("❤" without U+FE0F scored nothing while "❤️" scored), and the new
+// bare-spelling vector rows in shared/brain_vectors.json exposed it. Mirror the backend's canonical
+// counter exactly: one regex pass per distinct base with an OPTIONAL trailing U+FE0F (longest bases
+// first, so no base can eat another's prefix), each occurrence emitted once as the map's canonical
+// key — bare and fully-qualified spellings score identically on every platform.
 const VS16 = "\ufe0f";
 let emojiScan: { re: RegExp; baseToKey: Map<string, string> } | null = null;
 
@@ -305,9 +299,7 @@ function emojiTokens(text: string): string[] {
   return out;
 }
 
-/** Graded lexicon sentiment in [-1, 1] — brain.sentiment_score.
- *  L-3 (2026-09-26): the optional language is forwarded to the walk;
- *  callers that pass none keep the pinned default behavior. */
+/** Combine the per-word valences into a sentiment score in [-1, 1]. */
 export function sentimentScore(text: string, language?: string): number {
   const sentiments = valenceWalk(tokenize(text), language);
   if (sentiments.length === 0) return 0.0;
@@ -332,19 +324,10 @@ export function sentimentComponents(text: string, language?: string): [number, n
   ];
 }
 
-/** brain's language-detection heuristic (L-3 follow-up, 2026-09-26):
- *  shares of scored tokens (len >= 3) against the EN/ES detection sets;
- *  "es" only when its share clears the floor AND beats English, "en"
- *  when English clears the floor, otherwise "other".
- *  2026-09-28 audit (HIGH, brain parity — brain.py's 2026-09-26
- *  statistical review item 9): the `scored.length < minTokens → "en"`
- *  shortcut diverged from the server, which applies the SAME share rule
- *  to short windows instead of defaulting to English — only the fully
- *  EMPTY corpus keeps the historical English default, and text with
- *  zero scored tokens reports "other" ("we do not know this language"
- *  is the honest verdict). The server applies this per CORPUS window;
- *  the on-device estimate classifies the single text, which converges
- *  to the same answer for monolingual journals. */
+/**
+ * Compare the shares of scored tokens in each language. Spanish must clear its threshold and beat
+ * English, English must clear its own threshold, and ambiguous text falls back to other.
+ */
 export function detectLanguage(text: string): "en" | "es" | "other" {
   if (text.length === 0) return "en";
   // The tokenizer only understands folded Latin letters. A short supported

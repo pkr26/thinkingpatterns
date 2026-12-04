@@ -9,11 +9,10 @@ export interface KvBackend {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
-  /** 2026-09-26 audit LOW d: enumerate the backend's keys. Optional so
-   *  injected test backends stay two-method compatible; a backend without
-   *  it enumerates as empty. The VALUES stay behind getItem — enumeration
-   *  is for diagnostics and the storage-scrape red-team sweep, which used
-   *  to carry a dead no-op where this call now stands. */
+  /**
+   * Enumerate keys without reading their values. Test backends without key enumeration return an
+   * empty list.
+   */
   keys?(): Promise<string[]>;
 }
 const DB_NAME = "mindpattern-portal";

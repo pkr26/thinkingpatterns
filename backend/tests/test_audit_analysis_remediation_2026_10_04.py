@@ -1,7 +1,5 @@
-"""Independent behavioral regressions for ANL-01 and ANL-02.
-
-These exercise the production update, not a copied language classifier.
-Unsupported text is missing evidence; an explicitly neutral report is data.
+"""Treat unsupported text as missing mood evidence and an explicitly neutral report as
+observed data.
 """
 
 from __future__ import annotations

@@ -49,12 +49,12 @@ export const PALETTES: { light: ThemeColors; dark: ThemeColors } = {
   },
 };
 
-/* ------------------------------------------------------- palette reactivity
-   JS-drawn charts read currentPalette() at render time; before this hook
-   existed, an OS dark/light flip under "auto" left every SVG fill on the
-   stale palette until the next view swap. theme.ts bumps the version on
-   every applied change; views that draw with these values call
-   usePaletteVersion() so React re-renders them in lockstep. */
+/*
+ * palette reactivity JS-drawn charts read currentPalette() at render time; before this hook
+ * existed, an OS dark/light flip under "auto" left every SVG fill on the stale palette until the
+ * next view swap. theme.ts bumps the version on every applied change; views that draw with these
+ * values call usePaletteVersion() so React re-renders them in lockstep.
+ */
 const paletteListeners = new Set<() => void>();
 let paletteVersion = 0;
 
@@ -86,11 +86,11 @@ export function currentPalette(): ThemeColors {
   return document.documentElement.dataset.theme === "dark" ? PALETTES.dark : PALETTES.light;
 }
 
-/* --------------------------------------------------------------- mood fills
-   The 5-step mood heatmap fill for a value in [-1, 1] (null = no data),
-   and the PER-FILL day-number ink that keeps 12px calendar text at AA
-   contrast on every fill, both themes (pinned in designTokens.test.ts —
-   the mid-tone fills fail 4.5:1 with the old single --cal-text ink). */
+/*
+ * mood fills The 5-step mood heatmap fill for a value in [-1, 1] (null = no data), and the PER-FILL
+ * day-number ink that keeps 12px calendar text at AA contrast on every fill, both themes (pinned in
+ * designTokens.test.ts — the mid-tone fills fail 4.5:1 with the old single --cal-text ink).
+ */
 
 /** Ink for day numbers / small text ON a mood fill, per theme. */
 export const MOOD_INKS: { light: Record<string, string>; dark: Record<string, string> } = {
@@ -119,12 +119,12 @@ export function moodInk(value: number | null): string {
   return MOOD_INKS[theme][value === null ? "0" : moodKey(value)]!;
 }
 
-/* ------------------------------------------------------------------ faces
-   Ring/fill/label colors for the one-tap mood scale, PER THEME: in dark
-   theme the strong tones must be light tints (the light-theme values sit
-   around 2.2:1 on a dark card — the selected label was unreadable-grade).
-   Pairs (strong on soft, strong on card) are WCAG-pinned in
-   tests/designTokens.test.ts for both tables. */
+/*
+ * faces Ring/fill/label colors for the one-tap mood scale, PER THEME: in dark theme the strong
+ * tones must be light tints (the light-theme values sit around 2.2:1 on a dark card — the selected
+ * label was unreadable-grade). Pairs (strong on soft, strong on card) are WCAG-pinned in
+ * tests/designTokens.test.ts for both tables.
+ */
 
 export interface MoodFaceColors { face: string; faceSoft: string; faceStrong: string }
 

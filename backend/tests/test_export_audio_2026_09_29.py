@@ -1,13 +1,4 @@
-"""Kept recordings ride the account export (deep audit 2026-09-29, LOW).
-
-The export bundle omitted every AudioAttachment: a patient who exported
-before deleting their account silently lost all kept recordings — a
-GDPR Art. 20 portability gap (and the mobile client's decrypt:export
-tool had no audio equivalent at all). The bundle now carries an
-additive ``audio`` section: metadata + the base64 ciphertext object,
-fetched OUTSIDE the lifecycle fence (an object erased mid-export is
-skipped, honestly).
-"""
+"""Check that account exports include the user's retained audio attachments."""
 
 from __future__ import annotations
 

@@ -1,12 +1,4 @@
-/** The crisis card is static, offline, and complete: 988, 741741, 911
- *  guidance and findahelpline.com must all be present — this content is
- *  a safety contract, not copy (WEB_PLAN P1 placeholder, expanded P8).
- *
- * Clinical review 2026-09-27: the 988 LIFELINE CHAT joins the action
- * list (a person who cannot or will not use a phone reaches the same
- * lifeline, in writing), and the "Make a safety plan" link renders only
- * while the vault is unlocked — always BELOW the static resources, which
- * stay complete and first in every state. */
+/** Verify that the crisis card presents its resources without waiting for a network response. */
 import { describe, expect, it, vi } from "vitest";
 import { CrisisCard } from "../src/crisis";
 import { crisisDialogShownOn, recordCrisisDialogShown } from "../src/crisisDialog";
@@ -70,10 +62,11 @@ describe("CrisisCard safety-plan link (clinical review 2026-09-27)", () => {
   });
 });
 
-/** independent audit 2026-09-27 (P2): the prompt throttle used to persist
- *  a PLAINTEXT DATE of a crisis-flagged interaction in localStorage
- *  (mindpattern.crisisDialog.v1.<userId>). The record is session-scoped in
- *  memory now, and the legacy key is swept on first use. */
+/**
+ * The prompt throttle used to persist a PLAINTEXT DATE of a crisis-flagged interaction in
+ * localStorage (mindpattern.crisisDialog.v1.<userId>). The record is session-scoped in memory now,
+ * and the legacy key is swept on first use.
+ */
 describe("crisis prompt throttle (audit 2026-09-27: no plaintext date on disk)", () => {
   it("stamps once per (account, day) IN MEMORY ONLY — no localStorage write, and the legacy plaintext stamp is swept", async () => {
     const storage = (globalThis as { window?: { localStorage?: Storage } }).window!.localStorage!;

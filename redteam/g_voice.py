@@ -1,36 +1,4 @@
-"""Voice-journaling red-team campaign (docs/plans/voice-plan.md P6; EXECUTABLE since the
-2026-09-29 remediation — the audit found this file was a docstring that had
-never been wired into run_all.sh, so the P6 "triaged to zero highs" gate was
-satisfied by a no-op).
-
-Same posture as every other campaign in this repo: attacks the developers'
-OWN code, in-process (httpx ASGI transport against a scratch SQLite app),
-with the STT upstream patched at the client seam — never a third-party
-endpoint. The docstring threat inventory this used to be is preserved as the
-V-numbering; the deployment gates it listed now live in docs/OPERATOR_PACK
-terms (unchanged).
-
-  V-1  Flag-off discovery ................ every /audio route flat-404s; the
-        therapist audio route and the share-voice toggle too (M1 fix); an
-        anonymous probe keeps the standard 401 (the role wall runs first).
-  V-2  Consent gate ...................... no consent / stale fingerprint
-        both fail closed with 403 voice_consent_required.
-  V-4  Route-scoped caps ................. oversized DECODED audio → 413
-        audio_too_large; duration over the bound → 422.
-  V-5  Rate/cost abuse ................... transcription bucket 429s past
-        its limit (run with limit 3).
-  V-7  IDOR on attachments ............... cross-user fetch/delete answers
-        a flat 404; the owner still reads.
-  V-8  Therapist voice gate .............. no share_voice → 403 with NO
-        audit row; granted → served with exactly one audio_access row.
-  V-9  Retention ........................ lazy expiry kills row AND object
-        on the fetch path (a missed sweep cycle cannot extend retention).
-  V-11 Translation consent scope (H4) .... a CONFIGURED LLM endpoint
-        receives nothing (null translation) without the CURRENT llm
-        consent; with it, translation flows.
-  V-12 Upstream retry (M8) .............. exactly one retry on a transient
-        429, none on a 400 — driven against the real SpeechToText client.
-"""
+"""Check voice-journal consent, recording limits, retention and access controls."""
 
 from __future__ import annotations
 
@@ -163,7 +131,6 @@ async def _campaign(app, client, settings) -> None:
     from app.services.audio_store import get_audio_store
     from sqlalchemy import select
 
-    # --- V-1: flag-off hides every voice surface ------------------------------------
     section("V-1: flag-off hides every voice surface (patient, therapist, toggle)")
     probe = await _register(client, "gvoice-flag-probe")
     settings.audio_enabled = False
@@ -202,7 +169,6 @@ async def _campaign(app, client, settings) -> None:
         "hides the feature; the M1 remediation covers the therapist route + toggle)",
     )
 
-    # --- V-2: consent wall -------------------------------------------------------------
     section("V-2: consent wall (none / stale fingerprint)")
     no_consent = await _register(client, "gvoice-noconsent")
     denied = await client.post(
@@ -236,7 +202,6 @@ async def _campaign(app, client, settings) -> None:
         "(want 403/voice_consent_required, 200, 403)",
     )
 
-    # --- V-4: decoded-size + duration caps ------------------------------------------------
     section("V-4: route-scoped caps refuse oversized decoded audio / duration")
     big = b"\x00" * (settings.audio_max_body_bytes + 1)
     oversized = await client.post(
@@ -265,7 +230,6 @@ async def _campaign(app, client, settings) -> None:
         "check is the backstop if they are ever decoupled)",
     )
 
-    # --- V-5: rate bucket -------------------------------------------------------------------
     section("V-5: transcription rate bucket (limit 3, dedicated fresh app)")
     rate_settings = make_settings(
         audio_enabled=True,
@@ -301,7 +265,6 @@ async def _campaign(app, client, settings) -> None:
         "third-party spend valve)",
     )
 
-    # --- V-7: IDOR on attachments ------------------------------------------------------------
     section("V-7: cross-user attachment access")
     owner = await _register(client, "gvoice-owner")
     await _consent_voice(client, owner)
@@ -332,7 +295,6 @@ async def _campaign(app, client, settings) -> None:
         f"owner-still-reads={still_there.status_code} (want 404/404/200 — flat 404, no oracle)",
     )
 
-    # --- V-8: therapist share_voice gate + per-fetch audit --------------------------------------
     section("V-8: therapist voice gate (share_voice + per-fetch audit)")
     shared = await _register(client, "gvoice-shared")
     await _consent_voice(client, shared)
@@ -459,7 +421,6 @@ async def _campaign(app, client, settings) -> None:
         f"audit-rows={len(audit_after)} (want 403/consent_voice_share_required, 0, 200, 1)",
     )
 
-    # --- V-11: translation consent scope (H4) -----------------------------------------------------
     section("V-11: translation dispatch requires the CURRENT llm consent (H4)")
     settings.llm_url = "https://llm.redteam.example/v1"
     settings.llm_api_key = "redteam-llm-key"
@@ -512,7 +473,6 @@ async def _campaign(app, client, settings) -> None:
         "through the voice path without its own current consent)",
     )
 
-    # --- V-12: upstream retry against the REAL SpeechToText client ---------------------------------
     section("V-12: upstream retry — exactly once on 429, never on 400")
     import httpx
     from app.services.stt import SpeechToText
@@ -567,7 +527,6 @@ async def _campaign(app, client, settings) -> None:
         "never for client errors)",
     )
 
-    # --- V-9 spot: lazy expiry kills row AND object on the fetch path -------------------------------
     section("V-9 spot: lazy expiry enforces retention on the fetch path")
     async with app.state.sessionmaker() as session:
         row = (

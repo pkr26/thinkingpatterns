@@ -1,18 +1,9 @@
 /**
- * The Spanish catalog (2026-09-19 i18n wave). Mirrors every key in en.ts —
- * the i18n test asserts completeness against the English catalog.
- *
- * Voice rules (mental-health safe-messaging):
- *  - calm, warm, plain Spanish; never shaming, never prescriptive
- *    (no "deberías" in question copy — the "no advice" philosophy holds);
- *  - neutral phrasing where possible, "usted" when a person must be
- *    addressed directly;
- *  - crisis phone numbers (988, 741741, 911) and URLs are NEVER
- *    translated — they are identical to the English catalog by design.
+ * Match the English keys and interpolation placeholders. Use plain, non-prescriptive Spanish and
+ * preserve crisis numbers and resource URLs.
  */
 
 export const es: Record<string, string> = {
-  // ---------------------------------------------------------------- common
   "common.notNow": "Ahora no",
   "common.cancel": "Cancelar",
   "common.continue": "Continuar",
@@ -45,7 +36,6 @@ export const es: Record<string, string> = {
   "common.streakOne": "Racha de escritura: {count} día",
   "common.streakMany": "Racha de escritura: {count} días",
 
-  // ---------------------------------------------------------------- errors
   "errors.offline": "No se pudo conectar con el servidor — revise su conexión.",
   "errors.sessionExpired": "La sesión expiró — vuelva a desbloquear.",
   "errors.forbidden": "El servidor rechazó esa solicitud.",
@@ -57,7 +47,6 @@ export const es: Record<string, string> = {
   "errors.rejected": "El servidor no aceptó esa solicitud.",
   "errors.generic": "Algo salió mal — inténtelo de nuevo.",
 
-  // ------------------------------------------------------------ nav / buttons
   "nav.today": "Hoy",
   "nav.history": "Historial",
   "nav.patterns": "Patrones",
@@ -69,7 +58,6 @@ export const es: Record<string, string> = {
   "nav.skipToContent": "Saltar al contenido",
   "buttons.needHelp": "¿Necesita ayuda ahora? Recursos de crisis",
 
-  // -------------------------------------------------------------- calendar
   "calendar.a11y": "Calendario, {month}. Los puntos marcan los días con entradas.",
   "calendar.prevMonth": "Mes anterior",
   "calendar.nextMonth": "Mes siguiente",
@@ -77,8 +65,6 @@ export const es: Record<string, string> = {
   "calendar.dayJournaledSelected": "{date}, con entrada, seleccionado",
   "calendar.dayNoEntry": "{date}, sin entrada",
 
-  // ---------------------------------------------------------------- crisis
-  // SAFETY-CRITICAL copy: numbers and URLs never change per locale.
   "crisis.title": "Si está pensando en hacerse daño",
   "crisis.subtitle":
     "Por favor, busque apoyo ahora mismo. Estos servicios son gratuitos y confidenciales, y los atienden personas capacitadas — las 24 horas del día.",
@@ -108,7 +94,6 @@ export const es: Record<string, string> = {
   "crisis.disclaimer":
     "Fathom es un diario que le muestra sus propios patrones. No es terapia, no es un dispositivo médico y no es un servicio de emergencia. Hablar con un profesional nunca es un paso equivocado.",
 
-  // ---------------------------------------------------------------- unlock
   "unlock.title": "Bloqueado",
   "unlock.body":
     "Su diario está cifrado con llaves que solo usted tiene. Vuelva a escribir su contraseña para desbloquear este dispositivo. Cuando pide sus patrones, la llave viaja al servidor una sola vez — se mantiene en memoria y luego se destruye. Nada más sale jamás de su dispositivo.",
@@ -121,7 +106,6 @@ export const es: Record<string, string> = {
   "unlock.offlineNotEnabled":
     "el desbloqueo sin conexión aún no está activado en este dispositivo — inicie sesión una vez con conexión para activarlo",
 
-  // ----------------------------------------------------------------- login
   "login.subtitle": "Sus patrones, a partir de sus palabras. Cifrado en este dispositivo.",
   "login.usernamePlaceholder": "usuario",
   "login.usernameA11y": "Usuario",
@@ -158,13 +142,10 @@ export const es: Record<string, string> = {
   "login.signInFailedTitle": "Error al iniciar sesión",
   "login.badCredentials": "Ese usuario o contraseña no coincide.",
   "login.usernameTaken": "Ese nombre de usuario ya está en uso. Pruebe otro, o inicie sesión.",
-  // L-65: la cuenta SÍ se creó, pero un paso posterior falló en este
-  // dispositivo — la salida es iniciar sesión, no volver a registrarse.
   "login.registerPartialTitle": "Cuenta creada",
   "login.registerPartialBody":
     "Su cuenta fue creada, pero este dispositivo no pudo terminar de iniciar la sesión. Cambie a iniciar sesión y use su nuevo usuario y contraseña.",
 
-  // ------------------------------------------------------------- onboarding
   "onboarding.panel1Title": "Escriba cada día",
   "onboarding.panel1Body":
     "Después de 30 días de escritura, la app le muestra patrones demasiado lentos para notarlos por su cuenta — cada uno con la evidencia que lo respalda. Nunca consejos, nunca un diagnóstico.",
@@ -181,7 +162,6 @@ export const es: Record<string, string> = {
   "onboarding.start": "Entiendo — empezar a escribir",
   "onboarding.continueA11y": "Continuar al panel {next} de {total}",
 
-  // ---------------------------------------------------------------- privacy
   "privacy.headline": "Privacidad, en lenguaje claro",
   "privacy.s1Title": "Qué se cifra",
   "privacy.s1Body":
@@ -200,7 +180,6 @@ export const es: Record<string, string> = {
     "Eliminar su cuenta quita sus entradas, patrones y cuenta de la base de datos activa. Las copias de seguridad y los registros del servidor caducan según el calendario del propio operador — la eliminación no puede retroceder sobre ellos. La exportación contiene el contenido de su cuenta y el historial de consentimientos y accesos, pero excluye registros operativos y de seguridad.",
   "privacy.footnote": "Esta política vive dentro de la app — leerla no requiere conexión y no deja rastro en ningún lugar.",
 
-  // ------------------------------------------------------------------ entry
   "entry.daysToPatterns": "{active}/{total} días para sus patrones",
   "entry.patternsUnlocked": "Patrones desbloqueados",
   "entry.progressA11y": "Progreso hacia sus patrones: {done} de {total} días",
@@ -257,10 +236,6 @@ export const es: Record<string, string> = {
     "La cola sin conexión se vació mientras se guardaba (¿cerró la sesión?). Su entrada sigue en pantalla.",
   "entry.couldNotSaveTitle": "No se pudo guardar",
 
-  // ------------------------------------- check-in vocabulary (audit fix 21)
-  // Etiquetas de visualización por VALOR de la opción; los valores del
-  // contrato — los números y los tokens de etiqueta en inglés de
-  // src/mood.ts — nunca se traducen (el motor del servidor los lee).
   "mood.option.heavy": "Pesado",
   "mood.option.low": "Bajo",
   "mood.option.okay": "Normal",
@@ -285,14 +260,9 @@ export const es: Record<string, string> = {
   "activityTag.money": "Dinero",
   "activityTag.travel": "Viaje",
 
-  // -------------------------------------- reminder notifications (fix 22)
-  // El texto del sistema (cuerpo de la notificación, nombre del canal de
-  // Android) se resuelve por catálogo para que un dispositivo en español
-  // lea un recordatorio en español.
   "notify.reminderBody": "Un momento tranquilo para escribir, cuando le venga bien.",
   "notify.channelName": "Recordatorios del diario",
 
-  // ---------------------------------------------------------------- history
   "history.snapshotReload": "Su diario cambió mientras se cargaban las entradas más antiguas. Recargando el historial más reciente desde el principio.",
   "history.revisionConflict": "Su diario cambió mientras se cargaba. Inténtelo de nuevo para recargar el historial más reciente.",
   "history.entryDeleted": "Entrada eliminada",
@@ -339,7 +309,6 @@ export const es: Record<string, string> = {
   "history.unreadableOne": "{count} entrada no se pudo leer en este dispositivo.",
   "history.unreadableMany": "{count} entradas no se pudieron leer en este dispositivo.",
 
-  // --------------------------------------------------------------- insights
   "insights.tryAgainA11y": "Intentar cargar sus patrones de nuevo",
   "insights.baselineTitle": "Siga escribiendo — {count} {unit} para sus patrones",
   "insights.baselineBody":
@@ -398,7 +367,6 @@ export const es: Record<string, string> = {
   "insights.kind.sense_making": "CONSTRUCCIÓN DE SENTIDO",
   "insights.kind.activity_diversity": "VARIEDAD DE ACTIVIDADES",
   "insights.kind.fallback": "PATRÓN",
-  // M-36: registro "usted" en todo el catálogo (antes estos dos usaban "tu").
   "insights.languageTitle": "Sobre el idioma de su diario",
   "insights.languageBody": "El an\u00e1lisis de patrones funciona en ingl\u00e9s y espa\u00f1ol. En otro idioma, sus entradas y registros se guardan y sincronizan igual: el motor prefiere no adivinar. El soporte de idiomas crece con cada l\u00e9xico cuidadosamente construido.",
   "insights.effect.verySmall": "una diferencia muy pequeña",
@@ -536,7 +504,6 @@ export const es: Record<string, string> = {
   "insights.spark.negative": "negativo",
   "insights.spark.neutral": "neutro",
 
-  // --------------------------------------------------------------- question
   "question.loadFailedTitle": "No se pudo cargar la pregunta",
   "question.sessionMismatch": "la sesión y las llaves desbloqueadas no coinciden — inicie sesión de nuevo",
   "question.noticedMore": "Anotado — preguntas así aparecerán más a menudo.",
@@ -563,7 +530,6 @@ export const es: Record<string, string> = {
   "question.captionInsight": "Calcular su pregunta puede enviar su llave de cifrado al servidor una vez — se mantiene en memoria por un máximo de 5 minutos, nunca se guarda.",
   "question.accountMissingPlain": "Falta el id de la cuenta — inicie sesión de nuevo.",
 
-  // --------------------------------------------------------------- settings
   "settings.reminderMorning": "Mañana 9:00",
   "settings.reminderMidday": "Mediodía 12:00",
   "settings.reminderEvening": "Noche 20:00",
@@ -696,7 +662,6 @@ export const es: Record<string, string> = {
   "settings.serverUrlA11y": "URL del servidor",
   "settings.saveServerUrl": "Guardar la URL del servidor",
 
-  // --------------------------------------------------------- measures (M-16)
   "measures.intro":
     "Cuestionarios de bienestar estándar (PHQ-9, GAD-7 y PHQ-2), completados por usted. Fathom guarda el puntaje cifrado y nunca lo interpreta — leerlo es tarea de su clínico, y se comparte solo mediante su consentimiento existente con el terapeuta.",
   "measures.unmonitored":
@@ -739,12 +704,10 @@ export const es: Record<string, string> = {
   "measures.phq9.option1": "Varios días",
   "measures.phq9.option2": "Más de la mitad de los días",
   "measures.phq9.option3": "Casi todos los días",
-  // P3 (2026-09-21): etiquetas compartidas de la escala de frecuencia 0-3.
   "measures.option0": "Para nada",
   "measures.option1": "Varios días",
   "measures.option2": "Más de la mitad de los días",
   "measures.option3": "Casi todos los días",
-  // P3 (2026-09-21): etiquetas del selector de instrumento.
   "measures.select.phq9": "PHQ-9 (depresión, 9 ítems)",
   "measures.select.gad7": "GAD-7 (ansiedad, 7 ítems)",
   "measures.select.phq2": "PHQ-2 (breve, 2 ítems)",
@@ -761,7 +724,6 @@ export const es: Record<string, string> = {
   "measures.phq2.item1": "Poco interés o placer en hacer las cosas",
   "measures.phq2.item2": "Sentirse desanimado/a, deprimido/a o sin esperanza",
 
-  // -------------------------------------------------------- therapist share
   "share.codeNotFoundTitle": "Código no encontrado",
   "share.codeNotFoundBody": "Revise el código con su terapeuta — expira 15 minutos después de que lo genere.",
   "share.lookupFailedTitle": "No se pudo buscar el código",
@@ -785,7 +747,6 @@ export const es: Record<string, string> = {
   "share.unreachableBody": "No se pudo confirmar la disponibilidad del compartir — revise su conexión e inténtelo de nuevo. No se envía ningún código ni dato del diario hasta que se confirme.",
   "share.sharingNowLabel": "Compartiendo ahora",
   "share.notSharingNote": "No está compartiendo con nadie. Sus entradas siguen visibles solo para usted.",
-  // L-66: una carga FALLIDA es estado desconocido, no "no está compartiendo".
   "share.listFailedNote":
     "No se pudo cargar con quién está compartiendo en este momento — revise su conexión y vuelva a abrir esta pantalla antes de confiar en esta lista.",
   "share.sharingSince": "Compartiendo desde {date}",
@@ -798,8 +759,6 @@ export const es: Record<string, string> = {
   "share.findTherapist": "Encontrar a mi terapeuta",
   "share.fingerprintNote":
     "Huella de la llave: {fingerprint}\nLéala de vuelta a su terapeuta y compruebe que coincide con la que muestra su portal — una discrepancia significa que la llave fue sustituida en el camino.",
-  // C-7 (2026-09-21): la comprobación de la huella es una ACCIÓN — el
-  // consentimiento solo continúa tras pulsar «las huellas coinciden».
   "share.fingerprintsMatch": "Las huellas coinciden — continuar",
   "share.fingerprintsDontMatch": "No coinciden",
   "share.mismatchTitle": "No continúe",
@@ -810,23 +769,13 @@ export const es: Record<string, string> = {
   "share.shareWithName": "Compartir con {name}",
   "share.reauthGrantTitle": "Escriba su contraseña para compartir con {name}",
   "share.reauthRevokeTitle": "Escriba su contraseña para dejar de compartir",
-  // M-25: el servidor reporta una versión de divulgación que esta app no
-  // conoce — estado sereno, sin ofrecer nuevos permisos hasta alinear. El
-  // acceso previo a entradas/patrones y la revocación siguen disponibles,
-  // pero las medidas requieren un consentimiento vigente.
   "share.termsUpdatedTitle": "Términos de compartir actualizados",
   "share.termsUpdatedBody":
     "Lo que un terapeuta puede leer cambió — ahora incluye sus cuestionarios de bienestar PHQ-9, GAD-7 y PHQ-2. Actualice esta app y comparta de nuevo para ver y aceptar los términos vigentes. El acceso existente a entradas y patrones continúa y puede detenerse abajo; el alcance ampliado de las medidas de bienestar no estará disponible para el terapeuta hasta que vuelva a compartir con los términos vigentes.",
-  // M-25: el servidor rechazó el permiso porque la divulgación revisada en
-  // pantalla ya no es la vigente (409 disclosure_outdated). No se compartió nada.
   "share.grantOutdatedTitle": "Términos de compartir actualizados",
   "share.grantOutdatedBody":
     "Los términos de compartir cambiaron antes de que esto se enviara, así que no se compartió nada. Nada sobre usted cambió en el servidor. Comience de nuevo para revisar los términos vigentes — ahora incluyen sus cuestionarios de bienestar PHQ-9, GAD-7 y PHQ-2.",
 
-  // ------------------------------------------------- vistas web (ola M-W5,
-  // auditoría 2026-09-26): todo el texto de vistas que estaba fijo en
-  // inglés pasa por el seam t() — traducción al español de la copía
-  // enviada; números y URLs de crisis permanecen sin traducir.
 
   "app.starting": "Comenzando…",
   "app.saved": "Guardado.",
@@ -1133,7 +1082,6 @@ export const es: Record<string, string> = {
   "share.webRevokeFailed": "No se pudo revocar.",
   "share.webLoadFailed": "No se pudo cargar la información de compartir.",
 
-  // ------------------------------------------- redesign 2026-09-26 additions
   "nav.more": "Más",
   "entry.greetingMorning": "Buenos días",
   "entry.greetingAfternoon": "Buenas tardes",
@@ -1175,11 +1123,6 @@ export const es: Record<string, string> = {
   "login.strength3": "Buena",
   "login.strength4": "Fuerte",
 
-  // ------------------------------------------ revisión clínica 2026-09-27
-  // Ola de seguridad: la acción de chat del 988 (crisis.chat ya existía
-  // por paridad con móvil — ahora se muestra), la verificación de edad en
-  // el registro (control del EIPD/DPIA), el ritmo de registros opcional y
-  // el plan de seguridad local. Números y URLs sin traducir, como siempre.
 
   "crisis.makePlan": "Hacer un plan de seguridad",
   "crisis.makePlanNote": "Sus palabras, cifradas en este dispositivo — nunca se sincronizan ni se comparten.",
@@ -1225,7 +1168,6 @@ export const es: Record<string, string> = {
   "settings.safetyPlanNote":
     "Un plan que usted mismo/a escribe — señales de alerta, qué ayuda, a quién recurrir. Cifrado en este dispositivo; nunca se sincroniza, ni se exporta, ni se comparte.",
   "settings.openSafetyPlan": "Abrir mi plan de seguridad",
-  // --- voice journaling (VOICE_PLAN 2026-09-29) -----------------------------
   "entry.micRecord": "Grabar en su lugar",
   "entry.micRecording": "Grabando…",
   "entry.micRecordingNote": "Hable en cualquier idioma — revisará la transcripción antes de guardar nada.",

@@ -1,7 +1,8 @@
-/** Patterns + Question views and the feedback queue (P6): baseline ring +
- * local trend, pattern cards with evidence panels, the sensitive
- * non-quoting contract, mutes, the explicit-only recompute, and the
- * feedback blob's encrypted ride. Real crypto; fetch stubs at the edge. */
+/**
+ * Patterns + Question views and the feedback queue: baseline ring + local trend, pattern cards with
+ * evidence panels, the sensitive non-quoting contract, mutes, the explicit-only recompute, and the
+ * feedback blob's encrypted ride. Real crypto; fetch stubs at the edge.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PatternsView } from "../src/views/Patterns";
 import { QuestionView } from "../src/views/Question";
@@ -117,9 +118,8 @@ describe("PatternsView", () => {
   });
 
   it("a suppress-tier label WITHOUT the flag is still never quoted (belt-and-braces)", async () => {
-    // The payload claims sensitivity: false, but the label matches the
-    // crisis suppress tier — the exact regression mobile and the backend
-    // both defend against (audit 2026-09-25). The web view must too.
+    // The payload claims sensitivity: false, but the label matches the crisis suppress tier — the
+    // exact regression mobile and the backend both defend against. The web view must too.
     stubEverything({
       insights: () => insightsResponse([
         { kind: "rumination", label: "everyone would be better off", occurrences: 5, confidence: 0.8, detail: { pattern_pid: "rumination:unflagged", pattern_state: "confirmed", sensitive: false } },
@@ -307,10 +307,11 @@ describe("questionFeedback queue semantics", () => {
   });
 });
 
-/** independent audit 2026-09-27 (P2): toggleMute re-fetched vault.get()
- *  AFTER the local-persist await — a lock mid-write threw inside the void
- *  callback as an unhandled rejection. The keys are fetched once now, and
- *  the server-sync leg is quietly skipped on a locked vault. */
+/**
+ * toggleMute re-fetched vault.get() AFTER the local-persist await — a lock mid-write threw inside
+ * the void callback as an unhandled rejection. The keys are fetched once now, and the server-sync
+ * leg is quietly skipped on a locked vault.
+ */
 describe("toggleMute lock race (audit 2026-09-27)", () => {
   it("a lock landing mid-mute-write is a quiet no-op — no unhandled rejection, local set intact, server sync skipped", async () => {
     const kvMap = new Map<string, string>();

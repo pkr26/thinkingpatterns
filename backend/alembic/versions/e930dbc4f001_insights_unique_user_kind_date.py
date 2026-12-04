@@ -1,26 +1,9 @@
-"""insights: unique (user_id, kind, for_date)
-
-Write idempotency for insight rows: the API now upserts dated rows (the
-daily question) on this constraint instead of delete-then-insert. Rows with
-for_date NULL (the patterns payload, the brain state) never conflict under
-it — SQL NULLs are distinct — and stay delete-then-insert under the
-per-user recompute lock.
-
-The normal write path (old _replace_insight deleted the prior row before
-inserting) should never have produced duplicates, but "should never" is not
-a deploy guarantee: a duplicate pair from a concurrent recompute predating
-the per-user lock would abort CREATE UNIQUE at upgrade time and block the
-deploy. Deduplicate first (2026-09-18 audit), keeping exactly the row
-`_latest_insight()` selects (created_at DESC, id DESC) — the same survivor
-rule as f6a9b4d1e203 for the undated partial index. batch_alter_table is
-dialect-neutral here — on PostgreSQL it issues a plain ALTER TABLE ADD
-CONSTRAINT; on SQLite (env.py sets render_as_batch) the table is rebuilt
-with the constraint.
+"""Enforce one dated insight per user, kind and date. Keep the newest existing row by
+(created_at, id) before adding the constraint. SQL treats null dates as distinct.
 
 Revision ID: e930dbc4f001
 Revises: 73031d06d71b
 Create Date: 2026-09-07 12:00:00.000000
-
 """
 
 from __future__ import annotations
@@ -29,7 +12,6 @@ from collections.abc import Sequence
 
 from alembic import op
 
-# revision identifiers, used by Alembic.
 revision: str = "e930dbc4f001"
 down_revision: str | Sequence[str] | None = "73031d06d71b"
 branch_labels: str | Sequence[str] | None = None

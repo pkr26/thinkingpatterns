@@ -1,13 +1,4 @@
-"""Independent audit 2026-09-27 — remediation pins.
-
-Every test here pins a fix from the post-audit remediation round:
-durable jti revocation (restart, eviction, prune), the processing-session
-mint-fence re-check, the keyed audit-chain MAC + journal tail anchor +
-unique-seq retry + the daily verification sweep, the note create-channel
-conflict contract, kdf_params re-store validation, the _secret_env strip
-symmetry, the metrics-token file path, the limiter's 128-entry compression,
-and the Settings knobs the fixes added.
-"""
+"""Test token revocation durability, audit-chain consistency and rate-limit behavior."""
 
 from __future__ import annotations
 
@@ -92,17 +83,10 @@ async def _seed_chain(sessionmaker, user_id: str, mac_key: bytes | None, n: int 
         await session.commit()
 
 
-# ---------------------------------------------------------------------------
-# Durable single-token revocation
-# ---------------------------------------------------------------------------
-
-
 async def test_logout_revocation_is_durable_across_a_restart(client, app, settings):
-    """The 2026-09-27 audit: the jti revocation lived only in process
-    memory, so any restart resurrected every logged-out bearer until its
-    own exp. Logout now writes through to the token_revocation table and
-    boot re-hydrates the cache from it — a fresh store (the restart
-    model) still refuses the logged-out bearer."""
+    """Rebuild the application against the same database after logout to test durable
+    revocation.
+    """
     emu = ClientEmulator("durablejti", "pw-durable-jti")
     await emu.register(client)
     payload = token_mod.verify_token(emu.token, settings.auth_token_secret)
@@ -182,11 +166,6 @@ async def test_processing_session_mint_fence_rechecks_revocation(client, app, mo
     assert calls["n"] >= 2
 
 
-# ---------------------------------------------------------------------------
-# Keyed audit-chain MAC + journal tail anchor + seq-race retry + sweep
-# ---------------------------------------------------------------------------
-
-
 async def test_appended_rows_carry_a_verifying_mac(chain_sessionmaker):
     mac_key = _mac_key()
     user_id = new_id_hex()
@@ -226,9 +205,9 @@ async def test_runtime_appends_seal_with_the_configured_key(client, app):
 
 
 async def test_rewritten_row_fails_the_mac_without_the_key(chain_sessionmaker):
-    """The 2026-09-27 finding: entry_hash is over PUBLIC fields, so a
-    DB-write attacker could recompute every link. The MAC (key held
-    outside the DB) is what makes the full-rewrite attack fail."""
+    """Recompute the public hash after changing a row so verification must detect the invalid
+    MAC.
+    """
     mac_key = _mac_key()
     user_id = new_id_hex()
     await _seed_chain(chain_sessionmaker, user_id, mac_key, n=2)
@@ -721,11 +700,6 @@ async def test_daily_sweep_round_robins_past_500_and_includes_journal_only_owner
     assert journal_only in visited
 
 
-# ---------------------------------------------------------------------------
-# Note create-channel conflict contract
-# ---------------------------------------------------------------------------
-
-
 async def test_note_create_different_content_conflicts(client):
     """The create channel is idempotent for the same ciphertext BYTES only
     (what an offline queue re-sends); different content is a 409 the
@@ -771,11 +745,6 @@ async def test_note_create_different_content_conflicts(client):
     assert changed.json()["code"] == "version_conflict"
 
 
-# ---------------------------------------------------------------------------
-# kdf_params re-store validation (fail-closed on a corrupt column)
-# ---------------------------------------------------------------------------
-
-
 async def test_password_change_refuses_a_corrupt_kdf_params_column(client, app):
     from tests.helpers import EnvelopeClientEmulator
 
@@ -803,11 +772,6 @@ async def test_password_change_refuses_a_corrupt_kdf_params_column(client, app):
     )
     assert response.status_code == 409, response.text
     assert response.json()["code"] == "envelope_key_mismatch"
-
-
-# ---------------------------------------------------------------------------
-# Config: _secret_env symmetry, metrics _FILE, MAC secret pins
-# ---------------------------------------------------------------------------
 
 
 def test_secret_env_strips_both_sources(monkeypatch, tmp_path):
@@ -855,17 +819,10 @@ def test_audit_mac_key_derives_from_token_secret_and_explicit_wins():
     assert other != derived
 
 
-# ---------------------------------------------------------------------------
-# Limiter: the 128-entry compression keeps counts exact
-# ---------------------------------------------------------------------------
-
-
 def test_sliding_window_compression_keeps_counts_exact():
     counter = SlidingWindowCounter()
-    # 130 hits with DISTINCT timestamps in one window: the per-key log
-    # compresses past 128 entries (two oldest merge under the older
-    # timestamp) but the COUNT must stay exact — this is the one branch
-    # the 2026-09-27 audit found uncovered.
+    # Add more than 128 distinct timestamps to force log compression while preserving the
+    # total hit count.
     for i in range(130):
         counter.hit("k1", 60, now=10.0 + i * 0.1)
     state = counter._hits["k1"]  # noqa: SLF001 — pinning the internal seam
@@ -882,11 +839,6 @@ def test_sliding_window_entries_age_out_at_the_boundary():
     # ...and exactly at window age it is OUT (>= boundary, fail-closed).
     # check() prunes destructively, so this must run LAST.
     assert counter.check("k2", 60, now=160.0).count == 0
-
-
-# ---------------------------------------------------------------------------
-# Coverage addendum: the new code's error/boundary branches
-# ---------------------------------------------------------------------------
 
 
 def test_read_journal_head_missing_file_is_none(tmp_path):

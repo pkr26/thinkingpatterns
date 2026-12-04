@@ -1,14 +1,12 @@
 /**
- * rotatePassword's v2 branch (2026-09-26 crypto wave): the O(1) password
- * change — local unwrap with the old password, re-wrap of the SAME random
- * data key under a fresh salt, one PUT /account/password transaction, then
- * re-login. The corpus is NOT rekeyed, grants are NOT re-wrapped, the vault
- * STAYS unlocked on the unchanged data key, and the biometric wrap and
- * unlock proof survive.
+ * rotatePassword's v2 branch: the O(1) password change — local unwrap with the old password,
+ * re-wrap of the SAME random data key under a fresh salt, one PUT /account/password transaction,
+ * then re-login. The corpus is NOT rekeyed, grants are NOT re-wrapped, the vault STAYS unlocked on
+ * the unchanged data key, and the biometric wrap and unlock proof survive.
  *
- * Idiom: tests/securityPins.test.ts (mocked transport, REAL crypto — the
- * node engine behind the same seam). The v1 ladder keeps its pins there;
- * this file pins the v2 route plus the 409 key_scheme_conflict bridge.
+ * Idiom: tests/securityPins.test.ts (mocked transport, REAL crypto — the node engine behind the
+ * same seam). The v1 ladder keeps its pins there; this file pins the v2 route plus the 409
+ * key_scheme_conflict bridge.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -167,11 +165,10 @@ describe("rotatePassword v2 branch (O(1) rewrap)", () => {
       rewrapped: 0,
       rewrapFailures: [],
     });
-    // M-1 (2026-09-28 wire change): the possession probe ships on every PUT —
-    // a processing session opened with the CURRENT (unwrapped) data key
-    // FIRST, its token riding the password change as X-Processing-Token
-    // (the client-side arg here), exactly the proof the v1→v2 migration
-    // path sends on /account/key-envelope/upgrade.
+    // The possession probe ships on every PUT — a processing session opened with the CURRENT
+    // (unwrapped) data key FIRST, its token riding the password change as X-Processing-Token (the
+    // client-side arg here), exactly the proof the v1→v2 migration path sends on
+    // /account/key-envelope/upgrade.
     expect(api.openProcessingSession).toHaveBeenCalledTimes(1);
     expect(api.openProcessingSession).toHaveBeenCalledWith(DATA_KEY.toString("base64"));
     expect(api.openProcessingSession.mock.invocationCallOrder[0]).toBeLessThan(
@@ -313,10 +310,7 @@ describe("rotatePassword v2 branch (O(1) rewrap)", () => {
     expect(api.login).not.toHaveBeenCalled();
   });
 
-  // --- M-1 client side (2026-09-28 wire change) --------------------------------
-  // The PUT demands the possession probe on every call; a refused probe is
-  // an honest typed failure and the flow NEVER falls back to a tokenless
-  // PUT (that would smuggle the new envelope past the probe).
+  // A refused possession check must never retry the password change without a processing token.
   it("a 403 processing_session_invalid on the PUT fails honestly — NO tokenless retry", async () => {
     apiState.failChangePassword = {
       status: 403,
@@ -413,7 +407,7 @@ describe("rotatePassword v2 branch (O(1) rewrap)", () => {
     );
     const record = vi.mocked(api.cacheKeyEnvelope).mock.calls[0]![1] as { saltB64: string; wrappedB64: string };
     expect(unwrapUnder(record.wrappedB64, NEW_PASSWORD, record.saltB64)).toEqual(DATA_KEY);
-    // The old auth key is dead — lock + wrap drop (the F-4 discipline).
+    // Lock the invalidated session and retire its biometric wrap.
     expect(vault.isUnlocked()).toBe(false);
     expect(await hasBiometricUnlock(USER)).toBe(false);
   });

@@ -84,7 +84,7 @@
         "type": "object"
       },
       "AudioAttachmentMeta": {
-        "description": "Non-secret listing metadata (rides EntryOut pages and the portal's\nentries listing) so clients can render play buttons and expiry labels\nwithout fetching blobs. Defined here — before EntryOut — because\nEntryOut annotates with it (VOICE_PLAN 2026-09-29).",
+        "description": "Recording availability and expiry metadata for patient and therapist entry\nlistings.",
         "properties": {
           "attachment_id": {
             "title": "Attachment Id",
@@ -445,7 +445,7 @@
       },
       "CredentialRotateRequest": {
         "additionalProperties": false,
-        "description": "Rotate the LOGIN credential (2026-09-20, audit fix H-1/M-3).\n\nRe-authenticated with the CURRENT verifier: a stolen bearer alone must\nnot be able to swap the credential (which would lock the real user out)\nand a phished verifier alone cannot survive the user rotating it. The\nnew salt/verifier are exactly the register payload's shape (16-byte and\n32-byte values, base64). Rotation also bumps the token epoch and purges\nevery processing session: all devices re-login under the new credential.\n\nDeliberately login-credential-only: the journal's data key is untouched,\nso no stored ciphertext changes meaning. A data-key change is the separate\nPOST /processing/rekey flow (run BEFORE this endpoint with both keys).\n\nv2 accounts (2026-09-26): this endpoint answers 409 key_scheme_conflict\n— swapping a v2 account's salt WITHOUT re-wrapping the envelope would\ndestroy the only copy of the data key's locker. v2 clients use\nPUT /account/password, which swaps credential AND envelope atomically.",
+        "description": "Legacy credential-only rotation request. The endpoint returns 409. Use the\naccount's atomic password or credential-and-data-key rotation flow.",
         "properties": {
           "new_salt": {
             "maxLength": 128,
@@ -561,7 +561,7 @@
       },
       "EntryReplace": {
         "additionalProperties": false,
-        "description": "Atomic replacement payload for an existing entry.\n\nThe client entry id remains in the path (and therefore remains part of\nthe ciphertext AAD); allowing it to change would turn an edit into a\ndelete/create sequence with the same data-loss failure mode this route\nexists to remove.\n\n``content_version`` (2026-09-20 audit fix M-2): modern clients send the\nversion they bound into the new blob's v2 AAD; it must equal the stored\nversion + 1 (409 ``version_conflict`` otherwise, so the client can\nrefetch and retry). Legacy clients omit it; the stored version still\nadvances so v2 clients observe a monotonic sequence.",
+        "description": "Replace an entry under its existing client ID. For version-bound ciphertext, send\nthe stored content_version plus one. A concurrent edit returns 409\nversion_conflict. Legacy clients may omit the version. Changed content still\nadvances it.",
         "properties": {
           "blob": {
             "maxLength": 1500000,
@@ -837,7 +837,7 @@
       },
       "LocalRecomputeRequest": {
         "additionalProperties": false,
-        "description": "Phase 3 (2026-09-21): the on-device analysis upload. A client that\nran the deterministic brain LOCALLY ships the two client-encrypted\nblobs (brain state + patterns payload, same AAD contracts the app\nalready uses to decrypt what GET /insights serves) plus the analysis\ndate-scope it claims. The server never sees the data key — no\nprocessing session exists on this path.\n\n2026-09-26 audit (LOW, batch item g): schema hardening for symmetry\nwith EntryCreate/MeasureCreate — the blob fields carry the same\nmax_length envelope (the route-level size checks in insights.py\nremain the authority; this bounds the parsed request earlier) and\nanalysis_dates entries carry the ISO-date pattern so a malformed date\nis a 422 at validation instead of reaching the route loop.",
+        "description": "Encrypted brain state and patterns produced on-device, together with the claimed\nanalysis dates and base state sequence. The server uses stored entry dates for\nunlock eligibility.",
         "properties": {
           "analysis_dates": {
             "items": {
@@ -953,7 +953,7 @@
         "type": "object"
       },
       "MeasureDeleteResponse": {
-        "description": "Outcome of the verifier-gated measure correction delete (2026-09-26\naudit item 21). The post-delete collection marker is echoed in the body\nAND the X-Measures-Revision header, so a paged-sync client can resume\nwithout an extra GET — exactly how the entry delete exposes its\nmarker.",
+        "description": "The measures revision after deletion, also returned in X-Measures-Revision for\npaged sync.",
         "properties": {
           "measures_revision": {
             "title": "Measures Revision",
@@ -1291,7 +1291,7 @@
       },
       "NoteRekeyRequest": {
         "additionalProperties": false,
-        "description": "PUT /therapist/notes/rekey payload (2026-10-01 audit C3).\n\nThe portal's notes used to be sealed directly under the password-\nderived key, so a password change permanently orphaned every note and\nrevision. New notes seal under a password-INDEPENDENT identity key;\nthis batch endpoint performs the one-time migration of legacy blobs\nwhile both keys are available, WITHOUT creating revisions (a rekey\npreserves content, it is not an edit) or advancing versions.",
+        "description": "Batch of legacy notes and revisions resealed under the therapist's independent\nidentity key. The operation preserves source bytes and advances note and\ncollection versions without creating edit revisions.",
         "properties": {
           "custody_version": {
             "anyOf": [
@@ -1337,7 +1337,7 @@
       },
       "NoteRekeyRevisionItem": {
         "additionalProperties": false,
-        "description": "One revision row to swap during a note rekey (2026-10-01 audit C3).",
+        "description": "Replacement ciphertext for one historical note revision.",
         "properties": {
           "blob": {
             "maxLength": 1500000,
@@ -1360,7 +1360,7 @@
         "type": "object"
       },
       "NoteRevisionOut": {
-        "description": "One superseded revision of a note (P3, 2026-09-21): the prior\nblob (same AAD as the live note — client_note_id is stable) and the\nmoment it was superseded.",
+        "description": "A note's superseded ciphertext and replacement time. The stable client note ID\nsupplies the same authenticated data as the live note.",
         "properties": {
           "blob": {
             "title": "Blob",
@@ -1395,7 +1395,7 @@
       },
       "NoteUpdateRequest": {
         "additionalProperties": false,
-        "description": "PATCH /therapist/notes/{id} payload (2026-09-26 audit item 15).\n\nClinical notes now carry optimistic concurrency: the client MUST name\nthe note version its edit was based on. ``base_version`` absent is a\n400 ``version_required`` (fail-closed — these are clinical notes, and\nlast-write-wins would silently destroy a clinician's edit); a mismatch\nis a 409 ``version_conflict`` (refetch and re-apply). The same\ncode convention as the entries' version-bound replacement.",
+        "description": "Replace a note based on the version displayed to the clinician. An absent\nbase_version returns 400 version_required. A stale version returns 409\nversion_conflict.",
         "properties": {
           "base_version": {
             "anyOf": [
@@ -1505,7 +1505,7 @@
       },
       "PasswordChangeRequest": {
         "additionalProperties": false,
-        "description": "PUT /account/password — the v2 password change (2026-09-26).\n\nOne atomic swap of EVERYTHING the old password protects: the login\ncredential (salt + scrypt verifier, exactly the register payload's\nshape) AND the data-key envelope. The client unwraps its random data\nkey locally with the OLD password, derives a fresh salt + kdf_params\nfrom the NEW password, and uploads the re-wrapped envelope — the data\nkey itself NEVER changes, so NO corpus rekey and no per-consent\nre-wrap is needed (the stored ciphertext and every therapist wrap\nkeep opening under the same random key). The old-password verifier\nproof and the same lifecycle fence as PUT /account/credential apply;\nthe token epoch bumps (all bearers die) and processing sessions\npurge. A v1 account that sends this endpoint migrates to v2 (the\nenvelope upload IS the migration — it must wrap the account's CURRENT\ndata key, which the client proves by opening a processing session\nwith it first).",
+        "description": "Replace the password credential and envelope together. Wrap the account's current\ndata key with the new password so stored ciphertext and therapist wraps remain\nusable. A v1 account can migrate by wrapping its existing data key.",
         "properties": {
           "new_kdf_params": {
             "anyOf": [
@@ -1551,7 +1551,7 @@
         "type": "object"
       },
       "PatientAccessLogOut": {
-        "description": "One row of WHO-ACCESSED-MY-DATA (2026-09-21 audit B-4): the\npatient's consent-scoped view of their own audit trail. `actor` is\n\"self\" for the patient's own lifecycle actions (grant, revoke,\nrewrap) and \"therapist\" for portal reads; `actor_name` is the\ntherapist's display name (the patient chose to share with them).",
+        "description": "One patient access-log row. The actor identifies a patient action or a therapist\naction and includes the available actor display name.",
         "properties": {
           "action": {
             "title": "Action",
@@ -2172,7 +2172,7 @@
         "type": "object"
       },
       "RekeyResponse": {
-        "description": "Result of POST /processing/rekey (2026-09-20, audit fix H-1).\n\nCounts of rows re-encrypted from the old data key to the new one, so the\nclient can verify nothing was silently skipped (each count must equal the\ncollection sizes it knows from its own sync state).",
+        "description": "Counts of entries and other encrypted records processed during data-key rotation.",
         "properties": {
           "audio": {
             "default": 0,
@@ -2257,7 +2257,7 @@
       },
       "ShareVoiceRequest": {
         "additionalProperties": false,
-        "description": "Toggle the per-therapist voice-sharing grant (VOICE_PLAN 2026-09-29).\n\nPassword re-auth rides the X-Account-Verifier header (the revoke\nconvention): a stolen bearer must not be able to widen a share to the\npatient's actual voice.",
+        "description": "The requested voice-sharing permission for a single active therapist grant.",
         "properties": {
           "enabled": {
             "title": "Enabled",
@@ -2674,7 +2674,7 @@
         "type": "object"
       },
       "TotpEnableResponse": {
-        "description": "Enable confirmation + the one-time recovery-code set (2026-09-26\npentest S-3). The codes are returned EXACTLY ONCE, here: the server\nkeeps only HMAC digests, so a lost set cannot be re-displayed — losing\nevery code AND the authenticator is the documented operator path.",
+        "description": "Recovery codes returned once when authenticator enrollment succeeds. Store them\nbefore closing the response.",
         "properties": {
           "backup_codes": {
             "items": {
@@ -2877,7 +2877,7 @@
       },
       "WrapKeyRotateRequest": {
         "additionalProperties": false,
-        "description": "A fresh therapist wrap keypair (2026-09-21 audit C-2): the new\npublic half patients re-wrap their data keys to, and the private half\nas a blob under the (current or new) password-derived KEK — same\nshape and validation as registration.",
+        "description": "The therapist's replacement public sharing key and encrypted private wrap.",
         "properties": {
           "expected_custody_version": {
             "anyOf": [
@@ -3015,7 +3015,7 @@
     },
     "/api/account/access-log": {
       "get": {
-        "description": "WHO ACCESSED MY DATA (2026-09-21 audit B-4): the patient's view of\nevery audit row against their account — their own lifecycle actions\n(grant/revoke/rewrap) and every therapist read/write, newest first.\n\nGDPR Art. 15 parity: the access trail used to be write-only, readable\nonly by manual SQL. Rows survive account deletion for the full\nretention window (that property is the trail's compliance value), so\na deleted account's trail answers \"who had access before erasure\" to\nthe operator, while a live account answers it to the SUBJECT here.\n\nCursor-paginated (append-only DESC list): each response carries\nX-Next-Cursor while older rows remain.",
+        "description": "Return the patient's access history, newest first, including account actions and\ntherapist reads and writes. Follow X-Next-Cursor while older rows remain.",
         "operationId": "read_own_access_log_api_account_access_log_get",
         "parameters": [
           {
@@ -3150,7 +3150,7 @@
     },
     "/api/account/export": {
       "get": {
-        "description": "Stream the subject's portable account data and consent/access history.\n\nCredential verifiers, TOTP secrets/codes, token revocations, rate-limit\nstate and audit-chain integrity anchors are security/operational records,\nnot portable content, and are intentionally excluded.\n\nThe response is assembled incrementally (one entry per chunk) so a\nlong journal cannot be materialized in memory as a single response\nobject. The document shape IS the ExportBundle schema: the head is\ndumped from a validated ExportBundle (minus its lists) and every item\nis its EntryOut/InsightOut member model, serialized in JSON mode so\ndatetimes are ISO-8601 strings (\"2026-09-07T12:00:00+00:00\"), never\nthe str() of a datetime. The client decrypts locally with its derived\ndata key — the server cannot produce plaintext exports because it\nnever holds the key.",
+        "description": "Stream the account's ExportBundle, including encrypted journal data, consent\nrecords and access history. Clients decrypt content locally. Security\ncredentials, revocations, rate limits and audit-chain integrity anchors are\nexcluded.",
         "operationId": "export_account_api_account_export_get",
         "parameters": [
           {
@@ -3266,7 +3266,7 @@
     },
     "/api/account/key-envelope/upgrade": {
       "post": {
-        "description": "Migrate a v1 account to the v2 key envelope (self-service, 2026-09-26).\n\nAfter unlocking locally, a v1 client — which by definition holds the\naccount's password-derived data key — wraps THAT key under the\npassword-derived KEK and uploads the envelope. The account flips to\nkey_scheme=KEY_SCHEME_V2 and future password changes become O(1); the corpus\nkeeps decrypting under the same key (now random-or-derived behind an\nenvelope, transparent to every read path).\n\nTwo independent proofs, both required:\n  * password re-authentication (X-Account-Verifier) — the same gate as\n    every credential-adjacent lifecycle action;\n  * possession of the CURRENT data key (X-Processing-Token): a live,\n    owner-bound processing session whose key AUTHENTICATES stored\n    ciphertext. The server otherwise cannot tell the real data key\n    from any 32 bytes, and storing an envelope over the wrong key\n    would brick every future unlock. An account with no stored\n    ciphertext yet proves nothing by decrypting — possession is\n    vacuous and the upgrade proceeds (the client is migrating before\n    its first write; it still holds the same key it will use).\n\nAlready-v2 accounts may re-upload (an envelope refresh, e.g. after a\nkdf_params change) under the same two proofs.",
+        "description": "Install or refresh a v2 envelope around the account's existing data key. Supply\nX-Account-Verifier and an owner-bound X-Processing-Token. When ciphertext exists,\nthe processing key must authenticate it. An empty account can upgrade before its\nfirst write.",
         "operationId": "upgrade_key_envelope_api_account_key_envelope_upgrade_post",
         "parameters": [
           {
@@ -3475,7 +3475,7 @@
     },
     "/api/account/password": {
       "put": {
-        "description": "Change the password WITHOUT re-encrypting anything (v2, 2026-09-26).\n\nThe client unwraps its random data key locally with the OLD password,\nderives a fresh salt (and optionally fresh kdf_params) from the NEW\npassword, re-wraps the SAME data key, and uploads one payload; this\nendpoint swaps salt + scrypt verifier + envelope in ONE transaction.\nNO rekey of the corpus happens and none is needed — every stored blob\nand every therapist consent wrap keeps opening under the same random\ndata key, which is the entire point of the v2 envelope (a v1 password\nchange is O(corpus): rekey first, then PUT /account/credential).\n\nSame guards as the credential rotation it supersedes for v2 accounts:\nold-password verifier proof (a stolen bearer must not lock the real\nuser out), the lifecycle fence with an in-fence epoch re-read (M-B1),\na token-epoch bump on success (every bearer dies — the LOGIN\ncredential changed), and a processing-key purge.\n\nv1→v2 migration via this endpoint (re-audit, 2026-09-27): the uploaded\nenvelope MUST wrap the account's CURRENT data key, and the server\ncannot tell that from any 32 bytes — a buggy client uploading an\nenvelope over the wrong key would brick every future unlock. Every\ncaller therefore MUST send X-Processing-Token (a live owner-bound\nprocessing session opened with the current data key) and the popped\nkey must AUTHENTICATE stored ciphertext — the same possession probe\nas /account/key-envelope/upgrade — before the swap. Wrong key: 403\nenvelope_key_mismatch, and the account keeps its previous envelope.\nAn empty corpus proves nothing by decrypting, so possession is vacuous\nand the change proceeds (the client holds the only key that will ever\nhave wrapped anything).\n\n2026-09-28 audit (M-1): the probe is required for v2→v2 changes too.\nThe old exemption argued the client \"proved it holds the key by\nunwrapping under the old password\" — but the unwrap is client-side\nand invisible to the server; the verifier proves the AUTH credential,\nnot the data key. That is exactly why /key-envelope/upgrade demands\nthe probe on every envelope replacement, and why this channel must\nnot disagree: with only a stolen bearer + phished verifier, an\nattacker could PUT a random 60-byte blob and permanently destroy the\nonly copy of the data key's locker. The client already holds the\nunwrapped key (it just opened it to re-wrap), so the honest flow pays\none extra POST /processing/sessions — no corpus walk is implied.",
+        "description": "Change the password by rewrapping the current data key on the client. Supply the\ncurrent password verifier, an owner-bound X-Processing-Token and the new\ncredential and envelope. The processing key must authenticate existing ciphertext\nwhen present. A mismatch returns 403 envelope_key_mismatch. Success updates the\ncredential and envelope atomically, retires sessions and preserves access to\nexisting content and therapist wraps.",
         "operationId": "change_password_api_account_password_put",
         "parameters": [
           {
@@ -3642,7 +3642,7 @@
         ]
       },
       "put": {
-        "description": "Create or replace the recovery envelope (password re-auth required).\n\nThe scrypt verifier is computed server-side from the transmitted\nverifier and never stored in the clear. 2026-10-01 audit C1: with\nscheme=\"v2\" the verifier is domain-separated HKDF material — unlike a\nlogin verifier (which decrypts nothing), the legacy v1 recovery key\nWAS also the seal KEK input, so a server that observed it could open\nthe sealed data key; v2 kits close that hole (the server can neither\nopen the data-key copy nor derive anything that can). A replacement\nrotates the previous kit off: the OLD recovery key stops working the\nmoment this returns.",
+        "description": "Create or replace a recovery kit after password reauthentication. The v2 client\nsends a domain-separated verifier and an encrypted copy of the data key.\nReplacing the kit invalidates the previous recovery key.",
         "operationId": "set_recovery_envelope_api_account_recovery_put",
         "parameters": [
           {
@@ -3695,7 +3695,7 @@
     },
     "/api/account/recovery/password": {
       "put": {
-        "description": "Set a brand-new password, proven by the RECOVERY key (wave 3).\n\nThe user forgot the password — the old-password verifier proof of\nPUT /account/password is impossible by definition, so the proof here\nis knowledge of the recovery key (scrypt against the stored recovery\nverifier). Everything else is the SAME contract as the password\nchange: one atomic swap of salt + scrypt verifier + data-key envelope,\nthe X-Processing-Token possession probe (the popped key must\nauthenticate stored ciphertext, so a stolen recovery session can\nnever replace the envelope with garbage), the lifecycle fence with\nthe in-fence epoch re-read, a token-epoch bump, and a processing-key\npurge. The recovery kit itself stays valid (the data key it seals did\nnot change).",
+        "description": "Reset the password after proving the recovery credential. Supply an owner-bound\nprocessing token for the current data key. The credential and envelope change\natomically, revoking existing sessions. The recovery kit continues to open the\nsame data key.",
         "operationId": "reset_password_with_recovery_key_api_account_recovery_password_put",
         "parameters": [
           {
@@ -3877,7 +3877,7 @@
     },
     "/api/account/totp/enable": {
       "post": {
-        "description": "Confirm enrollment by presenting a code from the PENDING secret.\n\n2026-09-26 pentest S-3: enabling also mints the one-time recovery-code\nset and returns it in this response — the ONLY time the codes exist in\nplaintext anywhere. The 204 this endpoint used to answer became this\nbody; clients that treated 204 as success keep working (200 is also a\nsuccess status) and simply gain the codes.",
+        "description": "Confirm enrollment with a code from the pending authenticator. This response is\nthe only opportunity to save the plaintext recovery codes.",
         "operationId": "totp_enable_api_account_totp_enable_post",
         "parameters": [
           {
@@ -4290,7 +4290,7 @@
     },
     "/api/audio/transcriptions": {
       "post": {
-        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation when a recognized non-English source language\nand current translation consent are present. The original text is\nreturned even when translation is skipped or unavailable. Audio\nbytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
+        "description": "Transcribe a recording in its spoken language. Return the original transcript,\ndetected language and provider language label. Include an English translation\nwhen the source language is eligible, current consent allows it and the\ntranslation succeeds.",
         "operationId": "transcribe_recording_api_audio_transcriptions_post",
         "parameters": [
           {
@@ -4350,7 +4350,7 @@
     },
     "/api/audio/translations": {
       "post": {
-        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nA null translation means the text was ineligible, current translation\nconsent was absent, or the translation provider was unavailable.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
+        "description": "Translate an edited transcript before encrypting the entry. A null translation\nindicates an ineligible text, absent translation consent or an unavailable\nprovider.",
         "operationId": "translate_text_api_audio_translations_post",
         "parameters": [
           {
@@ -4501,7 +4501,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "Sign out THIS device's session (2026-09-26 remediation wave).\n\nEvery bearer now carries a 128-bit jti; logout records it in the\nin-process revocation store with a ttl equal to the token's own\nexpiry, and deps.require_user refuses any bearer whose jti is\nresident. Other devices' tokens for the same account stay valid —\nthe previous behavior (an unconditional epoch bump killing every\nsession at once) remains available as the GLOBAL revocation\nprimitive and is still exercised by credential rotation and account\ndeletion, where invalidating everything is exactly the point.\n\nLegacy tokens minted before the jti claim existed cannot be revoked\nindividually; for them (and only them) this path falls back to the\nepoch bump, preserving the historical all-devices semantics instead\nof silently accepting an unrevocable logout.\n\nThe lifecycle fence and processing-key purge are unchanged: after\nsign-out returns, nothing may still hold THIS account's data key from\na session this logout raced (the account-deletion path does the same\npurge).",
+        "description": "Revoke the presented bearer until its expiry and purge the account's processing\nkeys. A legacy bearer without a token ID requires account-wide revocation.",
         "operationId": "logout_api_auth_logout_post",
         "parameters": [
           {
@@ -4544,7 +4544,7 @@
     },
     "/api/auth/recover": {
       "post": {
-        "description": "Log in with the RECOVERY KEY instead of the password (wave 3).\n\nFor accounts that created a recovery kit: the key verifies against its\nscrypt hash (decoy CPU burn for unknown/inactive/no-kit accounts, so\ntiming never reveals existence or enrollment), the response carries a\nsession AND the client-sealed data-key copy only the recovery key\nopens. The token epoch bumps (every existing bearer dies — a recovery\nevent implies the password may be lost or compromised).\n\nPATIENT accounts only: therapist second-factor accounts recover\nthrough their TOTP recovery codes; a recovery kit here would bypass\nthat factor entirely.",
+        "description": "Authenticate a patient with an enrolled recovery kit. Success invalidates\nexisting bearer tokens and returns a new session and the client-sealed data key.\nTherapist accounts use their second-factor recovery codes.",
         "operationId": "recover_login_api_auth_recover_post",
         "requestBody": {
           "content": {
@@ -5093,7 +5093,7 @@
     },
     "/api/consents/{consent_id}/share-voice": {
       "put": {
-        "description": "Toggle the per-therapist voice-sharing grant (VOICE_PLAN 2026-09-29).\n\nSame re-auth + fence discipline as revoke: X-Account-Verifier required,\npatient fence held across the read-modify-write, epoch re-checked\ninside. Only an ACTIVE consent can widen or narrow a live share — a\nrevoked one has no key material to hear anything with (409). Both\ntransitions are audit-logged as the patient's own actions.",
+        "description": "Change the voice-sharing permission on an active therapist grant. Requires an\naction-bound step-up proof or permitted account verifier. The access log records\nboth enabling and disabling voice sharing.",
         "operationId": "set_share_voice_api_consents__consent_id__share_voice_put",
         "parameters": [
           {
@@ -5446,7 +5446,7 @@
         ]
       },
       "get": {
-        "description": "One entry by its stable client id (2026-09-20, audit fix M-5).\n\nThe idempotency-verification primitive: an offline queue that receives\n409 \"already exists\" on a replayed upload can prove the server really\nholds the row before discarding its only local copy — a hostile or flaky\nserver answering 409 without persisting is exposed as a 404 here, and\nthe queue parks the item for user-visible recovery instead of silently\ndeleting the sole ciphertext.",
+        "description": "Return one encrypted entry by its stable client ID so an offline uploader can\nverify the result of an earlier create.",
         "operationId": "get_entry_api_entries__client_entry_id__get",
         "parameters": [
           {
@@ -5621,7 +5621,7 @@
     },
     "/api/insights/local-recompute": {
       "post": {
-        "description": "Phase 3 (2026-09-21): the escrow-closing analysis upload.\n\nA client that ran the deterministic brain ON-DEVICE (the port tracked\nin mobile/src/brain/PORT.md) ships its two client-encrypted blobs —\nthe new brain state and the patterns payload, under the SAME AAD\ncontracts the app already uses to decrypt what GET /insights serves —\nand the server stores them with the ordinary state_seq discipline.\nNO processing session is opened and the data key never crosses the\nwire: the server stays blind end to end, which is the entire point.\n\nTrust posture, stated plainly: the patterns payload is patient-owned\ncontent exactly like entries (client-authored, server-opaque). The\nserver-side engine's integrity work (FDR, replication gates) protects\nthe patient from flukes; it cannot protect them from their own client\nany more than entry storage can — and the therapist only ever reads\nwhat this patient's app produced. What the server DOES ground: the\nthreshold and phase in the response are evaluated over the account's\nREAL entry dates read from the database — ``analysis_dates`` is\naccepted, format-validated client metadata that influences neither\n(pentest I-1, 2026-09-29: an earlier docstring claimed an\nintersection that never ran; the real grounding is stronger, since a\nclient's claims cannot ADD counted days) — the blob count stays\nbounded, and ``base_state_seq`` is checked against the latest brain\nrow so a stale local run cannot silently clobber a newer one (409\nconflict; the client re-fetches and re-runs).",
+        "description": "Store client-encrypted brain state and patterns produced on the device. The\naccount's stored entry dates determine eligibility. A stale base_state_seq\nreturns 409 so the client can fetch the latest state and recompute. This upload\nrequires no server processing session.",
         "operationId": "local_recompute_api_insights_local_recompute_post",
         "parameters": [
           {
@@ -5681,7 +5681,7 @@
     },
     "/api/insights/recompute": {
       "post": {
-        "description": "``feedback_blob`` (2026-09-17): optional base64 AES-GCM blob holding\nthe user's question-feedback taps ({\"feedback\": [{pid, resonated}]}),\nAAD-bound to (\"feedback\", user id) — opaque like every other payload,\ndecrypted only inside the secure processing context, consumed by the\nbrain's feedback-aware question ranking.",
+        "description": "Recompute patterns using an owner-bound processing session. Optional\nfeedback_blob carries encrypted question feedback used to rank future questions.",
         "operationId": "recompute_api_insights_recompute_post",
         "parameters": [
           {
@@ -5756,7 +5756,7 @@
     },
     "/api/measures": {
       "get": {
-        "description": "The patient's own measures, newest completion first.\n\nThe entries pagination contract, ported 2026-09-21 (audit A-3).\n``page_bytes`` is the explicit modern-client opt-in to a short page and\n``X-Next-Offset`` continuation; a legacy client never receives a\nsilently truncated page — a page over the hard ciphertext budget is an\nexplicit 413. ``X-Measures-Revision`` carries the snapshot marker;\npassing it back as ``expected_revision`` makes any concurrent create\nanswer 409 collection_changed instead of letting offset paging\nduplicate or skip rows on the DESC list. Metadata (id + byte length)\nis selected first; the database never materializes full blobs just to\ndiscover a response would be too large. ``id`` breaks\n(measure_date, received_at) ties for one stable order across pages.",
+        "description": "List the patient's encrypted measures, newest first. With page_bytes, follow\nX-Next-Offset for the next page. Requests without a byte budget return 413 if the\nfull page exceeds the limit. Pass X-Measures-Revision back as expected_revision\nto detect concurrent changes with 409 collection_changed.",
         "operationId": "list_measures_api_measures_get",
         "parameters": [
           {
@@ -5925,7 +5925,7 @@
     },
     "/api/measures/{client_measure_id}": {
       "delete": {
-        "description": "Hard-delete one recorded measure (verifier-gated correction path).\n\n2026-09-26 audit item 21. A measure is patient-authored content; a\nmis-recorded questionnaire row is the patient's error to correct, but\nthe correction is DESTRUCTIVE and re-authenticated with the password\nverifier exactly like every other destructive action (account deletion,\ncredential rotation, rekey): a stolen bearer must not be able to erase\na wellbeing history. The same lifecycle/epoch fence as every measure\nmutation applies, the delete and the measures_revision advance commit\natomically (a paged client sees collection_changed instead of silent\noffset drift), and the deletion is audit-logged through the chained\nappend (action ``delete_measure``) so the trail records the correction.",
+        "description": "Permanently delete a measure after password reauthentication. The delete,\ncollection revision and access-log record commit together. The response includes\nthe new revision.",
         "operationId": "delete_measure_api_measures__client_measure_id__delete",
         "parameters": [
           {
@@ -6244,7 +6244,7 @@
     },
     "/api/therapist/access-log": {
       "get": {
-        "description": "The therapist's own action history (2026-09-21 audit B-4): every\nportal read and write they performed, newest first — the\naccountability counterpart of the patient's who-accessed-my-data\nview. `patient_name` is the acted-on account's display name; None on\nself-lifecycle rows (wrap_key_rotate). Cursor-paginated like the\npatient view (X-Next-Cursor while older rows remain).",
+        "description": "Return this therapist's logged actions, newest first. Each patient action\nincludes the patient's available display name. Follow X-Next-Cursor while older\nrows remain.",
         "operationId": "read_own_access_log_api_therapist_access_log_get",
         "parameters": [
           {
@@ -6487,7 +6487,7 @@
     },
     "/api/therapist/notes/rekey": {
       "put": {
-        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * ciphertext length must match. The server preserves the source bytes\n    because it cannot verify plaintext equivalence.",
+        "description": "Replace a therapist's legacy note and revision ciphertext with equally sized\nciphertext under the new key. Requires X-Account-Verifier and matching live\nversions. A conflict returns 409. The transaction preserves source bytes,\nadvances note and collection versions, and creates no edit revision.",
         "operationId": "rekey_notes_api_therapist_notes_rekey_put",
         "parameters": [
           {
@@ -6673,7 +6673,7 @@
     },
     "/api/therapist/notes/{note_id}/revisions": {
       "get": {
-        "description": "The edit history of one of the therapist's OWN notes (P3,\n2026-09-21 — clinic readiness). Revisions are the superseded blobs,\nnewest first, under the same note AAD the portal already uses for\nlive notes. Ownership-scoped: another therapist's note id is the\nflat 404, and the read is audit-logged.\n\n2026-09-29 pentest BE-1: this read was the ONLY blob read outside the\nshared byte-page contract (_paging) — it selected full revision blobs\nwith just a row cap, so 50 near-quota revisions materialized ~32 MiB\nof ciphertext plus ~43 MiB of base64 per request. It now joins the\nentries/measures/notes contract: metadata-first sizing, the 2 MiB\nhard page budget (a legacy no-``page_bytes`` request over budget\nfails loudly with 413; a byte-paginating client gets short pages +\nX-Next-Offset), and the mid-page drift guard on the blob fetch.\n\nThe therapist lifecycle/notes and patient erasure fences cover the complete\nread and response construction. X-Notes-Revision and expected_revision use\nthe same global therapist snapshot as live notes, so edits between history pages require\na restart instead of silently shifting offsets.",
+        "description": "Return superseded ciphertext for this therapist's note, newest first, using the\nlive note's authenticated data. Use page_bytes and X-Next-Offset for bounded\npages. Oversized non-paginated requests return 413. Pass X-Notes-Revision as\nexpected_revision to detect changes between pages. The read is audit-logged.",
         "operationId": "read_note_revisions_api_therapist_notes__note_id__revisions_get",
         "parameters": [
           {
@@ -6853,7 +6853,7 @@
     },
     "/api/therapist/pairing/sas": {
       "get": {
-        "description": "The therapist-side half of the out-of-band pairing comparison\n(2026-09-26 remediation).\n\nReturns the SAME 6-digit SAS the patient's app displays for this live\npairing session: HMAC-SHA256(pairing code, this therapist's wrap-key\nDER + the patient's account id), first six decimal digits, plus the\nwrap key's SHA-256 fingerprint. Both humans read the two values to\neach other (in the room, on the phone) before the patient confirms\nthe grant — a server that substituted its own wrap key cannot make\nboth screens agree.\n\nInputs, and why they travel where they do:\n  * ``patient_user_id`` — the query string: it is an opaque random\n    account id (not user-chosen, not enumerable), and the patient\n    reads it from their own screen as part of the comparison ritual.\n  * ``X-Pairing-Code`` — a HEADER, never the URL: the code is a live\n    single-use credential and must not ride request lines that\n    generic proxies/ logs capture (the same transport discipline as\n    the salt lookup's POST-not-GET rule).\n\nThe code must belong to THIS therapist and still be live; anything\nelse is the flat 404 (unknown, expired, consumed, someone else's —\nindistinguishable, exactly like lookup/grant).",
+        "description": "Return the six-digit comparison string and wrap-key fingerprint for a live code\nbelonging to this therapist. Supply the patient account ID in the query and the\npairing code in the X-Pairing-Code header. Compare both values with the patient's\nscreen before confirming the grant. Unavailable codes return 404.",
         "operationId": "pairing_sas_api_therapist_pairing_sas_get",
         "parameters": [
           {
@@ -7407,7 +7407,7 @@
     },
     "/api/therapist/patients/{user_id}/measures": {
       "get": {
-        "description": "The patient's recorded wellbeing measures (MBC, 2026-09-19): opaque\nblobs under the SAME active-consent rule as entries — the portal\ndecrypts with the per-consent unwrapped data key and interprets;\nthis server never learns a score. Read is audit-logged like every\nother patient-data access.\n\nThe consent must ALSO have been granted under the CURRENT sharing\ndisclosure — v1 named no measures and v2 did not name the broadened\ncurrent measure set. Older grants answer 409\ndisclosure_outdated (meta carries the current version) instead of\nserving data the patient never agreed to share in those terms.\n\nA-3 (2026-09-21): the entries pagination contract, ported. Byte-bounded\npages (``page_bytes`` opt-in with ``X-Next-Offset``; legacy requests\nover the 2 MiB ciphertext budget get an explicit 413) and the\n``X-Measures-Revision`` snapshot marker — a concurrent patient create\nanswers 409 collection_changed instead of letting offset paging on the\nDESC list duplicate or skip rows. ``id`` breaks\n(measure_date, received_at) ties for one stable order across pages.",
+        "description": "Return encrypted patient measures under an active grant and the current sharing\ndisclosure. Older grants return 409 disclosure_outdated. Use page_bytes and\nX-Next-Offset to page by ciphertext size. Requests without a byte budget return\n413 for oversized pages. Pass X-Measures-Revision as expected_revision to detect\nconcurrent changes.",
         "operationId": "read_patient_measures_api_therapist_patients__user_id__measures_get",
         "parameters": [
           {
@@ -7714,7 +7714,7 @@
     },
     "/api/therapist/register": {
       "post": {
-        "description": "Therapist account creation. Same key schedule and enumeration\nposture as patient registration (hash first, per-username failure\nbucket, 409 only for real conflicts) plus the sharing key material:\na P-256 public wrap key (validated: it must actually be a P-256 SPKI\nkey — a grant against a garbage key would be a grant nothing can ever\nunwrap) and the PRIVATE key as a password-encrypted blob the server\nstores but cannot open.",
+        "description": "Create a therapist account with its public P-256 sharing key and encrypted\nprivate key.",
         "operationId": "register_therapist_api_therapist_register_post",
         "parameters": [
           {
@@ -7774,7 +7774,7 @@
     },
     "/api/therapist/wrap-key": {
       "put": {
-        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves grants and sessions.\nPassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant and retires existing sessions. Patients must\nverify and pair with the replacement identity again. Notes custody remains\nintact. Replacement waits for each active patient's pending corpus rotation\nto finish so it retains its public-key CAS target.",
+        "description": "Replace the therapist's sharing key after password verification and a current\nnotes-custody version check. Repairing the private wrap for the same public key\npreserves grants and sessions. Replacing the public key revokes active grants and\nretires sessions. Patients must verify and pair with the new identity. Use the\ntherapist password endpoint for a password change.",
         "operationId": "rotate_wrap_key_api_therapist_wrap_key_put",
         "parameters": [
           {
@@ -7935,7 +7935,7 @@
     },
     "/api/v1/account/access-log": {
       "get": {
-        "description": "WHO ACCESSED MY DATA (2026-09-21 audit B-4): the patient's view of\nevery audit row against their account — their own lifecycle actions\n(grant/revoke/rewrap) and every therapist read/write, newest first.\n\nGDPR Art. 15 parity: the access trail used to be write-only, readable\nonly by manual SQL. Rows survive account deletion for the full\nretention window (that property is the trail's compliance value), so\na deleted account's trail answers \"who had access before erasure\" to\nthe operator, while a live account answers it to the SUBJECT here.\n\nCursor-paginated (append-only DESC list): each response carries\nX-Next-Cursor while older rows remain.",
+        "description": "Return the patient's access history, newest first, including account actions and\ntherapist reads and writes. Follow X-Next-Cursor while older rows remain.",
         "operationId": "read_own_access_log_api_v1_account_access_log_get",
         "parameters": [
           {
@@ -8070,7 +8070,7 @@
     },
     "/api/v1/account/export": {
       "get": {
-        "description": "Stream the subject's portable account data and consent/access history.\n\nCredential verifiers, TOTP secrets/codes, token revocations, rate-limit\nstate and audit-chain integrity anchors are security/operational records,\nnot portable content, and are intentionally excluded.\n\nThe response is assembled incrementally (one entry per chunk) so a\nlong journal cannot be materialized in memory as a single response\nobject. The document shape IS the ExportBundle schema: the head is\ndumped from a validated ExportBundle (minus its lists) and every item\nis its EntryOut/InsightOut member model, serialized in JSON mode so\ndatetimes are ISO-8601 strings (\"2026-09-07T12:00:00+00:00\"), never\nthe str() of a datetime. The client decrypts locally with its derived\ndata key — the server cannot produce plaintext exports because it\nnever holds the key.",
+        "description": "Stream the account's ExportBundle, including encrypted journal data, consent\nrecords and access history. Clients decrypt content locally. Security\ncredentials, revocations, rate limits and audit-chain integrity anchors are\nexcluded.",
         "operationId": "export_account_api_v1_account_export_get",
         "parameters": [
           {
@@ -8186,7 +8186,7 @@
     },
     "/api/v1/account/key-envelope/upgrade": {
       "post": {
-        "description": "Migrate a v1 account to the v2 key envelope (self-service, 2026-09-26).\n\nAfter unlocking locally, a v1 client — which by definition holds the\naccount's password-derived data key — wraps THAT key under the\npassword-derived KEK and uploads the envelope. The account flips to\nkey_scheme=KEY_SCHEME_V2 and future password changes become O(1); the corpus\nkeeps decrypting under the same key (now random-or-derived behind an\nenvelope, transparent to every read path).\n\nTwo independent proofs, both required:\n  * password re-authentication (X-Account-Verifier) — the same gate as\n    every credential-adjacent lifecycle action;\n  * possession of the CURRENT data key (X-Processing-Token): a live,\n    owner-bound processing session whose key AUTHENTICATES stored\n    ciphertext. The server otherwise cannot tell the real data key\n    from any 32 bytes, and storing an envelope over the wrong key\n    would brick every future unlock. An account with no stored\n    ciphertext yet proves nothing by decrypting — possession is\n    vacuous and the upgrade proceeds (the client is migrating before\n    its first write; it still holds the same key it will use).\n\nAlready-v2 accounts may re-upload (an envelope refresh, e.g. after a\nkdf_params change) under the same two proofs.",
+        "description": "Install or refresh a v2 envelope around the account's existing data key. Supply\nX-Account-Verifier and an owner-bound X-Processing-Token. When ciphertext exists,\nthe processing key must authenticate it. An empty account can upgrade before its\nfirst write.",
         "operationId": "upgrade_key_envelope_api_v1_account_key_envelope_upgrade_post",
         "parameters": [
           {
@@ -8395,7 +8395,7 @@
     },
     "/api/v1/account/password": {
       "put": {
-        "description": "Change the password WITHOUT re-encrypting anything (v2, 2026-09-26).\n\nThe client unwraps its random data key locally with the OLD password,\nderives a fresh salt (and optionally fresh kdf_params) from the NEW\npassword, re-wraps the SAME data key, and uploads one payload; this\nendpoint swaps salt + scrypt verifier + envelope in ONE transaction.\nNO rekey of the corpus happens and none is needed — every stored blob\nand every therapist consent wrap keeps opening under the same random\ndata key, which is the entire point of the v2 envelope (a v1 password\nchange is O(corpus): rekey first, then PUT /account/credential).\n\nSame guards as the credential rotation it supersedes for v2 accounts:\nold-password verifier proof (a stolen bearer must not lock the real\nuser out), the lifecycle fence with an in-fence epoch re-read (M-B1),\na token-epoch bump on success (every bearer dies — the LOGIN\ncredential changed), and a processing-key purge.\n\nv1→v2 migration via this endpoint (re-audit, 2026-09-27): the uploaded\nenvelope MUST wrap the account's CURRENT data key, and the server\ncannot tell that from any 32 bytes — a buggy client uploading an\nenvelope over the wrong key would brick every future unlock. Every\ncaller therefore MUST send X-Processing-Token (a live owner-bound\nprocessing session opened with the current data key) and the popped\nkey must AUTHENTICATE stored ciphertext — the same possession probe\nas /account/key-envelope/upgrade — before the swap. Wrong key: 403\nenvelope_key_mismatch, and the account keeps its previous envelope.\nAn empty corpus proves nothing by decrypting, so possession is vacuous\nand the change proceeds (the client holds the only key that will ever\nhave wrapped anything).\n\n2026-09-28 audit (M-1): the probe is required for v2→v2 changes too.\nThe old exemption argued the client \"proved it holds the key by\nunwrapping under the old password\" — but the unwrap is client-side\nand invisible to the server; the verifier proves the AUTH credential,\nnot the data key. That is exactly why /key-envelope/upgrade demands\nthe probe on every envelope replacement, and why this channel must\nnot disagree: with only a stolen bearer + phished verifier, an\nattacker could PUT a random 60-byte blob and permanently destroy the\nonly copy of the data key's locker. The client already holds the\nunwrapped key (it just opened it to re-wrap), so the honest flow pays\none extra POST /processing/sessions — no corpus walk is implied.",
+        "description": "Change the password by rewrapping the current data key on the client. Supply the\ncurrent password verifier, an owner-bound X-Processing-Token and the new\ncredential and envelope. The processing key must authenticate existing ciphertext\nwhen present. A mismatch returns 403 envelope_key_mismatch. Success updates the\ncredential and envelope atomically, retires sessions and preserves access to\nexisting content and therapist wraps.",
         "operationId": "change_password_api_v1_account_password_put",
         "parameters": [
           {
@@ -8562,7 +8562,7 @@
         ]
       },
       "put": {
-        "description": "Create or replace the recovery envelope (password re-auth required).\n\nThe scrypt verifier is computed server-side from the transmitted\nverifier and never stored in the clear. 2026-10-01 audit C1: with\nscheme=\"v2\" the verifier is domain-separated HKDF material — unlike a\nlogin verifier (which decrypts nothing), the legacy v1 recovery key\nWAS also the seal KEK input, so a server that observed it could open\nthe sealed data key; v2 kits close that hole (the server can neither\nopen the data-key copy nor derive anything that can). A replacement\nrotates the previous kit off: the OLD recovery key stops working the\nmoment this returns.",
+        "description": "Create or replace a recovery kit after password reauthentication. The v2 client\nsends a domain-separated verifier and an encrypted copy of the data key.\nReplacing the kit invalidates the previous recovery key.",
         "operationId": "set_recovery_envelope_api_v1_account_recovery_put",
         "parameters": [
           {
@@ -8615,7 +8615,7 @@
     },
     "/api/v1/account/recovery/password": {
       "put": {
-        "description": "Set a brand-new password, proven by the RECOVERY key (wave 3).\n\nThe user forgot the password — the old-password verifier proof of\nPUT /account/password is impossible by definition, so the proof here\nis knowledge of the recovery key (scrypt against the stored recovery\nverifier). Everything else is the SAME contract as the password\nchange: one atomic swap of salt + scrypt verifier + data-key envelope,\nthe X-Processing-Token possession probe (the popped key must\nauthenticate stored ciphertext, so a stolen recovery session can\nnever replace the envelope with garbage), the lifecycle fence with\nthe in-fence epoch re-read, a token-epoch bump, and a processing-key\npurge. The recovery kit itself stays valid (the data key it seals did\nnot change).",
+        "description": "Reset the password after proving the recovery credential. Supply an owner-bound\nprocessing token for the current data key. The credential and envelope change\natomically, revoking existing sessions. The recovery kit continues to open the\nsame data key.",
         "operationId": "reset_password_with_recovery_key_api_v1_account_recovery_password_put",
         "parameters": [
           {
@@ -8797,7 +8797,7 @@
     },
     "/api/v1/account/totp/enable": {
       "post": {
-        "description": "Confirm enrollment by presenting a code from the PENDING secret.\n\n2026-09-26 pentest S-3: enabling also mints the one-time recovery-code\nset and returns it in this response — the ONLY time the codes exist in\nplaintext anywhere. The 204 this endpoint used to answer became this\nbody; clients that treated 204 as success keep working (200 is also a\nsuccess status) and simply gain the codes.",
+        "description": "Confirm enrollment with a code from the pending authenticator. This response is\nthe only opportunity to save the plaintext recovery codes.",
         "operationId": "totp_enable_api_v1_account_totp_enable_post",
         "parameters": [
           {
@@ -9210,7 +9210,7 @@
     },
     "/api/v1/audio/transcriptions": {
       "post": {
-        "description": "Transcribe one recording in its spoken language, then translate.\n\nThe response carries the original transcript, the detected language\n(ISO 639-1 when recognized, plus the raw provider string), and an\nEnglish translation when a recognized non-English source language\nand current translation consent are present. The original text is\nreturned even when translation is skipped or unavailable. Audio\nbytes never outlive this request.\n\n2026-09-29 deep-audit MEDIUM (voice dispatched outside the lifecycle\nfence): consent withdrawal and account deletion take the same\n``llm-lifecycle`` lock, so holding it across BOTH provider round\ntrips makes \"withdrawal returned\" linearize BEFORE any dispatch that\nstarts after it — the same property the recompute path and account\ndeletion docstring already promise. The consent check re-reads the\nuser fresh INSIDE the fence (the dependency-loaded object can be\nstale by the time the slow call starts).",
+        "description": "Transcribe a recording in its spoken language. Return the original transcript,\ndetected language and provider language label. Include an English translation\nwhen the source language is eligible, current consent allows it and the\ntranslation succeeds.",
         "operationId": "transcribe_recording_api_v1_audio_transcriptions_post",
         "parameters": [
           {
@@ -9270,7 +9270,7 @@
     },
     "/api/v1/audio/translations": {
       "post": {
-        "description": "Re-translate an edited transcript before saving (payload v3).\n\nThe stored entry's ``english_text`` must always correspond to the\nSAVED text, so a patient who edits their transcript calls this once\nbefore encryption. Shares the transcription rate bucket: it is the\nsame user action (one recording → one transcription + at most a few\nre-translations while editing).\n\nA null translation means the text was ineligible, current translation\nconsent was absent, or the translation provider was unavailable.\n\n2026-09-29 deep-audit MEDIUM: the dispatch runs INSIDE the same\n``llm-lifecycle`` fence as transcription, with the consent re-read\non a fresh user row — withdrawal/deletion that returned before this\nrequest started can never race a dispatch out the door.",
+        "description": "Translate an edited transcript before encrypting the entry. A null translation\nindicates an ineligible text, absent translation consent or an unavailable\nprovider.",
         "operationId": "translate_text_api_v1_audio_translations_post",
         "parameters": [
           {
@@ -9421,7 +9421,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Sign out THIS device's session (2026-09-26 remediation wave).\n\nEvery bearer now carries a 128-bit jti; logout records it in the\nin-process revocation store with a ttl equal to the token's own\nexpiry, and deps.require_user refuses any bearer whose jti is\nresident. Other devices' tokens for the same account stay valid —\nthe previous behavior (an unconditional epoch bump killing every\nsession at once) remains available as the GLOBAL revocation\nprimitive and is still exercised by credential rotation and account\ndeletion, where invalidating everything is exactly the point.\n\nLegacy tokens minted before the jti claim existed cannot be revoked\nindividually; for them (and only them) this path falls back to the\nepoch bump, preserving the historical all-devices semantics instead\nof silently accepting an unrevocable logout.\n\nThe lifecycle fence and processing-key purge are unchanged: after\nsign-out returns, nothing may still hold THIS account's data key from\na session this logout raced (the account-deletion path does the same\npurge).",
+        "description": "Revoke the presented bearer until its expiry and purge the account's processing\nkeys. A legacy bearer without a token ID requires account-wide revocation.",
         "operationId": "logout_api_v1_auth_logout_post",
         "parameters": [
           {
@@ -9464,7 +9464,7 @@
     },
     "/api/v1/auth/recover": {
       "post": {
-        "description": "Log in with the RECOVERY KEY instead of the password (wave 3).\n\nFor accounts that created a recovery kit: the key verifies against its\nscrypt hash (decoy CPU burn for unknown/inactive/no-kit accounts, so\ntiming never reveals existence or enrollment), the response carries a\nsession AND the client-sealed data-key copy only the recovery key\nopens. The token epoch bumps (every existing bearer dies — a recovery\nevent implies the password may be lost or compromised).\n\nPATIENT accounts only: therapist second-factor accounts recover\nthrough their TOTP recovery codes; a recovery kit here would bypass\nthat factor entirely.",
+        "description": "Authenticate a patient with an enrolled recovery kit. Success invalidates\nexisting bearer tokens and returns a new session and the client-sealed data key.\nTherapist accounts use their second-factor recovery codes.",
         "operationId": "recover_login_api_v1_auth_recover_post",
         "requestBody": {
           "content": {
@@ -10013,7 +10013,7 @@
     },
     "/api/v1/consents/{consent_id}/share-voice": {
       "put": {
-        "description": "Toggle the per-therapist voice-sharing grant (VOICE_PLAN 2026-09-29).\n\nSame re-auth + fence discipline as revoke: X-Account-Verifier required,\npatient fence held across the read-modify-write, epoch re-checked\ninside. Only an ACTIVE consent can widen or narrow a live share — a\nrevoked one has no key material to hear anything with (409). Both\ntransitions are audit-logged as the patient's own actions.",
+        "description": "Change the voice-sharing permission on an active therapist grant. Requires an\naction-bound step-up proof or permitted account verifier. The access log records\nboth enabling and disabling voice sharing.",
         "operationId": "set_share_voice_api_v1_consents__consent_id__share_voice_put",
         "parameters": [
           {
@@ -10366,7 +10366,7 @@
         ]
       },
       "get": {
-        "description": "One entry by its stable client id (2026-09-20, audit fix M-5).\n\nThe idempotency-verification primitive: an offline queue that receives\n409 \"already exists\" on a replayed upload can prove the server really\nholds the row before discarding its only local copy — a hostile or flaky\nserver answering 409 without persisting is exposed as a 404 here, and\nthe queue parks the item for user-visible recovery instead of silently\ndeleting the sole ciphertext.",
+        "description": "Return one encrypted entry by its stable client ID so an offline uploader can\nverify the result of an earlier create.",
         "operationId": "get_entry_api_v1_entries__client_entry_id__get",
         "parameters": [
           {
@@ -10541,7 +10541,7 @@
     },
     "/api/v1/insights/local-recompute": {
       "post": {
-        "description": "Phase 3 (2026-09-21): the escrow-closing analysis upload.\n\nA client that ran the deterministic brain ON-DEVICE (the port tracked\nin mobile/src/brain/PORT.md) ships its two client-encrypted blobs —\nthe new brain state and the patterns payload, under the SAME AAD\ncontracts the app already uses to decrypt what GET /insights serves —\nand the server stores them with the ordinary state_seq discipline.\nNO processing session is opened and the data key never crosses the\nwire: the server stays blind end to end, which is the entire point.\n\nTrust posture, stated plainly: the patterns payload is patient-owned\ncontent exactly like entries (client-authored, server-opaque). The\nserver-side engine's integrity work (FDR, replication gates) protects\nthe patient from flukes; it cannot protect them from their own client\nany more than entry storage can — and the therapist only ever reads\nwhat this patient's app produced. What the server DOES ground: the\nthreshold and phase in the response are evaluated over the account's\nREAL entry dates read from the database — ``analysis_dates`` is\naccepted, format-validated client metadata that influences neither\n(pentest I-1, 2026-09-29: an earlier docstring claimed an\nintersection that never ran; the real grounding is stronger, since a\nclient's claims cannot ADD counted days) — the blob count stays\nbounded, and ``base_state_seq`` is checked against the latest brain\nrow so a stale local run cannot silently clobber a newer one (409\nconflict; the client re-fetches and re-runs).",
+        "description": "Store client-encrypted brain state and patterns produced on the device. The\naccount's stored entry dates determine eligibility. A stale base_state_seq\nreturns 409 so the client can fetch the latest state and recompute. This upload\nrequires no server processing session.",
         "operationId": "local_recompute_api_v1_insights_local_recompute_post",
         "parameters": [
           {
@@ -10601,7 +10601,7 @@
     },
     "/api/v1/insights/recompute": {
       "post": {
-        "description": "``feedback_blob`` (2026-09-17): optional base64 AES-GCM blob holding\nthe user's question-feedback taps ({\"feedback\": [{pid, resonated}]}),\nAAD-bound to (\"feedback\", user id) — opaque like every other payload,\ndecrypted only inside the secure processing context, consumed by the\nbrain's feedback-aware question ranking.",
+        "description": "Recompute patterns using an owner-bound processing session. Optional\nfeedback_blob carries encrypted question feedback used to rank future questions.",
         "operationId": "recompute_api_v1_insights_recompute_post",
         "parameters": [
           {
@@ -10676,7 +10676,7 @@
     },
     "/api/v1/measures": {
       "get": {
-        "description": "The patient's own measures, newest completion first.\n\nThe entries pagination contract, ported 2026-09-21 (audit A-3).\n``page_bytes`` is the explicit modern-client opt-in to a short page and\n``X-Next-Offset`` continuation; a legacy client never receives a\nsilently truncated page — a page over the hard ciphertext budget is an\nexplicit 413. ``X-Measures-Revision`` carries the snapshot marker;\npassing it back as ``expected_revision`` makes any concurrent create\nanswer 409 collection_changed instead of letting offset paging\nduplicate or skip rows on the DESC list. Metadata (id + byte length)\nis selected first; the database never materializes full blobs just to\ndiscover a response would be too large. ``id`` breaks\n(measure_date, received_at) ties for one stable order across pages.",
+        "description": "List the patient's encrypted measures, newest first. With page_bytes, follow\nX-Next-Offset for the next page. Requests without a byte budget return 413 if the\nfull page exceeds the limit. Pass X-Measures-Revision back as expected_revision\nto detect concurrent changes with 409 collection_changed.",
         "operationId": "list_measures_api_v1_measures_get",
         "parameters": [
           {
@@ -10845,7 +10845,7 @@
     },
     "/api/v1/measures/{client_measure_id}": {
       "delete": {
-        "description": "Hard-delete one recorded measure (verifier-gated correction path).\n\n2026-09-26 audit item 21. A measure is patient-authored content; a\nmis-recorded questionnaire row is the patient's error to correct, but\nthe correction is DESTRUCTIVE and re-authenticated with the password\nverifier exactly like every other destructive action (account deletion,\ncredential rotation, rekey): a stolen bearer must not be able to erase\na wellbeing history. The same lifecycle/epoch fence as every measure\nmutation applies, the delete and the measures_revision advance commit\natomically (a paged client sees collection_changed instead of silent\noffset drift), and the deletion is audit-logged through the chained\nappend (action ``delete_measure``) so the trail records the correction.",
+        "description": "Permanently delete a measure after password reauthentication. The delete,\ncollection revision and access-log record commit together. The response includes\nthe new revision.",
         "operationId": "delete_measure_api_v1_measures__client_measure_id__delete",
         "parameters": [
           {
@@ -11164,7 +11164,7 @@
     },
     "/api/v1/therapist/access-log": {
       "get": {
-        "description": "The therapist's own action history (2026-09-21 audit B-4): every\nportal read and write they performed, newest first — the\naccountability counterpart of the patient's who-accessed-my-data\nview. `patient_name` is the acted-on account's display name; None on\nself-lifecycle rows (wrap_key_rotate). Cursor-paginated like the\npatient view (X-Next-Cursor while older rows remain).",
+        "description": "Return this therapist's logged actions, newest first. Each patient action\nincludes the patient's available display name. Follow X-Next-Cursor while older\nrows remain.",
         "operationId": "read_own_access_log_api_v1_therapist_access_log_get",
         "parameters": [
           {
@@ -11407,7 +11407,7 @@
     },
     "/api/v1/therapist/notes/rekey": {
       "put": {
-        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * ciphertext length must match. The server preserves the source bytes\n    because it cannot verify plaintext equivalence.",
+        "description": "Replace a therapist's legacy note and revision ciphertext with equally sized\nciphertext under the new key. Requires X-Account-Verifier and matching live\nversions. A conflict returns 409. The transaction preserves source bytes,\nadvances note and collection versions, and creates no edit revision.",
         "operationId": "rekey_notes_api_v1_therapist_notes_rekey_put",
         "parameters": [
           {
@@ -11593,7 +11593,7 @@
     },
     "/api/v1/therapist/notes/{note_id}/revisions": {
       "get": {
-        "description": "The edit history of one of the therapist's OWN notes (P3,\n2026-09-21 — clinic readiness). Revisions are the superseded blobs,\nnewest first, under the same note AAD the portal already uses for\nlive notes. Ownership-scoped: another therapist's note id is the\nflat 404, and the read is audit-logged.\n\n2026-09-29 pentest BE-1: this read was the ONLY blob read outside the\nshared byte-page contract (_paging) — it selected full revision blobs\nwith just a row cap, so 50 near-quota revisions materialized ~32 MiB\nof ciphertext plus ~43 MiB of base64 per request. It now joins the\nentries/measures/notes contract: metadata-first sizing, the 2 MiB\nhard page budget (a legacy no-``page_bytes`` request over budget\nfails loudly with 413; a byte-paginating client gets short pages +\nX-Next-Offset), and the mid-page drift guard on the blob fetch.\n\nThe therapist lifecycle/notes and patient erasure fences cover the complete\nread and response construction. X-Notes-Revision and expected_revision use\nthe same global therapist snapshot as live notes, so edits between history pages require\na restart instead of silently shifting offsets.",
+        "description": "Return superseded ciphertext for this therapist's note, newest first, using the\nlive note's authenticated data. Use page_bytes and X-Next-Offset for bounded\npages. Oversized non-paginated requests return 413. Pass X-Notes-Revision as\nexpected_revision to detect changes between pages. The read is audit-logged.",
         "operationId": "read_note_revisions_api_v1_therapist_notes__note_id__revisions_get",
         "parameters": [
           {
@@ -11773,7 +11773,7 @@
     },
     "/api/v1/therapist/pairing/sas": {
       "get": {
-        "description": "The therapist-side half of the out-of-band pairing comparison\n(2026-09-26 remediation).\n\nReturns the SAME 6-digit SAS the patient's app displays for this live\npairing session: HMAC-SHA256(pairing code, this therapist's wrap-key\nDER + the patient's account id), first six decimal digits, plus the\nwrap key's SHA-256 fingerprint. Both humans read the two values to\neach other (in the room, on the phone) before the patient confirms\nthe grant — a server that substituted its own wrap key cannot make\nboth screens agree.\n\nInputs, and why they travel where they do:\n  * ``patient_user_id`` — the query string: it is an opaque random\n    account id (not user-chosen, not enumerable), and the patient\n    reads it from their own screen as part of the comparison ritual.\n  * ``X-Pairing-Code`` — a HEADER, never the URL: the code is a live\n    single-use credential and must not ride request lines that\n    generic proxies/ logs capture (the same transport discipline as\n    the salt lookup's POST-not-GET rule).\n\nThe code must belong to THIS therapist and still be live; anything\nelse is the flat 404 (unknown, expired, consumed, someone else's —\nindistinguishable, exactly like lookup/grant).",
+        "description": "Return the six-digit comparison string and wrap-key fingerprint for a live code\nbelonging to this therapist. Supply the patient account ID in the query and the\npairing code in the X-Pairing-Code header. Compare both values with the patient's\nscreen before confirming the grant. Unavailable codes return 404.",
         "operationId": "pairing_sas_api_v1_therapist_pairing_sas_get",
         "parameters": [
           {
@@ -12327,7 +12327,7 @@
     },
     "/api/v1/therapist/patients/{user_id}/measures": {
       "get": {
-        "description": "The patient's recorded wellbeing measures (MBC, 2026-09-19): opaque\nblobs under the SAME active-consent rule as entries — the portal\ndecrypts with the per-consent unwrapped data key and interprets;\nthis server never learns a score. Read is audit-logged like every\nother patient-data access.\n\nThe consent must ALSO have been granted under the CURRENT sharing\ndisclosure — v1 named no measures and v2 did not name the broadened\ncurrent measure set. Older grants answer 409\ndisclosure_outdated (meta carries the current version) instead of\nserving data the patient never agreed to share in those terms.\n\nA-3 (2026-09-21): the entries pagination contract, ported. Byte-bounded\npages (``page_bytes`` opt-in with ``X-Next-Offset``; legacy requests\nover the 2 MiB ciphertext budget get an explicit 413) and the\n``X-Measures-Revision`` snapshot marker — a concurrent patient create\nanswers 409 collection_changed instead of letting offset paging on the\nDESC list duplicate or skip rows. ``id`` breaks\n(measure_date, received_at) ties for one stable order across pages.",
+        "description": "Return encrypted patient measures under an active grant and the current sharing\ndisclosure. Older grants return 409 disclosure_outdated. Use page_bytes and\nX-Next-Offset to page by ciphertext size. Requests without a byte budget return\n413 for oversized pages. Pass X-Measures-Revision as expected_revision to detect\nconcurrent changes.",
         "operationId": "read_patient_measures_api_v1_therapist_patients__user_id__measures_get",
         "parameters": [
           {
@@ -12634,7 +12634,7 @@
     },
     "/api/v1/therapist/register": {
       "post": {
-        "description": "Therapist account creation. Same key schedule and enumeration\nposture as patient registration (hash first, per-username failure\nbucket, 409 only for real conflicts) plus the sharing key material:\na P-256 public wrap key (validated: it must actually be a P-256 SPKI\nkey — a grant against a garbage key would be a grant nothing can ever\nunwrap) and the PRIVATE key as a password-encrypted blob the server\nstores but cannot open.",
+        "description": "Create a therapist account with its public P-256 sharing key and encrypted\nprivate key.",
         "operationId": "register_therapist_api_v1_therapist_register_post",
         "parameters": [
           {
@@ -12694,7 +12694,7 @@
     },
     "/api/v1/therapist/wrap-key": {
       "put": {
-        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves grants and sessions.\nPassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant and retires existing sessions. Patients must\nverify and pair with the replacement identity again. Notes custody remains\nintact. Replacement waits for each active patient's pending corpus rotation\nto finish so it retains its public-key CAS target.",
+        "description": "Replace the therapist's sharing key after password verification and a current\nnotes-custody version check. Repairing the private wrap for the same public key\npreserves grants and sessions. Replacing the public key revokes active grants and\nretires sessions. Patients must verify and pair with the new identity. Use the\ntherapist password endpoint for a password change.",
         "operationId": "rotate_wrap_key_api_v1_therapist_wrap_key_put",
         "parameters": [
           {

@@ -89,8 +89,8 @@ describe("ShareView grant flow (the full path)", () => {
     await typeInto(root, "Pairing code", "ZZ99ZZ99");
     await press(root, "Look up");
     await settle(40, 3);
-    // Accept BOTH gates (W-4): the fingerprint-match attestation first,
-    // then the disclosure terms — grant stays disabled otherwise.
+    // Accept BOTH gates: the fingerprint-match attestation first, then the disclosure terms — grant
+    // stays disabled otherwise.
     const checkboxes = root.root.findAllByType("input").filter((node) => node.props.type === "checkbox");
     expect(checkboxes).toHaveLength(2);
     const { act } = await import("react");
@@ -177,12 +177,10 @@ describe("SettingsView branches", () => {
         return jsonResponse({ detail: "no provider configured", code: "llm_unavailable" }, { status: 409 });
       }
       if (url.endsWith("/account/export-ticket")) return (extra?.export ?? (() => new Response("{}", { status: 200 })))();
-      // 2026-09-28 audit note: this used to be endsWith("/access-log"),
-      // which silently MISSED the cursor'd page-2 URL (…/access-log?
-      // cursor=cur-1) — every "Show more" press 404'd into the catch, so
-      // the paging test below only passed because the old failure path
-      // wiped the rows and the cursor. Match the path prefix so the stub
-      // means what it always said it did.
+      // This used to be endsWith("/access-log"), which silently MISSED the cursor'd page-2 URL
+      // (…/access-log? cursor=cur-1) — every "Show more" press 404'd into the catch, so the paging
+      // test below only passed because the old failure path wiped the rows and the cursor. Match
+      // the path prefix so the stub means what it always said it did.
       if (url.includes("/account/access-log")) {
         const cursor = new URL(url, ORIGIN).searchParams.get("cursor") ?? undefined;
         return (extra?.access ?? ((c) => jsonResponse(c ? [] : [{ at: "2026-09-25T10:00:00Z", action: "entry.create", actor: "self" }], c ? {} : { headers: { "X-Next-Cursor": "cur-1" } })))(cursor);
@@ -198,8 +196,8 @@ describe("SettingsView branches", () => {
     coreStubs();
     const root = await render(<SettingsView onLockdown={() => undefined} />);
     await settle(40, 3);
-    // 2026-09-27: Settings renders TWO switches now (the check-in cadence
-    // joined transcript-translation consent) — press that switch by its label.
+    // Settings renders TWO switches now (the check-in cadence joined transcript-translation
+    // consent) — press that switch by its label.
     await pressSwitch(root, "transcript translation");
     const reauth = await import("../src/reauth");
     vi.spyOn(reauth, "freshStepUp").mockResolvedValueOnce({ ok: true, proof: "llm-proof" });
@@ -237,8 +235,8 @@ describe("SettingsView branches", () => {
 
   it("queue recovery re-queues rejected entries", async () => {
     coreStubs();
-    // Park a rejected entry through the REAL path: enqueue, then a flush
-    // against a lying 409 (verify-GET 404) — mobile audit M-5 semantics.
+    // Exercise the rejected store through a real queue flush whose conflicting upload cannot be
+    // verified.
     const { enqueue, flushQueue } = await import("../src/offlineQueue");
     await enqueue({ userId: USER, clientEntryId: "e-2026-09-25-r1", blobB64: "QUJD", entryDate: "2026-09-25" });
     stubFetch((url) => {
@@ -258,13 +256,8 @@ describe("SettingsView branches", () => {
   });
 
   it("a rekey key mismatch with an UNREADABLE corpus LOCKS DOWN with the honest already-rotated message (H-4 + B-3, audit 2026-09-26)", async () => {
-    // The old copy claimed "NOTHING was changed" — false when a previous
-    // attempt already rekeyed the corpus. The mismatch ladder verifies the
-    // candidate key against a live entry first; the entries endpoint here
-    // 404s, so verification fails. B-3 (follow-up): the corpus is provably
-    // under a key this vault cannot read, so per the H-4 rule the session
-    // must LOCK DOWN with the honest message — never a banner over live
-    // keys that could keep writing under the dead old data key.
+    // Return a missing entry during key verification so a failed rotation cannot claim the existing
+    // journal is unchanged.
     coreStubs({ rekey: () => jsonResponse({ detail: "old key mismatch", code: "rekey_key_mismatch" }, { status: 400 }) });
     const onLockdown = vi.fn();
     const root = await render(<SettingsView onLockdown={onLockdown} />);

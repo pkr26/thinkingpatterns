@@ -1,13 +1,4 @@
-"""2026-09-29 deep-audit CRITICAL remediation: method-specific ideation.
-
-The audit executed the live matcher and found that method-specific
-first-person ideation fired NEITHER crisis tier — the client support
-dialog never appeared AND the phrase miner could quote the sentence
-verbatim on a rumination card ("the thought 'i want to hang myself'
-keeps returning"), the exact harm the crisis interlock exists to
-prevent. These tests pin the closed gap and the deliberate benign
-boundaries (medication adherence must not fire).
-"""
+"""Test first-person crisis-language recognition and suppression for method-specific wording."""
 
 from __future__ import annotations
 

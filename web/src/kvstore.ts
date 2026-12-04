@@ -62,11 +62,10 @@ export interface KvBackend {
   removeItem(key: string, permit?: WritePermit): Promise<void>;
   /** Must compare and commit in one transaction; never emulate with get/set. */
   compareAndSet?(key: string, expected: string | null, value: string, permit?: WritePermit, stillCurrent?: () => boolean): Promise<boolean>;
-  /** 2026-09-26 audit LOW d: enumerate the backend's keys. Optional so
-   *  injected test backends stay two-method compatible; a backend without
-   *  it enumerates as empty. The VALUES stay behind getItem — enumeration
-   *  is for diagnostics and the storage-scrape red-team sweep, which used
-   *  to carry a dead no-op where this call now stands. */
+  /**
+   * Enumerate stored keys without reading their values. Test backends without this capability
+   * report an empty list.
+   */
   keys?(): Promise<string[]>;
 }
 const DB_NAME = "mindpattern";

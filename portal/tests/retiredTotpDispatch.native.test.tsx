@@ -1,5 +1,5 @@
 import { enrolledSession } from "./helpers/enrolledSession";
-/** Synthetic native HTTP/WebCrypto retirement control; the mutant may send a synthetic verifier to the owned local receiver. */
+/** Use a local HTTP receiver to observe whether the retired operation sends a verifier. */
 import { hkdfSync, pbkdf2Sync } from "node:crypto";
 import { createServer } from "node:http";
 import { act, useState } from "react";

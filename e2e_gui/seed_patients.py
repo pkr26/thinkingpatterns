@@ -1,27 +1,11 @@
-"""Seed the two patients for the LIVE portal GUI drill (2026-09-28).
+"""Seed baseline and insight-phase patients against a running development API.
 
-Creates, against the RUNNING dev API (real client crypto end to end — the
-server only ever sees opaque blobs):
+Alice has 70 journal days and questionnaire history, including a flagged PHQ-9
+response. Bob has 10 days and no analysis. Each journal ends yesterday so its
+entries qualify for a same-day recompute. Existing registrations are skipped.
 
-  * e2e-alice — 70 journal days ending YESTERDAY (so a same-day recompute
-    already qualifies statistical patterns: every corpus day is in the
-    past, the equivalent of the pytest suite's next-day shim), one
-    recompute, and the measures trail: a FLAGGED PHQ-9 (score 14, item 9
-    = 2), a GAD-7 (9), an older clean PHQ-9 (5, item 9 = 0).
-  * e2e-bob   — 10 journal days ending yesterday, one GAD-7 (4), NO
-    recompute: the baseline-phase patient (insights still locked).
-
-Ordering: register -> created_at backdate (direct sqlite write, the
-scripts/seed_demo.py idiom — the API rejects entries older than the
-account) -> journal -> recompute -> measures.
-
-Idempotence: registration 409 means the account exists; seeding then
-skips with a notice (use a fresh --db-url file for a clean drill).
-
-Post-grant refresh:  --recompute-user e2e-alice  logs in and runs one more
-recompute so the server (re)writes the caseload summary for every ACTIVE
-consent — run it AFTER the browser grant, then reload the portal list.
-"""
+After granting access, run --recompute-user e2e-alice to populate the active
+consent’s caseload summary."""
 
 from __future__ import annotations
 

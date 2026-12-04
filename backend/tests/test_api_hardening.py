@@ -1,12 +1,4 @@
-"""Regression tests for the API+DB remediation round (2026-09-07).
-
-Covers: SQL-bounded recompute corpus, transaction discipline around
-analysis, insights upsert idempotency + question retention, the forward
-timezone grace on entry dates, the recompute × account-delete race (410),
-/api/v1 mounting, the unified error envelope, export ISO timestamps,
-the X-Account-Verifier header, /readyz, pool/export settings, SQLite
-timezone normalization, and the atomic logout.
-"""
+"""Test entry selection, recompute transactions, insight persistence and API error handling."""
 
 from __future__ import annotations
 
@@ -33,9 +25,6 @@ def _assert_envelope(response, status: int, code: str) -> None:
     body = response.json()
     assert isinstance(body["detail"], str) and body["detail"], body
     assert body["code"] == code, body
-
-
-# --- P0-1/P0-2: recompute corpus load and transaction discipline ---------------
 
 
 async def test_load_rows_emits_a_sql_limit(client, app):
@@ -65,10 +54,8 @@ async def test_load_rows_emits_a_sql_limit(client, app):
     assert len(rows) == 2
     entry_selects = [s for s in statements if "FROM entries" in s]
     assert entry_selects, statements
-    # Two-phase load (2026-09-17): the id+size phase carries the LIMIT and
-    # recency-DESC ordering (and measures the byte budget with LENGTH in
-    # SQL); the blob-fetch phase selects only the kept ids in ascending
-    # order for the analyzer.
+    # Enforce the row and byte limits while reading metadata before loading the selected
+    # ciphertext.
     limited = [s for s in entry_selects if "LIMIT" in s.upper()]
     assert limited, entry_selects
     assert "DESC" in limited[-1].upper()
@@ -111,9 +98,6 @@ async def test_recompute_holds_no_transaction_across_analysis(client, app, setti
     result = await emu.recompute(client)
     assert result["phase"] == "insight"
     assert observed == [True], "a session still held a transaction during analysis"
-
-
-# --- P0-3: insight idempotency, retention, and the unique constraint -----------
 
 
 async def _insight_rows(app, user_id: str):
@@ -216,9 +200,6 @@ async def test_insights_unique_constraint_is_enforced(client, app):
             await session.commit()
 
 
-# --- P0-4: forward timezone grace on entry dates -------------------------------
-
-
 async def test_tomorrow_dated_entry_is_accepted(client):
     """A UTC+9..+14 user's morning entry is dated 'tomorrow' in server UTC;
     one day of forward grace must accept it."""
@@ -242,9 +223,6 @@ async def test_tomorrow_dated_entry_is_accepted(client):
     )
     assert beyond.status_code == 422
     assert beyond.json()["code"] == "validation_error"
-
-
-# --- P0-5: recompute x account deletion race -----------------------------------
 
 
 async def test_recompute_write_after_account_delete_is_410(client, settings, monkeypatch):
@@ -291,9 +269,6 @@ def test_is_fk_violation_classifier():
         _is_fk_violation(IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed")))
         is False
     )
-
-
-# --- P1-6: /api/v1 mounting ------------------------------------------------------
 
 
 async def test_v1_and_legacy_mounts_serve_meta_identically(client):
@@ -346,9 +321,6 @@ async def test_v1_and_legacy_share_rate_buckets(client, settings):
         (await client.post(path, json={"username": "shared-bucket"})).status_code for path in paths
     ]
     assert statuses == [200, 200, 200, 429]
-
-
-# --- P1-7: unified error envelope ------------------------------------------------
 
 
 async def test_error_envelope_codes_across_endpoints(client, settings):
@@ -471,9 +443,6 @@ async def test_quota_errors_carry_distinct_codes(client, settings):
     _assert_envelope(bytes_full, 413, "blob_quota_exceeded")
 
 
-# --- P1-8: export format ----------------------------------------------------------
-
-
 async def test_export_timestamps_are_iso8601_with_offsets(client):
     emu = ClientEmulator("exportiso", "pw-export-iso")
     await emu.register(client)
@@ -492,8 +461,7 @@ async def test_export_timestamps_are_iso8601_with_offsets(client):
     parsed = ExportBundle.model_validate(bundle)
     assert parsed.version == 3 and len(parsed.entries) == 32
 
-    # ...and every timestamp is ISO-8601 with an explicit offset — never the
-    # str(datetime) form ("2026-09-07 12:00:00+00:00", note the space).
+    # Every exported timestamp includes a UTC offset.
     stamps = [bundle["exported_at"]]
     stamps += [e["received_at"] for e in bundle["entries"]]
     stamps += [i["created_at"] for i in bundle["insights"]]
@@ -503,9 +471,6 @@ async def test_export_timestamps_are_iso8601_with_offsets(client):
         parsed_at = datetime.fromisoformat(stamp)
         assert parsed_at.tzinfo is not None, stamp
         assert parsed_at.utcoffset() == timedelta(0), stamp
-
-
-# --- P1-10: X-Account-Verifier header ---------------------------------------------
 
 
 async def test_delete_account_accepts_the_verifier_header(client, app):
@@ -554,9 +519,6 @@ async def test_delete_account_header_and_body_semantics(client):
     assert still.status_code == 200
 
 
-# --- P1-11: /readyz ----------------------------------------------------------------
-
-
 async def test_readyz_checks_the_database(client):
     response = await client.get("/readyz")
     assert response.status_code == 200
@@ -580,9 +542,6 @@ async def test_readyz_503_when_database_unreachable(settings):
         await application.state.engine.dispose()
     _assert_envelope(response, 503, "service_unavailable")
     assert health.status_code == 200  # liveness never touches the DB
-
-
-# --- P1-12 / P2-18: pool config + numeric maxima -----------------------------------
 
 
 def test_pool_settings_are_range_validated():
@@ -648,9 +607,6 @@ def test_llm_url_without_api_key_warns_but_boots(caplog):
     assert any("MINDPATTERN_LLM_API_KEY" in r.message for r in caplog.records)
 
 
-# --- P1-13: SQLite timezone normalization ------------------------------------------
-
-
 async def test_timestamps_read_back_tz_aware_on_sqlite(client, app, settings):
     """SQLite storage is naive; the UTCDateTime type must attach UTC on read
     so API responses serialize identically on both backends."""
@@ -672,9 +628,6 @@ async def test_timestamps_read_back_tz_aware_on_sqlite(client, app, settings):
     listed = await client.get("/api/entries", headers=emu.headers)
     received_at = listed.json()[0]["received_at"]
     assert "+00:00" in received_at or received_at.endswith("Z")
-
-
-# --- P1-14: distinct date scan -----------------------------------------------------
 
 
 async def test_get_insights_uses_a_distinct_date_scan(client, app):
@@ -704,15 +657,10 @@ async def test_get_insights_uses_a_distinct_date_scan(client, app):
     assert not any("blob" in s for s in entry_reads if "DISTINCT" in s.upper())
 
 
-# --- P1-15: atomic logout + keystore purge ------------------------------------------
-
-
 async def test_logout_revokes_only_the_presented_token(client, app):
-    """2026-09-26 remediation: logout records the bearer's jti in the
-    revocation store (ttl = the token's own expiry) instead of bumping the
-    account-wide epoch — one device signs out without killing every other
-    session. The epoch bump remains the GLOBAL primitive (credential
-    rotation, deletion) and still fires for legacy jti-less tokens."""
+    """Only the presented token is revoked through its expiry. Other active sessions retain
+    access.
+    """
     emu = ClientEmulator("atomiclogout", "pw-atomic-logout")
     await emu.register(client)
     first_token = emu.token
@@ -981,9 +929,6 @@ async def test_entry_mutation_rechecks_account_after_deletion_wins(client, monke
     assert stale_mutation.json()["code"] == "unauthorized"
 
 
-# --- P2-16: version single-sourcing ---------------------------------------------------
-
-
 async def test_version_is_single_sourced(client):
     import app
     import app.main
@@ -995,9 +940,6 @@ async def test_version_is_single_sourced(client):
     assert meta.json()["api_version"] == API_VERSION == "v1"
     health = await client.get("/healthz")
     assert health.json()["version"] == app.__version__
-
-
-# --- P2-22: X-Forwarded-For warning ----------------------------------------------------
 
 
 async def _call_asgi(app, scope, incoming):
@@ -1057,9 +999,6 @@ async def test_xff_no_warning_when_trusted_or_absent(caplog):
     assert not [r for r in caplog.records if "X-Forwarded-For" in r.message]
 
 
-# --- P2-20: MINDPATTERN_TEST_DB_URL contract -------------------------------------
-
-
 async def test_test_db_url_guard_refuses_non_test_databases(monkeypatch, request):
     """The per-test cleanup wipes all rows; it must refuse anything but a
     throwaway database (name containing "test") on a real server."""
@@ -1078,9 +1017,6 @@ async def test_test_db_url_guard_refuses_non_test_databases(monkeypatch, request
     await gen.__anext__()
     with pytest.raises(StopAsyncIteration):
         await gen.__anext__()
-
-
-# --- misc: insights payload passthrough stays opaque ------------------------------------
 
 
 async def test_insights_payload_passes_pattern_dicts_through(client, settings):

@@ -1,15 +1,3 @@
-/** Voice-path view regressions (voice-audit remediation 2026-09-29):
- *  - H2: History mounts exactly ONE <audio> element, keyed to the entry
- *    whose attachment is playing; pressing play on B switches playback
- *    (A stops, its object URL is revoked).
- *  - L-3: the retention countdown renders from entry.audio.expires_at.
- *  - M-7: editing a voice entry re-translates and preserves the v3 voice
- *    channels in the re-encrypted blob (spy on encryptEntry).
- *  - H3 fallout: an ApiError carrying code "stt_unavailable" renders the
- *    localized Settings branch (the code is now allowlisted).
- *
- * Entries and attachments are encrypted with the REAL patient crypto; the
- * fetch edge and URL.createObjectURL are stubbed. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactTestInstance } from "react-test-renderer";
 import { encryptAudio, encryptEntry } from "../src/crypto/patient";
@@ -176,7 +164,7 @@ describe("History kept-recording playback (H2, audit 2026-09-29)", () => {
     // Two Play buttons, zero audio elements before any press.
     expect(root.root.findAllByType("button").filter((n) => deepText(n) === "Play recording")).toHaveLength(2);
     expect(root.root.findAllByType("audio")).toHaveLength(0);
-    // L-3: the retention countdown renders from expires_at (30 days out).
+    // The retention countdown renders from expires_at (30 days out).
     expect(textOf(root)).toContain("Recording available for 30 more day(s)");
 
     await press(root, "Play recording");

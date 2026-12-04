@@ -1,9 +1,9 @@
-/** The lock-time draft seal (audit 2026-09-26, MEDIUM user-data-loss): a
- *  hidden-tab/idle/expiry lock unmounts the editor while the draft lives
- *  only in component state — the seal persists it data-key-encrypted and
- *  the editor restores it after re-unlock. Module custody, the editor's
- *  restore/save/discard contract, and the App-level lock wiring, with real
- *  crypto throughout. */
+/**
+ * The lock-time draft seal: a hidden-tab/idle/expiry lock unmounts the editor while the draft lives
+ * only in component state — the seal persists it data-key-encrypted and the editor restores it
+ * after re-unlock. Module custody, the editor's restore/save/discard contract, and the App-level
+ * lock wiring, with real crypto throughout.
+ */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -161,11 +161,12 @@ describe("entryDraft custody (module)", () => {
     expect(await loadActiveDraft(DATA_KEY, USER)).toEqual(DRAFT);
   });
 
-  /** independent audit 2026-09-27 (P2): a lock can seal the draft WHILE a
-   *  save is in flight; if the save's clear committed before the seal's
-   *  write landed, the sealed slot survived a successful save and
-   *  resurrected the entry as a draft. The combined clear now waits for
-   *  any in-flight seal first — the clear is always the last write. */
+  /**
+   * A lock can seal the draft WHILE a save is in flight; if the save's clear committed before the
+   * seal's write landed, the sealed slot survived a successful save and resurrected the entry as a
+   * draft. The combined clear now waits for any in-flight seal first — the clear is always the last
+   * write.
+   */
   it("a save's clear cannot commit before an in-flight lock seal — no resurrected draft", async () => {
     // A gated kv backend: the seal's write hangs until released, exactly
     // like a slow IndexedDB commit would.

@@ -1,12 +1,4 @@
-"""Structured channels (entry payload v2, 2026-09-17) — engine pins.
-
-Sleep quality (1-5), energy, and activity tags are optional user-supplied
-day channels. The engine turns them into within-person signals through the
-SAME machinery as lexicon themes — full gating, BH correction, replication
-— so these tests plant the meta-analytically validated shape (poor sleep →
-lower next-day mood; low-mood tagged days) and pin that it surfaces with
-honest copy, plus the parser's hostile-input contract.
-"""
+"""Check insight generation from optional sleep, energy and activity channels."""
 
 from __future__ import annotations
 
@@ -21,8 +13,7 @@ T0 = date(2026, 9, 17)
 
 
 def _wobble(i: int) -> float:
-    """Deterministic +-0.05 jitter (item 7, 2026-09-26: exactly constant
-    groups now fail the Welch test closed — planted moods need spread)."""
+    """Add deterministic mood jitter so each Welch sample has nonzero variance."""
     return 0.05 if i % 2 == 0 else -0.05
 
 
@@ -34,9 +25,7 @@ def _run_twice(
     evidence days, so ``extra`` appends fresh relevant days."""
     first = brain.update(brain.load_state(None), corpus, today)
     second_corpus = corpus + (extra if extra is not None else [])
-    # 2026-09-29 deep audit: window-stat kinds (cadence, mood_shift, ...)
-    # need qualification days >= 7 apart — the EWMA-family memory makes a
-    # 2-day spread re-score the same excursion.
+    # Qualify window-based patterns at least a week apart.
     return brain.update(
         brain.load_state(brain.dump_state(first.new_state)),
         second_corpus,
@@ -217,10 +206,7 @@ class TestEnergyChannel:
             for ago in range(60, 0, -1)
         ]
         result = _run_twice(entries, T0)
-        # Energy IS analyzed now (2026-09-19: inertia over the energy
-        # channel, same machinery as mood) — but a UNIFORMLY alternating
-        # series has the same (near-negative) carryover in both windows:
-        # no rise, no claim. Carried-but-quiet stays quiet.
+        # Test the energy channel independently of mood.
         assert all(p.detail.get("channel") != "energy" for p in result.surfaced)
 
 
@@ -233,12 +219,9 @@ def test_determinism_with_channels():
 
 class TestAvoidance:
     def _planted(self) -> list[JournalEntry]:
-        """'conflict' days spread across ALL weekdays are followed by
-        silence ~70% of the time; ordinary days ~20%. Deterministic LCG so
-        the corpus is reproducible. (The 2026-09-17 audit rewrite: theme
-        days must NOT pile onto one weekday — a Friday-only theme with
-        Friday-always-silent is the user's calendar, not avoidance, and
-        the per-weekday null correctly refuses it.)"""
+        """Distribute conflict across weekdays. A deterministic generator assigns silence
+        after about 70% of conflict days and 20% of other days.
+        """
         entries: list[JournalEntry] = []
         day = T0 - timedelta(days=130)
         i = 0
@@ -259,10 +242,7 @@ class TestAvoidance:
 
     def test_silence_after_theme_surfaces(self):
         corpus = self._planted()
-        # The replication gate (audit H-9) applies to avoidance now: the
-        # second run must bring a NEW observable theme-day→silence
-        # transition, so the extra seeds another "dinner" theme day whose
-        # next day is skipped and journaled-past afterwards.
+        # Add new observations before checking for an avoidance pattern on the second run.
         extra = [
             JournalEntry("conflict at dinner again", T0 + timedelta(days=1)),
             JournalEntry("quiet day", T0 + timedelta(days=4)),
@@ -277,17 +257,12 @@ class TestAvoidance:
         # the theme the words carry, exactly like every other detector.
         assert card.label == "food"
         assert card.detail["silences"] >= brain.AVOIDANCE_MIN_SKIPS
-        # The per-weekday null (2026-09-17 audit): the card's own detail
-        # reports how many silences the user's same-weekday rhythm already
-        # predicts — never more than were observed, or it would not fire.
+        # Compare observed silences against the expected rate for the same weekday.
         assert card.detail["expected_silences"] < card.detail["silences"]
 
     def test_weekly_calendar_is_not_avoidance(self):
-        # THE 2026-09-17 audit false positive: a Mon-Fri writer mentioning
-        # "work" every Friday has 100% Friday->Saturday silence — their
-        # own rhythm, p=1 under the per-weekday null. No card may print a
-        # confident "you go quiet after work" claim for an ordinary
-        # weekday calendar.
+        # A Monday-to-Friday writer mentioning work every Friday would routinely be silent
+        # the next day.
         start = T0 - timedelta(days=126)  # 18 weeks, a Monday
         entries = []
         d = start
@@ -338,9 +313,7 @@ class TestCadence:
             entries.append(JournalEntry("day", day, 0.1))
             day += timedelta(days=gaps[i % len(gaps)])
             i += 1
-        # window-stat kind: qualification days >= 7 apart (2026-09-29 deep
-        # audit — the EWMA-family memory makes a 2-day spread re-score the
-        # same excursion).
+        # Space the two qualification dates by a week to account for EWMA memory.
         first = brain.update(brain.load_state(None), entries, T0 + timedelta(days=6))
         second = brain.update(brain.load_state(brain.dump_state(first.new_state)), entries, end)
         surfaced = [p for p in first.surfaced if p.kind == "cadence"] + [
@@ -355,7 +328,7 @@ class TestCadence:
 
 
 class TestVaderBreadth:
-    """The 2026-09-17 VADER merge: breadth pinned, curation still wins."""
+    """Check lexicon breadth and the precedence of curated valences."""
 
     def test_curation_overrides_vader_word_for_word(self):
         from app.services.brain import CURATED_SENTIMENT, SENTIMENT_LEXICON
@@ -429,8 +402,7 @@ class TestPersonAnchoring:
 
 
 class TestQuestionFeedbackLoop:
-    """The 2026-09-17 loop: taps travel encrypted with the next recompute,
-    land in the pattern's stored memory, and shift question ranking."""
+    """Apply encrypted feedback to pattern memory and subsequent question ranking."""
 
     def _brain_level(self):
         # Brain level: feedback lands and reorders question selection.

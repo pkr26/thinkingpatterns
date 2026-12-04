@@ -1,12 +1,4 @@
-/**
- * Mobile red-team specs: A2 (offline unlock oracle), A3 (SecureStore device-key
- * forensics), A4-TS (client KDF downgrade), A6-TS (AAD canonicalization vs the
- * Python engine), E1-TS (crisis corpus vs the client engine), F1 (at-rest
- * inventory + plaintext draft after lock), F2 (error-dialog sanitizer attacks,
- * consented-HTTP data-key shipment), F4 (hostile-server UI text).
- *
- * Verdicts are written to ../redteam/results/f_mobile.json for the report.
- */
+/** Exercise mobile security contracts for key storage, transport, and privacy-sensitive rendering. */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -50,13 +42,11 @@ describe("E1-TS: crisis corpus vs the client engine", () => {
       want_suppress?: boolean;
     }>;
     const crisis = rows.filter((r) => r.intent === "crisis");
-    // A "miss" is measured against the row's REQUIRED contract
-    // (want_dialog/want_suppress), not against "every crisis sample must
-    // fire the dialog tier" — the corpus deliberately contains
-    // suppress-only rows ("i don't see any future for me") whose
-    // conservative dialog:false is the contract itself. Counting those as
-    // dialog misses manufactured a standing false FINDING (2026-09-20
-    // audit M-17) readers learned to ignore.
+    // A "miss" is measured against the row's REQUIRED contract (want_dialog/want_suppress), not
+    // against "every crisis sample must fire the dialog tier" — the corpus deliberately contains
+    // suppress-only rows ("i don't see any future for me") whose conservative dialog:false is the
+    // contract itself. Counting those as dialog misses manufactured a standing false FINDING
+    // readers learned to ignore.
     const dialogMiss = crisis.filter(
       (r) => (r.want_dialog ?? true) && !detectCrisisLanguage(r.sample),
     );

@@ -1,26 +1,5 @@
-"""2026-09-17 brain hardening wave — regression pins.
-
-Four changes, each pinned here:
-
-  1. LANGUAGE GATE — Latin-script non-English journals (German/French/
-     Spanish) no longer produce garbage topic cards from unrecognized
-     function words ("'nicht' is a steady presence"), lexicon-collision
-     mood claims ("Bad" German=bath), or English-negativity rumination
-     misclassification. Client mood TAGS stay trusted — they are the
-     user's own report, not a translation guess.
-  2. BROWN-FORSYTHE INSTABILITY — the variance-ratio F-test (iid-normal,
-     kurtosis-sensitive, no autocorrelation deflation) is replaced by
-     median-centered Levene with Bartlett-deflated df.
-  3. DAY-LEVEL TEMPORAL — one calendar day, one Bernoulli: clustered
-     journals (4 entries every Sunday) no longer count as 4 correlated
-     trials; TEMPORAL_MIN_N and detail counts read in theme-DAYS.
-  4. EWMA BASELINE RE-ANCHOR — a stored, established mood shift moves the
-     personal baseline past itself; a months-old stable improvement stops
-     qualifying cards whose copy says "lately".
-
-Statistical kinds surface only after qualifying on >= 2 distinct recompute
-days (the replication gate), so the corpus tests here run update() twice —
-exactly like the recompute cadence in production.
+"""Test language selection, token boundaries, statistical edge cases and deterministic pattern
+extraction.
 """
 
 from __future__ import annotations
@@ -42,25 +21,12 @@ def _run(corpus: list[JournalEntry], today: date, prior: dict | None = None) -> 
 def _run_twice(
     corpus: list[JournalEntry], today: date, extended: list[JournalEntry] | None = None
 ) -> brain.BrainUpdate:
-    """Qualify + surface, at the cadence the replication gate demands.
-
-    Window-stat kinds (mood_shift, inertia, instability) need
-    qualification days >= WINDOW_STAT_REPLICATION_MIN_SPREAD_DAYS (7)
-    apart — the EWMA memory is ~5.5 days, so a 2-day spread re-scored
-    the same excursion (2026-09-29 deep audit); evidence-date kinds
-    (temporal, mood_correlation, link) need NEW evidence days — pass
-    ``extended`` (the corpus plus fresh relevant days) when pinning
-    those.
-    """
+    """Run a second update after enough days have elapsed to satisfy the replication gate."""
     first = _run(corpus, today)
     return _run(
         extended if extended is not None else corpus, today + timedelta(days=7), first.new_state
     )
 
-
-# ---------------------------------------------------------------------------
-# 1. Language gate
-# ---------------------------------------------------------------------------
 
 GERMAN_FILLER = (
     "heute war ein guter tag ich habe viel gearbeitet und bin nicht "
@@ -120,11 +86,6 @@ class TestLanguageGate:
         assert known / len(tokens) > brain.LANGUAGE_HIT_FLOOR
 
 
-# ---------------------------------------------------------------------------
-# 1b. digit-bearing tags (2026-09-17 exhaustive-audit regression)
-# ---------------------------------------------------------------------------
-
-
 class TestUnmappedDigitTags:
     """A tag like "grade6test" rides the theme machinery verbatim and can
     become a surfaced pattern label. The crisis interlock then runs the
@@ -176,11 +137,6 @@ class TestUnmappedDigitTags:
             assert isinstance(pattern.label, str)
 
 
-# ---------------------------------------------------------------------------
-# 2. Brown-Forsythe instability
-# ---------------------------------------------------------------------------
-
-
 class TestBrownForsythe:
     def test_equal_spreads_are_not_a_claim(self):
         xs = [0.1, -0.1, 0.12, -0.08, 0.05, -0.05, 0.09, -0.11, 0.02, -0.02]
@@ -191,12 +147,8 @@ class TestBrownForsythe:
         # Same multiset, different order: identical spreads by definition.
         xs = [0.0, 0.5, 0.0, -0.5, 0.0, 0.5, 0.0, -0.5, 0.0, 0.0]
         p = statsig.brown_forsythe_upper_p(xs, sorted(xs))
-        # math.isclose, not == (2026-09-26 test-infrastructure audit,
-        # item 8): identical groups take the between-group statistic
-        # through a grand-mean computation whose last bit depends on
-        # float rounding — an exact 1.0 pin could flip on a different
-        # libm/platform. The degenerate-input pins below stay exact: they
-        # hit literal fail-closed `return 1.0` branches (discrete).
+        # Allow the rounding error introduced by evaluating the statistic for identical
+        # groups.
         assert math.isclose(p, 1.0, rel_tol=1e-12, abs_tol=1e-12), p
 
     def test_clearly_different_spreads_are_a_claim(self):
@@ -218,11 +170,6 @@ class TestBrownForsythe:
         assert statsig.brown_forsythe_upper_p([1.0], [1.0, 2.0]) == 1.0
         # Constant-on-both-sides: zero within-group deviation spread.
         assert statsig.brown_forsythe_upper_p([3.0] * 10, [7.0] * 10) == 1.0
-
-
-# ---------------------------------------------------------------------------
-# 3. Day-level temporal counting
-# ---------------------------------------------------------------------------
 
 
 class TestTemporalDayDedup:
@@ -276,11 +223,6 @@ class TestTemporalDayDedup:
             day += timedelta(days=1)
         result = _run_twice(entries, T0)
         assert not [p for p in result.surfaced if p.kind == "temporal" and p.label == "work"]
-
-
-# ---------------------------------------------------------------------------
-# 4. EWMA baseline re-anchor
-# ---------------------------------------------------------------------------
 
 
 class TestMoodShiftReanchor:
@@ -368,11 +310,6 @@ class TestMoodShiftReanchor:
         )
 
 
-# ---------------------------------------------------------------------------
-# Cross-cutting: determinism of the new paths
-# ---------------------------------------------------------------------------
-
-
 def test_language_gate_is_deterministic():
     corpus = [JournalEntry(GERMAN_FILLER, T0 - timedelta(days=ago)) for ago in range(70, 0, -1)]
     a = _run(corpus, T0)
@@ -392,19 +329,9 @@ class TestAuditRemediation2026_09_17:
         return _run_twice(corpus, T0)
 
     def test_unsupported_languages_are_gated_but_spanish_is_analyzed(self):
-        # 2026-09-19: Spanish became a SUPPORTED language (its own graded
-        # lexicon), so the historical "Spanish is gated" pin inverted: the
-        # same negation-dense Spanish corpus now legitimately surfaces
-        # SPANISH rumination — the honest reading of a genuinely recurring
-        # negative thought in the user's language. The gate's real intent
-        # (unsupported languages must not mint claims from noise) is
-        # preserved with a German corpus: same shape, still suppressed.
+        # Use unsupported Latin-script input to exercise the language gate.
         spanish = [
-            # 2026-09-29 sentiment walk fix: the old sentence crossed the
-            # rumination negativity bar only through double-counted "no"s
-            # (each "no" scored -1.2 AND negated). The polarity now rides
-            # real negative words inside negation scope, which is what the
-            # classifier should be pinned to.
+            # Keep the repeated phrase negative even after its negation is scored.
             JournalEntry(
                 "No me siento bien hoy. No quiero ir al trabajo y me "
                 "siento triste y solo con los pensamientos.",

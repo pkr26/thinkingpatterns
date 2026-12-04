@@ -21,16 +21,17 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-/** What an unlocked session actually holds. The master key is NOT retained:
- *  unlock() zeroizes it immediately, and keeping the (zeroed) field on the
- *  stored state only invited a future caller to read dead bytes silently.
+/**
+ * What an unlocked session actually holds. The master key is NOT retained: unlock() zeroizes it
+ * immediately, and keeping the (zeroed) field on the stored state only invited a future caller to
+ * read dead bytes silently.
  *
- *  authKeyKnown (H-2) is false ONLY for a biometric unlock: that path
- *  restores the data key but stores PLACEHOLDER ZEROS in the authKey slot
- *  (the auth key exists to log in with the password and is never stored
- *  under biometrics). Nothing may compare a derived key against an unknown
- *  slot and report a verdict — reauth.ts verifies ONLINE in that case.
- *  Unknown never counts as a match anywhere: fail closed. */
+ * authKeyKnown is false ONLY for a biometric unlock: that path restores the data key but stores
+ * PLACEHOLDER ZEROS in the authKey slot (the auth key exists to log in with the password and is
+ * never stored under biometrics). Nothing may compare a derived key against an unknown slot and
+ * report a verdict — reauth.ts verifies ONLINE in that case. Unknown never counts as a match
+ * anywhere: fail closed.
+ */
 export type SessionKeys = Pick<Keys, "authKey" | "dataKey"> & { authKeyKnown: boolean };
 
 let current: SessionKeys | null = null;
@@ -70,12 +71,13 @@ export const vault = {
   ownerUserId(): string | null {
     return ownerUserId;
   },
-  /** H-2: hand the REAL auth key to a session whose slot held placeholder
-   *  zeros, after the typed password was verified ONLINE (the derived auth
-   *  key IS the login verifier — see reauth.ts). The replaced placeholder
-   *  is zeroized like every key hand-off, and later re-auths compare
-   *  locally again. Throws when locked; keeps the session's owner and data
-   *  key untouched. The buffer becomes vault-owned (zeroized on lock). */
+  /**
+   * Hand the REAL auth key to a session whose slot held placeholder zeros, after the typed password
+   * was verified ONLINE (the derived auth key IS the login verifier — see reauth.ts). The replaced
+   * placeholder is zeroized like every key hand-off, and later re-auths compare locally again.
+   * Throws when locked; keeps the session's owner and data key untouched. The buffer becomes
+   * vault-owned (zeroized on lock).
+   */
   adoptAuthKey(authKey: Buffer): void {
     if (!current) throw new Error("vault is locked");
     zeroize(current.authKey); // placeholder zeros — no real material lost

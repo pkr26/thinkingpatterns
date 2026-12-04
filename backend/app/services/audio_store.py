@@ -1,4 +1,4 @@
-"""Object storage for kept voice recordings (docs/plans/voice-plan.md P2, 2026-09-29).
+"""Object storage for kept voice recordings.
 
 The store holds OPAQUE client-side ciphertext only — the server can never
 decrypt what it puts and gets here. Two backends:
@@ -122,13 +122,8 @@ class S3AudioStore:
             import boto3  # imported lazily; absent in minimal dev envs
             from botocore.config import Config
 
-            # 2026-09-29 deep audit (HIGH F2): EXPLICIT transport budgets —
-            # botocore's defaults (60s connect/read, many retries) run
-            # inside open DB transactions while user locks are held, so a
-            # slow or throttled bucket could stall that user's whole
-            # lifecycle fence for minutes. Five seconds to connect, ten to
-            # read, one retry: object storage for bounded blobs, not a
-            # patient-facing hang.
+            # Bound transport timeouts and retries so waiting for object storage cannot
+            # indefinitely hold an account lock.
             transport = Config(
                 connect_timeout=5,
                 read_timeout=10,
@@ -138,10 +133,7 @@ class S3AudioStore:
             if self.region:
                 kwargs["region_name"] = self.region
             if self.endpoint:
-                # S3-compatible endpoint override (dev MinIO parity,
-                # M4 remediation 2026-09-29): path-style addressing, or
-                # boto3 would resolve virtual-hosted buckets against the
-                # endpoint host.
+                # Use path-style bucket addressing for custom S3 endpoints.
                 kwargs["endpoint_url"] = self.endpoint
                 kwargs["config"] = Config(
                     s3={"addressing_style": "path"},
@@ -563,12 +555,8 @@ class LocalAudioStore:
             with self._manifest_lock:
                 with self._manifest_connection_unlocked() as connection:
                     connection.execute("DELETE FROM manifest_objects WHERE object_key = ?", (key,))
-            # Prune the now-empty user directory, best-effort (2026-09-29
-            # E2E finding): the key layout embeds the account id, and an
-            # account erasure that deletes every object but leaves
-            # audio/<deleted-user-id>/ behind keeps the erased identity on
-            # disk as a directory name. rmdir refuses non-empty dirs, so a
-            # concurrent object for the same account simply keeps its dir.
+            # Remove an empty account directory so its path does not retain the erased
+            # account ID.
             with self._active_writes_lock:
                 self._prune_idle_directory(path.parent)
 
@@ -670,13 +658,7 @@ def get_audio_store(settings: Settings):
     return None
 
 
-# M9 remediation (audit 2026-09-29): routes used to construct a fresh
-# store (and therefore a fresh boto3 client — connection pool, TLS
-# session, ~100 ms of setup) per request, which also made the class's
-# lazy client cache useless. The cached getter keeps ONE live store per
-# distinct audio-storage configuration; a settings swap with different
-# audio knobs builds a new one on the next call (the live-settings
-# discipline), and the previous instance is simply dropped.
+# Reuse store clients and their connection pools across requests.
 _audio_store_cache: dict[tuple, object] = {}
 
 

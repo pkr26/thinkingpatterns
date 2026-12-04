@@ -20,10 +20,11 @@ export interface EntryPayload {
    *  "night". Deliberately a BUCKET, never a clock time — the entry
    *  contract stays date-granular for privacy. */
   tod?: string;
-  /** v3 voice channels (VOICE_PLAN 2026-09-29): how this entry was made
-   *  and, for voice entries, the detected language + the English
-   *  translation of the SAVED text (kept in sync by the client: an edit
-   *  re-translates before saving). */
+  /**
+   * V3 voice channels: how this entry was made and, for voice entries, the detected language + the
+   * English translation of the SAVED text (kept in sync by the client: an edit re-translates before
+   * saving).
+   */
   input_mode?: "typed" | "voice";
   transcript_lang?: string; // ISO 639-1, absent when unknown
   english_text?: string | null;
@@ -46,9 +47,10 @@ export interface EntryStructured {
   tod?: string;
 }
 
-/** v3 voice channels (VOICE_PLAN 2026-09-29). Present ⇒ payload v3;
- * absent ⇒ the byte-identical v1/v2 shapes above (a typed entry on this
- * client never carries them, so older servers/exports are untouched). */
+/**
+ * V3 voice channels. Present ⇒ payload v3; absent ⇒ the byte-identical v1/v2 shapes above (a typed
+ * entry on this client never carries them, so older servers/exports are untouched).
+ */
 export interface VoiceFields {
   inputMode: "voice";
   transcriptLang?: string;
@@ -67,11 +69,11 @@ export async function encryptEntry(
   createdAt: string,
   sentiment: number | null,
   structured?: EntryStructured,
-  /** Content generation for the version-bound v2 AAD (audit fix M-2,
-   *  2026-09-20): binds ("entry", userId, id, version) so a compromised
-   *  server cannot pair a stale-but-valid ciphertext with a truthful
-   *  version echo. Omitted → the legacy three-part AAD (pre-2026-09-20
-   *  blobs and cross-platform vectors keep decrypting unchanged). */
+  /**
+   * Content generation for the version-bound v2 AAD: binds ("entry", userId, id, version) so a
+   * compromised server cannot pair a stale-but-valid ciphertext with a truthful version echo.
+   * Omitted → the legacy three-part AAD.
+   */
   contentVersion?: number,
   /** Voice channels: presence upgrades the payload to v3. */
   voice?: VoiceFields,
@@ -129,17 +131,18 @@ export async function decryptEntry(
   userId: string,
   clientEntryId: string,
   blobB64: string,
-  /** The server-declared content generation of this row. When present the
-   *  version-bound v2 AAD is tried first and the legacy three-part AAD is
-   *  the fallback (pre-2026-09-20 rows carry a v1 binding while the row
-   *  metadata still declares version 1). Reading an unversioned row
-   *  requires the caller to allow the legacy binding. */
+  /**
+   * The server-declared content generation of this row. When present the version-bound v2 AAD is
+   * tried first and the legacy three-part AAD is the fallback. Reading an unversioned row requires
+   * the caller to allow the legacy binding.
+   */
   contentVersion?: number,
   opts: {
-    /** 2026-10-01 audit M1: refuse the legacy version-free fallback — the
-     *  caller has POSITIVE knowledge (the v2-bound mark) that this id has
-     *  authenticated under the v2 binding before, so a blob that now fails
-     *  it is a stale-ciphertext replay, not a legacy row. */
+    /**
+     * Refuse the legacy version-free fallback — the caller has POSITIVE knowledge (the v2-bound
+     * mark) that this id has authenticated under the v2 binding before, so a blob that now fails it
+     * is a stale-ciphertext replay, not a legacy row.
+     */
     forbidLegacyAad?: boolean;
     /** Fired when the v2 binding authenticated (the caller records the
      *  v2-bound mark). */
@@ -176,11 +179,10 @@ export interface MoodSummary {
 export interface InsightsPayload {
   v: number;
   stats?: { patterns?: unknown; language?: unknown; avg_sentiment?: number | null; mood_summary?: MoodSummary };
-  /** Analysis generation: must equal the GET /insights echo of the same
-   *  name and never decrease across sessions — the rollback-replay
-   *  detection contract (stateSeqGuard, P5). Absent on pre-2026-09-19
-   *  servers; consumers must treat absence as "nothing to verify", never
-   *  as zero. */
+  /**
+   * Compare this generation with the response metadata and the latest generation observed for the
+   * account.
+   */
   state_seq?: number;
 }
 
@@ -220,12 +222,11 @@ export async function decryptQuestion(
   }
 }
 
-// --- voice recordings (VOICE_PLAN 2026-09-29) --------------------------------
+// Voice recordings
 //
-// Kept recordings use the SAME AES-GCM envelope as entries under the SAME
-// data key, with the AAD context "audio" bound to (userId, clientEntryId,
-// audio version 1). The server stores the bytes opaquely in S3; the
-// therapist portal decrypts only when the patient granted share_voice.
+// Kept recordings use the SAME AES-GCM envelope as entries under the SAME data key, with the AAD
+// context "audio" bound to (userId, clientEntryId, audio version 1). The server stores the bytes
+// opaquely in S3; the therapist portal decrypts only when the patient granted share_voice.
 
 /** The audio envelope's AAD version — independent of the entry
  * content_version; pinned by shared/audio_vectors.json. */

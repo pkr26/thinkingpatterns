@@ -1,10 +1,8 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * S-5 (pentest 2026-09-26): the escalating offline-unlock failure pad.
- * Pins the delay curve (first failure pays the historical 500 ms, doubling
- * to the 30 s cap, saturating), the durable per-account counter under the
- * encrypted secure-store envelope, corrupt-reads-as-zero, and the
- * success-clears contract.
+ * The escalating offline-unlock failure pad. Pins the delay curve (first failure pays the
+ * historical 500 ms, doubling to the 30 s cap, saturating), the durable per-account counter under
+ * the encrypted secure-store envelope, corrupt-reads-as-zero, and the success-clears contract.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import storage from "./helpers/storageMock";

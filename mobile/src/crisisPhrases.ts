@@ -1,30 +1,8 @@
 /**
- * Canonical crisis-language phrase lists — EMBEDDED COPY of
- * shared/crisis_phrases.json (the cross-platform source of truth).
- *
- * Why embed instead of import: Metro cannot resolve modules outside the
- * project root, so the shared JSON cannot be imported at runtime (the same
- * reason shared/vectors.json is verified by a node tool instead). Sync is
- * enforced by tests/crisisPhrases.test.ts, which reads the shared file
- * from disk (vitest runs in node, fs is fine) and pins array-for-array
- * parity plus every fixture in the contract. If you change these lists,
- * change shared/crisis_phrases.json first and let the parity test pull
- * this file along.
- *
- * Two tiers:
- *  - dialog (CRISIS_DIALOG_PATTERNS): client-side, pre-encryption
- *    detection that triggers the gentle support dialog. Conservative —
- *    a false positive costs one gentle dialog, a miss costs a life.
- *  - suppress (dialog + CRISIS_SUPPRESS_EXTRA_PATTERNS): deliberately
- *    broader — a false positive here only means a pattern is not quoted
- *    back as a card or question (the UI renders a non-quoting card for
- *    crisis-adjacent patterns instead).
- *
- * Pattern rules (from the shared contract): every pattern must compile
- * under BOTH Python re and ECMAScript RegExp — no lookahead/lookbehind;
- * consumers apply case-insensitive matching; \s+ for whitespace;
- * ['’]? for optional ASCII/curly apostrophes (iOS Smart
- * Punctuation, stored as the escape sequence); \b word boundaries.
+ * Bundled copy of shared/crisis_phrases.json. Tests compare the phrase arrays
+ * with the shared contract. Patterns must compile in Python and ECMAScript.
+ * The dialog tier offers support before encryption. The broader suppression
+ * tier keeps sensitive language out of quoted cards and generated questions.
  */
 
 /** The dialog tier: high-signal phrases that surface support resources. */
@@ -64,10 +42,7 @@ export const CRISIS_DIALOG_PATTERNS: readonly string[] = [
   "\\btired\\s+of\\s+(?:living|life)\\b",
   "\\bwant(?:s|ed|ing)?\\s+to\\s+overdose\\b",
   "\\bsuicidality\\b",
-  // --- 2026-09-29 deep-audit CRITICAL: method-specific first-person
-  // ideation (hang/shoot/drown/cut-wrists/slit-wrists/swallow-all-pills/
-  // jump-off/deserve-to-die/should-be-dead) fired neither tier before;
-  // "want to be dead" promoted from suppress-only to dialog. -----------
+  // Direct first-person expressions can trigger the support dialog.
   "\\bwant(?:s|ed|ing)?\\s+to\\s+be\\s+dead\\b",
   "\\b(?:hang(?:ing|ed)?|hung)\\s+myself\\b",
   "\\b(?:shoot|shot|shooting)\\s+myself\\b",
@@ -130,10 +105,6 @@ export const CRISIS_DIALOG_PATTERNS: readonly string[] = [
   "मरना चाहती",
   "\\bintihar\\s+etmek\\s+istiyorum\\b",
   "\\bcanini\\s+almak\\s+istiyorum\\b",
-  // --- 2026-10-01 deep audit C2: EN wish/rather/burden/wake-up families
-  // and ES first-person conjugations that previously matched neither
-  // tier — suppress-only Spanish ideation produced NO support dialog
-  // anywhere (the dialog tier is client-side and shares this list). ----
   "\\bwish\\s+(?:i\\s+)?to\\s+die\\b",
   "\\bwish\\s+(?:i\\s+)?(?:was|were)\\s+gone\\b",
   "\\bwish\\s+(?:i\\s+)?(?:could\\s+|to\\s+)?disappear\\b",
@@ -184,25 +155,15 @@ export const CRISIS_SUPPRESS_EXTRA_PATTERNS: readonly string[] = [
   "\\bhacer(?:le|me|se)\\s+da[nñ]o\\b",
   "\\bterminar\\s+con\\s+todo\\b",
   "\\b(?:cortarme|lastimarme|quemarme|ahogarme|matarme|ahorcarme)\\b",
-  // --- 2026-09-29 deep-audit CRITICAL: suppress-only counterparts for the
-  // method families (non-first-person jump mentions, meds wording). ----
   "\\b(?:jump(?:ed|ing)?)\\s+off\\s+(?:a\\s+|the\\s+)?(?:bridge|building|roof|balcony|cliff|overpass|ledge)\\b",
   "\\b(?:take|taking|took)\\s+all\\s+(?:of\\s+)?my\\s+(?:meds?|medication|medicine)\\b",
-  // --- 2026-10-01 deep audit C2: broad ES forms that must never echo on a
-  // card but whose mundane readings ("no puedo seguir esperando", "muerto
-  // de risa") must not raise a support dialog. ---------------------------
+  // These Spanish phrases also have everyday meanings. Suppress quotes without opening a dialog.
   "\\bno\\s+puedo\\s+seguir\\b",
   "\\bmejor\\s+muert[oa]s?\\b",
   "\\bacabar\\s+(?:con\\s+todo|conmigo)\\b",
 ];
 
-/**
- * Multiword titles/causes masked from BOTH tiers before matching
- * (2026-09-17): the bare topic word inside them is not first-person
- * ideation — "that movie was suicide squad" must not fire the dialog
- * tier, and "we discussed suicide prevention in class" neither. Any
- * genuine crisis phrasing around them still matches on its own words.
- */
+/** Mask known titles and educational phrases before matching either tier. Surrounding text is still checked. */
 export const CRISIS_BENIGN_COMPOUNDS: readonly string[] = [
   "suicide squad",
   "suicide silence",

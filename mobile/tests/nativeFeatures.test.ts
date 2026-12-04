@@ -1,10 +1,8 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * The notifee action seam in src/nativeFeatures.ts (2026-09-19): a missing
- * module is a quiet false, permission denial is a false with no
- * notification created, and a present module (injected via vi.mock on the
- * seam's dynamic import) produces exactly one repeating DAILY trigger at
- * the next local fire time.
+ * The notifee action seam in src/nativeFeatures.ts: a missing module is a quiet false, permission
+ * denial is a false with no notification created, and a present module (injected via vi.mock on the
+ * seam's dynamic import) produces exactly one repeating DAILY trigger at the next local fire time.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { beginNotificationUpdate } from "../src/notificationOwnership";
@@ -52,10 +50,9 @@ describe("scheduleDailyReminder", () => {
       { id: string; title: string; body: string; android: { channelId: string } },
       { type: number; timestamp: number; repeatFrequency: number },
     ];
-    // Calm copy, no streak-shaming, the app's own channel — and the STABLE
-    // notification id (2026-09-26 audit MEDIUM): notifee mints a random id
-    // when none is passed, and each reschedule stacked a fresh daily
-    // trigger; a stable id replaces the previous schedule instead.
+    // Calm copy, no streak-shaming, the app's own channel — and the STABLE notification id: notifee
+    // mints a random id when none is passed, and each reschedule stacked a fresh daily trigger; a
+    // stable id replaces the previous schedule instead.
     expect(notification).toEqual({
       id: "mindpattern-daily-reminder",
       title: "Fathom",
@@ -262,10 +259,9 @@ describe("notification copy resolves through the catalog (audit fix 22, 2026-09-
   });
 });
 
-// --- independent audit 2026-09-27 (P3): the cancel-all fallback must not
-// kill the sibling reminder. Builds without per-id cancel used to wipe BOTH
-// schedules; with a userId the survivor is re-created from its stored
-// preference through the same schedule function and stable id.
+// The cancel-all fallback must not kill the sibling reminder. Builds without per-id cancel used to
+// wipe BOTH schedules; with a userId the survivor is re-created from its stored preference through
+// the same schedule function and stable id.
 const storageForSiblings = (await import("./helpers/storageMock")).default;
 const { cancelMeasureReminder } = await import("../src/nativeFeatures");
 const { setReminderEnabled, setReminderTime } = await import("../src/reminders");
@@ -395,13 +391,11 @@ describe("fallback cancel-all restores the SIBLING reminder (P3, 2026-09-27)", (
   });
 });
 
-// --- L-9 (2026-09-28): the ONE-TIME orphaned random-id sweep -----------------
-// A device upgraded from the pre-stable-id build carries random-id daily
-// notifications that no stable-id cancel can ever reach; the FIRST resync on
-// this version clears EVERYTHING once (the cancel-all fallback) and rebuilds
-// both reminders from stored prefs under their stable ids. The whole resync
-// path runs here (real reminderSync + real nativeFeatures seam + the
-// notifee/storage stubs above) — exactly the boot of an upgraded device.
+// The ONE-TIME orphaned random-id sweep A device upgraded from the pre-stable-id build carries
+// random-id daily notifications that no stable-id cancel can ever reach; the FIRST resync on this
+// version clears EVERYTHING once (the cancel-all fallback) and rebuilds both reminders from stored
+// prefs under their stable ids. The whole resync path runs here (real reminderSync + real
+// nativeFeatures seam + the notifee/storage stubs above) — exactly the boot of an upgraded device.
 const { syncReminderSchedule } = await import("../src/reminderSync");
 
 describe("one-time orphan-id migration (L-9, 2026-09-28)", () => {

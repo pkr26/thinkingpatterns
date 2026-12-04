@@ -1,38 +1,5 @@
-# Prometheus scrape configuration for the MindPattern API.
-#
-# OPERATOR TOOLING — this stack is opt-in but carries the SAME digest
-# discipline as production (final verification 2026-09-22: this comment
-# still described the pre-pinning state). The production docker-compose.yml
-# runs @sha256-pinned release images; every image in the monitoring
-# docker-compose.yml is repo:tag@sha256-pinned too, and `verify.sh
-# --production` (run in CI's monitoring-verify job) fails a dropped digest
-# (see deploy/monitoring/README.md, "Digest pinning").
-#
-# TARGET WIRING
-#   `api:8000` is the compose-internal service DNS name — the same network
-#   the existing backup service uses when it runs `pg_dump -h db`. This
-#   requires the monitoring containers to join the production compose
-#   network (see the `mindpattern` external network in the monitoring
-#   docker-compose.yml; its name defaults to mindpattern_default).
-#   Do NOT switch to host.docker.internal: the api publishes 8000 on
-#   127.0.0.1 ONLY (loopback), so a container reaching the host's bridge
-#   address would be refused.
-#
-# TOKEN
-#   Prometheus does NOT expand environment variables inside config files —
-#   a `bearer_token: ${VAR}` line would send the literal string and 401 on
-#   every scrape. The credential therefore travels by FILE:
-#   `bearer_token_file: /etc/prometheus/metrics-token`, mounted from
-#   deploy/monitoring/token on the host (see the monitoring
-#   docker-compose.yml `configs:` entry). Create that file with the SAME
-#   value the api service was given (README, "Enabling /metrics" —
-#   production /metrics 404s until the api has MINDPATTERN_METRICS_TOKEN)
-#   before starting the stack:
-#     umask 077 && printf '%s' "$MINDPATTERN_METRICS_TOKEN" > token
-#   Fail-closed posture: `docker compose up` refuses to start when the
-#   file is missing (compose resolves `configs: file:` eagerly), and
-#   Prometheus fails to load the config when the file exists but cannot
-#   be read. The file is gitignored (never commit a real token).
+# Reach api:8000 through the production Compose network. Provision deploy/monitoring/token with
+# the same bearer token as the API before starting Prometheus.
 
 global:
   scrape_interval: 30s
@@ -41,11 +8,7 @@ global:
 rule_files:
   - alerts.yml
 
-# Delivery (2026-09-26 infra audit): alerts now leave the process by default.
-# The alertmanager service is part of the default stack (same fail-closed
-# file-mount contract as the metrics token: `configs:` resolves eagerly, so
-# `up` refuses to start until deploy/monitoring/alertmanager/alertmanager.yml
-# exists — copy the committed .example and fill the receiver).
+# Send firing alerts to the Alertmanager service on the monitoring network.
 alerting:
   alertmanagers:
     - static_configs:
@@ -53,26 +16,14 @@ alerting:
 
 scrape_configs:
   - job_name: mindpattern-api
-    # GET http://api:8000/metrics with `Authorization: Bearer <token>`.
-    # The endpoint is the only source of the mindpattern_* series; see
-    # backend/app/metrics.py for exactly what is (and deliberately not)
-    # exported: aggregate counters only, never usernames, paths, or
-    # per-user latencies.
     metrics_path: /metrics
     scheme: http
-    # Container-absolute path, mounted from deploy/monitoring/token (0600,
-    # owner-only, never committed). NOT `bearer_token:` — Prometheus does
-    # not env-expand config contents.
+    # Prometheus reads this mounted token file at scrape time.
     bearer_token_file: /etc/prometheus/metrics-token
     static_configs:
       - targets: ["api:8000"]
 
-  # DEFAULT-ON (2026-09-26 infra audit): the /readyz synthetic probe needs no
-  # external targets, so the default stack must detect a broken DB path —
-  # previously this was a three-file opt-in and the default stack could not
-  # see DB-path failure at all. The blackbox exporter service is likewise
-  # default-on in the monitoring compose (the tls/node jobs below stay
-  # opt-in: they need real hostnames and host-mount decisions).
+  # Probe database readiness as well as the API process.
   - job_name: mindpattern-blackbox
     metrics_path: /probe
     params:
@@ -88,26 +39,13 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox:9115
 
-  # OPTIONAL host metrics (enable together with `--profile node` in the
-  # monitoring docker-compose.yml, then uncomment this job AND the
-  # mindpattern-host alert group in alerts.yml). The node-exporter service
-  # mounts the HOST root filesystem read-only at /host, so its filesystem
-  # series describe the host's real disks (pgdata/pgbackups volumes, log
-  # dirs) — the one failure class the API's own exposition cannot see.
-  #
+  # Optional. Enable the node profile and the mindpattern-host alert group with this job.
   # - job_name: mindpattern-node
   #   static_configs:
   #     - targets: ["node-exporter:9100"]
 
-  # OPTIONAL TLS certificate-expiry probe (same `blackbox` profile/service
-  # as the /readyz job above — it uses the `tls` module from
-  # blackbox-modules.yml, mounted by that service). Replace BOTH target
-  # literals with your real public origins before enabling; then uncomment
-  # this job AND the mindpattern-blackbox-tls alert group in alerts.yml.
-  # Probe the PUBLIC origin, not api:8000: the certificate that can expire
-  # is the one the proxy serves, and the exporter performs a real TLS
-  # handshake against it to read probe_ssl_earliest_cert_expiry.
-  #
+  # Optional. Replace both targets with public proxy hostnames, then enable the
+  # mindpattern-blackbox-tls alert group.
   # - job_name: mindpattern-blackbox-tls
   #   metrics_path: /probe
   #   params:

@@ -53,20 +53,19 @@ export async function reconcileInsights(): Promise<ReconcileOutcome> {
   }
   let payload: InsightsPayload;
   try {
-    // 2026-09-28 audit (LOW): the data key was fetched BEFORE the insights
-    // round trip, and vault.get()'s buffers are SHARED — a lock landing
-    // during that await zeroizes them, and the decrypt below then fails
-    // for a reason that is NOT "the key changed elsewhere". Re-check the
-    // lock first so a post-lock failure maps to the locked funnel.
+    // The data key was fetched BEFORE the insights round trip, and vault.get()'s buffers are SHARED
+    // — a lock landing during that await zeroizes them, and the decrypt below then fails for a
+    // reason that is NOT "the key changed elsewhere". Re-check the lock first so a post-lock
+    // failure maps to the locked funnel.
     if (!current()) return { kind: "locked" };
     payload = await decryptInsights(keys.dataKey, owner, summary.blob);
   } catch {
     // A lock during the decrypt itself is the same story: the shared key
     // died mid-flight — locked, never a false credential-rotation funnel.
     if (!current()) return { kind: "locked" };
-    // The session is alive but the data key cannot open the blob: the
-    // password was rotated on ANOTHER device and the corpus was rekeyed
-    // (S-8). Fail closed with the actionable funnel — never loop.
+    // The session is alive but the data key cannot open the blob: the password was rotated on
+    // ANOTHER device and the corpus was rekeyed. Fail closed with the actionable funnel — never
+    // loop.
     return { kind: "credentialRotated" };
   }
   if (!current()) return { kind: "locked" };
@@ -81,16 +80,15 @@ export async function reconcileInsights(): Promise<ReconcileOutcome> {
   return { kind: "ok", phase: summary.phase, stateSeq: payload.state_seq ?? null, summary, payload };
 }
 
-/** The full honest-moment pull (S-1): the analysis state under a Web Lock,
- * serialized across tabs. Screens subscribe to the outcome; nothing here
- * merges.
+/**
+ * The full honest-moment pull: the analysis state under a Web Lock, serialized across tabs. Screens
+ * subscribe to the outcome; nothing here merges.
  *
- * This deliberately does NOT walk the entries anymore (audit 2026-09-25):
- * the walk re-downloaded the account's entire ciphertext on every focus
- * event and discarded it — the History view performs its own
- * revision-pinned walk (S-5) whenever it is shown, which is the only
- * consumer of that data, so reconcile() stays one cheap insights round
- * trip. */
+ * This deliberately does NOT walk the entries anymore: the walk re-downloaded the account's entire
+ * ciphertext on every focus event and discarded it — the History view performs its own
+ * revision-pinned walk whenever it is shown, which is the only consumer of that data, so
+ * reconcile() stays one cheap insights round trip.
+ */
 export async function reconcile(): Promise<ReconcileOutcome> {
   return withLock("mindpattern-reconcile", () => reconcileInsights());
 }

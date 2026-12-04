@@ -72,8 +72,7 @@ export const localStore = {
     try {
       if (typeof window !== "undefined") window.localStorage.setItem(key, value);
     } catch {
-      // Private mode / storage disabled: non-content preferences are
-      // cosmetic (WEB_PLAN D-4 — nothing sensitive is ever stored).
+      // Use defaults for non-sensitive preferences when browser storage is unavailable.
     }
   },
   remove(key: string): void {
@@ -97,11 +96,10 @@ export const localStore = {
   },
 };
 
-/** Save a text file (the encrypted export bundle — WEB_PLAN P7.5).
- *  Returns true when a download was actually initiated, so callers can
- *  offer a copy-to-clipboard fallback in browsers that block programmatic
- *  downloads. Blob URLs are revoked on the next macrotask; the anchor is
- *  never attached to the DOM. */
+/**
+ * Report whether a file download started so callers can offer the user another way to save the
+ * export.
+ */
 export function downloadTextFile(filename: string, contents: string, mime: string): boolean {
   try {
     if (typeof window === "undefined" || typeof window.document === "undefined") return false;
@@ -127,9 +125,8 @@ export function downloadTextFile(filename: string, contents: string, mime: strin
       urlFactory.revokeObjectURL(url);
       return false;
     }
-    // 2026-10-01 audit L-5: revoke on a DELAY — the next-macrotask revoke
-    // could abort an in-progress download of a multi-MB export in some
-    // engines (the download only holds a reference, not the bytes).
+    // Revoke on a DELAY — the next-macrotask revoke could abort an in-progress download of a
+    // multi-MB export in some engines (the download only holds a reference, not the bytes).
     setTimeout(() => urlFactory.revokeObjectURL?.(url), 60_000);
     return true;
   } catch {

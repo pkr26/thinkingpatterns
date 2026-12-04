@@ -1,17 +1,5 @@
-"""Voice dispatch inside the lifecycle fence (deep audit 2026-09-29, MEDIUM).
-
-The transcription and translation routes used to read voice/LLM consent
-ONCE at entry and then run up to ~120s of third-party round trips with no
-``llm-lifecycle`` lock — so a consent withdrawal or account erasure that
-had already RETURNED could still race a dispatch of the patient's audio
-(or transcript) to the provider. The recompute path and the deletion path
-both take the same named lock, which is exactly the linearizability the
-deletion docstring promises ("no queued or in-flight recompute may newly
-send this account's plaintext off-server").
-
-These tests pin the fence: the lock is HELD across the provider round
-trips, so withdrawal (same lock) linearizes before or after the dispatch,
-never during it.
+"""Verify that voice and language-model consent still hold when the provider receives a
+request.
 """
 
 from __future__ import annotations
@@ -37,10 +25,9 @@ def _transcription_body() -> dict:
 
 
 def _locked_out_flag(user_id: str) -> bool:
-    """Deterministic held-check (2026-09-30: the 0.2s wait_for probe was
-    timing-flaky on loaded CI runners). The registry's refcount for the
-    key is > 0 exactly while a caller holds or is acquiring the guard —
-    the same invariant the registry's own eviction relies on."""
+    """Check the guard registry's reference count to detect a holder or waiter without a timed
+    sleep.
+    """
     registry = getattr(lifecycle_locks, "_locks", None)
     assert registry is not None, "lifecycle lock registry not introspectable"
     entry = registry.get(f"llm-lifecycle:{user_id}")

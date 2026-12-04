@@ -1,27 +1,4 @@
-"""Property-based tests for the parser / crypto-input surface (2026-09-26
-test-infrastructure audit, item 6).
-
-Two load-bearing seams handle data the SERVER does not originate:
-
-* ``app.api.insights._parse_entries`` — the payload-v2 entry point the
-  recompute API uses. The plaintext is authenticated ciphertext, but the
-  JSON inside crossed a client boundary and years of schema evolution:
-  it must parse valid wire shapes without raising, reject malformed ones
-  with ONLY the documented error family, and round-trip text exactly
-  (serialize → parse → serialize is byte-stable below the truncation
-  cap) — including hostile unicode a client can legally put in a string.
-* ``app.security.crypto.build_aad`` — the AAD canonicalizer shared with
-  the mobile/web clients. Its contract is purity (output depends only on
-  the inputs), ASCII-only output regardless of input, and injectivity:
-  distinct binding tuples must never collide, or two different (user,
-  entry, version) triples would share authentication context.
-
-hypothesis drives both with adversarial strings (lone surrogates, NUL,
-DEL, RTL overrides, CJK, combining marks, astral-plane characters,
-10k-char bodies, whitespace-only, empty), bounded-size nested JSON, and
-hostile field values. Runs are derandomized: CI is deterministic and a
-red run always reproduces (the hypothesis database is not relied upon).
-"""
+"""Check serialization and parser behavior across generated text and cryptographic inputs."""
 
 from __future__ import annotations
 
@@ -41,10 +18,6 @@ SETTINGS = settings(
     suppress_health_check=[HealthCheck.too_slow],
 )
 
-
-# ---------------------------------------------------------------------------
-# Adversarial string material
-# ---------------------------------------------------------------------------
 
 # Code points that historically break naive serializers/parsers: NUL and
 # C0/C1 controls, DEL, the byte-order mark, RTL/LTR overrides (spoofing),
@@ -91,11 +64,6 @@ json_value_bounded = st.recursive(
     ),
     max_leaves=12,
 )
-
-
-# ---------------------------------------------------------------------------
-# _parse_entries: valid wire shapes never raise, and round-trip byte-exactly
-# ---------------------------------------------------------------------------
 
 
 def _wire_bytes(payload: dict) -> bytearray:
@@ -225,11 +193,6 @@ def test_parse_entries_batch_preserves_each_entrys_text(texts):
     wires = [_wire_bytes(_valid_payload(t, day)) for t in texts]
     entries = _parse_entries(wires, [day] * len(texts))
     assert [e.text for e in entries] == texts
-
-
-# ---------------------------------------------------------------------------
-# build_aad: purity, ASCII-only, injectivity
-# ---------------------------------------------------------------------------
 
 
 @SETTINGS

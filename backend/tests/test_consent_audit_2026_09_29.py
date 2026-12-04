@@ -1,13 +1,4 @@
-"""Consent toggles write audit-trail rows (deep audit 2026-09-29, MEDIUM).
-
-The LLM and voice consent toggles mutated ``users.llm_consent*`` /
-``voice_consent*`` and committed with NO ``append_access_log`` row —
-the system's most consequential privacy decision (journal text/audio
-flowing to a third-party processor) was invisible to the hash-chained,
-MAC-sealed trail that records every therapist read. Worse, the consent
-columns are silently REWRITTEN on every toggle, so a disputed
-withdrawal retained no evidence at all (GDPR Art. 7/Art. 30 gap).
-"""
+"""Check that changes to voice and language-model consent appear in the audit trail."""
 
 from __future__ import annotations
 

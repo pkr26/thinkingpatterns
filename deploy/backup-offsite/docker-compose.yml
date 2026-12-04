@@ -1,64 +1,23 @@
-# OFF-SITE BACKUP REPLICATION — opt-in overlay, deliberately OUTSIDE the
-# digest-pinned production contract (deploy/README.md).
-#
-# Why a separate overlay instead of a service in the production file: the
-# production docker-compose.yml must keep rendering ONLY @sha256 release
-# images; a mutable rclone tag in that file would weaken the contract (a
-# loud TODO placeholder is not a digest). Operators opt in by layering this
-# file onto the main one — see deploy/backup-offsite/README.md for the
-# exact commands.
-#
-# WHAT THIS DOES: hourly `rclone copy` of the pgbackups named volume (the
-# same volume the existing `backup` service writes) to an S3-compatible
-# remote. `copy`, never `sync`: replication can never delete from the
-# remote — local retention pruning therefore does NOT propagate, and the
-# remote lifecycle/retention policy is the operator's explicit choice.
-#
-# WHAT SHIPS: CIPHERTEXT ONLY. Every file in pgbackups is client-side
-# encrypted by the backup service (AES-256-CBC/PBKDF2 under BACKUP_KEY,
-# with an HMAC sidecar — both the .dump.enc and the .dump.enc.hmac are
-# copied so a restore can verify integrity before decrypting). This service
-# never sees BACKUP_KEY. Consequence stated plainly: the off-site copy
-# makes BACKUP_KEY custody matter MORE — if the host and the key are lost
-# together, the journal corpus is gone. See docs/INCIDENT_RUNBOOK.md,
-# "BACKUP_KEY second-location custody".
-#
-# OPTIONAL — starts only when explicitly requested (own profile, so the
-# existing `--profile backups` behavior is unchanged):
-#   docker compose -f docker-compose.yml -f deploy/backup-offsite/docker-compose.yml \
-#     --profile backups --profile backups-offsite up -d backup backup-offsite
-#
-# Run the backup scripts with the release API image's Debian shell and awk.
-# A read-only image mount selects only the statically linked rclone program
-# for this host architecture. The donor image's Alpine utilities stay outside
-# the worker filesystem.
-# Upgrades require a deliberate re-pin of the tag and digest together:
-#   docker buildx imagetools inspect rclone/rclone:<new-tag>
-#   source: rclone/rclone:<new-tag>@sha256:<64-hex>
-# `bash ../monitoring/verify.sh --production` asserts the @sha256 half, and
-# CI (ci.yml, monitoring-verify job) runs that same assertion on every push.
+# Enable the backups profile to create archives and backups-offsite to copy them.
+# Set a retention policy at the remote destination because rclone copy leaves older
+# archives there. Keep the backup key in a separate recoverable location. See
+# deploy/backup-offsite/README.md for setup and docs/INCIDENT_RUNBOOK.md for recovery.
 services:
   backup-offsite:
     profiles: ["backups-offsite"]
     image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
-    # Match the backup worker's postgres UID/GID on the pinned Alpine image
-    # to read its owner-only ciphertext. Only this service mounts the INI.
+    # Match the backup worker UID and GID to read owner-only encrypted archives.
     user: "70:70"
     group_add: ["46005"]
     environment:
-      # rclone remote:destination spec, e.g. s3-offsite:mindpattern/backups
-      # (the remote must exist in the mounted rclone_config secret).
+      # Use a destination configured in the mounted rclone configuration.
       BACKUP_OFFSITE_REMOTE: ${BACKUP_OFFSITE_REMOTE:?set BACKUP_OFFSITE_REMOTE (rclone remote:destination, e.g. s3-offsite:mindpattern/backups) in the owner-only operator env}
-      # Replication interval in seconds (default hourly; minimum 60).
       BACKUP_OFFSITE_INTERVAL_SECONDS: ${BACKUP_OFFSITE_INTERVAL_SECONDS:-3600}
       BACKUP_OFFSITE_MAX_AGE_SECONDS: ${BACKUP_OFFSITE_MAX_AGE_SECONDS:-93600}
-      # One-shot recovery mode (docs/INCIDENT_RUNBOOK.md, Off-site
-      # replication): BACKUP_OFFSITE_MODE=fetch + BACKUP_FETCH_DIR=/restore
-      # copies REMOTE -> dir and exits instead of looping.
+      # Use fetch mode with a writable recovery directory for a one-shot restore download.
       BACKUP_OFFSITE_MODE: ${BACKUP_OFFSITE_MODE:-loop}
       BACKUP_FETCH_DIR: ${BACKUP_FETCH_DIR:-/restore}
-      # Points both the entrypoint and the healthcheck at the config file
-      # the entrypoint writes.
+      # Point the health check at the configuration written on startup.
       RCLONE_CONFIG: /config/rclone.conf
       XDG_CACHE_HOME: /tmp
     secrets:
@@ -70,33 +29,21 @@ services:
         read_only: true
         image:
           subpath: usr/local/bin/rclone
-      # Same named volume the `backup` service writes, mounted READ-ONLY:
-      # replication must never be able to alter or delete local dumps, and
-      # a leaked rclone config cannot rewrite backup history.
+      # Mount the local archive volume read-only to protect recovery copies from replication
+      # errors.
       - pgbackups:/backups:ro
       - ./deploy/backup-offsite/check-freshness.sh:/usr/local/bin/check-backup-freshness:ro
-    # G-5 (2026-09-21 audit): fetch mode is a ONE-SHOT (the runbook's
-    # host-gone recovery). `unless-stopped` restarted the exited fetch
-    # container forever, hammering the remote. Loop/push deployments set
-    # BACKUP_OFFSITE_RESTART=unless-stopped in the operator env; the
-    # default stays "no" so the trap cannot re-arm by omission.
+    # Leave fetch mode stopped after recovery. Set the replication restart policy explicitly
+    # for continuous operation.
     restart: ${BACKUP_OFFSITE_RESTART:-no}
-    # G-4 (2026-09-21 audit): the production hardening quartet — this
-    # container sits beside the database with S3 credentials loaded.
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      # The entrypoint writes rclone.conf here at start; rclone caches
-      # under /tmp. Both are disposable by design — and BOUNDED like the
-      # production file's tmpfs entries (audit 2026-09-26): an unbounded
-      # tmpfs on a read-only-rootfs container is a silent disk-fill path
-      # (it pages from the same host memory/disk pool). rclone.conf is
-      # bytes; the transfer scratch is bounded by --transfers 4.
+      # Limit memory used by the temporary rclone configuration and cache.
       - /config:size=16m,mode=1777
       - /tmp:size=64m,mode=1777
-    # 2026-09-21 audit G-7: bounded log rotation.
     logging:
       driver: json-file
       options:
@@ -104,22 +51,16 @@ services:
         max-file: "3"
     mem_limit: 256M
     cpus: 0.5
-    # 2026-09-26 audit M-I3: replication is a low-and-slow hourly loop —
-    # a fractional CPU ceiling is its whole appetite; pids 256 contains
-    # a runaway rclone without touching the hourly pass. Single top-level
-    # limit form only (re-audit 2026-09-27: the duplicate deploy.resources
-    # block was removed — same rule as the production file).
+    # Reserve host resources for PostgreSQL while replication runs.
     pids_limit: 256
     healthcheck:
-      # Docker reports this state. The host textfile collector can page on it.
       test: ["CMD", "sh", "/usr/local/bin/check-backup-freshness", "--health"]
       interval: 10m
       timeout: 2m
       retries: 3
       start_period: 1m
-    # Same plain-POSIX-loop pattern as the backup service; `$$` escapes keep
-    # compose from interpolating the loop's own variables. The copy runs
-    # BEFORE the first sleep so `up -d` proves the remote path immediately.
+    # Run the first copy immediately. Double dollar signs defer variable expansion to the
+    # container shell.
     entrypoint:
       - sh
       - -c
@@ -133,8 +74,8 @@ services:
             exit 1
             ;;
         esac
-        # Credential source is file-only: an env fallback would expose the
-        # complete provider INI through docker inspect.
+        # Read provider credentials from a mounted file to keep them out of the container
+        # environment.
         [ -s /run/secrets/rclone_config ] || {
           echo "no rclone config: mount the non-empty rclone_config secret" >&2
           exit 1
@@ -151,7 +92,6 @@ services:
           exit 1
         }
         if [ "$$BACKUP_OFFSITE_MODE" = "fetch" ]; then
-          # One-shot recovery: pull the remote down for a host-gone restore.
           mkdir -p "$$BACKUP_FETCH_DIR"
           echo "backup-offsite: fetching $$BACKUP_OFFSITE_REMOTE into $$BACKUP_FETCH_DIR"
           exec rclone copy "$$BACKUP_OFFSITE_REMOTE" "$$BACKUP_FETCH_DIR" --progress --exclude "mindpattern-*.tmp"
@@ -171,17 +111,12 @@ services:
           sleep "$$interval"
         done
 
-# The S3-credential rclone INI as a mounted secret file (2026-09-26 infra
-# audit): copy deploy/secrets/rclone_config.example to rclone_config, fill
-# the remote, then use deploy/prepare-secret-permissions.sh offsite. A
-# missing file fails `up` for THIS overlay only when it is actually used.
+# Provision deploy/secrets/rclone_config from its example and prepare the file permissions
+# before starting the worker.
 secrets:
   rclone_config:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/rclone_config
 
 volumes:
-  # Declared by the MAIN docker-compose.yml; re-declared here so this
-  # overlay layers cleanly with -f. Always run it layered with the main
-  # file: on its own it would create an empty project volume and copy
-  # nothing (see README.md).
+  # Use the same Compose project as the main deployment to share its backup volume.
   pgbackups:

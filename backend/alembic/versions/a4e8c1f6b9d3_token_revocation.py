@@ -1,14 +1,9 @@
-"""Durable single-token logout records
+"""Persist per-token revocations across process restarts. Expiration bounds the lifetime of
+each record.
 
 Revision ID: a4e8c1f6b9d3
 Revises: f2a8c6d4e9b1
 Create Date: 2026-09-27
-
-Independent audit 2026-09-27: logout's jti revocation lived only in the
-process-local cache, so a deploy/crash resurrected every logged-out bearer
-until its own exp. The table makes the revocation durable; app code
-re-hydrates the in-memory cache from it at boot and prunes expired rows
-daily (same lifecycle as the access-log retention sweep).
 """
 
 from collections.abc import Sequence

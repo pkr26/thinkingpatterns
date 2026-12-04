@@ -1,4 +1,4 @@
-"""Focused pins for the 2026-10-04 independent security remediation."""
+"""Test account security, therapist authentication, consent history and export consistency."""
 
 from __future__ import annotations
 

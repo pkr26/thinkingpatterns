@@ -1,6 +1,4 @@
-"""Release-gate coverage extensions (2026-09-30): the recovery + audio
-paths the 2.1.0 verify job's 97% floor needs — error branches, the
-insight-fallback possession probe, and the audio store's failure maps."""
+"""Test recovery and audio request failures, including the fallback possession check."""
 
 from __future__ import annotations
 

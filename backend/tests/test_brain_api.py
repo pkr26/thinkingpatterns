@@ -63,13 +63,7 @@ async def test_brain_state_row_exists_and_is_encrypted(client, monkeypatch):
     await emu.register(client)
     await seed(client, emu, days=70)
 
-    # The first recompute runs two days back (2026-09-20 L-1: the calendar
-    # is the shared UTC anchor — patch _utc_today itself) so the fixture
-    # can then add >= 2 fresh REAL-DAY work entries (item 5, 2026-09-26:
-    # a single new evidence day is a clustered mention, not replication).
-    # Working two days back also makes the fixture weekday-independent:
-    # the fresh days TODAY-1/TODAY always postdate the first
-    # qualification, whatever weekday TODAY is.
+    # Anchor the first recompute to the shared UTC calendar.
     monkeypatch.setattr("app.api.insights._utc_today", lambda: date.today() - timedelta(days=2))
     await emu.recompute(client)
     state = await decrypt_brain_state(client, emu)
@@ -261,10 +255,8 @@ async def test_malformed_entry_during_amnesia_retry_is_a_400(client):
 async def test_unvalidated_provider_narration_is_not_dispatched_or_stored(
     client, settings, monkeypatch
 ):
-    # 2026-09-17 inversion: the model receives the brain's findings and may
-    # only attach a sanitized NARRATIVE to them. A corpus-anchored phrase
-    # the BRAIN did not surface is still model minting — dropped. The
-    # narrative appears on a finding the brain DID surface.
+    # The provider may attach a sanitized narrative only to findings supplied by the
+    # brain.
     from app.services.llm import LLMAnalyzer
 
     settings.llm_url = "https://llm.example/v1"

@@ -1,47 +1,6 @@
-"""Random data-key envelope (v2 key scheme) — reference implementation.
-
-The v1 key schedule derives the DATA key directly from the password, so a
-password change re-keys the whole corpus (O(corpus) server-side work the
-client must drive through POST /processing/rekey) and any weakening of the
-password weakens stored ciphertext retroactively. The v2 scheme, delivered
-2026-09-26, inserts a random envelope between the two:
-
-    data_key  = random 32 bytes                       (client-generated)
-    kek       = HKDF-SHA256(ikm    = password-derived key per kdf_params,
-                           salt   = the account's client KDF salt,
-                           info   = "mindpattern/envelope/v2", 32 bytes)
-    nonce     = random 96 bits
-    aad       = canonical JSON {"context": "envelope",
-                                "kdf_params": <canonical kdf_params blob>,
-                                "username": <account name>}
-    wrapped   = AES-256-GCM(kek, data_key, nonce, aad)
-               wire format nonce(12) || ct(32) || tag(16) — 60 bytes
-
-The server stores ``wrapped`` opaquely: the KEK input never leaves the
-client, so a database dump yields the data key only against the password
-(no better than v1) while a PASSWORD CHANGE becomes O(1) — unwrap locally
-with the old password, re-wrap under a fresh salt + kdf_params, upload.
-The same random data key keeps encrypting the corpus, keeps riding
-processing sessions, and keeps being wrapped to therapists' public keys
-unchanged; only its password-locker rotates.
-
-DELIBERATE DEVIATION from the original remediation sketch (which bound the
-server ``user_id`` into the AAD): the server generates the user id at
-INSERT time, so a client wrapping at REGISTRATION cannot know it — binding
-it would force a re-wrap round trip on every fresh account. The bound
-value is the account's USERNAME instead: unique, immutable after
-registration (the 409 availability check depends on it), and known to the
-client before the account exists. The binding goal is met unchanged — a
-wrap cannot be replayed onto a different account (wrong name, wrong AAD,
-authentication failure), and a kdf_params change forces a genuine re-wrap
-because the old blob's binding names the old cost parameters. Non-ASCII
-usernames ride the same ensure_ascii escaping as crypto.build_aad.
-
-Like security/sharing.py, the wrap/unwrap functions here exist so the
-cross-platform vectors in shared/vectors.json are generated and verified
-against an independent third implementation; the SERVER's request paths
-only validate shapes and store bytes (it has no input that can decrypt
-the blob).
+"""Reference implementation of the v2 client data-key envelope. The client uses its
+password-derived wrapping key to seal the account's current data key, binding the
+username and canonical KDF parameters in authenticated data.
 """
 
 from __future__ import annotations
@@ -74,24 +33,8 @@ def envelope_kek(password_derived_key: bytes, salt: bytes) -> bytes:
 
 
 def envelope_aad(username: str, kdf_params: dict[str, int | str]) -> bytes:
-    """Canonical AAD binding the wrap to (context, account, KDF params).
-
-    Key order is FIXED (not sorted) because the field order is itself part
-    of the pinned vectors: {"context","kdf_params","username"} serialized
-    compact, ASCII-only. kdf_params must already be canonical
-    (kdf.validate_kdf_params) — this function does not re-validate so the
-    stored blob and its AAD can never disagree by a normalization step.
-
-    ORDERING RULE (deep audit 2026-09-28): canonical means the dict is
-    REBUILT in validate_kdf_params' insertion order
-    ({algorithm, version, iterations}) before it reaches this function —
-    it does NOT mean "any dict with the same logical content". A dict
-    parsed from canonical_kdf_params_json's SORTED storage serialization
-    ({algorithm, iterations, version}) produces DIFFERENT AAD bytes for
-    the same parameters and fails every unwrap with TamperError. Both TS
-    clients rebuild the dict in wrap order before computing the AAD
-    (mobile keyEnvelope.ts documents the same trap); keep that invariant
-    on every path that round-trips a stored blob.
+    """Serialize the canonical authenticated data for the key wrap. The field order,
+    username spelling and parameter encoding are part of the wire format.
     """
     payload = {
         "context": ENVELOPE_CONTEXT,

@@ -1,11 +1,10 @@
 /**
- * Node-test replacement for react-native-keychain. Production imports the
- * native module; this mock intentionally keeps the device key out of the
- * AsyncStorage mock so tests exercise the same custody boundary.
+ * Node-test replacement for react-native-keychain. Production imports the native module; this mock
+ * intentionally keeps the device key out of the AsyncStorage mock so tests exercise the same
+ * custody boundary.
  *
- * The biometric-unlock surface (2026-09-19) is mocked here too — same
- * approach as tests/secureStore.test.ts: the vitest alias routes every
- * `import "react-native-keychain"` (src and tests alike) to this module,
+ * The biometric-unlock surface is mocked here too — same approach as tests/secureStore.test.ts: the
+ * vitest alias routes every `import "react-native-keychain"` (src and tests alike) to this module,
  * so one shared custody boundary is exercised instead of per-file vi.mocks.
  */
 const credentials = new Map<string, { username: string; password: string }>();

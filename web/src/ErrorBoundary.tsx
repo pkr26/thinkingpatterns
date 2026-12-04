@@ -13,7 +13,7 @@ import { t } from "./strings";
 
 function sealDraft(): void {
   void preserveActiveDraft().catch(() => undefined);
-  // 2026-10-01 audit M11: the safety plan survives a crash the same way.
+  // The safety plan survives a crash the same way.
   void preserveSafetyPlan().catch(() => undefined);
 }
 

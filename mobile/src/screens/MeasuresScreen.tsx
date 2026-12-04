@@ -1,23 +1,19 @@
 /**
- * Wellbeing measures (MBC, 2026-09-19): a standard questionnaire the
- * patient completes, stored as an opaque encrypted blob and — when
- * therapist sharing is active — readable by their clinician through the
- * same consent as patterns and entries.
+ * Wellbeing measures: a standard questionnaire the patient completes, stored as an opaque encrypted
+ * blob and — when therapist sharing is active — readable by their clinician through the same
+ * consent as patterns and entries.
  *
- * The app's charter holds on this screen: no severity bands, no
- * interpretation, no advice. The score travels encrypted; the patient
- * sees their own recorded history and the plain statement that a
- * clinician reads and interprets.
+ * The app's charter holds on this screen: no severity bands, no interpretation, no advice. The
+ * score travels encrypted; the patient sees their own recorded history and the plain statement that
+ * a clinician reads and interprets.
  *
- * SAFETY: item 9 (self-harm thoughts) endorsement gently points at the
- * offline crisis resources AFTER the response is safely saved — the same
- * never-before-saving discipline as the entry crisis dialog, throttled
- * through the same per-day stamp.
+ * SAFETY: item 9 (self-harm thoughts) endorsement gently points at the offline crisis resources
+ * AFTER the response is safely saved — the same never-before-saving discipline as the entry crisis
+ * dialog, throttled through the same per-day stamp.
  *
- * i18n (audit M-16, 2026-09-20): every string on this screen — including
- * the PHQ-9 item and option labels (measures.phq9.*) — resolves through
- * t(); nothing is hardcoded English anymore. The structural item list and
- * option values live in src/phq9.ts; only their display copy is local.
+ * i18n: every string on this screen — including the PHQ-9 item and option labels (measures.phq9.*)
+ * — resolves through t(); nothing is hardcoded English anymore. The structural item list and option
+ * values live in src/measures.ts; only their display copy is local.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -55,9 +51,10 @@ import { requestFailureCopy } from "../components/errors";
 import { t as tr } from "../strings";
 import { formatEntryDate } from "./HistoryScreen";
 
-/** 2026-09-26 audit LOW: the transient status line auto-clears after the
- *  app-wide 2.6s idiom (EntryScreen/HistoryScreen STATUS_MS) — before, the
- *  first status stayed on screen forever, going stale beside newer state. */
+/**
+ * The transient status line auto-clears after the app-wide 2.6s idiom (EntryScreen/HistoryScreen
+ * STATUS_MS) — before, the first status stayed on screen forever, going stale beside newer state.
+ */
 const STATUS_MS = 2_600;
 
 interface MeasureRow {
@@ -89,9 +86,8 @@ function decryptReading(dataKey: Buffer, userId: string, row: MeasureRow): Readi
     );
     const parsed = JSON.parse(plain.toString("utf8")) as { measure?: unknown; score?: unknown };
     if (typeof parsed.score !== "number" || !Number.isFinite(parsed.score)) return null;
-    // P3 (2026-09-21): clamp per instrument — a phq2 row must never render
-    // on a phq9 scale. Unknown instrument names (future payloads) skip
-    // the row rather than mis-scale it.
+    // Clamp per instrument — a phq2 row must never render on a phq9 scale. Unknown instrument names
+    // (future payloads) skip the row rather than mis-scale it.
     const max = maxScoreForMeasure(parsed.measure);
     if (max === null) return null;
     return { instrument: String(parsed.measure), date: row.measure_date, score: Math.max(0, Math.min(max, Math.round(parsed.score))) };
@@ -109,8 +105,10 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** P3 (2026-09-21): which instrument is in progress — PHQ-9, GAD-7 or
-   *  PHQ-2 all ride this screen and the same encrypted measure path. */
+  /**
+   * Which instrument is in progress — PHQ-9, GAD-7 or PHQ-2 all ride this screen and the same
+   * encrypted measure path.
+   */
   const [active, setActive] = useState<MeasureId>("phq9");
   const instrument = INSTRUMENTS[active];
   /** The in-progress questionnaire: one pick per item, null = unanswered. */
@@ -148,12 +146,12 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
         vault.dataKeyGeneration() === keyGeneration,
     };
   };
-  /** The pending record the current in-progress answers belong to (audit
-   *  LOW, 2026-09-26): completed answers are persisted BEFORE their send
-   *  (client_measure_id is the server's idempotency key) and every retry —
-   *  a manual re-tap after an offline status, or the mount retry below —
-   *  reuses the SAME id, so a send that landed-but-was-never-acked can
-   *  never be recorded twice. */
+  /**
+   * The pending record the current in-progress answers belong to: completed answers are persisted
+   * BEFORE their send (client_measure_id is the server's idempotency key) and every retry — a
+   * manual re-tap after an offline status, or the mount retry below — reuses the SAME id, so a send
+   * that landed-but-was-never-acked can never be recorded twice.
+   */
   const pendingRef = useRef<PendingMeasure | null>(null);
   /** The mount-retry runs exactly once per mount (a ref, not state: this
    *  is a flow flag, not render input). */
@@ -164,8 +162,7 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
   const samePicks = (a: ReadonlyArray<number | null>, b: ReadonlyArray<number | null>): boolean =>
     a.length === b.length && a.every((value, index) => value === b[index]);
 
-  /** Transient status; replaces itself cleanly and never stacks (the
-   *  EntryScreen/HistoryScreen idiom, 2026-09-26 audit LOW). */
+  /** Transient status; replaces itself cleanly and never stacks. */
   const showStatus = (message: string, tone: InlineStatusTone) => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
     setStatusTone(tone);
@@ -247,14 +244,8 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
     // 409 branch must clear the very pending record this send used.
     let finishSent: () => void = () => {};
     let sentUserId: string | null = null;
-    // Re-audit 2026-09-27 (L): the data key SNAPSHOT for this submit —
-    // zeroized in the finally below. vault.get() shares its buffers with
-    // the vault, so re-reading it after each await means a lock that lands
-    // mid-submit (a backgrounding app) zeroizes the key BETWEEN the
-    // isUnlocked check and the payload encrypt — the record would then
-    // persist and ship sealed under all-zero bytes, permanently unreadable.
-    // One copy taken at the check, used for both the persistence and the
-    // encrypt, closes that window (the savePendingMeasure keyCopy idiom).
+    // Copy the vault’s data key before asynchronous work and zero the copy when the submission
+    // finishes.
     let keyCopy: Buffer | null = null;
     let writePermit: LocalWritePermit | null = null;
     const submitEpoch = localWriteScopeEpoch();
@@ -275,10 +266,9 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
       keyCopy = Buffer.from(vault.get().dataKey);
       writePermit = captureLocalWritePermit(userId, keyCopy);
       const today = localDateISO();
-      // 2026-09-26 audit LOW: persist BEFORE the send (a status-0 failure
-      // can be a timeout AFTER the server committed; the stable id is what
-      // makes every retry idempotent). A persistence failure never blocks
-      // the send — the answers are also still on screen.
+      // Persist BEFORE the send (a status-0 failure can be a timeout AFTER the server committed;
+      // the stable id is what makes every retry idempotent). A persistence failure never blocks the
+      // send — the answers are also still on screen.
       const record: PendingMeasure =
         reusable ?? { kind: active, clientMeasureId: newMeasureId(today), picks: [...responses] as number[], date: today };
       pendingRef.current = record;
@@ -312,11 +302,10 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
       if (!operation.current()) return;
       finishSent();
       showStatus(tr("measures.recordedStatus"), "ok");
-      // The MBC cadence clock (2026-09-27): a completed questionnaire
-      // restarts the check-in countdown AND retires any nudge scheduled
-      // before it landed (syncMeasureReminderSchedule cancels what is no
-      // longer due). Best-effort by design — a lost stamp only ever means
-      // one slightly-early nudge.
+      // The MBC cadence clock: a completed questionnaire restarts the check-in countdown AND
+      // retires any nudge scheduled before it landed (syncMeasureReminderSchedule cancels what is
+      // no longer due). Best-effort by design — a lost stamp only ever means one slightly-early
+      // nudge.
       await recordMeasureCompleted(userId, record.date).catch(() => {});
       if (!operation.current()) return;
       void syncMeasureReminderSchedule(userId).catch(() => {});
@@ -357,21 +346,17 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
         await load();
         return;
       }
-      // 2026-09-26 audit LOW: an OFFLINE submit failure is now a quiet
-      // inline status, not a modal. The picks deliberately stay selected and
-      // the Record button stays enabled (the completion gate drives it) —
-      // that IS the retry affordance: when connectivity returns, the same
-      // tap re-submits the same picks under the same id. The pending record
-      // stays persisted, so the answers also survive a remount (app
-      // backgrounding locks the vault and unmounts this screen; the next
-      // mount restores and retries them — see the effect below).
+      // An OFFLINE submit failure is now a quiet inline status, not a modal. The picks deliberately
+      // stay selected and the Record button stays enabled (the completion gate drives it) — that IS
+      // the retry affordance: when connectivity returns, the same tap re-submits the same picks
+      // under the same id. The pending record stays persisted, so the answers also survive a
+      // remount (app backgrounding locks the vault and unmounts this screen; the next mount
+      // restores and retries them — see the effect below).
       if (err instanceof ApiError && err.status === 0) {
-        // 2026-10-01 audit M4: offline is not a reason to withhold the
-        // support pointer — the answers ARE safely stored (the encrypted
-        // pending record was saved before the send), so an item-9
-        // endorsement shows the dialog now, with the same per-day throttle
-        // as the online path. Without this, a self-harm endorsement with
-        // no network got nothing in the moment.
+        // Offline is not a reason to withhold the support pointer — the answers ARE safely stored
+        // (the encrypted pending record was saved before the send), so an item-9 endorsement shows
+        // the dialog now, with the same per-day throttle as the online path. Without this, a
+        // self-harm endorsement with no network got nothing in the moment.
         const offlinePending = pendingRef.current; // still set: only success/409 clear it
         if (offlinePending !== null && safetyItemEndorsed(offlinePending.kind, offlinePending.picks)) {
           const owner = sentUserId;
@@ -408,11 +393,10 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
     }
   };
 
-  // 2026-09-26 audit LOW: restore + retry a persisted pending questionnaire
-  // once per mount. The answers come back on screen (the honest restore)
-  // and the send uses the SAME client_measure_id (idempotent by contract).
-  // Offline again → the record simply stays for the next mount; the
-  // restored picks keep the Record button enabled either way.
+  // Restore + retry a persisted pending questionnaire once per mount. The answers come back on
+  // screen (the honest restore) and the send uses the SAME client_measure_id (idempotent by
+  // contract). Offline again → the record simply stays for the next mount; the restored picks keep
+  // the Record button enabled either way.
   useEffect(() => {
     if (retriedRef.current) return;
     retriedRef.current = true;
@@ -474,10 +458,11 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
               {tr("measures.historyTitle")}
             </Text>
             <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize }}>
-              {/* 2026-09-26 audit LOW: instrument ids map through the
-                  measures.select.* locale labels (a bare "phq9" was raw
-                  implementation vocabulary), and the date formats like every
-                  other date on the app (locale-aware, not raw ISO). */}
+              {/*
+                * Instrument ids map through the measures.select.* locale labels (a bare "phq9" was
+                * raw implementation vocabulary), and the date formats like every other date on the
+                * app (locale-aware, not raw ISO).
+                */}
               {readings
                 .map((r) => `${tr(`measures.select.${r.instrument}`)} ${formatEntryDate(r.date)}: ${r.score}`)
                 .join("   ·   ")}
@@ -490,9 +475,10 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
           </Text>
         )}
 
-        {/* P3 (2026-09-21): the instrument selector — PHQ-9 (depression),
-            GAD-7 (anxiety) and PHQ-2 (brief screen) share this screen and
-            the same encrypted path. No interpretation, ever. */}
+        {/*
+          * The instrument selector — PHQ-9 (depression), GAD-7 (anxiety) and PHQ-2 (brief screen)
+          * share this screen and the same encrypted path. No interpretation, ever.
+          */}
         <View style={{ flexDirection: "row", gap: t.spacing.sm, flexWrap: "wrap" }}>
           {MEASURE_IDS.map((id) => (
             <TouchableOpacity

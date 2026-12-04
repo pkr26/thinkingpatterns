@@ -19,9 +19,10 @@ const subtle = (): SubtleCrypto => {
 };
 
 export const KDF_ITERATIONS = 600_000;
-/** Runtime floor for caller-supplied iteration counts, mirroring the
- *  backend's kdf.MIN_ITERATIONS and mobile's kdf.ts (red-team finding A4):
- *  no honest code path can silently downgrade the 600k contract. */
+/**
+ * Validate caller-supplied iteration counts against the minimum accepted by the mobile client and
+ * backend.
+ */
 export const MIN_ITERATIONS = 100_000;
 const MIN_SALT_SIZE = 8;
 export const KEY_SIZE = 32;
@@ -81,7 +82,7 @@ export async function deriveMasterKey(
   }
 }
 
-// --- AES-256-GCM envelope: nonce(12) || ct || tag — backend crypto.py ------
+// AES-256-GCM envelope: nonce(12) || ct || tag — backend crypto.py
 
 export const NONCE_SIZE = 12;
 export const MIN_BLOB_SIZE = NONCE_SIZE + 16;

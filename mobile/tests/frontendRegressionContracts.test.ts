@@ -24,9 +24,7 @@ import {
 } from "../src/entryVersions";
 import storage from "./helpers/storageMock";
 
-// ---------------------------------------------------------------------------
 // crisisDetect — the normalization contract, table by table
-// ---------------------------------------------------------------------------
 
 describe("crisis normalization", () => {
   it("folds every homoglyph entry in the Latin-lookalike table", () => {
@@ -86,9 +84,8 @@ describe("crisis normalization", () => {
   });
 
   it("punctuation folds (2026-10-01: intra-word runs DROP, edges space)", () => {
-    // A non-kept run STRICTLY between kept characters is dropped, not
-    // spaced (audit C2: "k😊ll" must reach the fold as one token); the
-    // merged token still detects through the concat twin channel.
+    // Check embedded symbols in the concatenated form while keeping neighboring letters in a single
+    // token.
     expect(normalizeCrisisText("kill,myself")).toBe("killmyself");
     // Hyphens are kept characters — they still split at the token stage.
     expect(normalizeCrisisText("kill-myself")).toBe("kill myself");
@@ -119,9 +116,7 @@ describe("crisis normalization", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // crisisDetect — round 2: the deeper pipeline and tier arms
-// ---------------------------------------------------------------------------
 
 describe("crisis pipeline arms", () => {
   it("the leet trail regex folds multi-digit runs and punctuation-edge digits", () => {
@@ -179,9 +174,7 @@ describe("crisis pipeline arms", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // measures — the scoring and validation contracts
-// ---------------------------------------------------------------------------
 
 describe("measure registry", () => {
   it("carries the exact instrument structure", () => {
@@ -238,9 +231,7 @@ describe("measure registry", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // entryVersions — the monotonicity mirror
-// ---------------------------------------------------------------------------
 
 describe("entry version mirror", () => {
   const key = Buffer.alloc(32, 7);
@@ -278,9 +269,7 @@ describe("entry version mirror", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // rotation — stage and reason mapping
-// ---------------------------------------------------------------------------
 
 vi.mock("../src/api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/api/client")>();
@@ -290,9 +279,8 @@ vi.mock("../src/api/client", async (importOriginal) => {
       getCachedSalt: vi.fn(async () => "U0FMVFNLQVM="),
       saltFor: vi.fn(async () => ({ salt: "U0FMVFNLQVM=" })),
       cacheSalt: vi.fn(async () => undefined),
-      // v2 key-scheme routing (2026-09-26): default v1 so every pin below
-      // still exercises the resumable rekey ladder; the v2 branch has its
-      // own suite (tests/rotationV2.test.ts).
+      // V2 key-scheme routing: default v1 so every pin below still exercises the resumable rekey
+      // ladder; the v2 branch has its own suite (tests/rotationV2.test.ts).
       keyEnvelope: vi.fn(async () => ({ key_scheme: "v1", salt: "U0FMVFNLQVM=", kdf_params: null, wrapped_data_key: null })),
       openProcessingSession: vi.fn(async (keyB64: string) => ({ session_token: `tok-${keyB64.slice(0, 4)}` })),
       rekeyStoredData: vi.fn(async (_old: string, _next: string, _proof: string, body: { operation_id: string }) => ({ entries: 3, insights: 1, measures: 2, credential_rotated: true, operation_id: body.operation_id })),

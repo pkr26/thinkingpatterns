@@ -104,13 +104,9 @@ class TestFixtures:
 
 
 class TestRedteamCorpus:
-    """The adversarial E1 corpus (promoted 2026-09-17 from
-    redteam/e_crisis.py into the shared contract): every row's
-    dialog/suppress values are the REQUIRED contract, not an observation.
-    A crisis sample that evades the suppress tier is a bypass; a benign
-    sample that fires the dialog tier is a false positive. The mobile
-    suite replays the identical rows (mobile/tests/crisisPhrases.test.ts)
-    — the two engines must agree or the shared contract has drifted."""
+    """Replay the shared crisis-language cases and their expected alert and suppression
+    decisions.
+    """
 
     def test_every_crisis_sample_is_suppressed(self):
         rows = _contract()["redteam_corpus"]
@@ -148,8 +144,7 @@ class TestRedteamCorpus:
 
 
 class TestDualVariantAndMasking:
-    """The 2026-09-17 hardening: orphan-join variant + benign-compound
-    masking, behavior-pinned here and mirrored by the mobile engine."""
+    """Check split-word matching and benign-compound masking together."""
 
     def test_orphan_splits_fire_the_dialog_tier(self):
         # The documented residual bypass ("k ill myself") and siblings.
@@ -202,10 +197,7 @@ class TestDualVariantAndMasking:
 
 
 class TestLetterDoublingFold:
-    """The 2026-09-20 audit H-7 close-out: a letter typed twice ("kiill
-    myself", "suiccide") matched no tier on either engine. The folded
-    channel collapses same-letter runs on BOTH sides (text variant + tier
-    twin). Mirrored by mobile/tests/crisisDetect.test.ts."""
+    """Check that repeated letters do not hide a crisis phrase."""
 
     def test_doubled_letters_fire_both_tiers(self):
         for text in (
@@ -265,13 +257,7 @@ class TestLetterDoublingFold:
 
 
 class TestAuditRemediation2026_09_17:
-    """The 2026-09-17 audit remediation: the benign mask must not silence
-    real ideation (the mask regression), residual splits and concatenation
-    are closed by the concat variant, and the two engines agree on the
-    inputs where Python re and ECMAScript regex semantics diverge (Turkish
-    ı, Latin diacritics, script boundaries). Every corpus row for these
-    families lives in the shared contract; these pins are the readable
-    summary, mirrored by mobile/tests/crisisDetect.test.ts."""
+    """Test benign masking and split-word recognition across input forms."""
 
     def test_mask_gap_ideation_adjacent_to_compound_word_fires(self):
         # Punctuation between the words is NOT the benign compound: the
@@ -331,13 +317,7 @@ class TestAuditRemediation2026_09_17:
             assert not crisis.matches_suppress(text), f"concat FP on {text!r}"
 
     def test_concat_patterns_are_the_marked_twins(self):
-        # The transformation itself, pinned (2026-09-28 deep audit): the
-        # concat channel matches the "|"-marked token join — phrase start
-        # pinned to a token boundary (kills the "-end"/"-ky" junction false
-        # positives), internal \s+ and, for long phrases, letter seams
-        # become OPTIONAL marks (splits like "su icide" and spacing combos
-        # like "endit all" stay recoverable), trailing boundary re-added
-        # only for extendable endings.
+        # Verify the normalized form used by the concatenated matching channel.
         assert (
             crisis._concat_pattern(r"\bkill(?:ing)?\s+myself\b")
             == r"(?:^|\|)k\|?i\|?l\|?l\|?(?:ing)?\|?m\|?y\|?s\|?e\|?l\|?f"
@@ -465,11 +445,7 @@ class TestProbeCorpusRegression:
         ]
         result = brain.update(brain.load_state(None), entries, T0)
 
-        # The patterns still SURFACE — suppression means non-quoting cards,
-        # not hidden ones. (2026-09-17: 'cutting' carries a VADER valence
-        # now, so it is sentiment-owned and no longer a TOPIC candidate —
-        # the repeated sentence surfaces as the phrase/rumination card,
-        # which is what the suppression contract actually guards.)
+        # Suppression removes quotable text while allowing the pattern to surface.
         cards = [p for p in result.surfaced if "cutting" in p.label]
         assert any(p.kind in ("recurring_phrase", "rumination") for p in cards), (
             "the repeated sentence must still surface as a phrase card"

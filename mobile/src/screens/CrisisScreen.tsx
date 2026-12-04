@@ -165,11 +165,12 @@ export function CrisisScreen({
         </>
       )}
 
-      {/* The local safety plan (2026-09-27) — strictly AFTER the static
-          resources, and only where it exists: the plan lives under the
-          vault's data key, so while the vault is locked (or no session
-          exists) the link is absent and every resource above stays exactly
-          as reachable as before. The plan is a supplement, never a gate. */}
+      {/*
+        * The local safety plan — strictly AFTER the static resources, and only where it exists: the
+        * plan lives under the vault's data key, so while the vault is locked (or no session exists)
+        * the link is absent and every resource above stays exactly as reachable as before. The plan
+        * is a supplement, never a gate.
+        */}
       {vault.isUnlocked() && navigation && (
         <TouchableOpacity
           style={[styles.planLink, { backgroundColor: t.colors.helpBg, borderRadius: t.radius.md, minHeight: t.minTouch }]}

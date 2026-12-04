@@ -1,10 +1,4 @@
-/** useRecorder harness tests (voice-audit remediation 2026-09-29, H1/M-1/
- *  L-6): the unmount teardown actually runs at UNMOUNT, the discard paths
- *  detach the recorder's events before the stream tracks die (a discarded
- *  take can never resurrect through the async stop event), double-start
- *  is guarded, the 5-minute cap finalizes, and onerror finalizes with the
- *  mic released. Plus the H3 pins: voice calls ride a deadline strictly
- *  longer than the global 15 s one. */
+/** Exercise teardown, discard, and asynchronous completion through the recorder hook. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import RTR from "react-test-renderer";
@@ -12,12 +6,11 @@ import { useRecorder, type UseRecorder } from "../src/audio/recorder";
 import { api, ApiError, REQUEST_TIMEOUT_MS, VOICE_REQUEST_TIMEOUT_MS } from "../src/api/client";
 import { installSession, resetTestState, stubFetch } from "./helpers/api";
 
-// --- the MediaRecorder / getUserMedia mock harness ----------------------------
+// the MediaRecorder / getUserMedia mock harness
 //
-// Mirrors the MediaRecorder spec's ASYNC stop semantics: recorder.stop()
-// — and a stream whose tracks all end while a recorder is live — queue
-// the dataavailable/stop events as microtasks. A handler detached before
-// that flush therefore never fires, which is exactly the resurrection
+// Mirrors the MediaRecorder spec's ASYNC stop semantics: recorder.stop() — and a stream whose
+// tracks all end while a recorder is live — queue the dataavailable/stop events as microtasks. A
+// handler detached before that flush therefore never fires, which is exactly the resurrection
 // vector the teardown order must close.
 
 class MockMediaTrack {
@@ -63,7 +56,7 @@ class MockMediaRecorder {
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
   onerror: (() => void) | null = null;
   stoppedByTrackEnd = false;
-  /** Test knob: make stop() itself throw (the L-6 finalize guard). */
+  /** Force stop() to throw during finalization. */
   forceStopError = false;
   constructor(stream: MockMediaStream, _options?: { mimeType?: string }) {
     stream.attach(this);

@@ -1,7 +1,8 @@
-/** The i18n seam and the small pure modules that ride it: locale
- *  switching, the catalog fallback, date formatting, the prompt chips, the
- *  deterministic question rotation, the mood label helpers, and the
- *  Language preference (auto/en/es, persisted + live — audit 2026-09-26). */
+/**
+ * The i18n seam and the small pure modules that ride it: locale switching, the catalog fallback,
+ * date formatting, the prompt chips, the deterministic question rotation, the mood label helpers,
+ * and the Language preference.
+ */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   __setLocaleForTests,
@@ -33,9 +34,8 @@ describe("strings", () => {
 
   it("switches the catalog and the date locale together", () => {
     const english = t("mood.option.good");
-    // 2026-09-28 audit (INFO): setLocale's test-only backdoor was folded
-    // into __setLocaleForTests — production flips locales through
-    // applyLanguagePref alone.
+    // setLocale's test-only backdoor was folded into __setLocaleForTests — production flips locales
+    // through applyLanguagePref alone.
     __setLocaleForTests("es");
     expect(getLocale()).toBe("es");
     expect(dateLocaleTag()).toBe("es-ES");
@@ -61,9 +61,8 @@ describe("catalog parity (P8.2)", () => {
     expect(missing).toEqual([]);
   });
 
-  // independent audit 2026-09-27 (P3): parity is BIDIRECTIONAL — an extra
-  // Spanish key is dead copy that drifts unpinned, and an EMPTY value in
-  // either catalog renders as nothing wherever t() lands it.
+  // Parity is BIDIRECTIONAL — an extra Spanish key is dead copy that drifts unpinned, and an EMPTY
+  // value in either catalog renders as nothing wherever t() lands it.
   it("the Spanish catalog carries no EXTRA key the English catalog lacks", () => {
     const extra = Object.keys(esCatalog).filter((key) => !(key in enCatalog));
     expect(extra).toEqual([]);

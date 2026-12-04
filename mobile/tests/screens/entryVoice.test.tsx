@@ -1,9 +1,7 @@
 /**
- * EntryScreen voice flow (VOICE_PLAN remediation, 2026-09-29): the record
- * confirmation over typed text (M3), the transcribe→editor→kept-audio
- * upload path, and the consent error's honest localized message. The
- * recorder seam runs against the expo-audio/fs mocks; the crypto and the
- * vault are REAL so the saved blob is asserted decrypted.
+ * EntryScreen voice flow: the record confirmation over typed text, the transcribe→editor→kept-audio
+ * upload path, and the consent error's honest localized message. The recorder seam runs against the
+ * expo-audio/fs mocks; the crypto and the vault are REAL so the saved blob is asserted decrypted.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

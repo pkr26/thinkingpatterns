@@ -13,10 +13,8 @@ exports.servedSri = {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sri-preview-'));
     let server;
     try {
-      fs.mkdirSync(path.join(dir, 'tools'));
       fs.mkdirSync(path.join(dir, 'dist/assets'), { recursive: true });
-      const subject = path.join(dir, 'tools/add-sri.mjs');
-      fs.copyFileSync(path.join(root, 'tools/add-sri.mjs'), subject);
+      const subject = path.join(root, '..', 'tools/add-sri.mjs');
       const inputs = [
         ['/assets/build/../entry.js?rev=7#module', 'entry.js', Buffer.from('export default 42;')],
         [

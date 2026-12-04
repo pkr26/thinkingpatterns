@@ -18,7 +18,7 @@ vi.mock("../../src/api/client", async (importOriginal) => {
 });
 
 const refreshActiveDays = vi.fn(async () => {});
-// L-59: the screen adopts the already-fetched count instead of re-fetching.
+// The screen adopts the already-fetched count instead of re-fetching.
 const applyActiveDays = vi.fn();
 const beginProgressRead = vi.fn(async () => ({ owner: "user-1", generation: 0, request: 0 }));
 const finishProgressRead = vi.fn();
@@ -315,15 +315,13 @@ describe("InsightsScreen pins: sparklineSummary boundaries", () => {
   it("trend thresholds are strict at ±0.15 and a 2-day series can trend", async () => {
     const { sparklineSummary } = await import("../../src/screens/InsightsScreen");
     const day = (value: number): { date: string; value: number } => ({ date: "2026-09-01", value });
-    // diff exactly +0.15 → steady (>= mutant would say rising). The
-    // one-day halves make the subtraction float-exact.
+    // Use one-day halves for an exact positive threshold difference.
     expect(sparklineSummary([day(0.15), day(0.3)])).toBe("Mood trend: steady over 2 days, latest positive");
-    // diff exactly −0.15 → steady (<= mutant would say falling).
+    // Use the same boundary on the negative side.
     expect(sparklineSummary([day(-0.15), day(-0.3)])).toBe("Mood trend: steady over 2 days, latest negative");
     // Halves must be halves: full-array averaging halves the diff and
     // would flatten this 0.2 gap into "steady".
     expect(sparklineSummary([day(0.4), day(0.4), day(0.6), day(0.6)])).toBe("Mood trend: rising over 4 days, latest positive");
-    // Two days is already a trend (n <= 2 mutant would force "steady").
     expect(sparklineSummary([day(0.1), day(0.8)])).toBe("Mood trend: rising over 2 days, latest positive");
   });
 
@@ -515,9 +513,7 @@ describe("InsightsScreen pins: card chrome, chips and styles", () => {
     ]);
     await pressLabel(root, "Technical details");
     await flush();
-    // The style ARRAY of each specific text node, so the themed overlay
-    // object is pinned to its node (a {} or [] mutant drops the color).
-    // Text children can be string fragments in arrays — flatten first.
+    // Flatten text fragments before checking the color on their owning node.
     const flat = (children: unknown): string => {
       if (typeof children === "string") return children;
       if (Array.isArray(children)) return children.map(flat).join("");

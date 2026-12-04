@@ -1,6 +1,7 @@
-/** The reconciliation engine + state_seq guard (P5): honest funnels for
- *  every cross-device scenario — fresh pulls, offline, baseline, tampered
- *  generations, remote rotation (S-8), and lock states. */
+/**
+ * The reconciliation engine + state_seq guard: honest funnels for every cross-device scenario —
+ * fresh pulls, offline, baseline, tampered generations, remote rotation, and lock states.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcile, reconcileInsights } from "../src/sync";
 import { checkAnalysisGeneration, FRESHNESS_ERROR, forgetAnalysisGeneration } from "../src/stateSeqGuard";
@@ -72,10 +73,7 @@ describe("reconcileInsights funnels", () => {
   });
 
   it("2026-09-28 audit (LOW): a lock landing mid-fetch maps to locked, never a false credentialRotated", async () => {
-    // keys.dataKey was fetched BEFORE the insights round trip and is the
-    // vault's SHARED buffer — the lock zeroizes it during the await, and
-    // the decrypt then fails for a reason that is NOT "the key changed
-    // elsewhere". Pre-fix this mislabeled the locked funnel as S-8.
+    // Lock during the insights request to invalidate the shared key before decryption.
     const blob = await insightsBlob(5);
     stubFetch(() => {
       vault.lock(); // the lock lands mid-flight
@@ -128,9 +126,8 @@ describe("reconcile (the full pull)", () => {
     });
     const outcome = await reconcile();
     expect(outcome.kind).toBe("ok");
-    // The walk re-downloaded the account's entire ciphertext and discarded
-    // it on every focus — the History view owns that walk (audit
-    // 2026-09-25). Reconcile must not page entries at all.
+    // The walk re-downloaded the account's entire ciphertext and discarded it on every focus — the
+    // History view owns that walk. Reconcile must not page entries at all.
     expect(mock.mock.calls.some(([url]) => String(url).includes("/entries?"))).toBe(false);
     expect(mock.mock.calls.filter(([url]) => String(url).endsWith("/insights"))).toHaveLength(1);
   });

@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Network security posture (audit F-2, 2026-09-26).
-     Release builds trust ONLY system certificate authorities — a
-     user-installed CA (enterprise proxy, attacker with device access)
-     can no longer stand between the app and its server, which matters
-     because the bearer token and the documented one-time data-key
-     shipment both cross this transport. Cleartext is forbidden
-     everywhere except the explicit loopback hosts the JS client already
-     permits for local development servers. Debug builds additionally
-     trust user CAs via debug-overrides so local proxy debugging keeps
-     working; debug-overrides never apply to release builds. -->
+<!-- Trust system CAs in release builds. Local development uses loopback, and debuggable
+     builds additionally trust user-installed CAs for proxy debugging. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

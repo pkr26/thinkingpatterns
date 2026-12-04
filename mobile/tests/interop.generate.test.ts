@@ -1,13 +1,6 @@
 /**
- * Interop-fixture GENERATOR (mobile side; run with GEN_INTEROP=1). Writes
- * the `mobile_generated` section of shared/interop_fixtures.json using the
- * REAL mobile crypto modules (node engine behind the same seam the device
- * uses). The web suite generated the `web_generated` section the same way;
- * both suites' pin tests decrypt BOTH sections with their own real
- * modules — cross-platform byte interop in both directions (WEB_PLAN
- * P5.6).
- *
- *   cd mobile && GEN_INTEROP=1 npx vitest run tests/interop.generate.test.ts
+ * Set GEN_INTEROP=1 to regenerate the mobile_generated section of shared/interop_fixtures.json with
+ * the mobile crypto implementation.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

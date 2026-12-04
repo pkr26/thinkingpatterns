@@ -1,16 +1,13 @@
 import { runTestControl } from "./helpers/testControl";
 /**
- * Rollback-guard pins (2026-09-19 contract): the payload's embedded
- * analysis generation must equal the plaintext echo, and neither may move
- * below this device's pinned high-water mark.
+ * Rollback-guard pins: the payload's embedded analysis generation must equal the plaintext echo,
+ * and neither may move below this device's pinned high-water mark.
  *
- * 2026-09-26 (audit LOW): the persisted mark lives in secureStore now —
- * AES-GCM under the per-install Keychain/Keystore key — so storage
- * assertions round-trip through secureStore, and the tamper tests below
- * pin the new semantics: an EDITED record fails the GCM tag and reads as
- * absent (never as a valid, possibly lowered pin); within a session the
- * in-memory mirror remains the authority; a v1 plaintext mark migrates
- * sealed, read-through, once.
+ * The persisted mark lives in secureStore now — AES-GCM under the per-install Keychain/Keystore key
+ * — so storage assertions round-trip through secureStore, and the tamper tests below pin the new
+ * semantics: an EDITED record fails the GCM tag and reads as absent (never as a valid, possibly
+ * lowered pin); within a session the in-memory mirror remains the authority; a v1 plaintext mark
+ * migrates sealed, read-through, once.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -183,7 +180,7 @@ describe("sealed persistence (2026-09-26 audit LOW)", () => {
   });
 
   it("a v1 plaintext mark migrates sealed read-through and still enforces", async () => {
-    store.set("mindpattern.stateSeq.t3", "9"); // the pre-2026-09-26 format
+    store.set("mindpattern.stateSeq.t3", "9"); // Legacy plaintext format.
     await expect(checkAnalysisGeneration("t3", 5, 5)).rejects.toThrow(FRESHNESS_ERROR);
     // Adopted AND re-written sealed: no plaintext decimal remains on disk.
     expect(await secureStore.getItem("mindpattern.stateSeq.t3")).toBe("9");

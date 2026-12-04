@@ -1,14 +1,5 @@
-"""Add measures_revision: optimistic snapshot marker for measure pages.
-
-The measures read paths (patient + therapist mirror) used bare offset
-paging on a DESC list with no byte bound, no continuation header and no
-revision marker (2026-09-21 audit A-3): a concurrent create shifts every
-row and an offset continuation silently duplicates or skips ciphertext,
-and a legacy 500-row page could carry ~4 MB of base64 on the wire. The
-owner account now carries a third monotonic counter advanced by every
-successful measure create (and the corpus-wide rekey), so a continuation
-can prove its page did not move between requests — the same contract
-entries already ships.
+"""Add a per-account measures revision so paged readers can detect writes that change the
+collection between requests.
 
 Revision ID: c8d2f6b1a9e4
 Revises: d7c1f4a8e2b9

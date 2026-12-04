@@ -38,9 +38,8 @@ vi.mock("../../src/moodLog", async (importOriginal) => {
   return { ...actual, recordMood, recentMoods, localStreak, localDateISO: vi.fn(() => "2026-09-04") };
 });
 
-// The HealthKit State of Mind mirror (2026-09-19): fire-and-forget after a
-// successful save — mocked here so the wiring (when it fires, with what)
-// is observable without the native seam.
+// The HealthKit State of Mind mirror: fire-and-forget after a successful save — mocked here so the
+// wiring (when it fires, with what) is observable without the native seam.
 const mirrorMoodCheckIn = vi.fn(async () => false);
 vi.mock("../../src/healthkit", () => ({
   mirrorMoodCheckIn: (...args: unknown[]) => mirrorMoodCheckIn(...(args as [string, number, string])),
@@ -71,8 +70,7 @@ vi.mock("../../src/store", async (importOriginal) => {
   return {
     ...actual,
     useSession: () => sessionState,
-    // Spied (real implementation preserved): the L-56 tests assert whether
-    // the unmount/finally paths stashed, while restore still works.
+    // Observe draft writes while keeping the real restoration path.
     stashDraft: vi.fn(actual.stashDraft),
   };
 });
@@ -303,9 +301,6 @@ describe("EntryScreen progress display", () => {
   });
 
   it("pins the visual language of the screen (styles are a product contract)", async () => {
-    // Design-system pass: styles now compose theme tokens (dark palette),
-    // and the audit's failing colors moved: button fill #b7d5b2 → #a9cba4
-    // (white label 3.71:1 → 5.67:1), input minHeight 220 → autogrow 140.
     const { expectStyle } = await import("../helpers/rtr");
     const root = await render(<EntryScreen navigation={nav} />);
     await flush();
@@ -325,10 +320,9 @@ describe("EntryScreen progress display", () => {
     expectStyle(root, { backgroundColor: "#a9cba4", minHeight: 44 }); // PrimaryButton themed (AA fix)
     expectStyle(root, { fontWeight: "600" }); // buttonText base
     expectStyle(root, { color: "#1e1c17", fontSize: 16 }); // buttonText (dark onPrimary)
-    // 2026-09-17: navigation is the PERSISTENT bottom bar (MainShell), no
-    // longer an in-scroll NavRow. Its styles are pinned in
-    // components.bottomNav.test.tsx; this screen keeps the chips row.
-    // Fix 23 (2026-09-21): chips carry t.minTouch — they measured ~33pt.
+    // Navigation is the PERSISTENT bottom bar (MainShell), no longer an in-scroll NavRow. Its
+    // styles are pinned in components.bottomNav.test.tsx; this screen keeps the chips row. Fix 23:
+    // chips carry t.minTouch — they measured ~33pt.
     expectStyle(root, { backgroundColor: "#232019", borderRadius: 10, minHeight: 44, justifyContent: "center" }); // prompt chip themed
     expectStyle(root, { paddingHorizontal: 12, paddingVertical: 8 }); // prompt chip base
   });
@@ -380,17 +374,15 @@ describe("EntryScreen save pipeline", () => {
       "user-1",
       expect.stringMatching(/^e-\d{4}-\d{2}-\d{2}-/),
       "good day, calm evening",
-      // 2026-09-26 audit (cross-platform parity): the payload's created_at is
-      // a FULL ISO timestamp now (web + shared/interop_fixtures.json shape),
-      // while the entry id/date stay date-granular.
+      // The payload's created_at is a FULL ISO timestamp now (web + shared/interop_fixtures.json
+      // shape), while the entry id/date stay date-granular.
       expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
       null,  // v3: no client sentiment — the server engine re-scores at analysis time
-      // P3 (2026-09-21): the structured arg now carries the coarse local
-      // writing-window bucket alongside the optional channels.
+      // The structured arg now carries the coarse local writing-window bucket alongside the
+      // optional channels.
       { energy: null, sleep: null, tags: [], tod: expect.any(String) },
-      1,     // M-2 (2026-09-20): first content generation, v2 version-bound AAD
-      // VOICE_PLAN (2026-09-29): typed saves pass no voice channels — the
-      // ninth argument is explicitly undefined.
+      1,     // First content generation, v2 version-bound AAD
+      // Typed saves pass no voice channels — the ninth argument is explicitly undefined.
       undefined,
     );
     expect(api.createEntry).toHaveBeenCalledTimes(1);
@@ -413,8 +405,7 @@ describe("EntryScreen save pipeline", () => {
       ["good great happy", 1],
       ["bad sad anxious stressed", -1],
       ["good then bad news", 0],
-      // The graded engine (src/brain/sentiment.ts, 2026-09-19) gives this
-      // neutral text a small negative — pinned in tests/mood.test.ts.
+      // The graded engine gives this neutral text a small negative — pinned in tests/mood.test.ts.
       ["nothing emotional here", -0.111],
     ];
     for (const [text, sentiment] of cases) {
@@ -456,8 +447,7 @@ describe("EntryScreen save pipeline", () => {
     expect(Alert.alert).toHaveBeenCalledWith(
       "Session expired",
       expect.stringContaining("unlock again"),
-      // The alert's OK can chain the throttled support dialog for
-      // crisis-flagged text (2026-09-20 audit, M-15).
+      // The alert's OK can chain the throttled support dialog for crisis-flagged text.
       expect.arrayContaining([expect.objectContaining({ text: "OK" })]),
     );
     // The vault is locked — navigation's gate swaps to the Unlock screen —
@@ -505,7 +495,6 @@ describe("EntryScreen save pipeline", () => {
     await writeEntry(root, "keep me");
     await pressLabel(root, "Save entry");
     await flush();
-    // Calm copy, no raw server detail in the dialog (audit error-copy fix).
     expect(Alert.alert).toHaveBeenCalledWith(
       "Entry not accepted",
       expect.stringContaining("still on screen"),
@@ -599,9 +588,8 @@ describe("EntryScreen save pipeline", () => {
     await writeEntry(root, "secret");
     await pressLabel(root, "Save entry");
     await flush();
-    // A lock landing mid-save (2026-09-20 audit, C-1): the keys are
-    // re-acquired AFTER the user-id await, so the save dies loudly here
-    // instead of encrypting under the zeroized key.
+    // A lock landing mid-save: the keys are re-acquired AFTER the user-id await, so the save dies
+    // loudly here instead of encrypting under the zeroized key.
     expect(Alert.alert).toHaveBeenCalledWith(
       "Could not save",
       "vault is locked",
@@ -679,12 +667,10 @@ describe("EntryScreen save pipeline", () => {
     expect(inputByPlaceholder(root, "What's going on today?").props.value).toBe("newer words while saving");
   });
 
-  // 2026-09-26 audit LOW: the keystroke window between the save tap and
-  // the busy re-render (the editor is editable until the render commits
-  // !busy) used to be wiped by the post-save clear. The clear now runs
-  // only when the editor still shows the SAVED snapshot — fresh words
-  // survive, and they keep the draft-stash guarantee (not marked as
-  // just-saved).
+  // The keystroke window between the save tap and the busy re-render (the editor is editable until
+  // the render commits !busy) used to be wiped by the post-save clear. The clear now runs only when
+  // the editor still shows the SAVED snapshot — fresh words survive, and they keep the draft-stash
+  // guarantee (not marked as just-saved).
   it("a keystroke landing between the save tap and the busy re-render is not wiped by the clear", async () => {
     let resolveCreate: ((v: unknown) => void) | undefined;
     vi.mocked(api.createEntry).mockImplementation(
@@ -986,9 +972,8 @@ describe("EntryScreen crisis-dialog throttle (once per calendar day per account)
     expect(Alert.alert.mock.calls.map((c) => c[0])).toEqual(["Not saved"]);
   });
 
-  // 2026-09-20 audit M-15: the 401, 422 and unexpected-error save failures
-  // previously dropped the support pointer entirely — a crisis-flagged entry
-  // that went NOWHERE was the one case with no dialog. All three now chain
+  // The 401, 422 and unexpected-error save failures previously dropped the support pointer entirely
+  // — a crisis-flagged entry that went NOWHERE was the one case with no dialog. All three now chain
   // the same throttled support dialog via their OK button.
   it("chains the support dialog when a crisis-flagged entry is rejected (422)", async () => {
     vi.mocked(api.createEntry).mockRejectedValue(new ApiError(422, "entry_date in the future"));
@@ -1029,11 +1014,10 @@ describe("EntryScreen crisis-dialog throttle (once per calendar day per account)
     expect(Alert.alert.mock.calls.map((c) => c[0])).toEqual(["Could not save", "Support is available"]);
   });
 
-  // 2026-09-20 audit L-56: the unmount cleanup used to stash the draft
-  // even while a save was in flight — the completed save ALSO came back as
-  // a restored draft, and re-saving it minted a fresh clientEntryId the
-  // server's dedupe could never catch. The in-flight save owns the text:
-  // success leaves no stash; failure stashes in the save flow's finally.
+  // The unmount cleanup used to stash the draft even while a save was in flight — the completed
+  // save ALSO came back as a restored draft, and re-saving it minted a fresh clientEntryId the
+  // server's dedupe could never catch. The in-flight save owns the text: success leaves no stash;
+  // failure stashes in the save flow's finally.
   it("unmounting mid-save leaves NO draft once the save lands (no duplicate on re-save)", async () => {
     // The suite never clears this spy (other tests legitimately stash) —
     // start from a clean call log.
@@ -1076,11 +1060,7 @@ describe("EntryScreen crisis-dialog throttle (once per calendar day per account)
     expect((inputByPlaceholder(again, "What's going on today?").props as { value: string }).value).toBe("words that must survive");
   }, 10_000);
 
-  // 2026-09-26 audit LOW: the L-56 guard covered an unmount DURING the
-  // upload; the residual window was an unmount in the SAME TICK as the
-  // success — the save continuation had already reset savingRef, but the
-  // textRef effect had not committed the cleared text yet, so the cleanup
-  // re-stashed the just-saved words (draft resurrection on next mount).
+  // Unmount in the same tick as a successful save to exercise cleanup before the editor re-renders.
   it("a save that RESOLVES and unmounts in the same tick stashes no draft (justSavedRef)", async () => {
     vi.mocked(stashDraft).mockClear();
     let resolveUpload!: (value: unknown) => void;
@@ -1789,13 +1769,8 @@ describe("EntryScreen focus-time draft restore (the 'Write about this' bridge)",
 });
 
 describe("save key custody (2026-09-29 audit CRITICAL: mid-save zeroization race)", () => {
-  // The voice save path used to carry the vault's SHARED key buffers across
-  // every await in the save (re-translation, upload, queue). A lock landing
-  // in that window (backgrounding, idle timeout, 401 hook) zeroizes those
-  // buffers IN PLACE — AES-GCM under an all-zero key does not throw, so the
-  // entry saved "successfully" and could never be decrypted again. The fix
-  // snapshots PRIVATE copies for the save's lifetime and zeroizes them in
-  // the save's finally. These pins kill the revert mutant.
+  // Lock the vault during a pending voice save to verify that shared key buffers cannot be used
+  // after zeroization.
   it("encryptEntry receives a PRIVATE copy — a vault lock mid-save cannot zeroize the key it used", async () => {
     // Fresh non-zero key bytes for THIS test (beforeEach's lock/unlock cycle
     // reuses this module-level buffer and earlier tests may have zeroized it).

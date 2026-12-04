@@ -126,26 +126,13 @@ def test_module_constants_stable():
 
 
 def test_encrypt_with_nonce_absent_from_production_paths():
-    """L-1 (2026-09-20): crypto.encrypt()'s docstring promises that
-    encrypt_with_nonce — the fixed-nonce seam — is "asserted absent from
-    [production paths] by tests". This is that test: a source scan over the
-    whole application tree. The only legal reference outside this test file
-    is the definition module itself (app/security/crypto.py, whose internal
-    delegation from encrypt() IS the seam). Any other app/ module calling
-    it would put a caller-chosen nonce into a request path — precisely the
-    nonce-reuse hazard the random-nonce contract exists to prevent: a
-    repeated nonce under the same AES-GCM key leaks plaintext equality and
-    breaks authentication outright.
+    """Restrict fixed-nonce encryption to the reference and fixture paths that require
+    deterministic bytes.
     """
     from pathlib import Path
 
     app_root = Path(crypto.__file__).resolve().parents[1]
-    # 2026-09-26: app/security/envelope.py joined the allowlist. It is the
-    # v2 key-envelope REFERENCE implementation (vector generation only —
-    # the same standing security/sharing.py's wrap functions have): its
-    # wrap_data_key takes a REQUIRED explicit nonce because deterministic
-    # output is the point for pinned vectors. No request path calls it —
-    # pinned below by scanning the API layer for BOTH seams.
+    # The envelope reference needs a deterministic nonce for its cross-platform vectors.
     definition_module = (app_root / "security" / "crypto.py").resolve()
     envelope_module = (app_root / "security" / "envelope.py").resolve()
     offenders = []
@@ -160,9 +147,7 @@ def test_encrypt_with_nonce_absent_from_production_paths():
         "(the definition module and the vector-only envelope reference) — a "
         "fixed-nonce seam must never be reachable from a request path: " + str(offenders)
     )
-    # The stronger half of the 2026-09-26 update: neither fixed-nonce seam
-    # may appear ANYWHERE in the request-path layer (the API layer imports
-    # the envelope module only for its size constant).
+    # Inspect production call sites for either fixed-nonce entry point.
     api_offenders = []
     for source in sorted((app_root / "api").rglob("*.py")):
         text = source.read_text(encoding="utf-8")

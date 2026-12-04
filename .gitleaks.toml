@@ -1,44 +1,12 @@
-# Secret-scanning policy (audit F-4, 2026-09-26).
-#
-# CI (`.github/workflows/ci.yml`, `secrets` job) runs gitleaks — pinned by
-# version AND sha256 like every other external tool in this pipeline — over
-# the full git history and the working tree. Default rules are extended,
-# not replaced.
-#
-# Allowlist policy — every entry needs a written defense, and adding one
-# is a reviewable decision:
-#   - shared/(vectors|interop_fixtures).json — the published cross-platform
-#     crypto test vectors. Every "key" in them is a fixture by design and
-#     is pinned byte-for-byte by the backend/mobile/portal/web suites.
-#   - tests?/ directories — throwaway credentials and crypto fixtures in
-#     test code. Policy: a real production secret must never live in a
-#     test; if one ever does, ROTATE it — an allowlist entry is not secrecy.
-#     Pentest 2026-09-29 INFRA-3: the path alone exempted ANY value in any
-#     tests dir; the entry now ALSO requires the flagged value to look like
-#     a fixture (see the allowlist body for the marker vocabulary and the
-#     condition=and semantics).
-#   - generated/vendored trees — node_modules, coverage, dist, .venv,
-#     .tools, old generated reports: machine-generated
-#     copies of already-scanned source, or vendored toolchains.
-#     reports/ holds TRACKED hand-written simulation source and reports
-#     (simulate.py, probe_tune.py, SIMULATION_REPORT.md) — only its
-#     generated artifacts (results JSON / run logs) are exempted
-#     (audit 2026-09-26: the former whole-tree entry silently exempted
-#     the hand-written source from every scan; the tracked files were
-#     re-verified clean when this was narrowed).
-#   - `wrapKeyBlobB64` — a TypeScript parameter name in portal/src/api.ts
-#     (the wrap-key ciphertext blob); the generic entropy rule reads the
-#     identifier itself as the "secret" beside `wrap_key_blob:`.
+# Scan Git history and current files with the default rules. Each exception below identifies
+# the public fixture, generated content or historical finding that requires it.
 
 [extend]
 useDefault = true
 
 [[allowlists]]
-# The deterministic audio encryption key is a published interoperability
-# fixture used by backend/mobile/web/portal tests. Exempt only that exact
-# value in its exact fixture file. Historical versions use the same value.
-# The authoritative full-history scan enforces both conditions; the pinned
-# no-git scanner has the path-condition limitation documented below.
+# Allow the published audio interoperability key at its fixture path. The history scan enforces
+# both conditions. See the scanner path-filtering limitation below.
 description = "exact published audio interoperability fixture key"
 condition = "and"
 paths = ['''(^|[/\\])shared/audio_vectors\.json$''']
@@ -52,38 +20,10 @@ paths = [
 ]
 
 [[allowlists]]
-# Pentest 2026-09-29 INFRA-3: this was a bare path exemption — ANY secret
-# pasted into any directory named tests/ or test/ was invisible to both CI
-# and pre-commit. The path component stays, but the exemption now also
-# requires the flagged VALUE to look like a fixture: `condition = "and"` +
-# `regexTarget = "secret"` mean a finding under a tests path is allowed only
-# when the secret itself matches a clearly-fake marker. Realistic shapes
-# (AKIA…, ghp_…, a random sk-… key, a private-key block) committed into
-# test code now fail the gate like anywhere else — verified against
-# gitleaks v8.30.1, the version ci.yml and pre-commit both pin (note the
-# key is `condition`, not `matchCondition`, at this version; a future pin
-# bump that drops the key would flag the fixtures and fail loudly, not
-# silently re-widen the exemption). Engine caveat, verified on the pinned
-# binary: the full-HISTORY scan — CI's authoritative gate, and the one
-# that sees every tests/ file, since CI checks out committed content only —
-# enforces the AND (a planted AKIA…/ghp_… value under backend/tests/ is
-# caught). The --no-git scanner skips whole
-# files on a bare paths match in sources/common.go shouldSkipPath without
-# consulting the condition — a v8.30.1 limitation upstream marks
-# "TODO: Remove this in v9". This entry is therefore targeted to the generic
-# rule instead of the global path list: rule-level AND checks both path and
-# value in every scan mode. Other default secret rules remain enforced.
-# verify_secret_scan plants both generic keys and PATs beside the approved
-# fixtures in all three modes; re-test when the scanner pin next moves.
-#
-# Marker vocabulary, kept honest and minimal: the classic placeholder words
-# plus the exact synthetic values this repo's fixtures actually use today —
-# sequential hex runs (0123456789, abcdef, e.g. `abcdEFGH1234` and the
-# `sk-live-abcdef0123456789` fake LLM key), the alternating
-# `a1b2c3d4e5f6…` wrap-key-fingerprint placeholder, and the
-# `rotation-with-rewrap-*` password fixtures. Base32 TOTP secrets are
-# deliberately NOT matched: synthetic and real base32 are indistinguishable
-# by shape, so an enrollment secret in a test must stay a FINDING.
+# Limit this generic-key exception to marked synthetic values in test directories. Apply it at
+# rule level because the pinned scanner can skip an entire file for a global path exception in
+# no-git mode. Other rules still inspect the same files. Base32 enrollment secrets remain in
+# scope.
 description = "test fixtures and throwaway test credentials (tests path + clearly-fake value)"
 targetRules = ["generic-api-key"]
 paths = [
@@ -103,10 +43,18 @@ paths = [
   '''(^|[/\\])\.venv([/\\]|$)''',
   '''(^|[/\\])\.tools([/\\]|$)''',
   '''(^|[/\\])dist([/\\]|$)''',
-  # reports/: generated artifacts ONLY — the directory's tracked .py/.md
-  # files are hand-written source and stay scanned (audit 2026-09-26).
-  '''reports/[^/]+/(results\.json|sim_run\.log|run\.log)$''',
 ]
+
+[[allowlists]]
+# The synthetic roster in this archived result contains an encrypted wrapped
+# key. Only this specific Git commit and file need the exception.
+description = "archived synthetic roster ciphertext"
+targetRules = ["generic-api-key"]
+condition = "and"
+commits = ["7fb2520faf1e8c546f687d35eccb123bbf624e1b"]
+paths = ["^reports/e2e_live/results[.]json$"]
+regexTarget = "match"
+regexes = ["^wrapped_key': '[A-Za-z0-9+/]{80}'$"]
 
 [[allowlists]]
 # Two historical generated files contain a public length assertion that the
@@ -154,22 +102,16 @@ regexes = [
 ]
 
 [[allowlists]]
-description = "React Native Xcode environment shim (pentest S-14, 2026-09-26)"
+description = "React Native Xcode environment shim"
 paths = [
   '''mobile/ios/\.xcode\.env$''',
 ]
-# Defense: the RN template COMMITS this file — the Xcode build phase sources
-# it for NODE_BINARY, so untracking it would break fresh clones. Its whole
-# content is `export NODE_BINARY=$(command -v node)` (verified 2026-09-26):
-# no secret, no machine-specific value. The redteam G3 probe and gitleaks
-# flag the FILENAME pattern (.env), not any finding inside it.
+# Xcode sources this React Native template to locate Node. Its committed value discovers the
+# local executable at build time.
 
 [[allowlists]]
-# OPS-04: this exact historical public value hashes the app.api.therapist
-# constant table in MODULE_CONSTANTS_DIGESTS; it is not an authentication key.
-# Match the full public assignment, never a test-directory path or arbitrary
-# digest shape: pinned v8.30.1 path shortcuts would hide adjacent secrets in
-# no-git/staged scans. A changed digest needs separate review, not this rule.
+# This historical digest identifies the public app.api.therapist constant table. Match the full
+# value to keep other content in scope.
 description = "exact public therapist-module constant-table digest assignment"
 regexTarget = "match"
 regexes = ['''^app\.api\.therapist": "a3b747d3c02e9468"$''']
@@ -443,10 +385,11 @@ regexes = [
 
 # Exact December frontend evidence checksums
 # The source digests were checked against the frozen Git blobs. The browser
-# digest identifies a synthetic campaign receipt in the retained hash map.
+# digest identifies a synthetic campaign receipt in the archived commit.
 # Limit exceptions to these exact assignments and the generic heuristic.
 [[allowlists]]
 description = "exact December frontend source checksums"
+commits = ["5ba2fab54795e3ba592668fcada699732e23c188"]
 targetRules = ["generic-api-key"]
 condition = "and"
 paths = ['''(^|[/\\])reports[/\\]frontend-mutation-2026-12-03[/\\]evidence[/\\](validation-summary\.json|final-validation[/\\]mobile-after-purpose-receipt\.json)$''']
@@ -476,6 +419,7 @@ regexes = [
 
 [[allowlists]]
 description = "exact December browser receipt checksum"
+commits = ["5ba2fab54795e3ba592668fcada699732e23c188"]
 targetRules = ["generic-api-key"]
 condition = "and"
 paths = ['''(^|[/\\])reports[/\\]frontend-mutation-2026-12-03[/\\]evidence[/\\]final-followup-independent-verification\.json$''']

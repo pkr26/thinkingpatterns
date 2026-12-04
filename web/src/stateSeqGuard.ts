@@ -1,25 +1,6 @@
 /**
- * Analysis-generation rollback guard — ported from mobile's
- * stateSeqGuard.ts (2026-09-19 contract, audit fix M-1) onto the kvstore
- * seam. AES-GCM authenticates WHO and WHAT a ciphertext belongs to, never
- * WHICH VERSION it is: without this check a compromised server could
- * replay an earlier, cryptographically valid patterns blob and the app
- * would render it as today's truth. The server (a) embeds a monotonic
- * `state_seq` inside the encrypted payload and (b) echoes the same value
- * in the plaintext response. Two device-local checks make every rollback
- * loud:
- *
- *   1. payload.state_seq === response.state_seq — a replayed-older blob
- *      disagrees with the row's echoed generation.
- *   2. payload.state_seq >= device high-water mark — even a both-copies
- *      rollback moves the value backwards; the mark lives in device-local
- *      storage the server cannot reach, which is what makes it
- *      trustworthy against a server-side attacker.
- *
- * Absent values FAIL CLOSED once a high-water mark exists for the user;
- * only a user with NO mark yet (genuinely old server, fresh install)
- * passes. A process-lifetime in-memory mirror survives on-device tampering
- * with the stored copy for the session's duration.
+ * Bind the greatest authenticated analysis generation to its account. Valid ciphertext can still be
+ * stale.
  */
 import { kv } from "./kvstore";
 import { withLock } from "./platform";
@@ -53,9 +34,8 @@ async function loadHighWater(userId: string): Promise<number> {
   const highWater = Math.max(mirrored ?? 0, stored);
   if (highWater > 0) {
     memoryMirror.set(userId, highWater);
-    // Self-heal (M-1): a persisted mark that reads BELOW the session's
-    // mirror was tampered with or restored from a stale backup — rewrite
-    // it so the defense survives the next process start too.
+    // Self-heal: a persisted mark that reads BELOW the session's mirror was tampered with or
+    // restored from a stale backup — rewrite it so the defense survives the next process start too.
     if (storageReadable && stored < highWater) {
       await kv.setItem(storageKey(userId), String(highWater));
     }
@@ -70,10 +50,9 @@ export async function checkAnalysisGeneration(
 ): Promise<void> {
   const highWater = await loadHighWater(userId);
   if (!Number.isFinite(payloadSeq) || !Number.isFinite(echoedSeq)) {
-    // Fail closed once ANY mark exists (M-1): a server that previously
-    // served numbered generations cannot legitimately go back to unnumbered
-    // ones. No mark yet — old server, baseline account, fresh install —
-    // still passes: there is nothing to compare against.
+    // Fail closed once ANY mark exists: a server that previously served numbered generations cannot
+    // legitimately go back to unnumbered ones. No mark yet — old server, baseline account, fresh
+    // install — still passes: there is nothing to compare against.
     if (highWater > 0) {
       throw new Error(FRESHNESS_ERROR);
     }
@@ -89,11 +68,10 @@ export async function checkAnalysisGeneration(
   }
   if (payload > highWater) {
     memoryMirror.set(userId, payload);
-    // The durable mark must be monotonic ACROSS TABS too (audit
-    // 2026-09-25): a plain setItem let tab B write an older value over a
-    // newer one tab A had just persisted. The Web Lock serializes the
-    // read-compare-write, and the compare refuses to move the mark
-    // backwards — a sibling that raced ahead wins.
+    // The durable mark must be monotonic ACROSS TABS too: a plain setItem let tab B write an older
+    // value over a newer one tab A had just persisted. The Web Lock serializes the
+    // read-compare-write, and the compare refuses to move the mark backwards — a sibling that raced
+    // ahead wins.
     await withLock(`mindpattern-stateSeq.${userId}`, async () => {
       const raw = await kv.getItem(storageKey(userId));
       const stored = raw == null ? NaN : Number(raw);

@@ -43,10 +43,9 @@ export interface CryptoEngine {
     update(data: Buffer): Buffer;
     final(): Buffer;
   };
-  // --- therapist sharing (2026-09-16): the EC subset used by the data-key
-  // wrap. Mirrors node:crypto / quick-crypto exactly (generateKeyPairSync
-  // for "ec", KeyObject DER import/export, diffieHellman) so the same cast
-  // in loadEngine covers both backends.
+  // Therapist sharing: the EC subset used by the data-key wrap. Mirrors node:crypto / quick-crypto
+  // exactly (generateKeyPairSync for "ec", KeyObject DER import/export, diffieHellman) so the same
+  // cast in loadEngine covers both backends.
   /** Opaque EC key handle — the KeyObject surface the sharing code touches
    *  (DER export only; nothing else is observable through the seam). */
   generateKeyPairSync(

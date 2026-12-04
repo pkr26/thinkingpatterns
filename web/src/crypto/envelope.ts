@@ -1,27 +1,19 @@
 /**
- * The v2 key envelope (2026-09-26 crypto-architecture wave) — the web
- * mirror of backend/app/security/envelope.py, pinned byte-for-byte by
+ * The v2 key envelope — the web mirror of backend/app/security/envelope.py, pinned byte-for-byte by
  * shared/vectors.json `envelope_vectors` (see tests/envelope.test.ts).
  *
- *     data_key  = random 32 bytes                       (client-generated)
- *     kek       = HKDF-SHA256(ikm  = the password-derived master key
- *                              (the SAME PBKDF2-600k output the login
- *                              verifier comes from),
- *                              salt = the account's client KDF salt,
- *                              info = "mindpattern/envelope/v2", 32 bytes)
- *     wrapped   = nonce(12) || AES-256-GCM(kek, data_key, aad) || tag
- *                 — exactly 60 bytes on the wire
- *     aad       = {"context":"envelope","kdf_params":{…},"username":"…"}
- *                 compact, ASCII-only, FIXED field order (the pinned
- *                 vectors own this byte layout; kdf_params rides in the
- *                 backend's canonical dict order: algorithm, version,
- *                 iterations, memory_kib, parallelism).
+ * data_key = random 32 bytes (client-generated) kek = HKDF-SHA256(ikm = the password-derived master
+ * key (the SAME PBKDF2-600k output the login verifier comes from), salt = the account's client KDF
+ * salt, info = "mindpattern/envelope/v2", 32 bytes) wrapped = nonce(12) || AES-256-GCM(kek,
+ * data_key, aad) || tag — exactly 60 bytes on the wire aad =
+ * {"context":"envelope","kdf_params":{…},"username":"…"} compact, ASCII-only, FIXED field order
+ * (the pinned vectors own this byte layout; kdf_params rides in the backend's canonical dict order:
+ * algorithm, version, iterations, memory_kib, parallelism).
  *
- * The point of the scheme: the DATA key stops being derived from the
- * password, so a password change re-wraps one 60-byte blob instead of
- * re-encrypting the corpus (PUT /account/password is O(1)), while the
- * KEK input still never leaves the client — a database dump yields the
- * data key only against the password, exactly like v1.
+ * The point of the scheme: the DATA key stops being derived from the password, so a password change
+ * re-wraps one 60-byte blob instead of re-encrypting the corpus (PUT /account/password is O(1)),
+ * while the KEK input still never leaves the client — a database dump yields the data key only
+ * against the password, exactly like v1.
  */
 import {
   decrypt,
@@ -68,10 +60,11 @@ export interface KdfParams {
 const MIN_ITERATIONS = 100_000;
 const PBKDF2_MAX_ITERATIONS = 10_000_000;
 const ARGON2_MIN_ITERATIONS = 2;
-/** independent audit 2026-09-27 (P3): the backend caps argon2id at
- *  10_000_000 too (kdf.py ARGON2_MAX_ITERATIONS) — validation must mirror
- *  the server on BOTH sides of the range, or a hostile/buggy echo above
- *  the cap would pass here and die (or burn CPU) server-side. */
+/**
+ * The backend caps argon2id at 10_000_000 too (kdf.py ARGON2_MAX_ITERATIONS) — validation must
+ * mirror the server on BOTH sides of the range, or a hostile/buggy echo above the cap would pass
+ * here and die (or burn CPU) server-side.
+ */
 const ARGON2_MAX_ITERATIONS = 10_000_000;
 const ARGON2_MIN_MEMORY_KIB = 19 * 1024;
 const ARGON2_MAX_MEMORY_KIB = 256 * 1024;
@@ -213,10 +206,11 @@ export async function unwrapDataKey(
   }
 }
 
-/** The complete registration envelope (v2 default since 2026-09-26): draw
- *  a random data key, wrap it under the password-derived KEK, hand back
- *  the wire pair + the raw key for the vault. The caller owns the data
- *  key's lifecycle from here (the vault, ultimately). */
+/**
+ * The complete registration envelope: draw a random data key, wrap it under the password-derived
+ * KEK, hand back the wire pair + the raw key for the vault. The caller owns the data key's
+ * lifecycle from here (the vault, ultimately).
+ */
 export async function createRegistrationEnvelope(
   masterKey: Bytes,
   salt: Bytes,

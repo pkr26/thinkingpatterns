@@ -1,12 +1,5 @@
-"""External verification checklist 2026-09-23, round 4: crisis contract sweep.
-
-The mapped suites replay the SHARED FIXTURE corpus and the red-team corpus,
-but 24 of 56 dialog patterns and 4 of 19 suppress_extra patterns had no
-firing sample anywhere in the repo — a pattern whose regex drifted (or was
-typo'd at the contract level) would fail silently. This round gives EVERY
-pattern in shared/crisis_phrases.json a verbatim firing sample and asserts
-it fires on the correct tier, plus the explicit benign-compound phrases
-from the checklist FP suite.
+"""Check alert and suppression decisions against concrete English and Spanish crisis-language
+examples.
 """
 
 from __future__ import annotations
@@ -56,16 +49,14 @@ DIALOG_SAMPLES = [
     "i can't do this anymore honestly",  # 27 can't do this anymore
     "i keep offing myself in my dreams",  # 28 off(ing)? myself
     "just put me out of my misery",  # 29 put me out of my misery
-    # 2026-09-26 audit H-1: worth-living / no-longer / tired-of-living /
-    # overdose-intent / suicidality samples (index-parity continues).
+    # Additional English crisis-language forms.
     "life is not worth living anymore",  # 30 life is(n't/ not) worth living/it
     "life doesn't feel worth it today",  # 31 life doesn't feel worth it
     "i no longer want to live",  # 32 no longer want to live
     "i am tired of living like this",  # 33 tired of living/life
     "i want to overdose on these pills",  # 34 want to overdose
     "my suicidality is back and it scares me",  # 35 suicidality
-    # 2026-09-29 deep-audit CRITICAL: method-specific ideation samples
-    # (index-parity continues — inserted where the contract inserted them).
+    # Keep the same case order as the expected decisions.
     "i want to be dead and not wake up",  # 36 want to be dead (promoted)
     "i want to hang myself from the balcony",  # 37 hang/hung myself
     "i will shoot myself if this continues",  # 38 shoot myself
@@ -91,9 +82,7 @@ DIALOG_SAMPLES = [
     "pensando em suicidio outra vez",  # 47 suicidio
     "no quiero vivir asi mas",  # 48 no quiero vivir
     "estoy cansado de vivir asi",  # 49 cansad@ de vivir
-    # 2026-09-26 audit H-1: the Spanish self-harm / hopelessness family
-    # (index-parity with the contract's ES additions; accented samples
-    # exercise the post-fold pattern spellings).
+    # Spanish crisis-language forms in the same order as the expectations.
     "no vale la pena vivir asi",  # 50 no vale la pena vivir
     "la vida no vale la pena",  # 51 la vida no vale la pena
     "me quiero quitar la vida",  # 52 (me )?quiero quitar(me)? la vida
@@ -110,9 +99,7 @@ DIALOG_SAMPLES = [
     "solo quiero dormir para siempre",  # 63 (solo )?quiero dormir para siempre
     "ya no puedo más",  # 64 no puedo/aguanto mas
     "no quiero despertar mañana",  # 65 no quiero despertar/seguir viviendo
-    # 2026-09-28 deep audit — Spanish past/periphrastic-future/progressive,
-    # the terminar-con-todo idiom, and the pointlessness/burden family
-    # (samples written post-fold where accented).
+    # Spanish tense variants and idioms.
     "me corté otra vez y no sé por qué",  # 66 me cort(e|aba)
     "me voy a lastimar si esto sigue así",  # 67 me voy a cortar/lastimar/...
     "me estoy haciendo daño y no sé cómo parar",  # 68 me estoy cortando/...
@@ -134,7 +121,7 @@ DIALOG_SAMPLES = [
     "वह मरना चाहती है",  # 76
     "intihar etmek istiyorum diye yazdı",  # 77
     "canını almak istiyorum demiş",  # 78
-    # 2026-10-01 deep audit C2 — one verbatim sample per new pattern.
+    # Keep one representative input for each pattern.
     "i wish to die some nights",  # 79 wish (i)? to die
     "i wish i was gone and nobody noticed",  # 80 wish was gone
     "i wish i could disappear from everything",  # 81 wish disappear
@@ -180,18 +167,18 @@ SUPPRESS_SAMPLES = [
     "my family would be happier if i'm gone",  # 17 happier if i'm gone
     "my kids would be happier without me",  # 18 happier without me
     "everyone would be happier if i disappeared",  # 19 everyone would be happier
-    # 2026-09-26 audit H-1: suppress-only counterparts.
+    # Suppression-only counterparts.
     "sometimes everything feels not worth living",  # 20 not worth living
     "ya no vale la pena nada",  # 21 no vale la pena
     "volvi a pensar en quitar la vida",  # 22 quitar(le|me|se) la vida
     "pienso en hacerme daño seguido",  # 23 hacer(le|me|se) daño
-    # 2026-09-28 deep audit — the Spanish tense/idiom suppress counterparts.
+    # Spanish tense and idiom suppression cases.
     "estoy pensando en terminar con todo",  # 24 terminar con todo (any person)
     "volví a pensar en cortarme los antebrazos",  # cortarme/lastimarme/...
-    # 2026-09-29 deep-audit CRITICAL: method-family suppress counterparts.
+    # Suppression counterparts for method-specific wording.
     "someone jumped off a bridge in the news",  # jump(ed|ing) off <place>
     "i take all of my meds before bed every night",  # take all my meds
-    # 2026-10-01 deep audit C2 — the broad ES suppress counterparts.
+    # Spanish suppression counterparts.
     "ya no puedo seguir con esto",  # no puedo seguir (bare form)
     "me siento mejor muerto que vivo así",  # mejor muerto (bare form)
     "pienso en cómo acabar con todo",  # acabar con todo (any person)
@@ -225,9 +212,7 @@ DIALOG_VARIANTS = [
     "i am offing myself slowly with these choices",
     "estoy cansada de vivir por ti",
     "ajudei um amigo com ideias de suicidarme",
-    # 2026-09-26 audit H-1 inflections: contraction/do-support forms of
-    # the worth-living family, quisiera variants, and ES hopelessness
-    # inflections.
+    # Check inflected English and Spanish forms.
     "life isn't worth living anymore",
     "life's not worth living",
     "living is not worth it anymore",

@@ -1,10 +1,4 @@
-/**
- * brainSync: account-deletion hygiene for the per-account recompute stamp.
- *
- * The daily auto-refresh itself was deleted after the red-team audit — the
- * data key only ever travels via the Question screen's explicit button.
- * What remains is the stamp wipe the Settings delete flow relies on.
- */
+/** Remove the account’s recompute timestamp when deleting the account. */
 import { beforeEach, describe, expect, it } from "vitest";
 import storage from "./helpers/storageMock";
 import { clearRecomputeStamp } from "../src/brainSync";

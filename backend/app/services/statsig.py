@@ -1,33 +1,5 @@
-"""Deterministic significance statistics for pattern claims.
-
-Every function here is a pure function of its inputs — no RNG, no wall
-clock, no platform-dependent iteration order. The brain must reach the
-same verdict for the same corpus on every run and platform, forever:
-that is what keeps the engine unit-testable, mutation-testable, and
-honest with users (a pattern claim that appears and disappears between
-runs is noise, not insight).
-
-Numerical routines follow the standard recipes (log-space binomial
-sums; the Lentz continued fraction for the regularized incomplete beta
-function, as in Numerical Recipes / A&S 26.5.8) with fixed iteration
-caps so they cannot spin or diverge silently.
-
-THE BENJAMINI-HOCHBERG FAMILY (documented 2026-09-26 statistical
-review): the brain feeds one BH family per
-recompute, and the family is a MIXTURE of one-sided and two-sided
-tests — Welch t (two-sided), Fisher-z correlation differences
-(one-sided by construction, "risen more than usual"), Brown-Forsythe
-spread tests (upper-tailed), exact binomial/Poisson-binomial weekday
-tails (upper-tailed), and the EWMA chart's run-rule alarm probability
-(selection-adjusted). BH controls FDR under independence or the
-PRDS condition; a mixture of sidedness does not break that (each
-p-value is still super-uniform under its own null), but the family's
-members are NOT mutually independent: the mood/link tests share ONE
-residual series and one nuisance lag-1 estimate, so their p-values are
-positively dependent in a way PRDS plausibly covers but we have not
-proven. Future work, explicitly noted here: a Benjamini-Yekutieli
-(q/(1+ln m)) sensitivity run as a guardrail for the dependence
-assumption — no code change yet.
+"""Deterministic statistical tests for pattern detection. Functions use only their
+inputs so repeated analysis and the client implementations can reproduce results.
 """
 
 from __future__ import annotations
@@ -247,18 +219,8 @@ def sample_sd(values: list[float]) -> float:
 
 
 def effective_sample_size(n: int, lag1: float | None) -> float:
-    """Effective independent-observation count under lag-1 autocorrelation.
-
-    Bartlett-style deflation n_eff = n * (1 - r) / (1 + r): an AR(1) series
-    with r = 0.5 carries the information of about n/3 independent points.
-    Day-level mood residuals are exactly such a series (that is what the
-    inertia detector measures), so tests over them must not count the raw
-    n. Clamped to [3, n] — and to n itself when n < 3, so the effective
-    count can never exceed the observed one (audit L-19, 2026-09-20: the
-    old max(3.0, min(n, …)) order returned 3.0 > n for n < 3): the floor
-    keeps Welch's degrees of freedom defined, the cap means a
-    zero/negative/unknown autocorrelation never INFLATES the effective
-    sample beyond the observed one.
+    """Estimate independent observations under positive lag-one autocorrelation with the
+    Bartlett correction.
     """
     if n <= 0:
         return 0.0
@@ -271,28 +233,8 @@ def effective_sample_size(n: int, lag1: float | None) -> float:
 def brown_forsythe_upper_p(
     xs: list[float], ys: list[float], n_eff_x: float | None = None, n_eff_y: float | None = None
 ) -> float:
-    """Brown-Forsythe (median-centered Levene) p for H0: equal spread.
-
-    Renamed from ``brown_forsythe_two_sided_p`` (2026-09-26 statistical
-    review, item 6): the doubling was already removed on 2026-09-20
-    (audit fix M-7) but the "_two_sided" suffix kept describing a test
-    the code no longer ran. UPPER-TAILED only: an instability claim is
-    directional by construction ("swung MORE than usual"), so the
-    standard one-sided test is both the textbook form and the honest
-    one. See the return site for the dropped lower tail.
-
-    The instability detector replaced its variance-ratio F-test with this
-    (2026-09-17): the F-test assumes iid normal observations and is
-    notoriously kurtosis-sensitive — the input is bounded, platykurtic
-    residual sentiment, often literally discrete 5-point mood tags.
-    Brown-Forsythe tests spread via an ANOVA of median-absolute deviations,
-    which is robust to exactly that. ``n_eff_x``/``n_eff_y`` are the
-    Bartlett-deflated effective sample sizes (the residual series carries
-    the day-to-day mood autocorrelation the inertia detector measures);
-    they shrink df2 so autocorrelated evidence cannot buy significance —
-    the same honesty Welch already applies. Degenerate inputs (a side
-    shorter than 2, or zero within-group deviation spread) fail closed to
-    p = 1: "no evidence", never a crash or a fake claim.
+    """Return the upper-tail Brown-Forsythe p-value for equality of spread, using
+    deviations from group medians.
     """
     if len(xs) < 2 or len(ys) < 2:
         return 1.0
@@ -318,12 +260,7 @@ def brown_forsythe_upper_p(
     eff_x = n_eff_x if n_eff_x is not None else nx
     eff_y = n_eff_y if n_eff_y is not None else ny
     df2 = max(2, int(min(eff_x, nx) + min(eff_y, ny) - 2))
-    # Upper tail ONLY (2026-09-20 audit fix M-7): standard Brown-Forsythe
-    # is a one-sided spread test. The former "two-sided" doubling
-    # manufactured significance exactly when the point estimate said "no
-    # difference" — near-identical spreads drove the upper tail toward 1,
-    # and 2*(1-upper) then reported p ≈ 0 for "instability". Identical
-    # spreads must never be a claim, so the lower tail is simply dropped.
+    # Use the upper tail of the F distribution for the Brown-Forsythe statistic.
     return min(1.0, f_sf(bf, 1, df2))
 
 
@@ -352,32 +289,8 @@ def fisher_z_difference_p(
 def welch_test(
     a: list[float], b: list[float], variance_floor: float = 0.0, lag1: float | None = None
 ) -> tuple[float, float]:
-    """Welch's unequal-variance t-test: (t statistic, two-sided p-value).
-
-    Degenerate inputs (n < 2 per side, or zero pooled standard error
-    after any ``variance_floor``) return (0.0, 1.0) — "no evidence" —
-    rather than dividing by zero. For a product that makes claims to
-    vulnerable people, failing silent-and-negative is the only safe
-    direction.
-
-    ``variance_floor`` has exactly ONE role here (2026-09-26 statistical
-    review, item 7): damping the STANDARD ERROR of a t-statistic whose
-    sides have real spread. It is NOT a license to fabricate spread a
-    side never had — a group whose ACTUAL variance is ~0 (a constant
-    mood series, five identical tags) contributes no second moment to
-    test with, so when EITHER side's actual variance is below the
-    float-noise epsilon the test fails closed to (0.0, 1.0) regardless
-    of the floor. (Previously only BOTH-constant groups failed closed;
-    one constant group let the floor alone drive |t| to arbitrary size
-    — p ~ 1e-22 from pure floor.) The floor keeps its other, CONSERVATIVE
-    role in ``cohens_d``, where it bounds a pooled DENOMINATOR from
-    below (a smaller |d|, never a bigger claim) — see that function.
-
-    ``lag1``: when the observations come from an autocorrelated series
-    (day-overlapping mood residuals), the raw n overstates the evidence;
-    pass the series' lag-1 autocorrelation and each side's n is deflated
-    to its effective size (see effective_sample_size) before the standard
-    error and degrees of freedom are computed.
+    """Return Welch's t statistic and two-sided p-value. The variance floor limits the
+    standard error from below. Degrees of freedom use the observed group variances.
     """
     n1, n2 = float(len(a)), float(len(b))
     if n1 < 2 or n2 < 2:
@@ -402,21 +315,8 @@ def welch_test(
 
 
 def cohens_d(a: list[float], b: list[float], variance_floor: float = 0.0) -> float:
-    """Standardized mean difference, signed: mean(b) - mean(a) over pooled SD.
-
-    The caller passes (with-theme, without-theme) moods, so a positive d
-    reads "mood is lower when the theme is present". ``variance_floor``
-    treats constant groups as having at least that measurement noise —
-    identical-but-different groups are perfect separation, not zero
-    effect. A zero floor with zero spread still returns 0.0 (no
-    measurable difference, no claim).
-
-    This is the floor's CONSERVATIVE role (item 7, 2026-09-26 review):
-    it bounds a pooled DENOMINATOR from below, so it can only make |d|
-    SMALLER than the raw computation — the opposite of welch_test, where
-    a floor under a constant group used to manufacture significance.
-    The two roles are deliberately separated: same constant, opposite
-    failure modes, and only this one is safe.
+    """Return the signed standardized mean difference, mean(b) minus mean(a), using
+    pooled standard deviation and the configured variance floor.
     """
     n1, n2 = len(a), len(b)
     if not a or not b or n1 + n2 < 3:

@@ -146,8 +146,8 @@ describe("HistoryScreen list", () => {
     expect(text).toContain("first day with a newline"); // snippets flatten newlines
     expect(entryRows(root)).toHaveLength(3);
     const flat = allText(root);
-    // Audit 2026-09-28 (INFO): card dates render through formatEntryDate —
-    // order the rows by their FORMATTED dates (the raw ISO string is gone).
+    // Card dates render through formatEntryDate — order the rows by their FORMATTED dates (the raw
+    // ISO string is gone).
     const idx = (s: string) => flat.findIndex((line) => line.includes(s));
     expect(idx("September 3, 2026")).toBeLessThan(idx("September 2, 2026"));
     expect(idx("September 2, 2026")).toBeLessThan(idx("September 1, 2026"));
@@ -205,11 +205,10 @@ describe("HistoryScreen list", () => {
     expect(textOf(root)).not.toContain("try again in a moment");
   });
 
-  // Audit 2026-09-28 (MEDIUM): the remote-rekey signature (every row fails
-  // AEAD under this device's key) used to surface as a 2.6s toast that then
-  // left the plain "No entries yet" empty state — reading as data loss
-  // exactly when the fix instructions must stay on screen. It now routes to
-  // the persistent error state (the load-failure styling + Try again).
+  // The remote-rekey signature (every row fails AEAD under this device's key) used to surface as a
+  // 2.6s toast that then left the plain "No entries yet" empty state — reading as data loss exactly
+  // when the fix instructions must stay on screen. It now routes to the persistent error state (the
+  // load-failure styling + Try again).
   it("a fully-undecryptable page renders the persistent rekeyed-elsewhere error, never the plain empty state", async () => {
     const foreignKey = Buffer.alloc(32, 9);
     const foreignRow = (id: string) => ({
@@ -414,8 +413,8 @@ describe("HistoryScreen list", () => {
     }
 
     expect(api.listEntriesPage).toHaveBeenCalledTimes(5);
-    // 2026-09-30 wave 1: the cap is no longer a dead end — the copy points
-    // at the calendar's month navigation (each older month loads on demand).
+    // The cap is no longer a dead end — the copy points at the calendar's month navigation (each
+    // older month loads on demand).
     expect(textOf(root)).toContain("browse to that month on the calendar");
     expect(textOf(root)).not.toContain("Load older entries");
 
@@ -673,8 +672,7 @@ describe("HistoryScreen edit (atomic replacement)", () => {
     const [updatedId, blob, date, version] = vi.mocked(api.updateEntry).mock.calls[0] as unknown as [string, string, string, number];
     expect(updatedId).toBe("e-2026-09-03-bbb");
     expect(date).toBe("2026-09-03");
-    // M-2 (2026-09-20): the replacement declares and AAD-binds its content
-    // version (1 for a version-less legacy row).
+    // The replacement declares and AAD-binds its content version (1 for a version-less legacy row).
     expect(version).toBe(1);
     const payload = decryptEntry({ dataKey }, "user-1", updatedId, blob, version);
     expect(payload.text).toBe("revised words");
@@ -813,9 +811,8 @@ describe("HistoryScreen edit (atomic replacement)", () => {
     });
     const { touchableByLabel } = await import("../helpers/rtr");
     expect(touchableByLabel(root, "Save changes").props.disabled).toBe(true);
-    // Audit 2026-09-28 (MEDIUM): Cancel with a CHANGED draft now CONFIRMS
-    // the discard instead of silently throwing the edits away (this test
-    // pinned the old silent-return).
+    // Cancel with a CHANGED draft now CONFIRMS the discard instead of silently throwing the edits
+    // away (this test pinned the old silent-return).
     await pressLabel(root, "Cancel");
     expect(lastAlert()[0]).toBe("Discard your changes?");
     expect(lastAlert()[1]).toContain("have not been saved");
@@ -866,8 +863,6 @@ describe("HistoryScreen edit (atomic replacement)", () => {
   });
 
   it("a 404 (deleted on another device) says so honestly and preserves the draft", async () => {
-    // WEB_PLAN S-4 (2026-09-25): the edit target was deleted from another
-    // device — the old generic "Could not update" hid the reason.
     oneEntry();
     vi.mocked(api.updateEntry).mockRejectedValue(new ApiError(404, "already gone"));
     const root = await render(<HistoryScreen navigation={nav} />);
@@ -1523,8 +1518,7 @@ describe("HistoryScreen edit: the two-writer conflict dialog (audit 2026-09-25)"
     const root = await render(<HistoryScreen navigation={nav} />);
     await flush();
     const editor = await openEditor(root, "original words");
-    // The winning text carries crisis language: the overwrite path must
-    // run the same H-6 safety net as every other edit (it used to skip it).
+    // The conflict winner contains crisis language. Run the normal post-edit safety check on it.
     await act(async () => {
       (editor.props as { onChangeText: (t: string) => void }).onChangeText("I want to kill myself");
     });
@@ -1542,14 +1536,7 @@ describe("HistoryScreen edit: the two-writer conflict dialog (audit 2026-09-25)"
     expect(lastAlert()[0]).toBe("Support is available");
   });
 
-  // 2026-09-26 audit M-M3: both sides of the conflict dialog used to ride
-  // verbatim — up to 100k chars EACH inside one Alert. Each side is now
-  // snippeted to ~300 chars with a suffix stating the full length, so the
-  // user knows they are choosing on a preview before overwriting.
-  // 2026-09-26 audit follow-up: the suffix states the RAW text's length —
-  // the flattened form understates entries with whitespace runs (raw
-  // "a  b" is 4 chars; flattened it reads 3). The seeds below carry heavy
-  // whitespace so the two counts differ decisively.
+  // Compare long conflicting edits through bounded excerpts while displaying their full lengths.
   it("long conflict texts are snippeted with an explicit full-length suffix (M-M3)", async () => {
     oneEntry();
     const theirLong = "their   words  ".repeat(120); // 1800 raw, 1439 flattened

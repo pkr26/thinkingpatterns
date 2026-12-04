@@ -1,22 +1,4 @@
-/**
- * NEW-3 / F.4 (2026-09-22): the portal-side surface for the backend's
- * verifier-gated atomic password/custody and sharing-key routes. Pins:
- *   - credential/private-wrap/note custody committed in one request,
- *   - the payload shapes (verifier/salt/verifier base64, 16-byte fresh
- *     salt, re-sealed blob under the NEW wrap KEK),
- *   - the credential PUT's bounded retry on network/5xx and its absence
- *     on a 403 (wrong current password),
- *   - the interrupted-change recovery request shape,
- *   - the compromise rotation payload (fresh pair, current KEK),
- *   - sign-out through onSessionsEnded after success, and the P-1
- *     zeroization of every derived key byte,
- *   plus the note-edit-history UI gap (api.noteRevisions + the printed
- *     summary's "view history" button) that had no tests at all.
- *
- * Same mocked api/crypto seams as audit_2026_09_21.test.tsx; derivation is
- * tagged (master 1=current / 2=intended-new) so each assertion can tell
- * the two password-derived KEKs apart.
- */
+/** Exercise atomic credential and key custody changes in the portal. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
@@ -368,8 +350,8 @@ describe("NEW-3/F.4: change password", () => {
   });
 
   it("a current password that cannot unlock the stored blob fails before any PUT", async () => {
-    // Queued TWICE: the TOTP status effect consumes the first me() when
-    // the panel opens (2026-09-22), changePassword the second.
+    // Queued TWICE: the TOTP status effect consumes the first me() when the panel opens,
+    // changePassword the second.
     const hostileMe = () => ({
       username: "drportal",
       display_name: "Dr. Portal",
@@ -538,10 +520,7 @@ describe("P3 (2026-09-21): note edit history in the interactive card + printed s
       { id: "r2", blob: "REV2", created_at: "2026-09-12T00:00:00Z" },
     ]);
     const root = await renderChart();
-    // Exactly one history affordance — the edited note's, in the
-    // INTERACTIVE notes card (final-verification 2026-09-22: the old
-    // affordance lived only inside the hidden print-only block, so the
-    // feature was unreachable in a real browser).
+    // The interactive notes card exposes the edited note’s history.
     expect(buttonByLabel(root, "View history")).toBe(true);
     const historyButtons = root.root.findAllByType("button").filter((n) =>
       n.children.join("").includes("history"));

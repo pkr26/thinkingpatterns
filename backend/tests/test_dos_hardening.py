@@ -1,21 +1,4 @@
-"""DoS-hardening regression pins (2026-09-19 remediation).
-
-The audit's HIGH finding: the corpus budgets bound chars and entries but
-never distinct-candidate cardinality, so a 30-day-old account could pack
-tens of thousands of qualifying person names (or client tags) into the
-2M-char analysis budget and one recompute cost minutes of CPU — on the
-single-process deployment, four concurrent recomputes starved every other
-user. These tests pin the cardinality ceilings (PERSON_MAX_CANDIDATES,
-TAG_MAX_THEMES) and bound the WORK of exactly that attack corpus.
-
-The perf pins count WORK UNITS through monkeypatch spies (mention-check
-calls, distinct themes entering the per-theme detectors — the same shape
-as test_attack_resistance.py's estimated_jaccard counters), because a
-wall-clock bound on a machine-loaded CI runner only ever fired spuriously
-(2026-09-26 test-infrastructure audit, item 2). A deliberately loose 30s
-timing ceiling stays on each run purely as a tripwire for pathological
-regressions the counters cannot express.
-"""
+"""Bound the number of distinct candidates retained while analyzing a journal."""
 
 from __future__ import annotations
 
@@ -153,18 +136,8 @@ def _attack_corpus_names(names_n: int, entries: int) -> list[JournalEntry]:
 
 
 def test_person_cardinality_work_is_bounded(monkeypatch):
-    # 2,000 qualifying names x 100 entries (~20k chars each, the per-entry
-    # analysis cap). The cost of this corpus is the corpus RESCAN per
-    # surviving person candidate (update() asks _person_mention once per
-    # (entry, candidate) pair): pre-fix, with no cardinality cap, that was
-    # 2,000 x 100 = 200,000 regex scans (~9.6s CPU) per recompute. The pin
-    # is a WORK-UNIT COUNT (2026-09-26 test-infrastructure audit, item 2),
-    # exactly like test_attack_resistance.py's estimated_jaccard spies —
-    # wall-clock assertions on machine-loaded CI runners only ever fired
-    # spuriously. PERSON_MAX_CANDIDATES x entries is the hard ceiling of
-    # the capped design; the sanity timing below is a 30s tripwire for
-    # pathological regressions (e.g. a catastrophic regex) the counter
-    # alone cannot see, deliberately 6x looser than the old 5s pin.
+    # Count candidate scans across 100 entries with 2,000 qualifying names. The comparison
+    # bound should hold independently of machine speed.
     corpus = _attack_corpus_names(2_000, 100)
     calls = {"n": 0}
     real = brain._person_mention
@@ -185,16 +158,8 @@ def test_person_cardinality_work_is_bounded(monkeypatch):
 
 
 def test_tag_cardinality_work_is_bounded(monkeypatch):
-    # 8 client tags per entry x 2,000 entries = 16,000 distinct tags: the
-    # tag-vocabulary sibling of the same DoS. Every distinct tag used to
-    # ride the per-theme O(entries) detectors (tens of seconds); the cap
-    # keeps only TAG_MAX_THEMES. Work unit (item 2 of the 2026-09-26
-    # test-infrastructure audit): the number of DISTINCT THEMES entering
-    # _detect_themes — each one pays the per-theme comprehension pass over
-    # the whole corpus. The spy recomputes exactly the detector's own
-    # first-line theme union, so the count is the real workload, not a
-    # proxy. The 30s timing ceiling is the same deliberate tripwire as
-    # above, not the assertion of record.
+    # Eight distinct tags on each of 2,000 entries expose the maximum retained tag count
+    # without timing the run.
     entries = 2_000
     start = date.today() - timedelta(days=40)
 
@@ -213,8 +178,8 @@ def test_tag_cardinality_work_is_bounded(monkeypatch):
     def counting_detect(
         per_entry, weekday_days, total_days, lag1=None, language="en", entry_languages=None
     ):
-        # 2026-09-29: _detect_themes carries (residual, raw, tagged) rows
-        # and the corpus language for the mood-tie de-contamination.
+        # Pass the residual, raw mood, explicit-tag indicator and corpus language to the
+        # theme detector.
         themes_seen.append(len({theme for _, _, themes, _, _, _ in per_entry for theme in themes}))
         return real_detect(per_entry, weekday_days, total_days, lag1, language, entry_languages)
 

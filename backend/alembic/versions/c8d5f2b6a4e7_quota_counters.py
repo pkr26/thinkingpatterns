@@ -1,13 +1,9 @@
-"""Maintained quota counters (wave 4, 2026-09-30)
+"""Backfill per-account entry and measure quota counters. Write paths maintain the counters
+in the same transaction as their content changes.
 
 Revision ID: c8d5f2b6a4e7
 Revises: b7c4e2f9a1d5
 Create Date: 2026-09-30
-
-Every entry/measure write used to run an O(corpus) COUNT+SUM over the
-account's whole table (a per-write scan at the 10k-entry quota). The
-counters are maintained transactionally by the write paths and backfilled
-here once.
 """
 
 from collections.abc import Sequence

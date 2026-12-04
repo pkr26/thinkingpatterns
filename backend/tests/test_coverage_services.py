@@ -165,12 +165,7 @@ def test_parse_entries_normalizes_structured_channels_and_rejects_hostile_shapes
 
 
 def test_parse_feedback_rejects_malformed_items_and_returns_stable_api_errors():
-    """Only bounded, typed feedback taps enter the encrypted brain state —
-    and a malformed item is a 400 for the WHOLE blob (audit L-11,
-    2026-09-20): the old silent per-item filtering drifted from the
-    docstring's "never a silent skip" contract and half-applied corrupt
-    queues invisibly. The pre-flight shape check on the recompute path
-    turns this into a quarantineable client error before any corpus work."""
+    """Reject the entire encrypted feedback blob when a tap is malformed."""
     for raw in (b"{", b"\xff", b"[]", b'{"feedback": {}}'):
         with pytest.raises(ApiError) as excinfo:
             insights._parse_feedback(raw)
@@ -206,8 +201,7 @@ def test_chosen_pattern_pid_filters_suppressed_and_duplicate_questions(monkeypat
     monkeypatch.setattr(
         questions,
         "render_pattern_questions",
-        # 2026-09-28: the mirror threads the question LANGUAGE through
-        # (same parameter question_for_today uses).
+        # Pass the question language into the reference selector.
         lambda _, language="en": ["suppressed?", "same?", "same?"],
     )
     monkeypatch.setattr(questions, "GENERIC_QUESTIONS", ("same?", "generic?"))
@@ -269,9 +263,7 @@ async def test_recompute_reports_deleted_account_after_the_lifecycle_fence(monke
     request = SimpleNamespace(app=SimpleNamespace(state=state))
 
     with pytest.raises(ApiError) as excinfo:
-        # token_epoch rides the fake user because the handler captures the
-        # authenticated epoch before its lock waits (audit M-2, 2026-09-20);
-        # the account delete still wins inside the fence (410 below).
+        # Include the authenticated epoch captured before the handler acquires the fence.
         await insights.recompute(
             request, SimpleNamespace(id="deleted-user", token_epoch=1), "session-token"
         )

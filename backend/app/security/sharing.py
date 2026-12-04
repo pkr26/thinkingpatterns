@@ -55,19 +55,13 @@ from .kdf import hkdf_sha256
 WRAP_INFO = b"mindpattern/wrap/v1"
 WRAP_CONTEXT = "consent-wrap"
 
-# Therapist-portal key schedule (implemented by the portal in WebCrypto;
-# pinned here as the contract, like the patient labels in kdf.py):
-#   wrap key:  HKDF-SHA256(master, info="mindpattern/portal-wrap/v1")
-#              -> encrypts the P-256 private key blob (AAD binds the
-#                 therapist's username — known before registration)
-#   note key:  HKDF-SHA256(master, info="mindpattern/portal-notes/v1")
-#              -> encrypts note blobs
+# Use separate HKDF labels for therapist key purposes. Keep these values in sync with the
+# portal's key derivation.
 PORTAL_WRAP_INFO = b"mindpattern/portal-wrap/v1"
 PORTAL_NOTES_INFO = b"mindpattern/portal-notes/v1"
 THERAPIST_KEY_CONTEXT = "therapist-key"
 NOTE_CONTEXT = "note"
 
-# A P-256 public key is 91 DER bytes (124 base64 characters).
 SPKI_P256_DER_BYTES = 91
 
 # Pairing codes: 8 chars from a 30-symbol ambiguous-free alphabet
@@ -80,51 +74,10 @@ PAIRING_CODE_CHARS = 8
 PAIRING_TTL_SECONDS = 900
 
 _PAIRING_DIGEST_INFO = b"mindpattern/pairing-digest/v1"
-# Domain-separated from pairing digests: recovery codes must not share an
-# HMAC subkey with grant codes, so one purpose's digest corpus teaches an
-# attacker nothing about the other (2026-09-26 pentest S-3).
 _BACKUP_DIGEST_INFO = b"mindpattern/totp-backup-digest/v1"
 
-# --- SAS out-of-band pairing verification (2026-09-26 remediation) -------------
-#
-# HONEST SCOPE (deep audit 2026-09-28): the SAS is a tamper check against
-# adversaries who CANNOT compute both displayed values — it is NOT a check
-# against the server itself. The server mints the pairing code and serves
-# BOTH SAS displays (the patient's lookup response and the therapist's
-# /therapist/pairing/sas read), so a dishonest server that substitutes its
-# own wrap key simply serves MATCHING SAS values computed over the
-# substituted key and the human comparison detects nothing. The control
-# that actually binds the pairing against server substitution is the
-# LOCALLY-computed wrap-key fingerprint cross-check each endpoint renders
-# next to the SAS (mobile: therapistKeyFingerprint over the key bytes the
-# device received; portal: serverWrapKeyFingerprint over its session key) —
-# see portal/src/views/PatientsView.tsx's own note. Never remove the
-# fingerprint displays as "redundant with the SAS"; they are the load-
-# bearing half of this construction.
-#
-# What the SAS does add: an independent, code-keyed confirmation that both
-# humans are looking at the same (key, patient) triple as the code they
-# already share out of band. A substituted SAS without colliding the HMAC
-# succeeds with probability ~2^-20 per comparison (six decimal digits);
-# each retry needs a fresh live pairing session the patient must again
-# mistype.
-#
-# Construction (pinned by shared/vectors.json via scripts/generate_vectors):
-#     SAS = "123 456" — first six decimal digits of
-#           HMAC-SHA256(key  = the 8-char pairing code (normalized),
-#                        data = therapist_wrap_pub_spki_der || patient_user_id)
-#     value = int.from_bytes(digest, "big") mod 10^6  (uniform: 2^256 mod
-#             10^6 leaves a bias below 2^-245 — negligible even by the
-#             standards of a 20-bit SAS)
-#     fingerprint = first 16 hex chars of SHA-256(therapist_wrap_pub_spki_der)
-#             — the coarse, non-secret key identity both screens also show,
-#               matching the fingerprint format the portal already renders.
-#
-# The PAIRING CODE is the HMAC key (not a server secret in the DB-leak
-# sense — only its digest is stored): it is the one value both humans
-# already share out of band, so a party that does not know a live code
-# cannot precompute the SAS for a given key, and any code rotation
-# (single-use burn, expiry, re-issue) inherently rotates the SAS with it.
+# Both screens receive their comparison values from the server. Out-of-band comparison
+# detects mismatched sessions or keys when the server is trusted.
 SAS_DIGITS = 6
 SAS_FORMAT = "{0} {1}"  # "123 456"
 WRAP_KEY_FINGERPRINT_HEX_CHARS = 16
@@ -317,13 +270,8 @@ def load_private_key_pkcs8(der: bytes) -> ec.EllipticCurvePrivateKey:
 def generate_pairing_code() -> str:
     alphabet = PAIRING_ALPHABET
     n = len(alphabet)
-    # Rejection sampling (2026-09-17 audit): 256 % 30 == 16, so indexing by
-    # byte % n favors the first 16 symbols. Drawing only bytes below the
-    # largest complete multiple of n keeps every symbol equally likely
-    # (the modulo bias costs only ~0.003 bits/char, but the reclaim is
-    # free). Rejection is rare and bounded — the loop refills from
-    # os.urandom in small batches. The limit derives from the ACTUAL
-    # alphabet length, so it stays correct if the set ever changes.
+    # Reject bytes above the largest complete multiple of the alphabet size to sample every
+    # symbol with equal probability.
     limit = 256 - (256 % n)
     chars: list[str] = []
     while len(chars) < PAIRING_CODE_CHARS:

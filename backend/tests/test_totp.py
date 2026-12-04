@@ -1,12 +1,4 @@
-"""Optional therapist TOTP (2026-09-21 audit C-2/F-4, delivered 2026-09-22).
-
-Covers the RFC 6238 helper contract, the at-rest wrap, and the full
-endpoint ladder: verifier-gated setup → confirm-with-code enable →
-login refuses without/with-wrong/with-replayed code → verifier+code
-disable → login works password-only again. Also pins the two properties
-the design promises: the stored secret is never plaintext in the
-database, and re-running setup retires the previous secret.
-"""
+"""Test therapist TOTP verification, encrypted storage, enrollment and recovery."""
 
 from __future__ import annotations
 
@@ -40,14 +32,8 @@ async def _next_timestep(clock: TotpClock) -> None:
 
 @pytest.fixture
 def totp_clock(monkeypatch):
-    """Freeze app.security.totp's wall clock (2026-09-26 test-infrastructure
-    audit, item 1): the endpoint ladder reads the clock through the totp
-    module's ``time`` attribute when verify_code's injectable ``at`` is
-    None, so timestep crossings become instant deterministic advances."""
+    """Freeze the verifier clock to keep endpoint requests in the same TOTP window."""
     return install_totp_clock(monkeypatch)
-
-
-# --- unit contract -------------------------------------------------------------------
 
 
 async def test_totp_helper_accepts_current_and_drift_rejects_other():
@@ -56,10 +42,8 @@ async def test_totp_helper_accepts_current_and_drift_rejects_other():
     assert _b32_decode(b32) == raw
     now = time.time()
     current = int(now // totp.STEP_SECONDS)
-    # 2026-09-26 remediation (LOW e): the drift window is PAST-ONLY
-    # (-1..0). The previous and current timestep verify (honest authenticator
-    # clock skew); a FUTURE timestep no longer does — the replay fence
-    # (totp_last_counter) compensates for the lost forward slack.
+    # Accept the current and previous TOTP intervals to allow for clock drift without
+    # accepting future codes.
     for counter in (current - 1, current):
         assert totp.verify_code(raw, totp._code_for_counter(raw, counter), at=now) == counter
     # a code from outside the drift window does not — future included
@@ -84,15 +68,7 @@ async def test_totp_secret_is_wrapped_at_rest():
 
 
 async def test_totp_default_at_reads_the_real_wall_clock_smoke():
-    """The ONE real-clock test left in the suite (2026-09-26 test-infrastructure
-    audit, item 1): every other TOTP test drives the module through the
-    injectable ``at`` or the faked module clock, so something must pin that
-    the production default — ``at=None`` reading ``time.time()`` — still
-    works after monkeypatch-based tests restore the attribute. Generous
-    bound by construction: the code is minted and verified in adjacent
-    statements, and the drift window covers the current AND previous
-    timestep, so only a >60s stall between the two statements could flip
-    the verdict."""
+    """Exercise the normal wall-clock path with the default verifier arguments."""
     raw, _b32 = totp.generate_secret()
     before = int(time.time() // totp.STEP_SECONDS)
     code = totp._code_for_counter(raw, before)
@@ -100,9 +76,6 @@ async def test_totp_default_at_reads_the_real_wall_clock_smoke():
     after = int(time.time() // totp.STEP_SECONDS)
     assert matched is not None
     assert after - before <= 1  # the generous real-time ceiling
-
-
-# --- endpoint ladder ------------------------------------------------------------------
 
 
 async def _ther_headers(th: TherapistEmulator) -> dict:

@@ -1,7 +1,5 @@
-"""The ASGI entry point must load before the backend test fixtures can run.
-
-Keep this oracle outside backend/tests so its conftest cannot turn a broken
-application import into a collection error instead of a failing test call.
+"""Check ASGI startup outside the backend fixtures so a broken import is reported as a test
+failure.
 """
 
 from __future__ import annotations

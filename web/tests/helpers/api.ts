@@ -61,9 +61,7 @@ export function resetTestState(): void {
   vault.lock();
   setKvBackendForTests(memoryKvBackend());
   resetEntryVersionMirrors();
-  // The crisis-prompt throttle is a module singleton since the
-  // 2026-09-27 audit (no plaintext date on disk) — reset it like the
-  // entry-version mirrors so it cannot leak between cases.
+  // Reset the in-memory crisis-prompt throttle so one test’s prompt does not suppress another’s.
   resetCrisisDialogStampsForTests();
   const win = (globalThis as { window?: { localStorage?: Storage; sessionStorage?: Storage } }).window;
   win?.localStorage?.clear();

@@ -1,14 +1,11 @@
 /**
- * Voice-playback gating pins (audit 2026-09-29, M-8): the patient view's
- * play button renders ONLY under the consent's share_voice grant (the
- * server refuses the fetch without it — 403 consent_voice_share_required),
- * playback failures surface as a VISIBLE status line instead of the old
- * silent `catch { dataKey.fill(0); release(); }`, and the retention
- * countdown renders from entry.audio.expires_at.
+ * Voice-playback gating pins: the patient view's play button renders ONLY under the consent's
+ * share_voice grant (the server refuses the fetch without it — 403 consent_voice_share_required),
+ * playback failures surface as a VISIBLE status line instead of the old silent `catch {
+ * dataKey.fill(0); release(); }`, and the retention countdown renders from entry.audio.expires_at.
  *
- * Same mocked api/crypto seams as views.test.tsx (the crypto itself is
- * pinned by tests/crypto.test.ts and voice_crypto_2026_09_29.test.ts
- * against the real WebCrypto).
+ * Same mocked api/crypto seams as views.test.tsx (the crypto itself is pinned by
+ * tests/crypto.test.ts and voice_crypto_2026_09_29.test.ts against the real WebCrypto).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -152,7 +149,7 @@ describe("patient-view voice gating (M-8, audit 2026-09-29)", () => {
   it("no share-voice grant: no play button, no audio fetch — retention line still renders", async () => {
     const root = await openEvidence(basePatient);
     expect(textOf(root)).toContain("the patient's own words");
-    // The countdown (audit 2026-09-29) renders from expires_at.
+    // The countdown renders from expires_at.
     expect(textOf(root)).toContain("Recording available for 30 more day(s)");
     // The affordance is gone without the grant, and nothing was fetched.
     expect(root.root.findAllByType("button").some((n) => textOfNode(n) === "play recording")).toBe(false);

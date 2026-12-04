@@ -66,12 +66,15 @@ function projectFixture(root, run) {
   fixture((dir) => {
     for (const file of sourceFiles) write(dir, file, fs.readFileSync(path.join(root, file)));
     fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
-    fs.symlinkSync(path.join(root, 'node_modules/plist'), path.join(dir, 'node_modules/plist'), 'dir');
+    for (const name of ['plist', 'xcode']) {
+      fs.symlinkSync(path.join(root, 'node_modules', name), path.join(dir, 'node_modules', name), 'dir');
+    }
     const iconFiles = JSON.parse(fs.readFileSync(path.join(root, icons, 'Contents.json'))).images;
     write(dir, icons + '/Contents.json', JSON.stringify({ images: iconFiles }));
     for (const icon of iconFiles)
       if (icon.filename) write(dir, icons + '/' + icon.filename, Buffer.from([137, 80, 78, 71]));
     write(dir, 'src/views/nested/example.tsx', "import {mirror} from '../../healthkit';");
+    write(dir, 'tools/xcodeBuildPhases.mjs', fs.readFileSync(path.join(root, 'tools/xcodeBuildPhases.mjs')));
     const subject = write(
       dir,
       'tools/verify_native_release.mjs',
@@ -156,8 +159,9 @@ exports.native = {
       });
       assert.equal(result.result.status, 1);
       assert.deepEqual(result.passed, ['native projects exist']);
-      assert.deepEqual(result.failed, gateNames.slice(1));
-      assert.match(result.result.stderr, /25 of 26 checks/);
+      assert.ok(result.failed.includes('iOS Xcode project'));
+      assert.deepEqual(result.failed.filter(name => name !== 'iOS Xcode project'), gateNames.slice(1));
+      assert.match(result.result.stderr, /26 of 27 checks/);
     });
   },
   'unverifiable missing projects fail and a checkout without a HealthKit import waives only the usage strings'(

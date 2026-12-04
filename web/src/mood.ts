@@ -26,19 +26,21 @@ export const MOOD_OPTIONS: readonly MoodOption[] = [
   { value: 1, label: "Light", labelKey: "mood.option.light" },
 ];
 
-/** The optional energy dimension (2026-09-17): a second, orthogonal
- *  check-in — mood and energy dissociate (low mood with high energy,
- *  flat mood with drain), and the structured-channel analysis reads the
- *  same [-1, 1] range. Three picks keep it one-tap light. */
+/**
+ * The optional energy dimension: a second, orthogonal check-in — mood and energy dissociate (low
+ * mood with high energy, flat mood with drain), and the structured-channel analysis reads the same
+ * [-1, 1] range. Three picks keep it one-tap light.
+ */
 export const ENERGY_OPTIONS: readonly MoodOption[] = [
   { value: -1, label: "Drained", labelKey: "energy.option.drained" },
   { value: 0, label: "Steady", labelKey: "energy.option.steady" },
   { value: 1, label: "Energized", labelKey: "energy.option.energized" },
 ];
 
-/** The optional sleep-quality picks (2026-09-17, payload v2): 1..5 as the
- *  server channel expects. Five words keep it one-tap; the labels describe
- *  the NIGHT, not the person. */
+/**
+ * The optional sleep-quality picks: 1..5 as the server channel expects. Five words keep it one-tap;
+ * the labels describe the NIGHT, not the person.
+ */
 export const SLEEP_OPTIONS: readonly { value: number; label: string; labelKey: string }[] = [
   { value: 1, label: "Rough", labelKey: "sleep.option.1" },
   { value: 2, label: "Poor", labelKey: "sleep.option.2" },
@@ -47,11 +49,11 @@ export const SLEEP_OPTIONS: readonly { value: number; label: string; labelKey: s
   { value: 5, label: "Rested", labelKey: "sleep.option.5" },
 ];
 
-/** The day-shaping activity tags (2026-09-17, payload v2): deliberately
- *  few, plain, and non-clinical — the engine correlates them with mood as
- *  within-person binary day channels. Users can also skip them entirely.
- *  The tokens ARE the wire values (never translated); render them through
- *  activityTagLabel. */
+/**
+ * The day-shaping activity tags: deliberately few, plain, and non-clinical — the engine correlates
+ * them with mood as within-person binary day channels. Users can also skip them entirely. The
+ * tokens ARE the wire values (never translated); render them through activityTagLabel.
+ */
 export const ACTIVITY_TAGS: readonly string[] = [
   "work", "family", "friends", "exercise", "outdoors", "rest",
   "creative", "health", "money", "travel",
@@ -79,16 +81,15 @@ export function moodLabel(value: number): string {
   return t(best.labelKey);
 }
 
-/** The device-local mood estimate (2026-09-19): the REAL graded engine —
- *  the on-device brain's port of the server's deterministic sentiment
- *  walk (mobile/src/brain/sentiment.ts), vector-pinned to the Python
- *  engine via shared/brain_vectors.json. The old 20-word ratio hack is
- *  retired: the local trend, History badges and fallback mood-log values
- *  now score exactly as the server would. Never sent as plaintext
- *  metadata; in the entry payload only a deliberate check-in pick rides
- *  along. */
+/**
+ * The device-local mood estimate: the REAL graded engine — the on-device brain's port of the
+ * server's deterministic sentiment walk (mobile/src/brain/sentiment.ts), vector-pinned to the
+ * Python engine via shared/brain_vectors.json. The old 20-word ratio hack is retired: the local
+ * trend, History badges and fallback mood-log values now score exactly as the server would. Never
+ * sent as plaintext metadata; in the entry payload only a deliberate check-in pick rides along.
+ */
 export function localSentiment(text: string): number {
-  // L-3 (2026-09-26): the on-device estimate scores Spanish text with
-  // the ES-winning merge, mirroring the server's language-gated walk.
+  // The on-device estimate scores Spanish text with the ES-winning merge, mirroring the server's
+  // language-gated walk.
   return sentimentScore(text, detectLanguage(text));
 }

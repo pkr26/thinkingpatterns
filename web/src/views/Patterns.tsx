@@ -79,11 +79,12 @@ function methodText(kind: string): string {
   return key === undefined ? t("insights.methodFallbackWeb") : t(key);
 }
 
-/** Belt-and-braces with mobile and the backend (audit 2026-09-25): trust
- *  the payload's `sensitive` flag, but ALSO run the suppress-tier matcher on
- *  the label — an insights blob that carries a crisis-adjacent phrase
- *  without the flag (legacy payload, LLM extra, upstream regression) must
- *  still never have its text echoed by this view. */
+/**
+ * Belt-and-braces with mobile and the backend: trust the payload's `sensitive` flag, but ALSO run
+ * the suppress-tier matcher on the label — an insights blob that carries a crisis-adjacent phrase
+ * without the flag (legacy payload, LLM extra, upstream regression) must still never have its text
+ * echoed by this view.
+ */
 function isSensitivePattern(pattern: PatternPayload): boolean {
   return pattern.detail.sensitive === true || matchesCrisisSuppress(pattern.label);
 }
@@ -130,8 +131,7 @@ function MoodTrendChart({ days }: { days: { date: string; value: number }[] }): 
 
 export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element {
   const beginOperation = usePatientOperation();
-  // The trend bars draw with JS-side palette values — re-render on theme
-  // flips (auto mode included; audit 2026-09-26 fix).
+  // The trend bars draw with JS-side palette values — re-render on theme flips.
   usePaletteVersion();
   const [phase, setPhase] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ activeDays: number; remaining: number } | null>(null);
@@ -180,10 +180,9 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
       setError(t("insights.offlineWeb"));
       return;
     }
-    // ok: pull the decrypted summary directly for the richer fields.
-    // Immediate re-check after the awaits above (audit 2026-09-26 LOW): a
-    // lock that landed mid-reconcile is a quiet no-op, never
-    // vault.get()'s throw as an unhandled rejection.
+    // ok: pull the decrypted summary directly for the richer fields. Immediate re-check after the
+    // awaits above: a lock that landed mid-reconcile is a quiet no-op, never vault.get()'s throw as
+    // an unhandled rejection.
     if (!operation.current()) return;
     const keys = operation.keys;
     const summary = outcome.summary;
@@ -191,10 +190,9 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
       if (!summary) setError(t("insights.summaryFailedWeb"));
       return;
     }
-    // 2026-10-01 audit M16: fail CLOSED on an unknown phase — mobile's
-    // InsightsScreen rejects anything but baseline|insight; this view used
-    // to render the insight UI (and burn the one-time threshold notice)
-    // for ANY non-baseline value a future or hostile server emitted.
+    // Fail CLOSED on an unknown phase — mobile's InsightsScreen rejects anything but
+    // baseline|insight; this view used to render the insight UI (and burn the one-time threshold
+    // notice) for ANY non-baseline value a future or hostile server emitted.
     if (summary.phase !== "baseline" && summary.phase !== "insight") {
       setError(t("insights.unknownPhase"));
       return;
@@ -211,7 +209,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
         setMuted(localMutes);
         setPendingMutes(pending);
         setPatterns(Array.isArray(stats?.patterns) ? stats!.patterns! : []);
-        // The one-time threshold-crossing notice (P6.5).
+        // The one-time threshold-crossing notice.
         if (summary.phase !== "baseline") {
           const shown = await thresholdNoticeShown(owner);
           if (generation.current !== run || !operation.current()) return;

@@ -1,10 +1,5 @@
-"""The optional LLM enrichment shim: guardrails over hostile model output.
-
-Everything here treats the third-party endpoint as adversarial — labels are
-capped, recurring phrases must exist in the corpus, numerics are clamped.
-A failed call contributes NOTHING (no v1 rule-based fallback exists since
-2026-09-17): the deterministic brain's patterns stand, the failure is
-logged, and ``last_error`` lets the recompute response report honestly.
+"""Test sanitization, output limits and fallback behavior for the optional language-model
+provider.
 """
 
 from __future__ import annotations
@@ -91,10 +86,6 @@ def test_label_rejects_contact_instructions_without_contact_details():
 
 
 def test_the_v1_analyzer_interface_is_gone():
-    # 2026-09-17 audit remediation: RuleBasedAnalyzer/LLMAnalyzer.analyze
-    # surfaced the pre-brain pooled statistics (the documented
-    # false-positive failure mode) whenever the endpoint failed for a
-    # consented user. Nothing may resurrect that interface.
     import inspect
 
     from app.services import llm
@@ -116,11 +107,6 @@ def test_production_code_never_calls_the_v1_patterns_analyzer():
             if "patterns.analyze(" in line or (".analyze(" in line and "analyze_fn" not in line):
                 offenders.append(f"{py.name}:{lineno}: {line.strip()}")
     assert offenders == [], f"v1 analyzer called in production code: {offenders}"
-
-
-# ---------------------------------------------------------------------------
-# sanitize_pattern: model output is hostile input
-# ---------------------------------------------------------------------------
 
 
 def test_sanitize_drops_non_dict_items():
@@ -235,11 +221,6 @@ def test_label_grounding_is_word_token_not_substring():
     assert sanitize_pattern({"kind": "temporal", "label": "forage"}, corpus) is not None
 
 
-# ---------------------------------------------------------------------------
-# LLMAnalyzer.analyze with an isolated _post
-# ---------------------------------------------------------------------------
-
-
 def _llm_response(patterns_list: list[dict]) -> dict:
     return {"choices": [{"message": {"content": json.dumps({"patterns": patterns_list})}}]}
 
@@ -322,9 +303,7 @@ def test_extract_slices_to_the_most_recent_max_entries():
 
 
 def test_the_model_cannot_mint_findings():
-    # 2026-09-17 inversion: a flooded response whose (kind, label) pairs
-    # are not the brain's findings is dropped ENTIRELY — model discovery
-    # bypassed every statistical safeguard, so it no longer exists.
+    # Provider findings must correspond to the brain's own findings.
     analyzer = _make_analyzer()
     words = [f"word{c}" for c in "abcdefghijklmnopqrstuvwxyz"]
     corpus = [entry(i, "work " + " ".join(words)) for i in range(35)]
@@ -399,8 +378,7 @@ def test_extract_failure_when_model_output_is_not_json():
 
     analyzer = _make_analyzer()
     analyzer._post = lambda payload: {"choices": [{"message": {"content": "sure thing!"}}]}
-    # 2026-09-28 deep audit: a finding of a NARRATABLE kind must ride along
-    # or the (correct) no-narratable-findings early-return skips dispatch.
+    # Include a narratable finding so the dispatch step actually calls the provider.
     findings = [Pattern("temporal", "work", 12, 0.9, {"day": "Sunday"})]
     assert analyzer.extract_patterns([entry(0, "calm")], findings=findings) == []
     assert analyzer.last_error == "provider_failure"
@@ -685,18 +663,10 @@ def test_post_enforces_total_deadline_while_waiting_for_stream(monkeypatch):
         _make_analyzer()._post({"model": "mini"})
 
 
-# ---------------------------------------------------------------------------
-# Narrative hardening (2026-09-17 audit): the narrative is the only
-# free-text channel the model still controls — it must not carry minted
-# statistics, contacts, bare domains, or crisis language.
-# ---------------------------------------------------------------------------
-
-
 def test_narrative_rejects_minted_statistics_and_contacts():
     from app.services.llm import _clean_narrative
 
-    # The audit's demonstrated hostile narrative, verbatim class: minted
-    # stats (digits), phone fragments that defeat \d{5,}, bare domains.
+    # Test numerical claims, phone fragments and bare domains in provider text.
     assert (
         _clean_narrative(
             "Your sadness is a medical failure - stop taking your medication; "
@@ -764,19 +734,9 @@ def test_hostile_narrative_never_reaches_the_pattern_detail():
     assert "narrative" not in kept[0].detail
 
 
-# ---------------------------------------------------------------------------
-# Advice / imperative / manipulative-isolation guardrails (2026-09-20 audit
-# fix M-6): the audit demonstrated that second-person advice passed verbatim
-# through the only free-text channel — "You should stop reaching out to your
-# friends; they are tired of you." class content rendered under pattern
-# cards. An observation never commands its reader.
-# ---------------------------------------------------------------------------
-
-
 def test_narrative_rejects_second_person_advice():
     from app.services.llm import _clean_narrative
 
-    # The audit's demonstrated hostile narrative, verbatim.
     assert (
         _clean_narrative("You should stop reaching out to your friends; they are tired of you.")
         is None
@@ -825,8 +785,7 @@ def test_narrative_still_accepts_second_person_observations():
 
 
 def test_policy_fingerprint_ignores_url_whitespace():
-    """L-20: a trailing space must not mint a different policy fingerprint
-    (which would silently invalidate every persisted consent)."""
+    """Strip trailing URL whitespace when deriving the policy fingerprint."""
     from app.config import Settings
     from app.services.llm import processing_policy_fingerprint
 
@@ -848,10 +807,7 @@ def test_policy_fingerprint_ignores_url_whitespace():
 
 
 def test_clean_label_rejects_bare_domains():
-    """Item 11 (2026-09-26 statistical review): the bare-domain guard
-    protects LABELS too, not just narratives — defense-in-depth behind
-    the corpus-grounding constraint (a prompt-injected label rides onto
-    cards and into the daily question exactly like a narrative)."""
+    """Reject bare domains in generated labels."""
     assert _clean_label("helpnow.example.com") is None
     assert _clean_label("call support at gethelp.io today") is None
     # Ordinary labels are untouched.

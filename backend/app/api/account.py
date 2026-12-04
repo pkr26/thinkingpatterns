@@ -173,37 +173,10 @@ async def _require_verifier(
     request: Request,
     session: AsyncSession | None = None,
 ) -> User:
-    """Password-equivalent proof: scrypt(verifier) must match the stored hash.
-
-    403, not 401: the bearer token authenticated fine — it is the
-    re-authentication that failed. Clients treat 401 as "session expired,
-    re-login", which would loop forever on a wrong-password answer.
-
-    2026-09-26 audit M-B1: when the caller supplies its request session,
-    the comparison runs against a FRESHLY re-read row
-    (``populate_existing``), not the auth-time ORM snapshot — the app's
-    sessionmaker is ``expire_on_commit=False``, so that snapshot keeps
-    PRE-ROTATION salt/verifier bytes for the whole request. A credential
-    rotation (or logout) that commits while this request is in flight must
-    make the old verifier fail HERE instead of re-authenticating a
-    mid-flight request against retired key material; the caller's own
-    lifecycle fence additionally re-checks the token epoch (see each
-    verifier-gated endpoint). A vanished row falls back to the snapshot
-    only so the endpoint's in-fence re-read (which refuses missing
-    accounts with its own flat 404) still decides the outcome — nothing
-    can commit from a deleted account either way. Returns the row the
-    proof was checked against so callers can reuse the fresh object.
-
-    Pentest I-2 (2026-09-29): every verifier-gated endpoint has its OWN
-    per-IP bucket, but thirteen endpoints accept this proof — a stolen
-    bearer used to buy ~13 x auth_rate_limit wrong-verifier scrypt runs
-    per minute from one IP by rotating endpoints. This aggregate
-    per-USERNAME bucket spans them all at once. It is keyed on the
-    authenticated user id (reachable only PAST a valid bearer — no
-    anonymous lockout oracle, the same standing as the TOTP D-4 bucket)
-    and counts only ACTUAL failures, so honest re-auth never spends it.
-    The preflight check runs before the scrypt so an exhausted budget
-    costs no further verifier hashing."""
+    """Verify the password-derived credential against the account's scrypt hash. A
+    failed proof returns 403 so clients can distinguish reauthentication failure from
+    an expired session.
+    """
     settings = request.app.state.settings
     # getattr with the documented defaults: direct-call test doubles may
     # carry partial settings objects (the require_sharing_enabled idiom).
@@ -319,15 +292,9 @@ async def create_step_up_proof(
 
 
 def _epoch_fence_failed(fresh: User, expected_epoch: int) -> bool:
-    """2026-09-26 audit M-B1: the in-fence epoch half of the M-2 pattern.
-
-    Every verifier-gated lifecycle endpoint captures ``user.token_epoch``
-    at entry (the epoch its bearer authenticated under) and re-reads the
-    row inside its fence; this predicate is the shared 401 decision. A
-    logout or credential rotation that committed while the request was
-    queued behind the fence must fail the request closed — a pre-rotation
-    bearer+verifier pair may not finish widening disclosure or destroying
-    the account, exactly like the M-2 recompute/rekey fences."""
+    """Compare the current token epoch under the lifecycle lock with the epoch captured
+    before password verification refreshed the user.
+    """
     return fresh.token_epoch != expected_epoch
 
 
@@ -437,21 +404,10 @@ async def export_account(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Stream the subject's portable account data and consent/access history.
-
-    Credential verifiers, TOTP secrets/codes, token revocations, rate-limit
-    state and audit-chain integrity anchors are security/operational records,
-    not portable content, and are intentionally excluded.
-
-    The response is assembled incrementally (one entry per chunk) so a
-    long journal cannot be materialized in memory as a single response
-    object. The document shape IS the ExportBundle schema: the head is
-    dumped from a validated ExportBundle (minus its lists) and every item
-    is its EntryOut/InsightOut member model, serialized in JSON mode so
-    datetimes are ISO-8601 strings ("2026-09-07T12:00:00+00:00"), never
-    the str() of a datetime. The client decrypts locally with its derived
-    data key — the server cannot produce plaintext exports because it
-    never holds the key.
+    """Stream the account's ExportBundle, including encrypted journal data, consent
+    records and access history. Clients decrypt content locally. Security
+    credentials, revocations, rate limits and audit-chain integrity anchors are
+    excluded.
     """
 
     # populate_existing refreshes the identity-map object supplied by the
@@ -522,19 +478,8 @@ async def export_account(
                 detail="retained sharing history exceeds the supported export size",
                 code="payload_too_large",
             )
-        # L-8 (2026-09-20): the insights section is SNAPSHOT-paginated, and
-        # the snapshot of row IDS (ordered by created-at-at-cutoff for a
-        # deterministic bundle) is captured here, in the same short head
-        # transaction as the cutoff. A row's ``id`` never changes (recompute
-        # upserts dated rows in place), but ``created_at`` DOES mutate — a
-        # same-day recompute rewrites the question row's created_at past the
-        # cutoff — so the old (created_at, id) keyset could move an
-        # un-emitted row across/beyond the cursor and silently drop it from
-        # the bundle. The snapshot membership is frozen instead: ids absent
-        # from a later page (an undated row replaced by a recompute between
-        # pages) abort the download, so a complete bundle never silently
-        # omits that analysis. The set is small and bounded by
-        # construction (2 undated rows + the 90-day dated-question window).
+        # Freeze insight IDs at the cutoff. A recompute can update timestamps between
+        # export pages.
         insight_snapshot = list(
             (
                 await session.execute(
@@ -610,10 +555,7 @@ async def export_account(
                 if fresh.recovery_verifier is not None and (fresh.recovery_scheme or 1) == 2
                 else ("v1" if fresh.recovery_verifier is not None else None)
             ),
-            # v2 key scheme (2026-09-26): the envelope travels with the
-            # user's own document — export-then-delete on a v2 account
-            # without it would destroy the only copy of the data key's
-            # locker (the salt alone re-derives nothing under v2).
+            # A v2 restore needs the wrapped data key as well as the salt.
             key_scheme=fresh.key_scheme or KEY_SCHEME_V1,
             wrapped_data_key=(
                 base64.b64encode(bytes(fresh.wrapped_data_key)).decode("ascii")
@@ -938,12 +880,8 @@ async def export_account(
                         rendered = []
                         used_blob_bytes = 0
                         last_processed = None
-                        # Wave 4 (2026-09-30): fetch selected blobs in ONE
-                        # batched IN query per metadata page (the per-row
-                        # SELECT made a 10k-entry export 10k round trips).
-                        # The byte budget still admits rows one at a time in
-                        # the server's stable (received_at, id) order; rows
-                        # beyond the page budget stay for the next page.
+                        # Fetch only rows admitted by the byte budget, retaining
+                        # receipt-time and ID order.
                         by_id: dict = {}
                         if selected:
                             rows_page = (
@@ -988,10 +926,8 @@ async def export_account(
 
             yield '],"insights":['
             first = True
-            # Snapshot-driven pages (L-8, see the head): walk the frozen id
-            # list with a pending-tail cursor instead of a (created_at, id)
-            # keyset, so a recompute between pages can never move an
-            # un-emitted row past the cursor and drop it from the bundle.
+            # Walk the frozen ID list so recomputing an insight cannot move it across the
+            # cursor.
             pending_ids = list(insight_snapshot)
             while pending_ids:
                 chunk_ids = pending_ids[:EXPORT_METADATA_PAGE_SIZE]
@@ -1031,9 +967,6 @@ async def export_account(
                         used_blob_bytes = 0
                         position_by_id = {row_id: pos for pos, row_id in enumerate(chunk_ids)}
                         processed_pos = -1
-                        # Wave 4 (2026-09-30): ONE batched IN fetch for the
-                        # selected rows (was a per-row SELECT round trip);
-                        # the ordered consumption below is unchanged.
                         selected_rows: dict = {}
                         if selected:
                             for row in (
@@ -1075,17 +1008,8 @@ async def export_account(
                             processed_pos = position_by_id[metadata[0]]
                         for row in selected_rows.values():
                             page_session.expunge(row)
-                        # Consume the chunk through the last row the blob
-                        # loop actually emitted — a row the byte bound stopped BEFORE
-                        # stays pending and is re-fetched on the next short
-                        # page, exactly like the entries cursor's
-                        # last_processed.
-                        # 2026-09-21 audit A-2: the processed branch used to
-                        # replace pending_ids with the chunk tail ALONE,
-                        # silently discarding every id queued past the first
-                        # EXPORT_METADATA_PAGE_SIZE rows — latent at ~93
-                        # insight rows max today, a live GDPR truncation the
-                        # moment retention or page size grows past one chunk.
+                        # Advance only through emitted rows. Carry the unconsumed suffix
+                        # into the next page.
                         if processed_pos >= 0:
                             pending_ids = (
                                 chunk_ids[processed_pos + 1 :] + pending_ids[len(chunk_ids) :]
@@ -1098,13 +1022,8 @@ async def export_account(
 
             yield '],"measures":['
             first = True
-            # H-3 (2026-09-20): stream every Measure row — the export used to
-            # omit them entirely, so export-then-delete permanently lost the
-            # account's whole PHQ-9 history. Same byte-bounded keyset pattern
-            # as entries; the cursor rides (measure_date, id) because both are
-            # IMMUTABLE (measures have no update path; only account deletion
-            # — which holds this same lifecycle fence — removes rows), and
-            # the pair walks the ix_measures_user_date index.
+            # Measure date and ID are immutable, so together they form a stable export
+            # cursor.
             measure_cursor: tuple[date_type, str] | None = None
             while True:
                 async with lifecycle_locks.hold(f"llm-lifecycle:{fresh.id}"):
@@ -1134,7 +1053,6 @@ async def export_account(
                         rendered = []
                         used_blob_bytes = 0
                         last_processed = None
-                        # Wave 4: ONE batched IN fetch per metadata page.
                         measure_rows: dict = {}
                         if selected:
                             for row in (
@@ -1175,14 +1093,8 @@ async def export_account(
                 for item in rendered:
                     yield ("" if first else ",") + json.dumps(item)
                     first = False
-            # Kept voice recordings (2026-09-29 deep audit, LOW→fixed):
-            # the export used to omit every kept AudioAttachment — the
-            # recordings were destroyed with the account with no
-            # self-service way to take them along (GDPR Art. 20 gap).
-            # Metadata pages read under the lifecycle fence; the OBJECT
-            # fetches happen OUTSIDE it (never hold the fence across
-            # network I/O — same rule as F2): an object erased between
-            # listing and fetch is skipped, honestly.
+            # Read recording metadata under the account lock. Fetch each encrypted object
+            # outside the database transaction.
             yield '],"audio":['
             first = True
             # Inspect durable metadata even when a live Settings swap has
@@ -1318,15 +1230,6 @@ async def rotate_credential(
     )
 
 
-# --- key-recovery envelope (wave 3, 2026-09-30) -----------------------------------
-#
-# A forgotten password destroys a zero-knowledge journal by design; the
-# opt-in recovery envelope is the honest escape hatch: a random user-held
-# 32-byte key whose scrypt verifier lives here, beside a CLIENT-SEALED
-# copy of the data key only that key opens. The server can neither open
-# the data-key copy nor reconstruct the recovery key.
-
-
 @router.get(
     "/recovery",
     response_model=RecoveryStatusResponse,
@@ -1358,17 +1261,9 @@ async def set_recovery_envelope(
     user: User = Depends(require_regular_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Create or replace the recovery envelope (password re-auth required).
-
-    The scrypt verifier is computed server-side from the transmitted
-    verifier and never stored in the clear. 2026-10-01 audit C1: with
-    scheme="v2" the verifier is domain-separated HKDF material — unlike a
-    login verifier (which decrypts nothing), the legacy v1 recovery key
-    WAS also the seal KEK input, so a server that observed it could open
-    the sealed data key; v2 kits close that hole (the server can neither
-    open the data-key copy nor derive anything that can). A replacement
-    rotates the previous kit off: the OLD recovery key stops working the
-    moment this returns.
+    """Create or replace a recovery kit after password reauthentication. The v2 client
+    sends a domain-separated verifier and an encrypted copy of the data key.
+    Replacing the kit invalidates the previous recovery key.
     """
     if body.scheme != "v2":
         raise ApiError(
@@ -1425,9 +1320,8 @@ async def set_recovery_envelope(
         fresh.recovery_verifier_n = recovery_cost
         fresh.recovery_wrapped_data_key = wrapped_key
         fresh.recovery_set_at = utcnow()
-        # 2026-10-01 audit C1: record the verifier/seal scheme. v2 = the
-        # transmitted verifier is domain-separated HKDF material that can
-        # open nothing; v1 = the legacy raw-key kit (kept verifiable).
+        # V2 stores a domain-separated verifier. Existing v1 kits still verify with the
+        # legacy scheme.
         fresh.recovery_scheme = 2 if body.scheme == "v2" else 1
         await append_access_log(
             session,
@@ -1509,19 +1403,10 @@ async def reset_password_with_recovery_key(
     session: AsyncSession = Depends(get_session),
     x_processing_token: str | None = Header(default=None),
 ):
-    """Set a brand-new password, proven by the RECOVERY key (wave 3).
-
-    The user forgot the password — the old-password verifier proof of
-    PUT /account/password is impossible by definition, so the proof here
-    is knowledge of the recovery key (scrypt against the stored recovery
-    verifier). Everything else is the SAME contract as the password
-    change: one atomic swap of salt + scrypt verifier + data-key envelope,
-    the X-Processing-Token possession probe (the popped key must
-    authenticate stored ciphertext, so a stolen recovery session can
-    never replace the envelope with garbage), the lifecycle fence with
-    the in-fence epoch re-read, a token-epoch bump, and a processing-key
-    purge. The recovery kit itself stays valid (the data key it seals did
-    not change).
+    """Reset the password after proving the recovery credential. Supply an owner-bound
+    processing token for the current data key. The credential and envelope change
+    atomically, revoking existing sessions. The recovery kit continues to open the
+    same data key.
     """
     try:
         recovery_key = base64.b64decode(body.proof, validate=True)
@@ -1710,47 +1595,12 @@ async def change_password(
     session: AsyncSession = Depends(get_session),
     x_processing_token: str | None = Header(default=None),
 ):
-    """Change the password WITHOUT re-encrypting anything (v2, 2026-09-26).
-
-    The client unwraps its random data key locally with the OLD password,
-    derives a fresh salt (and optionally fresh kdf_params) from the NEW
-    password, re-wraps the SAME data key, and uploads one payload; this
-    endpoint swaps salt + scrypt verifier + envelope in ONE transaction.
-    NO rekey of the corpus happens and none is needed — every stored blob
-    and every therapist consent wrap keeps opening under the same random
-    data key, which is the entire point of the v2 envelope (a v1 password
-    change is O(corpus): rekey first, then PUT /account/credential).
-
-    Same guards as the credential rotation it supersedes for v2 accounts:
-    old-password verifier proof (a stolen bearer must not lock the real
-    user out), the lifecycle fence with an in-fence epoch re-read (M-B1),
-    a token-epoch bump on success (every bearer dies — the LOGIN
-    credential changed), and a processing-key purge.
-
-    v1→v2 migration via this endpoint (re-audit, 2026-09-27): the uploaded
-    envelope MUST wrap the account's CURRENT data key, and the server
-    cannot tell that from any 32 bytes — a buggy client uploading an
-    envelope over the wrong key would brick every future unlock. Every
-    caller therefore MUST send X-Processing-Token (a live owner-bound
-    processing session opened with the current data key) and the popped
-    key must AUTHENTICATE stored ciphertext — the same possession probe
-    as /account/key-envelope/upgrade — before the swap. Wrong key: 403
-    envelope_key_mismatch, and the account keeps its previous envelope.
-    An empty corpus proves nothing by decrypting, so possession is vacuous
-    and the change proceeds (the client holds the only key that will ever
-    have wrapped anything).
-
-    2026-09-28 audit (M-1): the probe is required for v2→v2 changes too.
-    The old exemption argued the client "proved it holds the key by
-    unwrapping under the old password" — but the unwrap is client-side
-    and invisible to the server; the verifier proves the AUTH credential,
-    not the data key. That is exactly why /key-envelope/upgrade demands
-    the probe on every envelope replacement, and why this channel must
-    not disagree: with only a stolen bearer + phished verifier, an
-    attacker could PUT a random 60-byte blob and permanently destroy the
-    only copy of the data key's locker. The client already holds the
-    unwrapped key (it just opened it to re-wrap), so the honest flow pays
-    one extra POST /processing/sessions — no corpus walk is implied.
+    """Change the password by rewrapping the current data key on the client. Supply the
+    current password verifier, an owner-bound X-Processing-Token and the new
+    credential and envelope. The processing key must authenticate existing ciphertext
+    when present. A mismatch returns 403 envelope_key_mismatch. Success updates the
+    credential and envelope atomically, retires sessions and preserves access to
+    existing content and therapist wraps.
     """
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
@@ -1787,9 +1637,7 @@ async def change_password(
     # gets the documented default (the v1 contract's pbkdf2-600k).
     if body.new_kdf_params is not None:
         try:
-            # Pentest T-2 (2026-09-29): a blob NEWLY PERSISTED by this
-            # credential rotation must meet the shipped 600k contract (the
-            # read floor stays lower for pre-constraint accounts).
+            # Apply the current KDF cost floor when writing new parameters.
             canonical_params = validate_kdf_params(
                 body.new_kdf_params, min_pbkdf2_iterations=KDF_PARAMS_MIN_PBKDF2_ITERATIONS
             )
@@ -1797,11 +1645,8 @@ async def change_password(
             raise ApiError(status_code=422, detail=str(exc), code="validation_error") from None
         params_json = canonical_kdf_params_json(canonical_params)
     elif user.kdf_params:
-        # Independent audit 2026-09-27: re-storing the account's current
-        # blob verbatim used to propagate a hand-edited or legacy-garbage
-        # column into the fresh envelope row. Re-validate + canonicalize
-        # first; a corrupt column fails CLOSED here (the row stays as-is,
-        # the operator investigates) instead of bricking a later unlock.
+        # Validate and canonicalize stored parameters before copying them into the
+        # replacement envelope.
         stored_params = parse_kdf_params_json(user.kdf_params)
         if stored_params is None:
             raise ApiError(
@@ -1823,12 +1668,7 @@ async def change_password(
             n=new_cost,
         )
 
-    # The client's session key is consumed ONLY after the verifier proof
-    # passed — a failed proof must not burn it (the rekey endpoint's
-    # discipline). pop (not peek): single-use, like every
-    # processing-token consumer. Required from EVERY caller (2026-09-28
-    # audit M-1): the probe below is what authorizes replacing
-    # wrapped_data_key, v2→v2 included.
+    # Verify the password before consuming the single-use session key.
     candidate_key: bytearray | None = None
     if not x_processing_token:
         raise ApiError(
@@ -2038,29 +1878,10 @@ async def upgrade_key_envelope(
     x_processing_token: str | None = Header(default=None),
     x_account_verifier: str | None = Header(default=None),
 ):
-    """Migrate a v1 account to the v2 key envelope (self-service, 2026-09-26).
-
-    After unlocking locally, a v1 client — which by definition holds the
-    account's password-derived data key — wraps THAT key under the
-    password-derived KEK and uploads the envelope. The account flips to
-    key_scheme=KEY_SCHEME_V2 and future password changes become O(1); the corpus
-    keeps decrypting under the same key (now random-or-derived behind an
-    envelope, transparent to every read path).
-
-    Two independent proofs, both required:
-      * password re-authentication (X-Account-Verifier) — the same gate as
-        every credential-adjacent lifecycle action;
-      * possession of the CURRENT data key (X-Processing-Token): a live,
-        owner-bound processing session whose key AUTHENTICATES stored
-        ciphertext. The server otherwise cannot tell the real data key
-        from any 32 bytes, and storing an envelope over the wrong key
-        would brick every future unlock. An account with no stored
-        ciphertext yet proves nothing by decrypting — possession is
-        vacuous and the upgrade proceeds (the client is migrating before
-        its first write; it still holds the same key it will use).
-
-    Already-v2 accounts may re-upload (an envelope refresh, e.g. after a
-    kdf_params change) under the same two proofs.
+    """Install or refresh a v2 envelope around the account's existing data key. Supply
+    X-Account-Verifier and an owner-bound X-Processing-Token. When ciphertext exists,
+    the processing key must authenticate it. An empty account can upgrade before its
+    first write.
     """
     from .insights import KeyNotFound
 
@@ -2081,8 +1902,7 @@ async def upgrade_key_envelope(
         )
     if body.kdf_params is not None:
         try:
-            # Pentest T-2 (2026-09-29): same write floor as registration —
-            # an upgrade may not grandfather a sub-contract cost profile.
+            # Apply the current KDF cost floor when writing new parameters.
             canonical_params = validate_kdf_params(
                 body.kdf_params, min_pbkdf2_iterations=KDF_PARAMS_MIN_PBKDF2_ITERATIONS
             )
@@ -2090,11 +1910,8 @@ async def upgrade_key_envelope(
             raise ApiError(status_code=422, detail=str(exc), code="validation_error") from None
         params_json = canonical_kdf_params_json(canonical_params)
     elif user.kdf_params:
-        # Independent audit 2026-09-27: re-storing the account's current
-        # blob verbatim used to propagate a hand-edited or legacy-garbage
-        # column into the fresh envelope row. Re-validate + canonicalize
-        # first; a corrupt column fails CLOSED here (the row stays as-is,
-        # the operator investigates) instead of bricking a later unlock.
+        # Validate and canonicalize stored parameters before copying them into the
+        # replacement envelope.
         stored_params = parse_kdf_params_json(user.kdf_params)
         if stored_params is None:
             raise ApiError(
@@ -2222,18 +2039,8 @@ async def read_own_access_log(
     limit: int = Query(default=50, ge=1, le=ACCESS_LOG_PAGE_MAX),
     cursor: str | None = Query(default=None),
 ):
-    """WHO ACCESSED MY DATA (2026-09-21 audit B-4): the patient's view of
-    every audit row against their account — their own lifecycle actions
-    (grant/revoke/rewrap) and every therapist read/write, newest first.
-
-    GDPR Art. 15 parity: the access trail used to be write-only, readable
-    only by manual SQL. Rows survive account deletion for the full
-    retention window (that property is the trail's compliance value), so
-    a deleted account's trail answers "who had access before erasure" to
-    the operator, while a live account answers it to the SUBJECT here.
-
-    Cursor-paginated (append-only DESC list): each response carries
-    X-Next-Cursor while older rows remain.
+    """Return the patient's access history, newest first, including account actions and
+    therapist reads and writes. Follow X-Next-Cursor while older rows remain.
     """
     from sqlalchemy import or_
 
@@ -2244,9 +2051,8 @@ async def read_own_access_log(
         .order_by(AccessLog.at.desc(), AccessLog.id.desc())
     )
     if cursor:
-        # 2026-09-26 audit item 18: tz-aware ISO-8601 + 32-hex id, or 422 —
-        # a naive/date-only instant silently compared as host-local time
-        # and shifted the continuation page by the host's UTC offset.
+        # Require a timezone offset so cursor ordering is independent of the server's
+        # timezone.
         cursor_at, cursor_id = parse_access_log_cursor(cursor)
         query = query.where(
             or_(
@@ -2304,8 +2110,8 @@ async def set_llm_consent(
     x_step_up_proof: str | None = Header(default=None),
 ):
     """Grant consent for the reviewed transcript translation terms or withdraw it."""
-    # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2): the proof's
-    # populate_existing re-read refreshes this same ORM object in place.
+    # Save the authenticated epoch before the verifier refreshes the same ORM object in
+    # place.
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -2315,8 +2121,6 @@ async def set_llm_consent(
         request=request,
         session=session,
     )
-    # M-B1 (2026-09-26): the epoch this bearer authenticated under, for the
-    # in-fence re-authorization below.
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         # Authentication loaded this row before re-authentication/KDF work.
         # Re-load under the same fence so a concurrent withdrawal/deletion or
@@ -2375,11 +2179,8 @@ async def set_llm_consent(
             ),
             permission_increasing=body.enabled,
         )
-        # 2026-09-29 deep-audit MEDIUM: the most consequential privacy
-        # decision in the product — journal text flowing to a third-party
-        # endpoint — now leaves a tamper-evident trail row. The columns
-        # above are silently REWRITTEN on every toggle, so without this
-        # row a disputed withdrawal has no retained evidence at all.
+        # Append consent changes to the audit trail so later toggles preserve the
+        # disclosure history.
         await append_access_log(
             session,
             actor_id=fresh.id,
@@ -2504,9 +2305,8 @@ async def set_voice_consent(
             ),
             permission_increasing=body.enabled,
         )
-        # 2026-09-29 deep-audit MEDIUM: same trail-completeness fix as the
-        # LLM toggle — recorded audio flowing off-server must be visible in
-        # the chained, MAC-sealed history, not just in a mutable column.
+        # Append consent changes to the audit trail so later toggles preserve the
+        # disclosure history.
         await append_access_log(
             session,
             actor_id=fresh.id,
@@ -2546,8 +2346,8 @@ async def delete_account(
     # sentinel, not a string.)
     header_verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
     verifier = header_verifier if header_verifier is not None else (body.verifier if body else None)
-    # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2): the proof's
-    # populate_existing re-read refreshes this same ORM object in place.
+    # Save the authenticated epoch before the verifier refreshes the same ORM object in
+    # place.
     expected_epoch = user.token_epoch
     await _require_step_up_or_verifier(
         user,
@@ -2559,20 +2359,13 @@ async def delete_account(
     )
     if not user.is_active:
         raise ApiError(status_code=404, detail="account not found", code="not_found")
-    # M-B1 (2026-09-26): capture the token's epoch at entry; the fences
-    # below re-read the row and refuse a request whose credential was
-    # rotated (or session logged out) while it waited on the locks.
-    # Recompute holds the same lifecycle fence across its fresh consent read
-    # and possible external dispatch. Once deletion returns, no queued or
-    # in-flight recompute may newly send this account's plaintext off-server.
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         # Patient-sharing reads/grants use this fence while deciding whether
         # an active consent can expose journal ciphertext. Deleting the user
         # inside it makes the account lifecycle linearize with those reads.
         async with sharing_locks.hold(sharing_patient_lock_key(user.id)):
-            # M-B1 (2026-09-26): liveness AND epoch on a freshly re-read row
-            # before the destructive commit — a pre-rotation bearer+verifier
-            # pair queued behind these fences must not complete the deletion.
+            # Recheck the session while holding the lock. A queued deletion may outlive its
+            # credential.
             fresh = (
                 (
                     await session.execute(
@@ -2590,15 +2383,8 @@ async def delete_account(
                 raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
             await ensure_session_not_revoked(request, session)
             request.app.state.key_store.destroy_all_for_owner(user.id)
-            # 2026-09-26 audit item 17: a terminal audit row INSIDE the
-            # deletion transaction. actor_id/user_id are deliberately
-            # non-FK on AccessLog, so the row survives the cascade that
-            # removes everything else — without it, hard deletion left NO
-            # record that the patient (the data subject of every other row
-            # in their chain) exercised the right to erasure, and the
-            # retained trail ended ambiguously at the last therapist read.
-            # Chained (item 16) like every audit append: it becomes the
-            # patient's chain head forever after.
+            # Record deletion in the same transaction. The audit row survives the account
+            # cascade.
             await append_access_log(
                 session,
                 actor_id=user.id,
@@ -2685,17 +2471,14 @@ async def totp_setup(
             detail="totp already enabled — disable it (code required) before re-arming",
             code="version_conflict",
         )
-    # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2):
-    # _require_verifier's populate_existing re-read refreshes this same ORM
-    # object in place, so capturing afterwards would compare the
-    # post-refresh epoch against itself and fence nothing.
+    # Save the authenticated epoch before the verifier refreshes the same ORM object in
+    # place.
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
     raw_secret, secret_b32 = generate_secret()
     wrapped = wrap_secret(raw_secret, request.app.state.settings.totp_wrap_secret)
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
-        # M-B1 (2026-09-26): re-read inside the fence; a session retired by
-        # logout/rotation while this request queued must not arm a factor.
+        # Check the session again under the lock before changing the factor.
         fresh = (
             (
                 await session.execute(
@@ -2753,18 +2536,11 @@ async def totp_enable(
     user: User = Depends(require_therapist_account),
     session: AsyncSession = Depends(get_session),
 ):
-    """Confirm enrollment by presenting a code from the PENDING secret.
-
-    2026-09-26 pentest S-3: enabling also mints the one-time recovery-code
-    set and returns it in this response — the ONLY time the codes exist in
-    plaintext anywhere. The 204 this endpoint used to answer became this
-    body; clients that treated 204 as success keep working (200 is also a
-    success status) and simply gain the codes.
+    """Confirm enrollment with a code from the pending authenticator. This response is
+    the only opportunity to save the plaintext recovery codes.
     """
-    # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2):
-    # _require_verifier's populate_existing re-read refreshes this same ORM
-    # object in place, so capturing afterwards would compare the
-    # post-refresh epoch against itself and fence nothing.
+    # Save the authenticated epoch before the verifier refreshes the same ORM object in
+    # place.
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
     settings = request.app.state.settings
@@ -2774,19 +2550,12 @@ async def totp_enable(
         getattr(settings, "totp_wrap_previous_secret", ""),
     )
     matched = verify_code(secret, code=body.code) if secret is not None else None
-    # 2026-09-28 deep audit: capture the WRAPPED secret the proof ran
-    # against, BEFORE the in-fence populate_existing re-read can refresh
-    # user.totp_secret in place — the guarded UPDATE's WHERE used the
-    # re-bound (post-refresh) attribute, comparing the column to its own
-    # current value: the guard could never fire and a concurrent re-setup
-    # committed between proof and arm armed the NEW secret on a code
-    # verified against the OLD one.
+    # Keep the wrapped secret used for proof. Refreshing the user can replace that
+    # attribute before the conditional update.
     verified_wrapped_secret = user.totp_secret
     if matched is None:
         raise ApiError(status_code=403, detail="invalid totp code", code="totp_code_invalid")
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
-        # M-B1 (2026-09-26): liveness+epoch on a freshly re-read row inside
-        # the fence before the guarded arm below.
         fresh = (
             (
                 await session.execute(
@@ -2800,13 +2569,7 @@ async def totp_enable(
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if _epoch_fence_failed(fresh, expected_epoch):
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
-        # Guarded update: only arms when the stored secret is still the one
-        # this code was checked against (a concurrent re-setup wins and
-        # leaves enrollment pending for a fresh confirm).
-        # 2026-09-26: db_rowcount — the established typed helper for DML
-        # rowcounts (the Result stubs carry no rowcount; see app/db.py);
-        # this was the one remaining raw .rowcount read and it tripped the
-        # mypy gate.
+        # A concurrent setup changes the stored secret and requires a fresh confirmation.
         await ensure_session_not_revoked(request, session)
         result = await session.execute(
             update(User)
@@ -2825,11 +2588,7 @@ async def totp_enable(
                 detail="totp setup changed, confirm again",
                 code="version_conflict",
             )
-        # Recovery-code set (2026-09-26 pentest S-3): minted inside the
-        # same fence and transaction as the arm itself, so an enabled
-        # account ALWAYS has exactly one intact set. Any stale rows (a
-        # disable→re-enable cycle already purges, this is belt-and-braces
-        # against operator-restored snapshots) die before the insert.
+        # Replace recovery codes in the transaction that enables the factor.
         backup_codes = [generate_backup_code() for _ in range(BACKUP_CODE_COUNT)]
         await session.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id))
         for code in backup_codes:
@@ -2875,10 +2634,8 @@ async def totp_disable(
     """
     if not user.totp_enabled:
         raise ApiError(status_code=404, detail="totp not enabled", code="not_found")
-    # Epoch BEFORE the proof (2026-09-26 audit follow-up N-2):
-    # _require_verifier's populate_existing re-read refreshes this same ORM
-    # object in place, so capturing afterwards would compare the
-    # post-refresh epoch against itself and fence nothing.
+    # Save the authenticated epoch before the verifier refreshes the same ORM object in
+    # place.
     expected_epoch = user.token_epoch
     await _require_verifier(user, body.verifier, request, session)
     settings = request.app.state.settings
@@ -2888,13 +2645,8 @@ async def totp_disable(
         getattr(settings, "totp_wrap_previous_secret", ""),
     )
     matched = verify_code(secret, code=body.code) if secret is not None else None
-    # 2026-09-28 deep audit: capture the WRAPPED secret the proof ran
-    # against, BEFORE the in-fence populate_existing re-read can refresh
-    # user.totp_secret in place — the guarded UPDATE's WHERE used the
-    # re-bound (post-refresh) attribute, comparing the column to its own
-    # current value: the guard could never fire and a concurrent re-setup
-    # committed between proof and arm armed the NEW secret on a code
-    # verified against the OLD one.
+    # Keep the wrapped secret used for proof. Refreshing the user can replace that
+    # attribute before the conditional update.
     verified_wrapped_secret = user.totp_secret
     replayed = (
         user.totp_last_counter is not None
@@ -2904,8 +2656,6 @@ async def totp_disable(
     if matched is None or replayed:
         raise ApiError(status_code=403, detail="invalid totp code", code="totp_code_invalid")
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
-        # M-B1 (2026-09-26): liveness+epoch on a freshly re-read row inside
-        # the fence before the factor is stripped below.
         fresh = (
             (
                 await session.execute(
@@ -2922,10 +2672,8 @@ async def totp_disable(
         await ensure_session_not_revoked(request, session)
         result = await session.execute(
             update(User)
-            # 2026-09-28 deep audit: only strips the factor the code was
-            # verified against — a concurrent re-setup between proof and
-            # strip survives for its own fresh confirm, instead of being
-            # silently wiped by this request.
+            # Disable only the secret verified by this request. A concurrent setup retains
+            # its new secret.
             .where(
                 User.id == user.id,
                 User.token_epoch == expected_epoch,
@@ -2942,9 +2690,7 @@ async def totp_disable(
         )
         if db_rowcount(result) != 1:
             raise ApiError(status_code=409, detail="factor state changed", code="version_conflict")
-        # The recovery-code set dies with the factor (2026-09-26 pentest
-        # S-3): leaving live single-use codes behind a disabled factor
-        # would make re-enrollment's fresh set ambiguous. Same transaction.
+        # Retire the recovery codes in the transaction that disables their factor.
         await session.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id))
         await append_access_log(
             session,

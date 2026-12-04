@@ -1,34 +1,6 @@
-"""Stateless HMAC-signed session tokens (no server-side session state).
-
-Format:  base64url(payload_json) . base64url(hmac_sha256(secret, body))
-
-2026-09-26 remediation wave — payload now carries three more claims:
-
-  * ``jti`` — 128-bit random id. Single-token logout records it in an
-    in-process revocation store (ttl = the token's own expiry) checked in
-    deps.require_user; the account-wide epoch bump remains the global
-    revocation primitive (credential rotation, deletion). Legacy tokens
-    without a jti are accepted but only ever revocable account-wide —
-    the logout path falls back to the epoch bump for them.
-  * ``purpose`` — "patient" | "therapist", pinned at issue time from the
-    account role. The database role remains the authorization authority
-    (require_regular_user / require_therapist); the claim makes the token
-    type explicit on the wire so future surfaces can branch without a DB
-    round-trip and a mis-issued token is detectable in logs.
-  * ``ksv`` — key-scheme version of the signing secret configuration
-    (1 = legacy/derived MINDPATTERN_TOKEN_SECRET, 2 = explicit
-    MINDPATTERN_AUTH_TOKEN_SECRET). Rotating to a split secret invalidates
-    cleanly EVEN IF an operator sets the same bytes: the version check in
-    deps fails every token minted under the previous scheme.
-
-Constant-time discipline (documented where it lives): the SIGNATURE check
-below is ``hmac.compare_digest`` over the encoded MAC — the one comparison
-an attacker can probe byte-by-byte. The remaining payload fields need no
-constant-time handling: ``uid`` is used as a database key (an index lookup,
-not a string comparison), ``exp``/``ep``/``ksv`` are numeric comparisons
-against server-side values whose guess space is not reduced by timing, and
-``jti`` is a 128-bit random value looked up in a hash map (probe timing
-reveals only membership, which the 401 answer reveals anyway).
+"""Issue and verify signed session claims. Authentication also checks the token ID's
+revocation state, account epoch, role and signing-key version. Legacy bearers without
+a token ID use account-wide revocation on logout.
 """
 
 from __future__ import annotations
@@ -41,18 +13,7 @@ import math
 import secrets
 import time
 
-# Upper bound on a plausible `exp` claim: 3000-01-01T00:00:00Z. JSON ints
-# are arbitrary precision, so without a bound a forged-but-signed exp of
-# 10**400 is "finite" as far as Python is concerned — and `math.isfinite`
-# itself raises OverflowError converting it to float (H-17: that raised a
-# 500 out of a module whose contract is never-500). No legitimate token
-# lives anywhere near 974 years; the hardened-shape tests intentionally
-# use far-future epochs (e.g. 9999999999, year 2286) as VALID values, so
-# this bound is deliberately loose — its job is overflow protection, not
-# TTL policy (issued TTLs are capped at 30 days by config).
-# (Deep audit 2026-09-28: the previous comment claimed this encoded
-# 2263-01-01/237 years — it encodes year 3000. Comment corrected to the
-# code's actual, tested behavior.)
+# Bound the expiration claim before treating it as a usable timestamp.
 MAX_EXP_EPOCH = 32_503_680_000
 
 PURPOSE_PATIENT = "patient"
@@ -168,21 +129,15 @@ def verify_token(token: str, secret: str, now: float | None = None) -> dict:
     # expiry check: ``nan <= now`` is False, so a NaN exp would never expire.
     if isinstance(exp, bool) or not isinstance(exp, (int, float)):
         raise TokenError("malformed payload")
-    # Python ints are arbitrary precision: json.loads happily yields exp =
-    # 10**400, and math.isfinite() converts to float — which OVERFLOWS and
-    # raises (the 2026-09 NaN/Infinity round left exactly this hole open).
-    # An oversized exp is malformed, not an exception to propagate.
+    # Arbitrary-precision JSON integers can overflow when converted to a timestamp.
     try:
         finite = math.isfinite(exp)
     except OverflowError:
         finite = False
     if not finite or exp > MAX_EXP_EPOCH:
         raise TokenError("malformed payload")
-    # jti / purpose / ksv: shape-only here — the revocation-store lookup and
-    # the ksv equality live in deps (they need app state), and an unknown
-    # purpose must fail closed at the same boundary. A missing jti or
-    # purpose is LEGACY (pre-2026-09-26 tokens): accepted for signature
-    # compatibility, handled defensively downstream.
+    # Check claim shapes here. Authentication checks the live signing scheme, account role
+    # and revocation state.
     if "jti" in payload:
         jti = payload["jti"]
         if (

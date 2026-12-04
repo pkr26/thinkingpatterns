@@ -1,20 +1,10 @@
-"""recovery scheme column + recovery_set_at timezone parity (2026-10-01)
+"""Record the recovery verifier scheme and store recovery timestamps as timezone-aware UTC
+values on PostgreSQL. NULL and 1 identify legacy kits. Scheme 2 identifies domain-
+separated verifiers.
 
 Revision ID: a3f7c1d9b5e2
 Revises: c8d5f2b6a4e7
 Create Date: 2026-10-01
-
-Two users-table fixes from the 2026-10-01 deep audit:
-
-* M15 — b7c4e2f9a1d5 created users.recovery_set_at as bare sa.DateTime(),
-  the only users datetime column not created as DateTime(timezone=True)
-  (the model maps it through UTCDateTime -> TIMESTAMPTZ on Postgres). The
-  autogenerate parity gate could not see the drift: on SQLite both render
-  as DATETIME. Postgres-stored values are all utcnow()-derived (UTC), so
-  the ALTER to TIMESTAMPTZ interprets them correctly.
-* C1 — nullable recovery_scheme marks which verifier/seal scheme the kit
-  uses (NULL and 1 = v1 raw-key; 2 = domain-separated verifier, the
-  server never sees key material that can open the sealed data key).
 """
 
 from collections.abc import Sequence

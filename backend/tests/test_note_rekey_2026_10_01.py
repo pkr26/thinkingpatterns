@@ -1,13 +1,4 @@
-"""Therapist note batch rekey (2026-10-01 deep audit C3).
-
-The portal's notes used to seal under the password-derived key, so a
-password change permanently orphaned every note and revision. The v2
-scheme seals under a password-INDEPENDENT identity key; this endpoint
-performs the one-time migration of legacy blobs. Server contract under
-test: verifier gate, per-therapist ownership, same-length swap invariant,
-version fence (a concurrent edit refuses the rekey), no revision creation
-/ version advance / notes-revision bump, and revision-row swapping.
-"""
+"""Test batch rekeying of encrypted therapist notes."""
 
 from __future__ import annotations
 

@@ -1,12 +1,6 @@
 /**
- * Question/pattern feedback queue — ported from mobile's
- * questionFeedback.ts onto the kvstore seam + async WebCrypto. Taps
- * ("this resonated / not me") and pattern mutes are encrypted under the
- * DATA key locally (AAD "feedback-local", bound to the user) and ride the
- * NEXT recompute as one opaque blob (AAD "feedback", bound to the user and
- * the seal DATE — C-5: a blob captured by a hostile server cannot be
- * replayed across recomputes). The shipped shape partitions taps from
- * mutes: {"feedback": [...], "muted": [pids], "unmuted": [pids]}.
+ * Bind each saved feedback record to its account and date so ciphertext cannot be moved between
+ * scopes.
  */
 import { buildAad } from "./crypto/aad";
 import { decrypt, encrypt, fromBase64, toBase64, zeroize, type Bytes } from "./crypto/core";
@@ -34,9 +28,10 @@ function isTap(event: FeedbackEvent): event is FeedbackTap {
   return typeof (event as FeedbackTap).resonated === "boolean";
 }
 
-/** Serializes read-modify-write cycles (audit M-35): two taps landing in
- *  the same frame must not read the same pending list and silently drop
- *  each other. */
+/**
+ * Serializes read-modify-write cycles: two taps landing in the same frame must not read the same
+ * pending list and silently drop each other.
+ */
 let feedbackMutex: Promise<unknown> = Promise.resolve();
 function serialized<T>(userId: string, operation: () => Promise<T>): Promise<T> {
   return withLock(`mindpattern-feedback-${userId}`, () => {
@@ -133,8 +128,8 @@ export async function buildFeedbackBlob(dataKey: Bytes, userId: string, prepared
       }),
     );
     try {
-      // C-5: the AAD carries the seal DATE (UTC); the server accepts today
-      // or yesterday to tolerate clock straddles across UTC midnight.
+      // The AAD carries the seal DATE (UTC); the server accepts today or yesterday to tolerate
+      // clock straddles across UTC midnight.
       const blob = await encrypt(keyCopy, payload, buildAad("feedback", userId, new Date().toISOString().slice(0, 10)));
       prepared?.({ events: pending.map(event => ({ ...event })) });
       return toBase64(blob);

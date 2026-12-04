@@ -63,8 +63,7 @@ def test_backend_decrypts_fixed_nonce_blob():
 
 
 def test_encrypt_nonce_seam_rejects_wrong_size():
-    """2026-09-16: the seam moved OUT of encrypt() into encrypt_with_nonce —
-    production encrypt() has no nonce parameter at all (finding A5)."""
+    """Only the fixture helper accepts a caller-supplied nonce."""
     key = crypto.generate_key()
     with pytest.raises(TypeError):
         crypto.encrypt(key, b"data", None, b"short")  # type: ignore[call-arg]
@@ -87,11 +86,9 @@ def test_entry_content_version_is_bound_to_the_ciphertext():
 
 
 class TestAadEdgeCases:
-    """The 16 edge-case AAD vectors promoted from redteam/a_crypto.py's
-    A6 corpus (2026-09-17): surrogates, DEL/control chars, CJK, RTL,
-    combining marks, empty parts. Pinned byte-for-byte here, in the mobile
-    suite, in the portal suite, and by tools/verify_vectors.mjs — one
-    canonicalization bug on any platform breaks all four."""
+    """Compare associated-data encoding across character sets, combining marks and control
+    characters.
+    """
 
     def _aad_edge_cases(self) -> list[dict]:
         data = json.loads(VECTORS_PATH.read_text())

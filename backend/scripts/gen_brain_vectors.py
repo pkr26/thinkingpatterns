@@ -30,12 +30,7 @@ from app.services import brain, statsig  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "shared" / "brain_vectors.json"
 
-# E-7 (2026-09-26 audit follow-up): this nine-word lexicon walk diverges
-# between naive left-to-right accumulation (what both TS ports do via
-# reduce/loop) and Python 3.12+'s Neumaier-compensated builtin sum() in
-# the final ULP — 0.4499999999999999 vs 0.44999999999999996. The engine
-# now accumulates naively; this row pins the ORDER, so a regression back
-# to sum() fails float equality on BOTH platforms.
+# This sequence distinguishes compensated summation from naive left-to-right addition.
 SENTIMENT_SUM_ORDER_CASE = (
     "smuggled opportunist stammerer wisdom regretfulness respected harmonising fearsome jw"
 )
@@ -68,10 +63,7 @@ TEXT_CASES: list[str] = [
     "because you asked, i will consider it",
     "",
     "🙂",
-    # VS16 parity (independent audit 2026-09-27): bare-base spellings of
-    # every VS16-bearing lexicon key, plus mixed bare/qualified text. The
-    # canonical counter scores both spellings identically; a port that
-    # only counts fully-qualified emoji fails these rows.
+    # Include both bare and variation-selector emoji spellings to check normalization.
     "love this ❤ and this ❤️ the same",
     "☹ all morning but ☀️ by noon",
     "☹️ again ☹ again",
@@ -85,9 +77,7 @@ TEXT_CASES: list[str] = [
     "goodness gracious",
     "GOOD day",
     "i realize now the reason was because i cared",
-    # Spanish (2026-09-19): the merged-lexicon engine must score Spanish
-    # identically on both platforms — negation, "pero" re-weighting,
-    # intensifiers and pure valence all exercised.
+    # Check Spanish negation, contrast and accented tokens on both platforms.
     "hoy me siento muy feliz y tranquilo",
     "me siento triste y cansado con mucha ansiedad",
     "estoy cansado pero feliz",
@@ -95,11 +85,7 @@ TEXT_CASES: list[str] = [
     "nunca estoy tranquilo los domingos",
     "estoy muy muy agradecido por mi familia",
     "que dia tan horrible, todo salio mal",
-    # 2026-09-20 audit H-8/H-18 pins: diacritic folding (the NFC and NFD
-    # spellings of the same word must score IDENTICALLY), iOS U+2019
-    # contraction negation, the ES death-word class, "quiero" no longer
-    # reading positive, and the prototype-chain token "constructor"
-    # scoring exactly 0.0 on-device (null-prototype lookup tables).
+    # Compare composed and decomposed diacritics and the engine's token boundaries.
     "quiero morir",
     "me quiero morir",
     "pienso en el suicidio",
@@ -109,9 +95,7 @@ TEXT_CASES: list[str] = [
     "tengo depresio\u0301n y ansiedad",
     "don\u2019t feel good",
     "constructor constructor constructor",
-    # 2026-09-29 deep-audit pins: negated STRONG negatives are the ABSENCE
-    # of the state (never a damped positive), negator tokens carry no
-    # valence of their own, and "dying" now stems to "die".
+    # Distinguish the absence of a strong negative state from continuing distress.
     "i am not suicidal",
     "not suicidal anymore and feeling okay",
     "i am not depressed",
@@ -140,14 +124,8 @@ STAT_CASES = {
 
 
 def build_update_cases() -> list[dict]:
-    """The three FULL-ENGINE golden cases (Phase 3, 2026-09-21) — the
-    contract the on-device port must satisfy (mobile/src/brain/PORT.md).
-
-    Each case is a deterministic corpus; the expected output serializes
-    the surfaced cards AND the complete new state (patterns sorted by
-    pid, floats rounded to 9 decimals so JSON comparison is exact on both
-    platforms). Importable so the backend parity test can re-run the
-    exact generation path in-process (audit round 2, 2026-09-21, F-1).
+    """Build deterministic corpora with expected surfaced cards and serialized brain state for
+    cross-platform comparison.
     """
     from app.services.patterns import JournalEntry
 
@@ -206,10 +184,7 @@ def build_update_cases() -> list[dict]:
             work_corpus.append(
                 JournalEntry("felt calm and grateful today", t0 + timedelta(weeks=week, days=d))
             )
-    # Spanish twin of the work corpus (70 days / 10 work weekdays): the
-    # ES theme lexicon must drive the same candidate machinery from Spanish
-    # text — this case is the golden pin for the on-device port's Spanish
-    # theme handling (audit Phase 2 workstream 1).
+    # Use Spanish work entries over the same 70-day schedule as the English corpus.
     spanish_corpus = []
     for week in range(10):
         spanish_corpus.append(
@@ -229,20 +204,13 @@ def build_update_cases() -> list[dict]:
 def build_payload() -> dict:
     """The complete brain_vectors.json payload, in-memory."""
     sentiment_vectors = []
-    # Tokenized EXACTLY as the engine does (2026-09-20 audit): the
-    # engine's own fold + WORD_RE, imported — not hand-copied. A hand copy
-    # silently drifts the day one side changes tokenization, and every
-    # vector would then pin the drift instead of catching it.
+    # Use the engine's folding and tokenization rules to generate the reference tokens.
     from app.services.patterns import WORD_RE  # noqa: PLC0415 — engine seam
 
     for text in [*TEXT_CASES, SENTIMENT_SUM_ORDER_CASE]:
         tokens = WORD_RE.findall(brain._fold_sentiment_text(text.lower()))
-        # Independent audit 2026-09-27: the old text.count(key) loop was
-        # dead weight AFTER the engine's VS16 canonicalization (item 10)
-        # — it silently missed every bare base spelling, so no pinned
-        # vector exercised them and a TS port without canonicalization
-        # stayed green. Tokenize through the engine's own canonical
-        # counter; the bare-spelling TEXT_CASES below pin both sides.
+        # Count emoji after canonicalization so a bare and a variation-selector spelling
+        # share a key.
         tokens.extend(brain._emoji_tokens(text))
         pa, na = brain.sentiment_components(tokens)
         sentiment_vectors.append(

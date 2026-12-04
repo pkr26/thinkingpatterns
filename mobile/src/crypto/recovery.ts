@@ -1,26 +1,19 @@
 /**
- * The recovery-key envelope (wave 3, 2026-09-30): the client-side half of
- * the opt-in recovery kit. A random 32-byte RECOVERY KEY (shown to the
- * user once, as base64) seals a copy of the account's data key:
+ * The recovery-key envelope: the client-side half of the opt-in recovery kit. A random 32-byte
+ * RECOVERY KEY (shown to the user once, as base64) seals a copy of the account's data key:
  *
- *   v2 (2026-10-01 audit C1 — all NEW kits):
- *     verifier = HKDF-SHA256(recovery_key, info="mindpattern/recovery-verifier/v2")
- *              — the ONLY value the server ever sees (scrypt-hashed there);
- *                it opens nothing.
- *     seal_kek = HKDF-SHA256(recovery_key, info="mindpattern/recovery-seal/v2")
- *              — never leaves the device.
- *     sealed   = AES-256-GCM(seal_kek, data_key, aad="recovery/<user_id>/data-key")
+ * v2: verifier = HKDF-SHA256(recovery_key, info="mindpattern/recovery-verifier/v2") — the ONLY
+ * value the server ever sees (scrypt-hashed there); it opens nothing. seal_kek =
+ * HKDF-SHA256(recovery_key, info="mindpattern/recovery-seal/v2") — never leaves the device. sealed
+ * = AES-256-GCM(seal_kek, data_key, aad="recovery/<user_id>/data-key")
  *
- *   v1 (legacy kits, kept verifiable until replaced): the RAW recovery key
- *   doubled as both the server verifier and the seal-KEK input under the
- *   single label "mindpattern/recovery/v1" — a server that observed the
- *   transmitted key could open the sealed data key (the 2026-10-01 audit's
- *   zero-knowledge break). unsealDataKeyWithRecoveryScheme still opens v1
- *   blobs so existing kits keep working; replacing a kit always writes v2.
+ * V1 (legacy kits, kept verifiable until replaced): the RAW recovery key doubled as both the server
+ * verifier and the seal-KEK input under the single label "mindpattern/recovery/v1" — a server that
+ * observed the transmitted key could open the sealed data key. unsealDataKeyWithRecoveryScheme
+ * still opens v1 blobs so existing kits keep working; replacing a kit always writes v2.
  *
- * The server stores the sealed copy and the scrypt verifier — it can open
- * neither. Blob layout is the envelope module's standard
- * nonce||ciphertext||tag (60 bytes for a 32-byte key), matching the
+ * The server stores the sealed copy and the scrypt verifier — it can open neither. Blob layout is
+ * the envelope module's standard nonce||ciphertext||tag (60 bytes for a 32-byte key), matching the
  * backend's WRAPPED_DATA_KEY_BYTES contract.
  */
 import { encrypt, decrypt } from "./envelope";

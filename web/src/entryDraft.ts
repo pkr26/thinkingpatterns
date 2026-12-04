@@ -23,15 +23,15 @@ export interface EntryDraft {
 
 const key = (userId: string): string => `mindpattern.draft.active.${userId}`;
 
-/** independent audit 2026-09-27 (P2): a lock-time seal and a save/discard
- *  clear can be in flight for the SAME account at the same instant (the
- *  lock fires mid-save; the save's clear commits once the entry is safe).
- *  With bare kv writes the clear's removeItem could commit BEFORE the
- *  seal's setItem landed — the sealed slot then survived a successful save
- *  and resurrected the entry as a draft. Every slot mutation therefore
- *  runs through ONE per-account chain: a clear queued behind a seal waits
- *  for that seal to land first, so the clear is always the last write and
- *  the slot is genuinely empty when it resolves. */
+/**
+ * A lock-time seal and a save/discard clear can be in flight for the SAME account at the same
+ * instant (the lock fires mid-save; the save's clear commits once the entry is safe). With bare kv
+ * writes the clear's removeItem could commit BEFORE the seal's setItem landed — the sealed slot
+ * then survived a successful save and resurrected the entry as a draft. Every slot mutation
+ * therefore runs through ONE per-account chain: a clear queued behind a seal waits for that seal to
+ * land first, so the clear is always the last write and the slot is genuinely empty when it
+ * resolves.
+ */
 const slotChains = new Map<string, Promise<unknown>>();
 
 function chained<T>(userId: string, operation: () => Promise<T>): Promise<T> {
@@ -118,18 +118,17 @@ export async function loadActiveDraft(dataKey: Bytes, userId: string): Promise<E
   }
 }
 
-/** The draft's custody ended: saved (sent or parked), discarded, or the
- *  account is gone. The clear is COMBINED (audit 2026-09-27): it removes
- *  the stored record AND any seal still in flight — it runs after that
- *  seal's write lands, so a lock racing a save can never leave a sealed
- *  slot behind to resurrect an already-saved entry. */
+/**
+ * The draft's custody ended: saved (sent or parked), discarded, or the account is gone. The clear
+ * is COMBINED: it removes the stored record AND any seal still in flight — it runs after that
+ * seal's write lands, so a lock racing a save can never leave a sealed slot behind to resurrect an
+ * already-saved entry.
+ */
 export async function clearActiveDraft(userId: string,permit?:WritePermit): Promise<void> {
   await chained(userId, () => kv.removeItem(key(userId),permit));
 }
 
-/** Rotation parity with the B-7 rewrap family: re-seal an existing draft
- *  under the incoming key so an in-progress entry survives a password
- *  change. A failure propagates without clearing the recoverable original. */
+/** Re-encrypt the current draft under the incoming data key so it survives rotation. */
 export async function rewrapActiveDraft(oldKey: Bytes, newKey: Bytes, userId: string): Promise<void> {
   const draft = await loadActiveDraft(oldKey, userId);
   if (draft === null) return;

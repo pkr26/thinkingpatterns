@@ -1,27 +1,7 @@
-"""Therapist portal endpoints: registration, pairing codes, patient reads,
-and notes.
-
-Role discipline: every route here requires a therapist token, and no
-therapist token can reach the journal routes (deps.require_regular_user)
-— a clinician account has NO path that writes a patient's entries, by
-construction rather than by UI convention.
-
-Read paths are consent-gated per request: an ACTIVE consent row for
-(therapist, patient) is checked before any insight blob or entry row is
-touched, and revoked/unknown patients answer the same 404. Notes are the
-therapist's own record (they survive a revoke; account deletion on either
-side cascades them away with the row). The measures read additionally
-requires the consent to have been granted under the CURRENT sharing
-disclosure: older grants did not name the full current measure set, so
-they authorize entries/insights/notes but answer 409 disclosure_outdated
-for measures until the patient re-consents under the current v3 copy.
-
-Auditing: grant/revoke (by the patient) and every patient-data read/write
-(by the therapist) append access_log rows. The patient LIST is audited too
-(H-14, 2026-09-20): since the caseload-summary columns landed on the list,
-it moves patient-derived content, so every listed patient gets a
-``list_patients`` row — one per patient whose metadata (and, while the
-grant lives, summary) the therapist received.
+"""Manage therapist registration, pairing, consent-gated patient reads and clinical
+notes. Chart reads require an active patient grant and measure reads also require the
+current disclosure. The therapist owns their encrypted notes. Account deletion on
+either side removes the chart.
 """
 
 from __future__ import annotations
@@ -42,7 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, undefer
 
 from ..cache import check_keyed_limit_without_count, make_rate_limiter, record_keyed_failure
-from ..db import rowcount as db_rowcount
+from ..db import (
+    is_foreign_key_violation as _is_fk_violation,
+    is_unique_violation as _is_unique_violation,
+    rowcount as db_rowcount,
+)
 from ..deps import (
     ApiError,
     ensure_no_rekey,
@@ -138,8 +122,6 @@ router = APIRouter(
     tags=["therapist"],
 )
 
-# VOICE_PLAN (2026-09-29): the audio fetch path logs store failures (row
-# ids only — never entry content).
 import logging  # noqa: E402
 
 logger = logging.getLogger("mindpattern.therapist")
@@ -161,19 +143,8 @@ PAIRING_RETENTION = timedelta(days=1)
 MAX_NOTES_PER_PATIENT = 1_000
 MAX_NOTE_BYTES_PER_PATIENT = 32 * 1024 * 1024
 NOTES_PAGE_SIZE = 100
-# 2026-09-26 audit H-6: the same attacker-controlled-storage reasoning now
-# covers the EDIT HISTORY. Every changing update preserves the superseded
-# blob as an immutable TherapistNoteRevision row (up to MAX_BLOB_64 ≈ 1.07
-# MiB each) that the chart quota never counted and nothing ever pruned —
-# an unbounded byte faucet on the notes table. Two bounds close it:
-#   * a per-NOTE revision cap with oldest-eviction on insert (below), so
-#     one note's history is a bounded ring, and
-#   * the chart quota itself counting revision rows+bytes (see
-#     _assert_note_quota), so history can never crowd past the same
-#     32 MiB / row budget live notes obey.
-# 50 keeps a genuinely useful longitudinal edit trail (the revisions read
-# serves 50 per page) while bounding one note's history far below the
-# chart's byte budget.
+# Count historical revisions toward the chart quota so repeated edits cannot grow storage
+# without bound.
 MAX_NOTE_REVISIONS_PER_NOTE = 50
 # Count pagination alone still permits a page of 100 near-maximum encrypted
 # notes (over 100 MiB of raw ciphertext).  Bound a response independently of
@@ -280,53 +251,17 @@ def _decode_b64(value: str, what: str) -> bytes:
         ) from None
 
 
-def _is_unique_violation(exc: IntegrityError) -> bool:
-    orig = getattr(exc, "orig", None)
-    if orig is None:
-        return False
-    if getattr(orig, "pgcode", None) == "23505" or getattr(orig, "sqlstate", None) == "23505":
-        return True
-    return "unique" in str(orig).lower()
-
-
-def _is_fk_violation(exc: IntegrityError) -> bool:
-    """The write lost a parent row: the patient (or therapist) account was
-    hard-deleted while this request was between its consent read and its
-    commit — account deletion cascades the consent and every chart row, so
-    the insert dies on the foreign key. 23503 foreign_key_violation; the
-    SQLite fallback matches the driver's wording. Distinguished from a
-    duplicate by create_note (2026-09-20 audit fix L-12): a concurrent
-    deletion masquerading as "already exists" would hide the real outcome."""
-    orig = getattr(exc, "orig", None)
-    if orig is None:
-        return False
-    if getattr(orig, "pgcode", None) == "23503" or getattr(orig, "sqlstate", None) == "23503":
-        return True
-    return "foreign key" in str(orig).lower()
-
-
 async def _audit(session: AsyncSession, actor: User, user_id: str, action: str) -> None:
-    """Append one chained access-audit row (2026-09-26 audit item 16).
-
-    Every therapist-side audit insert routes through the shared append
-    helper, which assigns the per-patient chain_seq/prev_hash/entry_hash;
-    the row still commits with (or rolls back with) the caller's
-    transaction exactly as before.
-    """
+    """Append the therapist's action to the patient's chained access log."""
     await append_access_log(
         session, actor_id=actor.id, actor_role=actor.role, user_id=user_id, action=action
     )
 
 
 def _disclosure_outdated_response() -> JSONResponse:
-    """409 envelope for a measures read under a legacy sharing disclosure
-    (H-14, 2026-09-20).
-
-    Returned directly rather than raised: the shared API error envelope
-    carries only detail+code, and the mobile client needs to branch on
-    ``meta.sharing_disclosure_version`` to offer the re-consent flow
-    instead of a dead end — so this one payload embeds the meta block the
-    decision needs. Same shape discipline as the envelope otherwise."""
+    """Return the current disclosure version with a 409 so the client can request
+    renewed consent.
+    """
     return JSONResponse(
         status_code=409,
         content={
@@ -359,13 +294,9 @@ async def register_therapist(
     session: AsyncSession = Depends(get_session),
     x_therapist_enrollment_token: str | None = Header(default=None),
 ):
-    """Therapist account creation. Same key schedule and enumeration
-    posture as patient registration (hash first, per-username failure
-    bucket, 409 only for real conflicts) plus the sharing key material:
-    a P-256 public wrap key (validated: it must actually be a P-256 SPKI
-    key — a grant against a garbage key would be a grant nothing can ever
-    unwrap) and the PRIVATE key as a password-encrypted blob the server
-    stores but cannot open."""
+    """Create a therapist account with its public P-256 sharing key and encrypted
+    private key.
+    """
     settings = request.app.state.settings
     # In non-development deployments, sharing can only be explicitly enabled
     # with a controlled enrollment secret (Settings rejects an enabled
@@ -454,9 +385,6 @@ async def register_therapist(
         response = TokenResponse(
             token=issue_token(
                 user.id,
-                # Purpose-split secret (2026-09-26): bearer signing lives under
-                # MINDPATTERN_AUTH_TOKEN_SECRET (else the legacy token secret),
-                # stamped with its key-scheme version and the token purpose.
                 settings.auth_token_secret,
                 settings.token_ttl_seconds,
                 epoch=user.token_epoch,
@@ -518,21 +446,11 @@ async def rotate_wrap_key(
     session: AsyncSession = Depends(get_session),
     x_account_verifier: str | None = Header(default=None),
 ):
-    """Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit
-    C-2: wrap keys were write-once at registration — a compromised wrap
-    private key was unrecoverable without deleting the account).
-
-    Verifier-gated like every key-material swap: a stolen bearer must not
-    be able to publish its OWN public half and receive every future
-    patient re-wrap. Installed notes custody and its current version are
-    required. Same-public-key private-wrap repair preserves grants and sessions.
-    Password changes use the atomic /therapist/password transaction.
-
-    A different public key replaces the sharing identity and atomically
-    revokes every old active grant and retires existing sessions. Patients must
-    verify and pair with the replacement identity again. Notes custody remains
-    intact. Replacement waits for each active patient's pending corpus rotation
-    to finish so it retains its public-key CAS target.
+    """Replace the therapist's sharing key after password verification and a current
+    notes-custody version check. Repairing the private wrap for the same public key
+    preserves grants and sessions. Replacing the public key revokes active grants and
+    retires sessions. Patients must verify and pair with the new identity. Use the
+    therapist password endpoint for a password change.
     """
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
     if verifier is None:
@@ -541,10 +459,8 @@ async def rotate_wrap_key(
             detail="account verifier required (X-Account-Verifier header)",
             code="validation_error",
         )
-    # M-B1 (2026-09-26): epoch captured at entry; the fence below re-reads
-    # the row and refuses a session retired by a concurrent logout or
-    # credential rotation (the M-2 pattern), and the verifier proof runs
-    # against the freshly re-read row.
+    # Capture the authenticated epoch before the lock wait so a concurrent logout or
+    # rotation is detectable.
     expected_epoch = user.token_epoch
     await _require_verifier(user, verifier, request, session)
     try:
@@ -577,10 +493,7 @@ async def rotate_wrap_key(
         if fresh is None or not fresh.is_active:
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if fresh.token_epoch != expected_epoch:
-            # M-B1 (2026-09-26): a logout/credential rotation committed
-            # while this request queued on the therapist fence — the
-            # bearer+verifier pair predates the epoch bump and must not
-            # publish replacement wrap key material.
+            # Recheck the current account and epoch before committing this change.
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         if fresh.notes_keyring_blob is None:
             raise ApiError(
@@ -706,12 +619,10 @@ async def read_own_access_log(
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None),
 ):
-    """The therapist's own action history (2026-09-21 audit B-4): every
-    portal read and write they performed, newest first — the
-    accountability counterpart of the patient's who-accessed-my-data
-    view. `patient_name` is the acted-on account's display name; None on
-    self-lifecycle rows (wrap_key_rotate). Cursor-paginated like the
-    patient view (X-Next-Cursor while older rows remain)."""
+    """Return this therapist's logged actions, newest first. Each patient action
+    includes the patient's available display name. Follow X-Next-Cursor while older
+    rows remain.
+    """
     from sqlalchemy import or_
 
     query = (
@@ -721,9 +632,8 @@ async def read_own_access_log(
         .order_by(AccessLog.at.desc(), AccessLog.id.desc())
     )
     if cursor:
-        # 2026-09-26 audit item 18: the cursor must be a tz-aware ISO-8601
-        # instant plus a 32-hex row id — naive/date-only forms silently
-        # compared as LOCAL time and shifted the page by the host's offset.
+        # Require a timezone-aware cursor to keep pagination independent of the host
+        # timezone.
         cursor_at, cursor_id = parse_access_log_cursor(cursor)
         query = query.where(
             or_(
@@ -755,16 +665,7 @@ async def read_own_access_log(
     "/account",
     status_code=204,
     dependencies=[
-        # 2026-09-26 audit follow-up (deletion-availability reversal): the
-        # require_sharing_enabled gate added by this audit's LOW batch
-        # item e is REMOVED again — it retired the deliberate 2026-09-21
-        # guarantee ("a feature shutdown must block sharing, never
-        # self-erasure") and made right-to-erasure depend on a feature
-        # flag: an operator disabling sharing stranded therapist erasure
-        # until re-enablement or manual SQL. Deletion is not a sharing
-        # surface — it serves no patient content, is verifier-gated and
-        # epoch-fenced (M-B1), and removes the therapist's own account.
-        # Every other therapist route keeps the gate.
+        # Account deletion remains available when therapist sharing is disabled.
         Depends(
             make_rate_limiter("therapist-account-delete", "auth_rate_limit", "auth_rate_window")
         ),
@@ -784,8 +685,8 @@ async def delete_therapist_account(
             detail="account verifier required (X-Account-Verifier header)",
             code="validation_error",
         )
-    # M-B1 (2026-09-26): epoch captured at entry; enforced inside the
-    # therapist fence below (the M-2 pattern — see rotate_wrap_key).
+    # Capture the authenticated epoch before the lock wait so a concurrent logout or
+    # rotation is detectable.
     expected_epoch = user.token_epoch
     await _require_verifier(user, verifier, request, session)
     # Therapist content reads and grants take this lock first, so a deletion
@@ -794,9 +695,7 @@ async def delete_therapist_account(
         lifecycle_locks.hold(f"llm-lifecycle:{user.id}"),
         sharing_locks.hold(sharing_therapist_lock_key(user.id)),
     ):
-        # M-B1 (2026-09-26): liveness AND epoch on a freshly re-read row
-        # before the destructive commit — a pre-rotation bearer+verifier
-        # pair queued behind the fence must not complete the deletion.
+        # Recheck the current account and epoch before committing this change.
         fresh = (
             (
                 await session.execute(
@@ -810,11 +709,8 @@ async def delete_therapist_account(
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if fresh.token_epoch != expected_epoch:
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
-        # 2026-09-26 audit item 17 (therapist twin of the patient deletion
-        # row): the terminal lifecycle fact is recorded inside the deletion
-        # transaction and survives the cascade (actor_id/user_id are
-        # non-FK by design) — the chain then shows WHY this actor's trail
-        # ends, instead of ending ambiguously.
+        # Record the terminal action in the deletion transaction. Audit identifiers survive
+        # the account cascade.
         await append_access_log(
             session,
             actor_id=user.id,
@@ -883,10 +779,8 @@ async def create_pairing_code(
         row = PairingCode(
             therapist_id=therapist_id,
             recipient_key=recipient_key,
-            # Purpose-split secret (2026-09-26): pairing-code digests key off
-            # MINDPATTERN_PAIRING_SECRET (else the legacy token secret via
-            # the documented identity derivation — existing live code rows
-            # stay redeemable across the upgrade).
+            # The pairing digest derivation keeps outstanding codes redeemable across
+            # secret upgrades.
             code_hash=sharing.pairing_code_digest(code, request.app.state.settings.pairing_secret),
             created_at=now,
             expires_at=now + timedelta(seconds=PAIRING_TTL_SECONDS),
@@ -925,29 +819,10 @@ async def pairing_sas(
     patient_user_id: str = Query(min_length=1, max_length=32),
     x_pairing_code: str | None = Header(default=None),
 ):
-    """The therapist-side half of the out-of-band pairing comparison
-    (2026-09-26 remediation).
-
-    Returns the SAME 6-digit SAS the patient's app displays for this live
-    pairing session: HMAC-SHA256(pairing code, this therapist's wrap-key
-    DER + the patient's account id), first six decimal digits, plus the
-    wrap key's SHA-256 fingerprint. Both humans read the two values to
-    each other (in the room, on the phone) before the patient confirms
-    the grant — a server that substituted its own wrap key cannot make
-    both screens agree.
-
-    Inputs, and why they travel where they do:
-      * ``patient_user_id`` — the query string: it is an opaque random
-        account id (not user-chosen, not enumerable), and the patient
-        reads it from their own screen as part of the comparison ritual.
-      * ``X-Pairing-Code`` — a HEADER, never the URL: the code is a live
-        single-use credential and must not ride request lines that
-        generic proxies/ logs capture (the same transport discipline as
-        the salt lookup's POST-not-GET rule).
-
-    The code must belong to THIS therapist and still be live; anything
-    else is the flat 404 (unknown, expired, consumed, someone else's —
-    indistinguishable, exactly like lookup/grant).
+    """Return the six-digit comparison string and wrap-key fingerprint for a live code
+    belonging to this therapist. Supply the patient account ID in the query and the
+    pairing code in the X-Pairing-Code header. Compare both values with the patient's
+    screen before confirming the grant. Unavailable codes return 404.
     """
     code = sharing.normalize_pairing_code(x_pairing_code if isinstance(x_pairing_code, str) else "")
     if not code:
@@ -1006,13 +881,9 @@ async def _therapist_sharing_guard(session: AsyncSession, therapist: User):
 async def _active_consent(
     session: AsyncSession, therapist: User, user_id: str, *, status_only: bool = False
 ) -> Consent:
-    """The ACTIVE consent for this pair, or a flat 404. Unknown patient,
-    non-patient account, no consent, revoked consent — and, since the
-    2026-09-26 audit item 20, a DEACTIVATED patient account — are
-    indistinguishable on purpose. The User join is required: the consent
-    row itself still says "active" after an account is suspended, and
-    serving that patient's data would bypass the is_active gate every
-    auth-side path already enforces."""
+    """Resolve an active grant for an active patient. Missing, revoked and inaccessible
+    grants receive the same 404.
+    """
     if len(user_id) > 32:
         raise ApiError(status_code=404, detail="patient not found", code="not_found")
     query = (
@@ -1074,16 +945,8 @@ async def list_patients(
         )
         if inactive_relationship is not None:
             raise collection_changed_error("patients", PATIENTS_REVISION_HEADER, revision)
-        # 2026-09-26 audit H-7: the CAP counts ACTIVE consents only — the
-        # therapist-side twin of the patient list's F-9 rule. Consent rows
-        # are never deleted (they carry disclosure history and note
-        # continuity), so counting revoked rows against
-        # MAX_PATIENTS_PER_THERAPIST permanently 413'd the caseload of a
-        # clinician with >100 LIFETIME patients even at a small active
-        # load. The retained HISTORY below is still returned in full;
-        # like the patient side it is bounded by DISTINCT patients via
-        # the unique (patient, therapist) pair, each an account that had
-        # to exist — not manufacturable by grant/revoke churn.
+        # Only active grants count toward the caseload limit. Retain revoked grants for
+        # disclosure history.
         active_count = int(
             (
                 await session.execute(
@@ -1136,13 +999,8 @@ async def list_patients(
         if has_more:
             rows = rows[:limit]
         await session.commit()
-        # FIRST PASS — the revoked history: terminal metadata rows (no key
-        # material, no summary, no phase computation), so no per-patient
-        # fence is needed. 2026-09-26 audit item 19: their audit rows are
-        # committed HERE, immediately after the pass, not left pending for
-        # the trailing commit — an exception anywhere in the (long) active
-        # pass below used to roll every one of them back, silently losing
-        # the only record that the therapist saw this history at all.
+        # Revoked grants expose terminal metadata only. Commit their read receipts before
+        # processing active patients.
         revoked_by_id: dict[str, PatientOut] = {}
         for row in rows:
             consent, patient = row.Consent, row.User
@@ -1179,11 +1037,8 @@ async def list_patients(
                         .where(
                             Consent.therapist_id == user.id,
                             Consent.user_id == patient_id,
-                            # 2026-09-26 audit item 20: a DEACTIVATED
-                            # patient account must not keep serving grant
-                            # material through the list any more than
-                            # through the content reads (_active_consent
-                            # enforces the same join there).
+                            # Deactivated patients must no longer expose grant material
+                            # through the roster.
                             User.is_active.is_(True),
                         )
                         .execution_options(populate_existing=True)
@@ -1197,15 +1052,8 @@ async def list_patients(
                     continue
                 consent, patient = fresh.Consent, fresh.User
                 active = consent.status == "active"
-                # H-16 (2026-09-20): gate the caseload summary on the
-                # patient being CURRENTLY insight-phase, not merely on the
-                # consent status. Every sibling patterns read is phase-gated
-                # ("nothing is revealed before the threshold, including
-                # stored leftovers"); the list used to keep serving the last
-                # insight-phase summary after entry deletions dropped the
-                # account back to baseline — until revoke or a future
-                # insight-phase recompute. Same _entry_dates +
-                # threshold.evaluate live check those reads use.
+                # Omit stored summaries when the patient's current activity falls below the
+                # insight threshold.
                 insight_phase = False
                 if active:
                     dates = await _entry_dates(session, patient_id)
@@ -1215,14 +1063,8 @@ async def list_patients(
                         ).phase
                         is threshold.Phase.INSIGHT
                     )
-                # 2026-09-26 audit M-B2: the summary SERVE now applies the
-                # same disclosure gate as the WRITE side (insights.py) and
-                # the measures read (H-14): a v1-disclosure grant never
-                # named caseload summaries, so a summary that predates the
-                # gate (written while the recompute persisted it for every
-                # active consent) is treated as no-summary rather than
-                # served. Re-consenting under the current disclosure makes
-                # the next recompute write — and this list serve — it.
+                # Require a disclosure that covers summaries even when an older grant has
+                # stored summary material.
                 serve_summary = (
                     active and insight_phase and consent.disclosure == SHARING_DISCLOSURE_VERSION
                 )
@@ -1250,15 +1092,10 @@ async def list_patients(
                     ),
                     summary_eph_pub=consent.summary_eph_pub if serve_summary else None,
                     summary_updated_at=consent.summary_updated_at if serve_summary else None,
-                    # P5 remediation (2026-09-29): the roster's voice-sharing
-                    # indicator — the grant's live value on active consents.
                     share_voice=bool(consent.share_voice) if active else None,
                 )
-                # H-14 (2026-09-20): the list moves patient-derived caseload
-                # summaries, so it is audited like every other patient-data
-                # read — one row per listed patient (the exposure is
-                # per-patient), action ``list_patients``. Committed with the
-                # same per-patient transaction as the row above.
+                # Record one read per patient because each roster row can disclose that
+                # patient's summary.
                 await _audit(session, user, patient_id, "list_patients")
                 await session.commit()
         # The two passes are an implementation detail of the audit-durability
@@ -1353,10 +1190,8 @@ async def read_patient_insights(
             rows = await _entry_dates(session, consent.user_id)
             state = threshold.evaluate(rows, request.app.state.settings.unlock_threshold_days)
             latest = await _latest_insight(session, consent.user_id, "patterns")
-            # Phase-gated like the patient's own GET /insights (2026-09-17
-            # audit): a stored blob from the account's insight phase must not
-            # keep being served if entry deletions dropped it back into
-            # baseline.
+            # Deletions can take a patient below threshold after an insight has been
+            # stored.
             blob = (
                 base64.b64encode(bytes(latest.blob)).decode("ascii")
                 if latest and state.phase is threshold.Phase.INSIGHT
@@ -1368,14 +1203,8 @@ async def read_patient_insights(
                 streak=state.streak,
                 days_remaining=state.days_remaining,
                 blob=blob,
-                # H-16 (2026-09-20): the rollback-replay detection contract
-                # applies on the therapist path too — the response used to
-                # hardcode 0 while the decrypted payload embeds N >= 1. The
-                # state_seq enforcement contract itself: the PATIENT web
-                # app's stateSeqGuard is the shipped client-side check;
-                # the portal's own guard ships in this release's portal
-                # workstream (2026-09-26 — the server has echoed the
-                # marker since H-16; who verifies it is client-side).
+                # Echo the generation embedded in the encrypted payload for client replay
+                # detection.
                 state_seq=latest.state_seq if latest is not None else 0,
             )
             await session.commit()  # the audit row
@@ -1400,25 +1229,11 @@ async def read_patient_measures(
     page_bytes: int | None = Query(default=None, ge=1, le=MEASURE_PAGE_BLOB_BYTES),
     expected_revision: str | None = None,
 ):
-    """The patient's recorded wellbeing measures (MBC, 2026-09-19): opaque
-    blobs under the SAME active-consent rule as entries — the portal
-    decrypts with the per-consent unwrapped data key and interprets;
-    this server never learns a score. Read is audit-logged like every
-    other patient-data access.
-
-    The consent must ALSO have been granted under the CURRENT sharing
-    disclosure — v1 named no measures and v2 did not name the broadened
-    current measure set. Older grants answer 409
-    disclosure_outdated (meta carries the current version) instead of
-    serving data the patient never agreed to share in those terms.
-
-    A-3 (2026-09-21): the entries pagination contract, ported. Byte-bounded
-    pages (``page_bytes`` opt-in with ``X-Next-Offset``; legacy requests
-    over the 2 MiB ciphertext budget get an explicit 413) and the
-    ``X-Measures-Revision`` snapshot marker — a concurrent patient create
-    answers 409 collection_changed instead of letting offset paging on the
-    DESC list duplicate or skip rows. ``id`` breaks
-    (measure_date, received_at) ties for one stable order across pages.
+    """Return encrypted patient measures under an active grant and the current sharing
+    disclosure. Older grants return 409 disclosure_outdated. Use page_bytes and
+    X-Next-Offset to page by ciphertext size. Requests without a byte budget return
+    413 for oversized pages. Pass X-Measures-Revision as expected_revision to detect
+    concurrent changes.
     """
     expected = parse_expected_revision(expected_revision)
     if len(user_id) > 32:
@@ -1482,10 +1297,8 @@ async def read_patient_measures(
                     .scalars()
                     .all()
                 )
-                # Audit durability (M-30 pattern): measure ciphertext is now
-                # in memory, so the audit row added above must survive any
-                # later failure — commit it in its own short transaction
-                # before the consistency checks that can refuse the page.
+                # Commit the read receipt after fetching ciphertext. A consistency check
+                # can still reject the response.
                 await session.commit()
                 rows = verify_fetched_page(
                     selected_ids,
@@ -1508,15 +1321,8 @@ async def read_patient_measures(
                 rows_returned=len(rows),
                 offset=offset,
             )
-            # Audit bookkeeping, corrected 2026-09-21 (audit A-7): the
-            # after-fetch commit above only ran for pages that selected
-            # rows. An EMPTY page skips it entirely, so the audit row —
-            # written unconditionally before the metadata query — is
-            # persisted HERE: empty reads ARE audited, which is the right
-            # posture (the consented scope was exercised even when no
-            # rows matched). Oversized-refused 413 pages raise before any
-            # commit and stay unaudited: no ciphertext was served. This
-            # trailing commit closes the read transaction symmetrically.
+            # Empty reads also produce a receipt. Commit it here if the ciphertext path did
+            # not run.
             await session.commit()
     return out
 
@@ -1613,20 +1419,11 @@ async def read_patient_entries(
                     .scalars()
                     .all()
                 )
-                # Audit durability (2026-09-20 audit fix M-30): journal
-                # ciphertext for this therapist is now in memory, so the
-                # audit row added above must survive ANY later failure. The
-                # consistency checks below deliberately raise 409 AFTER this
-                # fetch — a rolled-back audit row would mean the server
-                # fetched a chart with no surviving access record. Committing
-                # here in its own short transaction (nothing else is pending)
-                # pins the access fact before the checks that can refuse the
-                # page.
+                # Commit the read receipt after fetching ciphertext. A consistency check
+                # can still reject the response.
                 await session.commit()
-                # 2026-09-26 audit item 22: shared page verifier — a second
-                # worker changing the page after its metadata sizing pass is
-                # the canonical 409 collection_changed, never a manufactured
-                # cursor that skips or repeats evidence.
+                # Detect page changes between metadata sizing and fetching before returning
+                # a continuation cursor.
                 rows = verify_fetched_page(
                     selected_ids,
                     rows,
@@ -1659,20 +1456,10 @@ async def read_patient_entries(
                 rows_returned=len(rows),
                 offset=offset,
             )
-            # Audit bookkeeping, corrected 2026-09-21 (audit A-7): the
-            # after-fetch commit above only ran for pages that selected
-            # rows. An EMPTY page skips it entirely, so the audit row —
-            # written unconditionally before the metadata query — is
-            # persisted HERE: empty reads ARE audited, which is the right
-            # posture (the consented scope was exercised even when no
-            # rows matched). Oversized-refused 413 pages raise before any
-            # commit and stay unaudited: no ciphertext was served. This
-            # trailing commit closes the read transaction symmetrically.
+            # Empty reads also produce a receipt. Commit it here if the ciphertext path did
+            # not run.
             await session.commit()
     return result
-
-
-# --- voice recordings (VOICE_PLAN 2026-09-29) -----------------------------------
 
 
 @router.get(
@@ -1713,12 +1500,8 @@ async def read_patient_audio(
     )
 
     settings = request.app.state.settings
-    # M1 remediation (audit 2026-09-29): the dark-launch flag must cover
-    # the THERAPIST fetch path too — a flag-off rollback may not leave a
-    # live route serving previously stored recordings while the patient's
-    # own /audio router is dark. Checked in the BODY (not a decorator
-    # dependency) so the authenticate → role → flag wall order holds: an
-    # anonymous probe still answers the standard 401.
+    # Disabling voice sharing must also prevent retrieval of recordings stored before
+    # shutdown.
     if not bool(getattr(settings, "audio_enabled", False)):
         raise ApiError(status_code=404, detail="not found", code="not_found")
     if len(user_id) > 32:
@@ -1763,9 +1546,7 @@ async def read_patient_audio(
                     code="audio_storage_failed",
                 ) from None
             await _audit(session, user, consent.user_id, "audio_access")
-            # The audit fact must survive any response-construction failure
-            # (the entries route's M-30 discipline): commit the row before
-            # the envelope leaves the fence.
+            # Commit the read receipt before constructing the response.
             await session.commit()
             result = AudioAttachmentOut(
                 id=row.id,
@@ -1836,15 +1617,7 @@ def _revision_blob_length(session: AsyncSession):
 
 
 async def _enforce_note_revision_cap(session: AsyncSession, note_id: str) -> None:
-    """2026-09-26 audit H-6: keep at most MAX_NOTE_REVISIONS_PER_NOTE
-    revisions per note, deleting the OLDEST beyond the cap.
-
-    Runs inside the caller's chart-lock transaction AFTER the new revision
-    row was added (autoflush makes it visible to the keep-set SELECT), so
-    the eviction and the edit that triggered it commit or roll back
-    together. Oldest-first is (created_at, id) ascending — the exact
-    ordering key the revisions read uses, reversed — so eviction is
-    deterministic regardless of insert timing."""
+    """Retain the newest revisions up to the per-note cap inside the edit transaction."""
     keep_ids = (
         select(TherapistNoteRevision.id)
         .where(TherapistNoteRevision.note_id == note_id)
@@ -1868,21 +1641,9 @@ async def _assert_note_quota(
     previous_size: int = 0,
     is_new: bool,
 ) -> None:
-    """Check a per-chart count + ciphertext budget under the chart lock.
-
-    2026-09-26 audit H-6: the budget now counts the note EDIT HISTORY too.
-    Every changing edit used to insert a full TherapistNoteRevision row
-    (blobs up to MAX_BLOB_64 ≈ 1.07 MiB) with zero accounting and no
-    pruning — the chart quota bounded only live notes, so history grew
-    without limit. Revision rows join the row budget and revision bytes
-    join the byte budget.
-
-    2026-09-26 audit follow-up (quota fan-out): both byte totals are SCALAR
-    SUBQUERIES over their own tables. The first cut summed them across the
-    revision outer join, so a note with k revisions contributed its blob
-    length k times — edited charts hit the byte cap at roughly half the
-    intended budget and a note at the revision cap could never be edited
-    again (eviction could not go below the cap; only deletion recovered)."""
+    """Check the chart's note and revision counts and total ciphertext size while
+    holding its lock.
+    """
     chart_note_ids = select(TherapistNote.id).where(
         TherapistNote.therapist_id == therapist_id,
         TherapistNote.user_id == patient_id,
@@ -2024,12 +1785,8 @@ async def list_notes(
         # become a 101st returned row when all blobs happen to fit the byte
         # cap.
         requested_rows = candidate_rows[:limit]
-        # 2026-09-26 audit item 22: the shared byte-page selector. The notes
-        # read joins the entries/measures contract: a legacy (page_bytes-less)
-        # request over the hard budget fails loudly, one oversized FIRST row
-        # is refused (never an empty, apparently complete page), and a later
-        # oversized row simply ends the page — the continuation reaches it
-        # next, where the same first-row rule applies.
+        # Apply the same byte budget and continuation rules as the entry and measure
+        # endpoints.
         page = select_byte_page(
             [(str(note_id), int(size or 0)) for note_id, size in requested_rows],
             more_after_request=len(candidate_rows) > limit,
@@ -2055,11 +1812,8 @@ async def list_notes(
                 .scalars()
                 .all()
             )
-            # Audit durability (2026-09-20 audit fix M-30, same fix as the
-            # entries read): note ciphertext is now in memory, and the
-            # mismatch/size checks below can raise 409 AFTER this point. The
-            # audit row added above must survive those refusals — the server
-            # fetched the chart either way.
+            # Commit the read receipt after fetching ciphertext. A consistency check can
+            # still reject the response.
             await session.commit()
             # Normal writes hold this same chart lock.  A missing/changed row
             # therefore signals a bypassed deployment invariant rather than a
@@ -2089,13 +1843,8 @@ async def list_notes(
             rows_returned=len(rows),
             offset=offset,
         )
-        # Audit bookkeeping, corrected 2026-09-21 (audit A-7): the
-        # after-fetch commit above only ran for pages that fetched note
-        # ciphertext. An EMPTY page skips it entirely, so the audit row —
-        # written unconditionally above — is persisted HERE: empty reads
-        # ARE audited (the consent scope was exercised even when no rows
-        # matched). Refused pages raise before any commit and stay
-        # unaudited. This closes the read transaction symmetrically.
+        # Empty reads also produce a receipt. Commit it here if the ciphertext path did not
+        # run.
         await session.commit()
     return out
 
@@ -2119,10 +1868,8 @@ async def create_note(
 ):
     patient_id = await _note_target(session, user, user_id)
     blob = _decode_note_blob(body.blob)
-    # 2026-09-26 audit (LOW, batch item b): close the read transaction the
-    # pre-lock _note_target opened BEFORE queueing on the chart lock — the
-    # same pooling discipline list_notes/update_note already apply; the row
-    # is re-resolved under the lock below.
+    # Release the database connection before waiting for the chart lock. Resolve the target
+    # again under the lock.
     await session.commit()
     async with _note_chart_guard(session, user, patient_id):
         _assert_custody_write(user, body.custody_version)
@@ -2140,12 +1887,7 @@ async def create_note(
             .first()
         )
         if existing is not None:
-            # Idempotent retry of an offline queue: the SAME ciphertext and
-            # pattern anchor replays as success.
-            # Patient-scoped (2026-09-17 audit): the idempotency key is
-            # (therapist, client_note_id) — reusing an id for a DIFFERENT
-            # patient must not silently rewrite the first patient's note; that
-            # is a client bug and answers a conflict, loudly.
+            # Accept a retry only for the same patient's ciphertext and pattern anchor.
             if existing.user_id != patient_id:
                 raise ApiError(
                     status_code=409,
@@ -2154,14 +1896,7 @@ async def create_note(
                 )
             changed = bytes(existing.blob) != blob or existing.pattern_pid != body.pattern_pid
             if changed:
-                # Independent audit 2026-09-27: a POST carrying DIFFERENT
-                # content under an existing client_note_id used to rewrite
-                # the note in place — last-write-wins, the exact semantics
-                # item 15 closed for PATCH. The create channel is now
-                # consistent with it: same-content retries stay idempotent,
-                # different content is a 409 and the client must PATCH with
-                # base_version, where the loser's edit is preserved as an
-                # immutable revision instead of silently discarded.
+                # Route conflicting content through the version-checked edit endpoint.
                 raise ApiError(
                     status_code=409,
                     detail="a different note with this client_note_id already exists; "
@@ -2207,12 +1942,8 @@ async def create_note(
                     status_code=409, detail="note already exists", code="conflict"
                 ) from exc
             if _is_fk_violation(exc):
-                # L-12 (2026-09-20): the patient account was hard-deleted
-                # between _note_target's consent read and this commit (the
-                # deletion cascades the consent and the whole chart). The
-                # note was NOT created and nothing "already exists" — 404,
-                # the same flat answer an unknown pair gets, never a
-                # masquerading conflict.
+                # A concurrent patient deletion can remove the target chart before commit.
+                # Report the same result as a missing target.
                 raise ApiError(
                     status_code=404, detail="patient not found", code="not_found"
                 ) from exc
@@ -2260,12 +1991,7 @@ async def update_note(
     )
     if row is None:
         raise ApiError(status_code=404, detail="note not found", code="not_found")
-    # 2026-09-26 audit item 15: the version the client based its edit on is
-    # REQUIRED. Absent is a 400 (fail-closed: these are clinical notes, and
-    # a silent last-write-wins would destroy a colleague's edit without a
-    # trace); the mismatch verdict (409) is decided under the chart lock
-    # against the CURRENT row, not the pre-lock snapshot — another device's
-    # edit that committed while this request queued must be caught here.
+    # Require the version the client edited, then compare it under the chart lock.
     if body.base_version is None:
         raise ApiError(
             status_code=400,
@@ -2310,10 +2036,8 @@ async def update_note(
             )
         changed = bytes(row.blob) != blob
         if changed:
-            # P3 (2026-09-21): the edit history — the SUPERSEDED blob is
-            # preserved as an immutable revision before the live row
-            # takes the new text. Same AAD (client_note_id is stable), so
-            # the portal decrypts revisions exactly like live notes.
+            # Preserve the superseded ciphertext under its original client note ID so the
+            # portal can decrypt the revision.
             session.add(
                 TherapistNoteRevision(
                     note_id=row.id,
@@ -2322,16 +2046,10 @@ async def update_note(
                     created_at=utcnow(),
                 )
             )
-            # 2026-09-26 audit H-6: per-note revision cap with OLDEST
-            # eviction, applied before the quota math so the chart budget
-            # sees the post-eviction history (the eviction, the preserved
-            # revision and the edit share this chart-lock transaction —
-            # a refused quota rolls the eviction back with everything
-            # else).
+            # Evict the oldest revisions before checking quota. The eviction and edit roll
+            # back together if the chart is full.
             await _enforce_note_revision_cap(session, row.id)
-        # H-6: the quota check now counts revision rows+bytes; running it
-        # after the (pending, autoflushed) revision insert means the
-        # preserved superseded blob is inside the budget it must fit.
+        # Include the newly preserved revision in the quota calculation.
         await _assert_note_quota(
             session,
             user.id,
@@ -2373,23 +2091,10 @@ async def rekey_notes(
     session: AsyncSession = Depends(get_session),
     x_account_verifier: str | None = Header(default=None),
 ):
-    """Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).
-
-    A one-time migration endpoint for the notes-v2 key scheme: the client
-    re-encrypts each legacy blob (and its revision history) under the new
-    password-independent identity key while BOTH keys are available during
-    a password change, then swaps them here in one verifier-gated batch.
-
-    Semantics (all fail-closed):
-      * verifier-gated (X-Account-Verifier) like every credential move;
-      * every note and revision row must belong to THIS therapist;
-      * ``base_version`` must match the live row (a concurrent edit means
-        the ciphertext is stale — 409, refetch and re-apply; the client
-        rekeys that note on its next password change or save);
-      * a rekey creates no plaintext edit revision, but advances note versions
-        and the collection revision so stale writers and snapshots are fenced;
-      * ciphertext length must match. The server preserves the source bytes
-        because it cannot verify plaintext equivalence.
+    """Replace a therapist's legacy note and revision ciphertext with equally sized
+    ciphertext under the new key. Requires X-Account-Verifier and matching live
+    versions. A conflict returns 409. The transaction preserves source bytes,
+    advances note and collection versions, and creates no edit revision.
     """
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
     if verifier is None:
@@ -2590,25 +2295,11 @@ async def read_note_revisions(
     expected_revision: str | None = None,
     original: bool = False,
 ):
-    """The edit history of one of the therapist's OWN notes (P3,
-    2026-09-21 — clinic readiness). Revisions are the superseded blobs,
-    newest first, under the same note AAD the portal already uses for
-    live notes. Ownership-scoped: another therapist's note id is the
-    flat 404, and the read is audit-logged.
-
-    2026-09-29 pentest BE-1: this read was the ONLY blob read outside the
-    shared byte-page contract (_paging) — it selected full revision blobs
-    with just a row cap, so 50 near-quota revisions materialized ~32 MiB
-    of ciphertext plus ~43 MiB of base64 per request. It now joins the
-    entries/measures/notes contract: metadata-first sizing, the 2 MiB
-    hard page budget (a legacy no-``page_bytes`` request over budget
-    fails loudly with 413; a byte-paginating client gets short pages +
-    X-Next-Offset), and the mid-page drift guard on the blob fetch.
-
-    The therapist lifecycle/notes and patient erasure fences cover the complete
-    read and response construction. X-Notes-Revision and expected_revision use
-    the same global therapist snapshot as live notes, so edits between history pages require
-    a restart instead of silently shifting offsets."""
+    """Return superseded ciphertext for this therapist's note, newest first, using the
+    live note's authenticated data. Use page_bytes and X-Next-Offset for bounded
+    pages. Oversized non-paginated requests return 413. Pass X-Notes-Revision as
+    expected_revision to detect changes between pages. The read is audit-logged.
+    """
     expected = parse_expected_revision(expected_revision)
     patient_id = await session.scalar(
         select(TherapistNote.user_id).where(
@@ -2791,9 +2482,8 @@ async def delete_note(
         await session.delete(row)
         await _audit(session, user, patient_id, "delete_note")
         new_revision = await _increment_notes_revision(session, user)
-        # 2026-09-26 audit item 23: echo the post-delete snapshot marker
-        # exactly as the notes GET collection exposes it, so a paged client
-        # can resume sync from this 204 alone instead of a full re-read.
+        # Return the new collection revision with the deletion so clients can resume paged
+        # sync.
         response.headers[NOTES_REVISION_HEADER] = str(new_revision)
         await session.commit()
 

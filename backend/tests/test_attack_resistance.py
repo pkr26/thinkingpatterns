@@ -1,23 +1,4 @@
-"""Regression pins for the 2026-09-19 second pentest round.
-
-Four verified findings, each pinned here against reintroduction:
-
-1. Quadratic LSH bucket confirmation in phrases.near_duplicate_clusters
-   (pair-once across bands + comparison/proposal budgets).
-2. feedback_blob pre-flight: a tampered or malformed feedback blob must be
-   rejected BEFORE the corpus is decrypted and analyzed, not after two
-   discarded full analysis runs.
-3. File-backed SQLite ran every concurrent transaction over ONE shared
-   StaticPool connection, letting two concurrent pairing-code grants both
-   win the conditional claim UPDATE (single-use defeated). File engines
-   now use per-checkout connections (NullPool), matching production.
-4. trusted_proxy_ips accepted 0.0.0.0/0 silently — every client then
-   shared ONE global rate-limit bucket. /0 is rejected at boot; wide
-   ranges warn; an all-trusted XFF chain logs its silent fallback.
-
-Plus the two informational fixes: /questions/today is phase-gated like
-GET /insights, and InMemoryKeyStore.create() requires an owner.
-"""
+"""Test bounded phrase matching, feedback validation and concurrency in file-backed SQLite."""
 
 from __future__ import annotations
 
@@ -39,11 +20,6 @@ from app.services import brain, phrases
 from tests.helpers import ClientEmulator, TherapistEmulator, daterange
 
 TODAY = date.today()
-
-
-# ---------------------------------------------------------------------------
-# Fix 1: LSH work bounds (phrases.py)
-# ---------------------------------------------------------------------------
 
 
 def _b26(n: int) -> str:
@@ -167,11 +143,6 @@ class TestLshWorkBounds:
         }
 
 
-# ---------------------------------------------------------------------------
-# Fix 2: feedback blob pre-flight (insights.py)
-# ---------------------------------------------------------------------------
-
-
 async def _insight_phase_user(client, settings, name: str) -> ClientEmulator:
     settings.unlock_threshold_days = 1
     emu = ClientEmulator(name, "deep-password")
@@ -196,15 +167,7 @@ class _BrainSpy:
 
 
 class TestFeedbackPreflight:
-    """2026-09-26 audit item 12 evolved these pins: the feedback blob is
-    decrypted EXACTLY ONCE and only inside the SecureProcessingContext (the
-    old flow decrypted it twice outside the enclave — an AAD scan plus a
-    pre-flight parse). The price is honest and small: classifying a bad
-    feedback blob now costs ONE corpus analysis run (the tamper surfaces
-    inside the run, the retry-without-feedback ladder isolates it), where
-    the old pre-flight caught it before any corpus work. The security
-    property — a bad feedback blob can NEVER reach the brain, and the
-    response is the same specific 400 — is unchanged."""
+    """Check that encrypted feedback is opened once inside its processing context."""
 
     async def test_tampered_feedback_rejected_with_one_analysis_run(
         self, client, settings, monkeypatch
@@ -267,11 +230,6 @@ class TestFeedbackPreflight:
         assert response.status_code == 200, response.text
         assert response.json()["phase"] == "insight"
         assert spy.calls == 1
-
-
-# ---------------------------------------------------------------------------
-# Fix 3: file-backed SQLite pooling + pairing single-use (db.py, consents)
-# ---------------------------------------------------------------------------
 
 
 class TestSqlitePooling:
@@ -346,11 +304,6 @@ class TestPairingSingleUseUnderConcurrency:
                     assert late["status"] == 404
 
 
-# ---------------------------------------------------------------------------
-# Fix 4: trusted-proxy CIDR validation (config.py, middleware.py)
-# ---------------------------------------------------------------------------
-
-
 class TestTrustedProxyValidation:
     def test_default_route_cidr_rejected(self):
         for evil in ("0.0.0.0/0", "::/0"):
@@ -419,11 +372,6 @@ class TestTrustedProxyValidation:
         assert observed["forwarded"] == "<absent>"
         fallback_warnings = [r for r in caplog.records if "falls back to the proxy" in r.message]
         assert len(fallback_warnings) == 1
-
-
-# ---------------------------------------------------------------------------
-# Informational fixes
-# ---------------------------------------------------------------------------
 
 
 class TestInformationalFixes:

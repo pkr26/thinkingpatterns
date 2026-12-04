@@ -1,31 +1,7 @@
 #!/bin/sh
-# Backup heartbeat for node_exporter's textfile collector (push-style
-# freshness: the backup service itself exports no metrics by design).
-#
-# Writes mindpattern_backup_last_success_timestamp_seconds with the mtime of
-# the newest encrypted dump into BACKUP_TEXTFILE_DIR/mindpattern_backup.prom.
-# The timestamp is the DUMP's mtime, not "now" — the metric can therefore
-# never claim a backup that the filesystem does not actually hold.
-#
-# Who calls it: the existing compose backup service must not be modified
-# (production contract), so the natural caller is the host cron that runs
-# check-backup-freshness.sh (which invokes this on every passing check when
-# BACKUP_TEXTFILE_DIR is set). A custom backup cron can also call it
-# directly right after a successful dump.
-#
-# Requires node_exporter on the host configured with
-#   --collector.textfile.directory=<BACKUP_TEXTFILE_DIR>
-# and a scrape job for that node_exporter. The matching (comment-guarded)
-# alerts live in alerts.yml, group mindpattern-backup-textfile.
-#
-# Usage: backup-heartbeat.sh [dump-file | backups-dir]
-#   No argument: newest dump in $BACKUP_DIR (same auto-detection rules as
-#   check-backup-freshness.sh).
-#
-# Env:
-#   BACKUP_TEXTFILE_DIR  default /var/lib/node_exporter/textfile_collector
-#
-# Exit codes: 0 written, 1 no complete dump found / mtime unreadable.
+# Write the newest complete dump’s mtime to BACKUP_TEXTFILE_DIR for the node exporter. Using
+# the dump timestamp lets a stalled backup age even while this job keeps running. Pass a dump
+# file or backup directory, or let the script locate the Compose volume.
 set -eu
 
 script_dir=$(cd "$(dirname "$0")" && pwd -P)
@@ -76,7 +52,7 @@ epoch=$(dump_epoch "$dump") || {
 }
 
 mkdir -p "$textfile_dir"
-# Atomic publish: node_exporter never reads a half-written .prom file.
+# Rename the completed metric file atomically so the collector sees a complete sample.
 tmp="$textfile_dir/.mindpattern_backup.prom.$$"
 {
   echo '# HELP mindpattern_backup_last_success_timestamp_seconds Epoch mtime of the newest encrypted MindPattern dump observed on this host (deploy/monitoring/backup-heartbeat.sh).'

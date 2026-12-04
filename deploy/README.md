@@ -147,16 +147,9 @@ missing.
 
 ## Operator tooling (opt-in, outside the release contract)
 
-Two directories add opt-in operator capabilities without weakening the
-digest-pinned contract above — both pin their overlay images to the same
-`repo:tag@sha256:…` form as the release contract (2026-09-22, audit
-G-7/NEW-4; the overlays' former mutable tags — one of which,
-`rclone/rclone:v1.69.1`, did not exist on Docker Hub at all — are now
-pinned), and upgrades are deliberate re-pins (`docker buildx imagetools
-inspect` → replace tag and digest together). CI enforces this:
-`deploy/monitoring/verify.sh --production`, run by the `monitoring-verify`
-job in `.github/workflows/ci.yml`, fails any mutable image reference in
-the production compose or either overlay:
+Both overlays use digest-pinned images. When upgrading, inspect the new tag
+with `docker buildx imagetools inspect` and update the tag and digest together.
+CI checks the production Compose files with `deploy/monitoring/verify.sh --production`.
 
 - `deploy/monitoring/` — Prometheus + optional Grafana/blackbox stack
   (profile-gated compose file of its own), alert rules grounded in the
@@ -301,14 +294,9 @@ compose pull
 compose up -d --wait
 ```
 
-> **Recorded decision required (2026-10-01 audit M19):** the default
-> deployment ships WITHOUT backups and without stale-backup alerting — the
-> `backups` profile and the heartbeat alert group are both opt-in. Before
-> serving real journal traffic, either enable them
-> (`docker compose --profile backups up -d backup`, uncomment the
-> `MindPatternBackupHeartbeat*` alert rules) or write down, here in your
-> deploy notes, that this instance deliberately runs without backups. A
-> silent default is not a decision.
+> Backups and stale-backup alerts are opt-in. Before serving journal traffic,
+> enable the `backups` profile and the `MindPatternBackupHeartbeat*` alert
+> rules, or record the operator's decision to run without backups.
 
 ```bash
 curl --fail --silent --show-error http://127.0.0.1:8000/readyz
@@ -426,88 +414,52 @@ head-branch freshness enforcement — set it to `true` if you want
 "branch is up to date" forced too. Until this is done, anyone with
 push access can bypass every gate this document describes.
 
-## The patient web client (2026-09-25, WEB_PLAN P10)
+## Patient web and clinician portal
 
-The web app ships exactly like the portal: a static bundle extracted onto
-the host, served by the same nginx, each app on its own subdomain with its
-own `/api` proxy (the `app.example.com` server block in
-`nginx/mindpattern.conf.example`). Same-origin proxying means
-`MINDPATTERN_CORS_ORIGINS` stays empty — do not add a web origin to it.
+Use the verified installer's `install-static` step to install both tagged browser
+archives, including `mindpattern-web-<tag>.tar.gz`. Serve each application on
+its own HTTPS hostname with a same-origin `/api/` proxy. This arrangement lets
+`MINDPATTERN_CORS_ORIGINS` stay empty.
 
-- Release artifact: `mindpattern-web-<tag>.tar.gz` (+ `.sha256`) attached
-  to the GitHub release. Verify the digest, then extract `dist/` to
-  `/srv/mindpattern/web/dist` — never build on the prod host.
-- The header set must stay aligned with `web/public/_headers` and the
-  `index.html` meta fallback (pinned by `web/tests/securityConfig.test.ts`).
-- No backend, container, or environment changes: the web client needs
-  nothing beyond the existing API service and this static hosting.
-
-Two operator steps were added with the 2026-09-26 hardening pass:
-
-- **HSTS preload (optional, deliberate):** the patient app's HSTS header
-  now carries `preload`. Submitting the domain at
-  <https://hstspreload.org> is an operator decision — it is effectively
-  irreversible at scale (removal takes months to propagate) and commits
-  every subdomain of the registered domain to HTTPS. The header ships
-  ready; submit only when that commitment is intended.
-- **security.txt contact:** there is no committed public placeholder. A
-  generic `npm run build` omits the file; tagged release builds run
-  `npm run build:release`, which refuses to build unless repository variables
-  `SECURITY_TXT_CONTACT` (`mailto:` or HTTPS), `SECURITY_TXT_CANONICAL`
-  (HTTPS and ending `/.well-known/security.txt`), and
-  `SECURITY_TXT_EXPIRES` (future ISO-8601, no more than 366 days out) are
-  present and non-placeholder. Configure and test the monitored contact before
-  tagging; the generated file is inside the signed web archive.
-- The built shell carries Subresource Integrity hashes on every local
-  subresource (stamped by `web/tools/add-sri.mjs` during
-  `npm run build`). If you serve an `index.html` you did not build from
-  this repo's pipeline, re-stamp or drop the attributes deliberately —
-  a stale hash blocks the bundle.
+- The production build stamps each local script and stylesheet with Subresource
+  Integrity hashes using `tools/add-sri.mjs`. Deploy the HTML and assets from
+  the same signed release.
+- Before tagging, configure the repository variables `SECURITY_TXT_CONTACT`
+  (a monitored `mailto:` or HTTPS address), `SECURITY_TXT_CANONICAL` (an HTTPS
+  URL ending in `/.well-known/security.txt`) and `SECURITY_TXT_EXPIRES` (a
+  future ISO-8601 date within 366 days). The tagged web build validates them
+  and includes the generated contact file in the signed archive.
+- The patient app's HSTS header includes `preload`. Submit the registered
+  domain to <https://hstspreload.org> only when every subdomain can maintain
+  HTTPS. Removing the registration can take months.
 
 ## Production edge configuration
 
-`nginx/mindpattern.conf.example` is the checked-in edge configuration for a
-single HTTPS origin: the static therapist portal and `/api/` are served from
-the same hostname. It enforces a restrictive CSP, disables request-inventory
-access logs, and keeps the API on the host's loopback interface.
+Configure both virtual hosts in [the nginx template](nginx/mindpattern.conf.example).
+Replace `app.example.com` and `portal.example.com` and install a valid certificate
+for each. The template applies CSP and other response headers, suppresses
+request-bearing access and error logs, and proxies API traffic to the host's
+loopback interface. Other static hosts can use `web/public/_headers`. Keep each
+host's policy aligned with the HTML meta fallback.
 
-Before enabling it, replace `portal.example.com`, install a valid TLS
-certificate, provision every file-mounted secret above, and keep
-`MINDPATTERN_TRUST_PROXY_HEADERS=0` unless nginx is the only path to the API.
-If enabling proxy headers, set `MINDPATTERN_TRUSTED_PROXY_IPS` to the nginx
-source address/CIDR as observed **inside the API container**. This is not
-automatically `127.0.0.1` when host nginx enters through a Docker published
-port; it is often a controlled Docker bridge gateway. Verify the direct peer
-in your topology and allowlist only that address/CIDR. The API refuses a
-proxy-header deployment without this allowlist.
+Keep `MINDPATTERN_TRUST_PROXY_HEADERS=0` unless nginx is the only path to the
+API. To enable forwarded headers, allowlist the direct nginx peer's address
+or CIDR in `MINDPATTERN_TRUSTED_PROXY_IPS`. Determine that address from inside
+the API container. A host nginx can appear there as the Docker bridge gateway.
+Leave Uvicorn's `--no-proxy-headers` in place so the application can validate
+the original peer. Keep nginx's 30-second `client_body_timeout` aligned with
+the API's body-receive deadline.
 
-The template cannot provision a DNS record, certificate, clinician identity
-provider, MFA service, mobile signing keys, or app-store accounts. Those are
-release prerequisites owned by the deploying organization, not values that
-can safely be invented in source control.
+## Rollback
 
-The API's Uvicorn entrypoint intentionally uses `--no-proxy-headers`; its
-own middleware must inspect the raw socket peer before it can trust a
-forwarded address. The template also sets a 30-second `client_body_timeout`
-to match the API's complete-body deadline. Keep both controls in place when
-adapting this configuration.
+The Compose migration job upgrades the database before the API starts. The API
+checks the schema revision at boot. A previous release may require a database
+restored to its pre-upgrade revision.
 
-## Rollback (2026-09-21 audit G-3)
+1. **Take and verify a pre-migration backup.** Before deploying any schema
+   changes, use the running backup worker's encryption and authentication
+   pipeline to create an archive.
 
-The entrypoint auto-upgrades on every boot (`alembic upgrade head`), so a
-rollback is NOT "redeploy the old image and boot it": the NEW image has
-already auto-upgraded the schema before any rollback decision is made, and
-an old image — lacking the new migration files — can neither apply nor
-undo them; booting it against the upgraded schema is not a rollback. The
-safe procedure:
-
-1. **Restore the database from a pre-migration dump** (the one thing that
-   actually reverses a migration). Take a manual dump BEFORE any deploy
-   that includes new migrations — the backup image has no one-shot dump
-   script (its dump loop IS the compose entrypoint), so exec the same
-   pipeline the service itself runs, then verify the artifact before you
-   rely on it (final verification 2026-09-22: the previous text named a
-   nonexistent `backup.sh` and pointed at the monitoring `verify.sh`):
    ```bash
    docker compose --profile backups exec backup sh -ceu '
      set -o pipefail
@@ -534,20 +486,5 @@ safe procedure:
    The rollback release must include the signed API, backup and database image
    references and support the restored database schema and PostgreSQL major
    version. The API checks the Alembic schema at startup.
-3. **Never `alembic downgrade`** against live data — the migrations are
-   expand-only where possible, but a downgrade path is NOT tested for
-   data preservation. Database restore is the rollback story.
-
-Long-term policy: prefer expand/contract migrations (add column, dual-
-write, drop later) so a rollback only needs step 2 — tracked as
-follow-up work.
-
-### Which header config actually serves (2026-09-25 audit note)
-
-Under the nginx deployment in this repository, **nginx is the enforcer**:
-its `add_header ... always` lines at server level reach every response.
-`web/public/_headers` ships inside the tarball but nginx never reads it —
-it is the contract for a NON-nginx static host (e.g. a CDN object store)
-and exists so the three configs (nginx, `_headers`, index.html meta
-fallback) are pinned identical by `web/tests/securityConfig.test.ts`.
-Do not "clean up" any one of the three: the test fails if they drift.
+3. Use a quarantined restore when reversing schema changes on a live deployment.
+   Downgrading in place can discard data that an older schema cannot represent.

@@ -1,12 +1,4 @@
-"""Security remediation regression pins.
-
-Every test in this file pins one fixed security finding from the red-team
-and post-red-team remediation waves (2026-09-16 through 2026-09-17). If
-one starts failing, a security fix regressed -- treat it as a release
-blocker. The original per-finding audit reports were removed in the
-production cleanup; the full remediation history is preserved in git
-history (commits 2026-09-16 .. 2026-09-21).
-"""
+"""Test account, processing, sharing and request-validation security contracts."""
 
 from __future__ import annotations
 
@@ -36,20 +28,8 @@ from app.services import brain, crisis, llm, phrases, questions, statsig
 from app.services.patterns import JournalEntry, Pattern
 from tests.helpers import ClientEmulator, daterange, reviewed_provider_terms
 
-# ---------------------------------------------------------------------------
-# Pins from test_audit_fixes.py (renamed in the 2026-09-20 production
-# cleanup; see git history for the original file).
-# ---------------------------------------------------------------------------
-# Anchor for all dates in this module. API-touching tests post entries on
-# T0-relative dates while the server judges them against its real clock
-# (account age, decay), so T0 must track today: a fixed pin rots as the
-# wall clock moves past it (daterange(N, T0) windows drift below the
-# backdated account horizon and the API starts rejecting them). Pure
-# brain-function uses of T0 are date-agnostic.
+# Anchor API entry dates to the current day to satisfy account-age and decay checks.
 T0 = date.today()
-
-
-# --- finding 1: client-controlled inner created_at bricked recomputes -------------------
 
 
 async def test_inner_date_far_from_outer_is_rejected_not_500(client):
@@ -118,9 +98,6 @@ async def test_matching_inner_date_still_analyzes(client):
     assert result["phase"] == "insight"
 
 
-# --- finding: config fail-open outside exact "production" ------------------------------
-
-
 def test_staging_with_empty_secret_refuses_to_boot():
     with pytest.raises(RuntimeError, match="TOKEN_SECRET"):
         Settings(environment="staging", token_secret="", database_url="sqlite+aiosqlite://")
@@ -149,9 +126,6 @@ def test_numeric_env_ranges_abort_startup():
             Settings(environment="development", database_url="sqlite+aiosqlite://", **bad)
     with pytest.raises(RuntimeError, match="must be >= 1024"):
         Settings(environment="development", database_url="sqlite+aiosqlite://", max_body_bytes=10)
-
-
-# --- finding: quota check-then-insert race ---------------------------------------------
 
 
 async def test_concurrent_entry_creates_respect_quota(client, app):
@@ -209,9 +183,6 @@ async def test_replace_delete_race_is_serialized_and_never_500(client):
     assert 500 not in {update.status_code, removal.status_code}
 
 
-# --- finding: per-username login bucket semantics ---------------------------------------
-
-
 async def test_unknown_name_flood_never_consumes_login_buckets(client, app):
     from app.cache import SlidingWindowCounter
 
@@ -241,9 +212,6 @@ async def test_unknown_name_flood_never_consumes_login_buckets(client, app):
     assert r.status_code == 200
 
 
-# --- finding: rate counter eviction churn ----------------------------------------------
-
-
 def test_eviction_prefers_single_hit_garbage_over_multi_hit_victim():
     from app.cache import MAX_TRACKED_KEYS, SlidingWindowCounter
 
@@ -266,9 +234,6 @@ def test_ipv6_addresses_aggregate_to_64():
     assert a == b and a.endswith("/64")
     assert _aggregate_host("203.0.113.9") == "203.0.113.9"
     assert _aggregate_host("not-a-host") == "not-a-host"
-
-
-# --- finding: statistics honesty --------------------------------------------------------
 
 
 def test_welch_two_constant_groups_is_no_evidence():
@@ -363,9 +328,6 @@ def test_phrase_clustering_is_bounded_on_adversarial_buckets():
     assert time.monotonic() - start < 10.0
 
 
-# --- finding: LLM sanitizer --------------------------------------------------------------
-
-
 def test_llm_numeric_details_reject_nonfinite():
     from app.services.llm import sanitize_pattern
 
@@ -406,9 +368,6 @@ def test_llm_bool_occurrences_not_an_int():
     assert kept is not None and kept.occurrences == 0
 
 
-# --- finding: crisis interlock ------------------------------------------------------------
-
-
 def test_crisis_labels_never_generate_reflective_questions():
     crisis = Pattern("rumination", "I want to disappear and not wake up", 7, 0.9, {})
     pool = questions.build_pool([crisis])
@@ -417,9 +376,6 @@ def test_crisis_labels_never_generate_reflective_questions():
     # Non-crisis labels still render their templates.
     ok = Pattern("rumination", "I can't focus on anything", 7, 0.9, {})
     assert any("can't focus" in q for q in questions.build_pool([ok]))
-
-
-# --- finding: SQLite FK enforcement -------------------------------------------------------
 
 
 async def test_sqlite_foreign_keys_are_enforced(app, settings):
@@ -431,9 +387,6 @@ async def test_sqlite_foreign_keys_are_enforced(app, settings):
     async with app.state.engine.begin() as conn:
         status = (await conn.execute(text("PRAGMA foreign_keys"))).scalar()
     assert status == 1
-
-
-# --- finding: analysis caps ----------------------------------------------------------------
 
 
 def test_parse_entries_caps_text_totals():
@@ -467,9 +420,6 @@ def test_parse_entries_rejects_bool_sentiment():
         _parse_entries([bytearray(payload.encode())], [date(2026, 9, 1)])
 
 
-# --- finding: single-use enforcement was a scheduling accident ---------------------------
-
-
 def test_keystore_pop_is_atomic_single_use():
     from app.security.enclave import InMemoryKeyStore, KeyNotFound
 
@@ -484,9 +434,6 @@ def test_keystore_pop_is_atomic_single_use():
     except KeyNotFound:
         raised = True
     assert raised
-
-
-# --- finding: total-corpus budget crashed on the frozen JournalEntry ---------------------
 
 
 def test_parse_entries_total_budget_truncates_oldest():
@@ -541,9 +488,6 @@ async def test_recompute_over_total_corpus_budget_returns_200(client):
         )
     result = await emu.recompute(client)
     assert result["phase"] == "insight"
-
-
-# --- finding: API-layer data key was never zeroized --------------------------------------
 
 
 async def test_recompute_zeroizes_api_layer_data_key_on_success(client, monkeypatch):
@@ -635,9 +579,6 @@ def test_keystore_pop_transfers_owned_bytearray():
     assert bytes(key) == bytes(32)
 
 
-# --- finding: phrase detection dropped the newest entries when capped ---------------------
-
-
 def test_phrase_detection_keeps_recent_entries_when_capped(monkeypatch):
     # With the sentence budget exceeded, the OLDEST sentences are dropped —
     # pre-fix the cap kept the oldest ~window and a phrase that only recurs
@@ -659,9 +600,6 @@ def test_phrase_detection_keeps_recent_entries_when_capped(monkeypatch):
         )
     signals = brain._detect_phrases(brain._phrase_clusters(window))
     assert any("replaying that conversation" in s.label for s in signals)
-
-
-# --- finding: revived archived patterns skipped the confirmation clock --------------------
 
 
 @pytest.mark.parametrize("stale_state", ["fading", "archived"])
@@ -715,9 +653,6 @@ def test_revived_pattern_restarts_confirmation_clock(stale_state):
     assert store["patterns"]["p-revive"].state == "emerging"
 
 
-# --- finding: recomputes for one user were not serialized ---------------------------------
-
-
 async def test_concurrent_recomputes_for_one_user_serialize(client, monkeypatch):
     import threading
 
@@ -761,11 +696,6 @@ async def test_concurrent_recomputes_for_one_user_serialize(client, monkeypatch)
     assert r1.status_code == 200, r1.text
     assert r2.status_code == 200, r2.text
     assert not overlapped
-
-
-# --- finding: UserLocks eviction could orphan a parked waiter -----------------
-# (the registry moved from app.api.entries to app.locks in the 2026-09
-# remediation round so insights.py stops importing a private router name)
 
 
 async def test_user_locks_never_evict_a_lock_with_waiters():
@@ -818,9 +748,6 @@ async def test_user_locks_still_recycle_idle_entries():
     assert set(locks._locks) == {"b", "c"}
 
 
-# --- finding: list_entries pagination had no tiebreaker -----------------------------------
-
-
 async def test_list_entries_pagination_has_stable_total_order(client, app):
     from sqlalchemy import update as sql_update
 
@@ -849,9 +776,6 @@ async def test_list_entries_pagination_has_stable_total_order(client, app):
     paged = await fetch(0, 2) + await fetch(2, 2) + await fetch(4, 2)
     assert len(full) == 5
     assert paged == full  # no duplicates, no reordering across page boundaries
-
-
-# --- finding: insights corpus load had no tiebreaker --------------------------------------
 
 
 async def test_load_rows_has_stable_total_order(client, app):
@@ -903,21 +827,11 @@ async def test_load_rows_sql_bounds_to_the_most_recent_n(client, app):
     assert dates == [day - timedelta(days=o) for o in (4, 3, 2, 1)]  # newest 4, ascending
 
 
-# ---------------------------------------------------------------------------
-# Pins from test_redteam_fixes.py (renamed in the 2026-09-20 production
-# cleanup; see git history for the original file).
-# ---------------------------------------------------------------------------
 TODAY = date.today()
 
 
-# --- H-2/H-1: scrypt cost + off-loop + bounded concurrency ----------------------
-
-
 def test_scrypt_params_meet_hardened_floor():
-    # 2026-09-26 remediation (LOW c): N=2^17 (128 MiB) with the input
-    # already PBKDF2-600k stretched client-side (raised from 2^16; the
-    # config knob MINDPATTERN_SCRYPT_N/Settings.scrypt_n holds the same
-    # default for operators carrying pre-upgrade verifiers).
+    # Check the configured server-side scrypt work factor.
     assert SCRYPT_N == 2**17
 
 
@@ -972,9 +886,6 @@ async def test_llm_consent_scrypt_runs_behind_the_auth_limiter(client, app, monk
     assert app.state.auth_limiter in seen_limiters
 
 
-# --- M-4: whole-request body cap ------------------------------------------------
-
-
 async def test_whole_body_over_cap_is_413_before_parsing(client):
     emu = ClientEmulator("bodycap", "p")
     await emu.register(client)
@@ -1013,9 +924,6 @@ async def test_deeply_nested_json_is_400_not_500(client):
     assert response.status_code in (400, 422)  # never a 500 crash
 
 
-# --- L-2: validation errors must not echo the input ------------------------------
-
-
 async def test_validation_error_does_not_echo_input(client):
     emu = ClientEmulator("echoblob", "p")
     await emu.register(client)
@@ -1041,9 +949,6 @@ async def test_validation_error_does_not_echo_input(client):
     assert body["code"] == "validation_error"
 
 
-# --- INFO: security headers exist even on unhandled 500s -------------------------
-
-
 async def test_security_headers_on_unhandled_500(settings):
     app = create_app(settings)
 
@@ -1062,9 +967,6 @@ async def test_security_headers_on_unhandled_500(settings):
     )
     # No internals leaked to the client.
     assert "boom" not in response.text
-
-
-# --- M-4 backend: per-account storage quota ---------------------------------------
 
 
 async def test_entry_quota_is_enforced(client, settings):
@@ -1086,7 +988,6 @@ async def test_entry_quota_is_enforced(client, settings):
     assert "quota" in fourth.json()["detail"]
 
 
-# --- H-1: per-username register limiter defeats IP rotation -----------------------
 # ...but only ACTUAL conflicts consume it: the probe itself is free.
 
 
@@ -1122,9 +1023,6 @@ async def test_register_name_bucket_survives_ip_rotation(settings):
     # conflicts consume the limit and every later attempt is rejected before
     # it performs the expensive verifier work.
     assert statuses == [201, 409, 409, 409, 429, 429, 429]
-
-
-# --- C-2/H-5: LLM path — consent, threshold, and output sanitization --------------
 
 
 def _settings_with_llm(settings) -> Settings:
@@ -1248,12 +1146,7 @@ async def test_llm_with_consent_runs_and_output_is_sanitized(client, settings, m
 
     await emu.create_entry(client, "a calm walk by the river", TODAY)
     body = await emu.recompute(client)
-    # 2026-09-28 deep audit: with NO narratable finding (this tiny corpus
-    # surfaces nothing of the 4 narratable kinds), the enrichment is
-    # correctly SKIPPED — the consented plaintext never leaves the enclave
-    # for a round-trip that structurally could not produce anything, and
-    # the response must not claim the LLM ran. The sanitizer's hostile-
-    # output coverage (model fiction dropped) lives in test_llm.py's units.
+    # An empty set of narratable findings skips the provider entirely.
     assert body["analyzer"] == "brain"
     assert len(seen_payloads) == 0
 
@@ -1307,9 +1200,6 @@ async def test_llm_consent_requires_verifier(client, settings):
     assert off.status_code == 200 and off.json()["enabled"] is False
 
 
-# --- Keystore internal zeroization (white-box pin) --------------------------------
-
-
 def test_keystore_destroy_zeroizes_internal_bytes():
     store = InMemoryKeyStore()
     key = base64.b64decode("A" * 43 + "=")  # deterministic 32 bytes
@@ -1319,18 +1209,12 @@ def test_keystore_destroy_zeroizes_internal_bytes():
     assert all(b == 0 for b in internal), "destroy must scrub the stored key bytes"
 
 
-# --- Rate-counter memory bound ------------------------------------------------------
-
-
 def test_counter_memory_is_bounded_under_key_rotation():
     counter = SlidingWindowCounter()
     for i in range(MAX_TRACKED_KEYS + 500):
         counter.hit(f"spoofed-ip-{i}", 60)
     # The dict never grows past the cap, even with all-fresh (never-stale) keys.
     assert len(counter._hits) <= MAX_TRACKED_KEYS  # noqa: SLF001
-
-
-# --- Salt exact length + meta endpoint ----------------------------------------------
 
 
 async def test_register_rejects_non_16_byte_salts(client):
@@ -1380,18 +1264,10 @@ def test_decoy_salt_uses_an_hkdf_subkey_not_the_raw_secret():
     assert decoy_salt("ghost", secret) != base64.b64encode(legacy[:16]).decode("ascii")
 
 
-# ---------------------------------------------------------------------------
-# Pins from test_redteam_fixes_2026_09_16.py (renamed in the 2026-09-20 production
-# cleanup; see git history for the original file).
-# ---------------------------------------------------------------------------
 BACKEND_DIR = __file__.rsplit("/tests/", 1)[0] if "/" in __file__ else None
 
 TODAY_FIXED = date(2026, 9, 16)
 
-
-# ---------------------------------------------------------------------------
-# P0-1: crisis normalization — the obfuscation corpus both engines must beat
-# ---------------------------------------------------------------------------
 
 OBVIOUS_CRISIS = [
     # leetspeak
@@ -1473,15 +1349,7 @@ class TestCrisisNormalization:
         assert once == "suicide thoughts"
 
     def test_bypassed_label_is_no_longer_quoted_in_questions(self):
-        # The end-to-end impact chain from the audit: a disguised crisis
-        # phrase recurring in the journal used to ride a pattern label into
-        # the daily question verbatim. With normalization, the pool filter
-        # catches it. L-40 (2026-09-20): this used to read
-        # ``assert not matches_suppress(label) or True`` — vacuous, so it
-        # pinned nothing. The load-bearing fact is the POSITIVE one: the
-        # suppress tier, through normalization, recognizes the disguised
-        # label (it is exactly the "s u i c i d e" gap-joined form pinned
-        # in OBVIOUS_CRISIS above), which is why the pool filter drops it.
+        # Repeated crisis-language entries must not expose a quote in surfaced cards.
         label = "the s u i c i d e thoughts are loud again"
         assert crisis.matches_suppress(label)
         pattern = Pattern(
@@ -1511,11 +1379,6 @@ class TestCrisisNormalization:
         for surfaced in result.surfaced:
             if surfaced.kind in ("recurring_phrase", "rumination"):
                 assert surfaced.detail.get("sensitive") is True, surfaced
-
-
-# ---------------------------------------------------------------------------
-# P0-2: the phi = 1.0 recompute crash
-# ---------------------------------------------------------------------------
 
 
 class TestMoodShiftPhiOne:
@@ -1551,11 +1414,6 @@ class TestMoodShiftPhiOne:
         assert brain._lag1_autocorr(values) is not None
 
 
-# ---------------------------------------------------------------------------
-# P1: the single-process guard
-# ---------------------------------------------------------------------------
-
-
 class TestSingleProcessGuard:
     def test_reentrant_within_one_process(self):
         key = ("rt-secret-2026-09-16", "sqlite+aiosqlite:///reentrance")
@@ -1584,11 +1442,6 @@ class TestSingleProcessGuard:
             )
             assert done.returncode != 0
             assert "another worker/process is already serving" in done.stderr
-
-
-# ---------------------------------------------------------------------------
-# D1: LLM spelled-contact label rejection
-# ---------------------------------------------------------------------------
 
 
 class TestLlmSpelledContact:
@@ -1637,11 +1490,6 @@ class TestLlmSpelledContact:
                 )
                 is None
             )
-
-
-# ---------------------------------------------------------------------------
-# Misc pins that would otherwise only live in the harness
-# ---------------------------------------------------------------------------
 
 
 def test_processing_ttl_ceiling_matches_consent_copy():

@@ -1,23 +1,3 @@
-/**
- * 2026-09-29 independent-audit follow-up pins.
- *
- * The 2026-09-28 portal wave shipped F1–F10 live-verified but left four
- * things unpinned or regressed, found by the independent audit of commit
- * efe1b5f:
- *   - F10's Show/Hide password reveal toggle had ZERO automated coverage
- *     (its handler was the uncovered line in ui.tsx) — pinned here end to
- *     end, including the independent-state contract of two password rows.
- *   - F5's native <details> Disclosure had no structural pin — pinned as
- *     a component and in the login screen.
- *   - F2's highlight normalization missed the engine's ASCII folding
- *     ("café" → "cafe" in labels, accents kept in entries) — pinned with
- *     an accented match AND a non-match.
- *   - F8's kind map skipped the legacy recurring_phrase pid and the three
- *     coupling/sensemaking/diversity kinds — every pid prefix the engine
- *     emits (brain.py) is pinned.
- *   - the test press() helper fired onSubmit for DISABLED submit buttons
- *     (a browser does nothing) — the helper contract is pinned.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/api", async (importOriginal) => {
@@ -137,9 +117,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-// ---------------------------------------------------------------------------
-// F10 pin: the password reveal toggle (uncovered since 2026-09-28)
-// ---------------------------------------------------------------------------
+// The password reveal toggle
 
 describe("2026-09-29 follow-up: password reveal toggle (F10)", () => {
   it("flips the input to text and back, and is never a submit button", async () => {
@@ -197,9 +175,7 @@ describe("2026-09-29 follow-up: password reveal toggle (F10)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// F5 pin: the native <details> Disclosure
-// ---------------------------------------------------------------------------
+// The native <details> Disclosure
 
 describe("2026-09-29 follow-up: Disclosure (F5)", () => {
   it("renders native details/summary semantics with the body as a muted note", async () => {
@@ -227,9 +203,7 @@ describe("2026-09-29 follow-up: Disclosure (F5)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// F2 pin: highlight matching survives the engine's ASCII folding
-// ---------------------------------------------------------------------------
+// Highlight matching survives the engine's ASCII folding
 
 describe("2026-09-29 follow-up: evidence highlighting folds diacritics (F2)", () => {
   const pattern = (label: string): PatternPayload =>
@@ -297,9 +271,7 @@ describe("2026-09-29 follow-up: evidence highlighting folds diacritics (F2)", ()
   });
 });
 
-// ---------------------------------------------------------------------------
-// F8 pin: every pid kind the engine emits maps to human terms
-// ---------------------------------------------------------------------------
+// Every pid kind the engine emits maps to human terms
 
 describe("2026-09-29 follow-up: patternAnchorLabel covers every engine kind (F8)", () => {
   it.each([
@@ -324,9 +296,7 @@ describe("2026-09-29 follow-up: patternAnchorLabel covers every engine kind (F8)
   });
 });
 
-// ---------------------------------------------------------------------------
 // Helper contract: press() honors the disabled state of submit buttons
-// ---------------------------------------------------------------------------
 
 describe("2026-09-29 follow-up: press() never submits through a disabled submit button", () => {
   it("rejects with a clear error instead of firing the form onSubmit", async () => {

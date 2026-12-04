@@ -28,9 +28,11 @@ export function encrypt(key: Buffer, plaintext: Buffer, aad?: Buffer): Buffer {
   return encryptWithFixedNonce(key, plaintext, aad, engine.randomBytes(NONCE_SIZE));
 }
 
-/** Fixed-nonce encryption — TEST/VECTOR GENERATION ONLY (never import from
- *  a screen or store path). shared/vectors.json pins this output; mirrors
- *  the backend's crypto.encrypt_with_nonce seam removal (2026-09-16). */
+/**
+ * Fixed-nonce encryption — TEST/VECTOR GENERATION ONLY (never import from a screen or store path).
+ * shared/vectors.json pins this output; mirrors the backend's crypto.encrypt_with_nonce seam
+ * removal.
+ */
 export function encryptWithFixedNonce(
   key: Buffer,
   plaintext: Buffer,

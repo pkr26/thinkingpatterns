@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Encrypted journaling API and deterministic pattern analysis"
 requires-python = ">=3.12"
 dependencies = [
-    # Keep direct pins aligned with requirements.in; update both together.
+    # Keep direct pins aligned with requirements.in.
     "aiosqlite==0.22.1",
     "alembic==1.19.2",
     "boto3==1.40.11",
@@ -56,7 +56,6 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 check_untyped_defs = true
 strict_equality = true
-# Type checking covers every application module.
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

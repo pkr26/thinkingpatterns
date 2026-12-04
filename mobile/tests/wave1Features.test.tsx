@@ -1,7 +1,3 @@
-/**
- * Wave-1 feature units (2026-09-17): haptics, theme override, native-feature
- * seams, the string catalog, and prompt chips.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 
@@ -148,12 +144,11 @@ describe("prompt chips", () => {
 describe("native-feature seams", () => {
   it("the reminder capability degrades to unavailable without its native module", () => {
     expect(reminderCapability().available).toBe(false);
-    // Audit 2026-09-28 (LOW): the reason is a catalog KEY now — Settings
-    // resolves it through t() so the line localizes (was raw English prose).
+    // The reason is a catalog KEY now — Settings resolves it through t() so the line localizes (was
+    // raw English prose).
     expect(reminderCapability().reason).toBe("settings.reasonNotifModule");
-    // 2026-09-26 audit LOW: biometricCapability() was deleted from the seam
-    // — it probed react-native-biometrics (not a dependency) and had zero
-    // callers; the biometric surface is biometricUnlock.ts over
+    // biometricCapability() was deleted from the seam — it probed react-native-biometrics (not a
+    // dependency) and had zero callers; the biometric surface is biometricUnlock.ts over
     // react-native-keychain.
   });
 });

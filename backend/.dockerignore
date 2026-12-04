@@ -1,8 +1,4 @@
-# Local-only artifacts — the image installs runtime deps from
-# requirements.lock.txt and copies only app/, alembic/, alembic.ini,
-# docker-entrypoint.sh. NOTE: requirements.LOCK.txt is intentionally NOT
-# ignored — both Dockerfile stages COPY it (do not add a requirements.*
-# glob here; enumerate only the files the build never reads).
+# Keep local build artifacts out of the runtime image context.
 __pycache__/
 **/__pycache__/
 *.pyc
@@ -17,8 +13,7 @@ htmlcov/
 *.db
 *.db-wal
 *.db-shm
-# Dev/CI dependency manifests the image never reads (the runtime set is
-# requirements.lock.txt, hash-verified in both stages).
+# Keep requirements.lock.txt in the build context for the wheel builder.
 requirements.in
 requirements.dev.in
 requirements.dev.lock.txt

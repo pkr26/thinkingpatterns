@@ -1,13 +1,4 @@
-"""Key-recovery envelope (wave 3, 2026-09-30).
-
-A forgotten password destroys a zero-knowledge journal by design; the
-opt-in recovery kit is the honest escape hatch. Server contract under
-test: setup (password re-auth, scrypt verifier of the recovery key,
-opaque sealed data-key copy), status (no secrets), disable, recovery
-LOGIN (decoy burn, epoch bump killing all bearers, therapist refusal),
-and the password RESET proven by the recovery key with the same
-possession probe as PUT /account/password.
-"""
+"""Test enrollment, replacement and use of the optional key-recovery envelope."""
 
 from __future__ import annotations
 

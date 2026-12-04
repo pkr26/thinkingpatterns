@@ -1,10 +1,4 @@
-"""H-series: privacy audits against a synthetic operator view.
-
-H1 metadata inference — what the SERVER (and any backup) can learn from
-   plaintext metadata alone, with a concrete inference report.
-H2 export bundle — cleartext fields, enumeration resistance.
-H3 erasure completeness — live DB after account deletion.
-"""
+"""Check what a synthetic operator can observe and what account deletion removes."""
 
 from __future__ import annotations
 
@@ -334,15 +328,7 @@ async def h3_erasure() -> None:
                 .scalars()
                 .all()
             )
-        # Hard attribute access on purpose (2026-09-28 audit): a getattr
-        # default of {} would silently report "0 keys held" forever after a
-        # keystore rename — the crash into an ERROR verdict is the honest
-        # failure mode for a drifted probe.
         keys_held = len(app.state.key_store._keys)
-        # keys_held gates the verdict too (2026-09-19 audit, M-34): a
-        # keystore still holding the deleted user's data key after 204 is
-        # a FINDING even when every DB row is gone — the old gate printed
-        # the count but never let it affect the verdict.
         rows_remain = bool(users or entries or insights)
         verdict(
             "H3.erasure-live-db",

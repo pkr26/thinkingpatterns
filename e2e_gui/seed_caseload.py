@@ -1,24 +1,8 @@
-"""Seed a full live scenario for the portal UI/UX audit (2026-09-28).
+"""Seed a therapist caseload for portal UI checks against a running development API.
 
-Against a RUNNING dev API (real 600k-iteration client crypto end to end):
-
-  * audit-doc (therapist, "Dr. Audit Field") — registered through the
-    therapist API with the portal's exact key schedule, so the REAL portal
-    UI can sign in with the password below.
-  * audit-carol — 70 journal days (Sunday work-deadline anxiety + a
-    recurring "can't sleep, mind won't stop" phrase), insight phase,
-    measures: PHQ-9 14 w/ item9=2 (today), GAD-7 9 (-3d), PHQ-9 5 (-10d).
-    Active consent; 4 therapist notes (one pattern-anchored, one edited
-    so it carries revision history).
-  * audit-dave  — 70 days (short-sleep Mondays, family-visit Saturdays
-    with drained Sundays). Active consent, GAD-7 6.
-  * audit-eve   — 10 days, NO recompute (baseline phase), GAD-7 4.
-  * audit-frank — 70 days with a recurring crisis-adjacent phrase
-    (sensitive card). Consent granted then REVOKED; 2 notes remain.
-
-Everything idempotent-ish: run against a FRESH db file (the script
-refuses patient re-registration with a notice, like seed_patients.py).
-"""
+Use a fresh test database. The fixture includes patients with active and revoked
+sharing, baseline and insight histories, questionnaire responses, and edited and
+pattern-anchored clinician notes."""
 
 from __future__ import annotations
 

@@ -1,32 +1,15 @@
 name: Release
 
-# The delivery pipeline (2026-09-17). CI gates every push; THIS workflow
-# ships: on a v* tag it re-runs every code-controlled release gate, builds
-# the API, backup-worker, and database images, pushes them to GHCR (multi-arch +
-# provenance/SBOM), and opens a GitHub release seeded from the matching
-# CHANGELOG entry.
-#
-# Secrets/permissions: GITHUB_TOKEN only, image pushed to the same
-# repository's registry namespace. Nothing here touches production
-# infrastructure — deployment is the operator's compose/k8s pull, by
-# design (the deployment contract is one host per database; see
-# backend/app/singleprocess.py and the cross-host boot guard).
+# Publish verified image digests and the matching changelog entry for each release tag.
+# Operators deploy the published images.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
 
-# Candidate image upload, isolated signing, and release publication each
-# declare only the credentials required for that job.
 concurrency:
-  # 2026-09-28 audit L-6: the previous group (release-${{ github.ref }})
-  # only ever deduped the SAME ref — two DIFFERENT near-simultaneous tags
-  # (the comment's own scenario) ran fully concurrently, and the
-  # cancel-in-progress could kill a same-tag re-push mid-Release-upload.
-  # A single group WITHOUT cancel serializes every release run instead:
-  # distinct tags queue behind each other (one release pipeline at a
-  # time) and nothing is ever killed mid-publish.
+  # Serialize release publication across tags and let the active run finish.
   group: release
   cancel-in-progress: false
 
@@ -52,22 +35,17 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME:?missing Git ref name}"
-          # Tags are public release identifiers and flow into image tags,
-          # asset names, and the GitHub release.  Accept conventional
-          # vMAJOR.MINOR.PATCH plus an optional prerelease suffix only.
+          # Validate the version before using it in image tags and release asset names.
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
             echo "invalid release tag $tag; expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE" >&2
             exit 1
           fi
           version="${tag#v}"
-          # Literal version comparison; bracketed/bare headings are accepted,
-          # while missing, duplicate and empty sections all fail closed.
+          # Require exactly one nonempty changelog section for the release.
           python3 tools/extract_release_notes.py "$version" CHANGELOG.md > release-notes.md
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          # 2026-09-21 audit G-7: the coverage gate runs on the SAME
-          # interpreter the production image ships (3.14) — it used to
-          # gate on 3.12 while production ran 3.14.
+          # Measure coverage on the Python version shipped in the production image.
           python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements.dev.lock.txt
@@ -86,7 +64,7 @@ jobs:
       - name: Backend tests, static checks, and supply-chain audit
         working-directory: backend
         run: |
-          python -m pytest tests/ --cov=app --cov-report=term --cov-fail-under=95  # 2026-09-30: measured 95.7% after waves 1-4 added ~600 stmts of new surface; the 97 floor is registered for restoration in docs/SECURITY_RESIDUALS.md
+          python -m pytest tests/ --cov=app --cov-report=term --cov-fail-under=95
           ruff check .
           ruff format --check .
           python -m mypy
@@ -146,14 +124,11 @@ jobs:
             mindpattern-web-${{ github.ref_name }}.tar.gz
             release-notes.md
           if-no-files-found: error
-          # The GitHub Release below is the durable delivery artifact. This
-          # workflow artifact only bridges verified build -> release job.
+          # Pass verified assets to the job that publishes the GitHub release.
           retention-days: 1
 
   postgres:
-    # A tag must exercise the real production database dialect, not merely
-    # the in-memory SQLite unit path. This mirrors CI's Postgres contract
-    # and runs on the same Python version used in the production image.
+    # Exercise the production database dialect before publishing a release.
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -166,8 +141,7 @@ jobs:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_DB: mindpattern_test
         ports:
-          # Loopback-only: a bare 5432:5432 would publish the throwaway
-          # database on the runner's public interface too.
+          # Bind the temporary database to runner loopback.
           - "127.0.0.1:5432:5432"
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -195,9 +169,8 @@ jobs:
     uses: ./.github/workflows/backend-native-postgres.yml
 
   production-integration:
-    # Pull and run the exact immutable candidate images built by `image`.
-    # This must happen before human-facing release/latest tags are created:
-    # no later Dockerfile rebuild may substitute a different artifact.
+    # Run integration checks against the exact candidate image digests before publishing the
+    # release.
     needs: [verify, image]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -214,24 +187,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Write a throwaway compose environment and secret files
-        # The production compose is FAIL-CLOSED on compose `secrets:` mounts
-        # (2026-09-26 infra audit): .env alone is not enough — `compose up`
-        # refuses to start until every purpose-specific file under deploy/secrets/
-        # (MINDPATTERN_SECRETS_DIR default, ./deploy/secrets relative to this
-        # checkout) exists. Materialize independent random values; .env carries
-        # only public image references, while every credential remains file-only.
-        # The audit history-ring file is required but intentionally empty on a
-        # first deployment. Re-audit 2026-09-27: the first tagged release
-        # previously died at `compose up` with no secret files on disk at all.
+        # Create the secret files required by the production Compose mounts using disposable
+        # values.
         run: |
           set -euo pipefail
           umask 077
           pg_password=$(openssl rand -hex 16)
           test -n "$pg_password" || { echo "::error::openssl produced an empty secret" >&2; exit 1; }
-          # Pentest 2026-09-29 (MED-1): POSTGRES_PASSWORD lives ONLY in
-          # deploy/secrets/postgres_password — the api never receives it
-          # (docker-entrypoint.sh assembles MINDPATTERN_DB_URL from the
-          # mounted secret), so .env carries no copy to keep in sync.
+          # The API entrypoint reads its database password from the mounted file.
           {
             echo "MINDPATTERN_API_IMAGE=${{ needs.image.outputs.api_image }}"
             echo "MINDPATTERN_BACKUP_IMAGE=${{ needs.image.outputs.backup_image }}"
@@ -241,34 +204,25 @@ jobs:
           for name in token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret; do
             openssl rand -hex 32 > "deploy/secrets/$name"
           done
-          # The historical audit key ring is intentionally empty on a new
-          # deployment but remains a required file-only mount so rotations
-          # never need a credential-bearing environment variable.
+          # Create the empty historical audit key ring that a fresh installation mounts for
+          # later key rotation.
           : > deploy/secrets/audit_mac_previous_secrets
           printf '%s\n' "$pg_password" > deploy/secrets/postgres_password
           for purpose in api migration backup recovery; do
             openssl rand -hex 32 > "deploy/secrets/postgres_${purpose}_password"
           done
           openssl rand -base64 32 > deploy/secrets/backup_key
-          # Independent audit 2026-09-27: metrics token file (api
-          # MINDPATTERN_METRICS_TOKEN_FILE), same no-plaintext-env chain.
           openssl rand -hex 16 > deploy/secrets/metrics_token
           sudo bash deploy/prepare-secret-permissions.sh application deploy/secrets
-          # 2026-09-28 audit L-4: ONE value into BOTH metrics-token sinks
-          # (api secret file + the monitoring stack's bearer_token_file),
-          # asserted equal — same contract ci.yml's docker job enforces.
+          # Write one bearer token to both the API and Prometheus mounts.
           mkdir -p deploy/monitoring
           cp deploy/secrets/metrics_token deploy/monitoring/token
           sudo bash deploy/prepare-secret-permissions.sh prometheus deploy/monitoring/token
           cmp -s deploy/secrets/metrics_token deploy/monitoring/token \
             || { echo '::error::metrics token sinks diverged' >&2; exit 1; }
       - name: Assert secret values never reach a container environment
-        # Pentest 2026-09-29 (MED-1): same negative contract as ci.yml's
-        # docker job — the api used to receive MINDPATTERN_DB_URL with the
-        # password interpolated raw (docker-inspect readable). The rendered
-        # production compose must contain neither the URL nor the password,
-        # and must reference the postgres_password secret the entrypoint
-        # assembles the URL from.
+        # Check the rendered configuration for database credentials exposed through environment
+        # variables.
         run: |
           set -euo pipefail
           secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password postgres_{api,migration,backup,recovery}_password backup_key)
@@ -380,18 +334,11 @@ jobs:
         run: docker compose --profile backups down -v
 
   image:
-    # A private-to-the-workflow candidate tag is pushed once, then this exact
-    # manifest-list digest is pulled by production-integration. This job
-    # attaches NO human-facing release tags (final verification 2026-09-22:
-    # the old comment described tag-push steps that do not exist) — the
-    # deployment contract is digest-only: repo@sha256 references exposed in
-    # the release env asset, consumed verbatim by deploy/README.md.
+    # Pass the immutable candidate digests to integration testing and the release manifest.
     needs: [verify, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      # Exposed separately so the release asset and any future deploy job
-      # can consume the immutable manifest-list digests rather than tags.
       api_digest: ${{ steps.api-image.outputs.digest }}
       backup_digest: ${{ steps.backup-image.outputs.digest }}
       db_digest: ${{ steps.db-image.outputs.digest }}
@@ -471,15 +418,8 @@ jobs:
           provenance: mode=max
           sbom: true
       - name: Build single-arch local copies for pre-push scanning
-        # 2026-09-26 infra audit (latent Trivy failure root-caused): the
-        # multi-platform builds above never load into the local daemon
-        # (load: is single-platform-only), so a by-tag Trivy scan via
-        # docker.sock had NOTHING to scan and fell back to an
-        # unauthenticated registry pull that cannot see the just-pushed
-        # private candidate; on non-tag runs (push=false) there was no
-        # image anywhere at all. These cache-warm single-arch copies give
-        # the scanner real bytes in every mode; tag pushes additionally
-        # scan the pushed immutable digests by registry auth below.
+        # Load single-platform images into the runner’s Docker daemon so Trivy can scan the
+        # local build. Tag builds also scan the published digests.
         id: local-images
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -509,14 +449,9 @@ jobs:
           load: true
           tags: mindpattern-db:release-scan
           cache-from: type=gha
-      - name: Trivy vulnerability scan of the candidate images (audit G-6)
-        # 2026-09-21 audit G-6: OS-package coverage the dependency audits
-        # (pip-audit/npm) cannot see. HIGH/CRITICAL findings with a fix
-        # available fail the release. The scanner itself is digest-pinned
-        # (final verification 2026-09-22), matching the ci.yml docker job.
-        # Scans the locally-loaded single-arch copies (same layer bytes via
-        # build-cache reuse) and, on tag pushes, the PUSHED immutable
-        # digests for both supported architectures via registry auth.
+      - name: Scan candidate images with Trivy
+        # Scan the local candidate images and, on tag builds, the published architectures for
+        # fixable high or critical vulnerabilities.
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}

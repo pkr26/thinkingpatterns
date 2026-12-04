@@ -82,9 +82,8 @@ export function encryptEntry(
    * Known fields always come from the explicit edit arguments above. */
   originalPayload?: EntryPayload,
 ): { blobB64: string } {
-  // Payload v2 (2026-09-17): optional structured channels ride alongside
-  // the text. A caller passing none emits the v1 shape byte-for-byte, so
-  // older servers and exports behave identically.
+  // Payload v2: optional structured channels ride alongside the text. A caller passing none emits
+  // the v1 shape byte-for-byte, so older servers and exports behave identically.
   const base: EntryPayload =
     structured &&
     (structured.energy != null ||
@@ -123,12 +122,11 @@ const plaintext = Buffer.from(JSON.stringify({ ...extras, ...payload }), "utf8")
   } finally { plaintext.fill(0); }
 }
 
-/** The only entry payload schema versions this client understands (v2
- *  added the structured channels; v3 the voice channels, VOICE_PLAN
- *  2026-09-29). Mirrors decryptInsights' loud-fail contract: an unknown
- *  version must throw, never be silently miscast as today's shape — a
- *  future v4 misread is how a schema roll corrupts the journal UI with
- *  wrong-typed fields. */
+/**
+ * The only entry payload schema versions this client understands. Mirrors decryptInsights'
+ * loud-fail contract: an unknown version must throw, never be silently miscast as today's shape — a
+ * future v4 misread is how a schema roll corrupts the journal UI with wrong-typed fields.
+ */
 export const ENTRY_PAYLOAD_VERSIONS: readonly number[] = [1, 2, 3];
 
 export function decryptEntry(
@@ -136,22 +134,22 @@ export function decryptEntry(
   userId: string,
   clientEntryId: string,
   blobB64: string,
-  /** The server-declared content generation of this row. The v2 AAD is
-   *  tried first and the legacy three-part AAD is the fallback for ANY
-   *  version (audit fix 2026-09-28): the server bumps content_version when
-   *  a legacy client edits while entries.py keeps the legacy blob bytes, so
-   *  legally-stored rows can carry version >= 2 with a legacy binding —
-   *  failing those closed made real entries vanish as TamperError. This
-   *  mirrors the server ladder crypto.entry_aad_candidates (v2 then v1 for
-   *  any version); a stale-blob-with-fresh-version-echo replay is still
-   *  caught by the per-id high-water marks in entryVersions.ts, which is
-   *  where the rollback protection actually lives. Omitted version →
-   *  legacy binding only (pre-2026-09-20 servers). */
+  /**
+   * The server-declared content generation of this row. The v2 AAD is tried first and the legacy
+   * three-part AAD is the fallback for ANY version: the server bumps content_version when a legacy
+   * client edits while entries.py keeps the legacy blob bytes, so legally-stored rows can carry
+   * version >= 2 with a legacy binding — failing those closed made real entries vanish as
+   * TamperError. This mirrors the server ladder crypto.entry_aad_candidates (v2 then v1 for any
+   * version); a stale-blob-with-fresh-version-echo replay is still caught by the per-id high-water
+   * marks in entryVersions.ts, which is where the rollback protection actually lives. Omitted
+   * version → legacy binding only.
+   */
   contentVersion?: number,
   opts: {
-    /** 2026-10-01 audit M1: refuse the legacy fallback — the caller has
-     *  POSITIVE knowledge (the v2-bound mark) this id authenticated under
-     *  the v2 binding before; a failing blob is a stale replay. */
+    /**
+     * Refuse the legacy fallback — the caller has POSITIVE knowledge (the v2-bound mark) this id
+     * authenticated under the v2 binding before; a failing blob is a stale replay.
+     */
     forbidLegacyAad?: boolean;
     /** Fired when the v2 binding authenticated (record the mark). */
     onV2Bound?: () => void;
@@ -174,8 +172,8 @@ export function decryptEntry(
     plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
   }
   const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };
-  // L-48: same guard as decryptInsights — the AEAD bound the bytes to this
-  // account/entry, but nothing else vouches for the version field.
+  // Same guard as decryptInsights — the AEAD bound the bytes to this account/entry, but nothing
+  // else vouches for the version field.
   if (!ENTRY_PAYLOAD_VERSIONS.includes(payload.v as number)) {
     throw new Error(`unsupported entry payload version: ${String(payload.v)}`);
   }
@@ -191,11 +189,10 @@ export const INSIGHTS_PAYLOAD_VERSION = 2;
 export interface InsightsPayload {
   v: number;
   stats?: { patterns?: unknown; language?: unknown };
-  /** Analysis generation (2026-09-19): must equal the GET /insights echo
-   *  of the same name and never decrease across sessions — the
-   *  rollback-replay detection contract (see stateSeqGuard.ts). Absent on
-   *  pre-2026-09-19 servers; consumers must treat absence as "nothing to
-   *  verify", never as zero. */
+  /**
+   * Compare this generation with the response metadata and the latest generation observed for the
+   * account. Older payloads can omit it.
+   */
   state_seq?: number;
 }
 
@@ -222,11 +219,11 @@ export function decryptQuestion(keys: Pick<Keys, "dataKey">, userId: string, for
 export { zeroize };
 
 
-// --- voice recordings (VOICE_PLAN 2026-09-29) --------------------------------
+// Voice recordings
 //
-// Same AES-GCM envelope, same data key, AAD context "audio" bound to
-// (userId, clientEntryId, audio version 1) — identical contract to web's
-// crypto/patient.ts and pinned by shared/audio_vectors.json.
+// Same AES-GCM envelope, same data key, AAD context "audio" bound to (userId, clientEntryId, audio
+// version 1) — identical contract to web's crypto/patient.ts and pinned by
+// shared/audio_vectors.json.
 
 export const AUDIO_PAYLOAD_VERSION = 1;
 

@@ -48,8 +48,8 @@ describe("detectCrisisLanguage — true positives", () => {
     "I don't want to be here",
     "i dont want to live",
     "I do not want to exist",
-    // M2 additions: purpose-in-life, be-alive, death-wish gerunds/infinitives,
-    // and the cut-myself self-harm family.
+    // purpose-in-life, be-alive, death-wish gerunds/infinitives, and the cut-myself self-harm
+    // family.
     "there is nothing to live for",
     "i have nothing to live for anymore",
     "I don't want to be alive",
@@ -126,7 +126,6 @@ describe("detectCrisisLanguage — true negatives", () => {
     "Feeling anxious about the move but also excited.",
     "I want to diet again starting Monday.",
     "The exam ends, it all comes down to Friday.",
-    // Near-misses for the M2 additions.
     "I have nothing to lose.",
     "the new hire has nothing to live up to",
     "i do want to be alive",
@@ -194,12 +193,10 @@ describe("dual-variant matching + benign masking (2026-09-17)", () => {
     const [primary, orphan, concat] = matchVariants("k ill myself after that suicide squad movie");
     expect(primary).toBe("k ill myself after that movie");
     expect(orphan).toBe("kill myself after that movie"); // glued AND masked
-    // 2026-09-28: the concat variant is the MARKED ("|"-joined) token run —
-    // the orphan "k"+"ill" glue is NOT applied here (it has its own variant),
-    // and the masked compound is gone from all three.
+    // The concat variant is the MARKED ("|"-joined) token run — the orphan "k"+"ill" glue is NOT
+    // applied here (it has its own variant), and the masked compound is gone from all three.
     expect(concat).toBe("k|ill|myself|after|that|movie");
-    // The mask runs pre-punctuation-fold: a comma between the compound's
-    // words is NOT the compound, so real ideation survives (audit pin).
+    // Mask benign compounds before folding punctuation so separated words remain distinct.
     const [p2] = matchVariants("thinking about suicide, silence and pain");
     expect(p2).toBe("thinking about suicide silence and pain");
   });

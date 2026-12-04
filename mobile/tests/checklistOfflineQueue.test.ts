@@ -1,13 +1,4 @@
-/**
- * External verification checklist 2026-09-23: the offline queue's EXACT
- * byte boundary and the three-entry offline-day journey.
- *
- * The mapped suite crosses the cap in ~200/600 KB jumps; here the scope
- * lands on MAX_QUEUE_BYTES exactly (accepted) and one serialized byte over
- * (rejected), pinning the cap's edge. The journey test then drains a
- * 3-entry offline day in one reconnect, asserting each entry uploads
- * exactly once with its own date.
- */
+/** Exercise the exact byte boundary and a three-entry offline sequence before reconnecting. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 

@@ -1,38 +1,6 @@
-"""Add the access_log forward hash chain (tamper evidence).
-
-2026-09-26 audit item 16: access_log was a plain mutable table — a
-database compromise (or an insider with SQL access) could rewrite or
-delete audit history undetected. Every row now carries:
-
-  * chain_seq: per-patient insertion order (1-based), unique per patient
-    under uq_access_log_user_chain_seq — the writer-side serialization
-    backstop (see app/api/_audit.py);
-  * prev_hash: the previous row of the SAME patient's chain (NULL on the
-    genesis row);
-  * entry_hash: SHA-256 over (prev_hash, actor_id, user_id, action, at)
-    in the canonical JSON encoding of app/api/_audit.py.
-
-GENESIS BACKFILL (deliberate, stated here): pre-existing rows have no
-cryptographic history to anchor on, so this migration deterministically
-orders each patient's existing rows by (at, id), numbers them 1..n, and
-computes the chain forward from a NULL genesis prev_hash. That makes the
-pre-migration history tamper-evident FROM THIS POINT ON; it obviously
-cannot prove anything about the period before the chain existed. All new
-rows are appended exclusively through app/api/_audit.py's append helper,
-which assigns the chain fields at INSERT time.
-
-Indexes: uq_access_log_user_chain_seq is a UNIQUE index on (user_id,
-chain_seq) — the per-patient verification walk's traversal order AND the
-concurrent-seq backstop. It is an index, not a table constraint, because
-the chain lands via ALTER on existing databases and SQLite cannot add
-constraints post-hoc; a unique index enforces identically on both engines.
-ORDERING IS LOAD-BEARING: the index is created AFTER the genesis backfill,
-never before — add_column ships chain_seq with server_default 1, so every
-pre-existing row holds seq 1 until the backfill renumbers it, and a unique
-index built first would abort `alembic upgrade head` on any populated
-database with a UNIQUE constraint failure (the re-audit found exactly
-that). The backfill deterministically assigns 1..n per user before the
-constraint exists, so the index creation always succeeds.
+"""Build a forward hash chain for each patient's access history. Backfill existing rows in
+(at, id) order from a null initial hash. Verification of this history starts with the
+migration.
 
 Revision ID: c6e0b4f8a2d9
 Revises: b5d9a3e7f1c8
@@ -97,13 +65,8 @@ def upgrade() -> None:
     )
     op.add_column("access_log", sa.Column("prev_hash", sa.String(64), nullable=True))
     op.add_column("access_log", sa.Column("entry_hash", sa.String(64), nullable=True))
-    # Deterministic genesis backfill, one patient at a time, in (at, id)
-    # order — the same order the verification walk reads. It MUST run
-    # before uq_access_log_user_chain_seq exists: every pre-existing row
-    # still carries the server_default seq 1, and creating the UNIQUE
-    # index first fails on any populated database (re-audit, 2026-09-27).
-    # The backfill assigns 1..n per user, so by the time the index below
-    # is built the per-user seqs are unique by construction.
+    # Assign sequence numbers in (at, id) order before adding the unique constraint. All
+    # preexisting rows initially share the default sequence.
     conn = op.get_bind()
     user_ids = [row[0] for row in conn.execute(sa.text("SELECT DISTINCT user_id FROM access_log"))]
     for user_id in user_ids:

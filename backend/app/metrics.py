@@ -1,20 +1,5 @@
-"""Privacy-safe operational metrics (2026-09-17).
-
-Production visibility used to be `/healthz` + `/readyz` + container logs —
-deliberate for privacy, but it also meant the failure users would notice
-most (a dead LLM endpoint reported as `analyzer: "llm"`, a recompute CPU
-ceiling nobody can see saturating) was invisible. This module is the
-minimal replacement: aggregate counters ONLY.
-
-What will NEVER appear here, by design: usernames, entry counts per user,
-pattern labels, request paths (they embed user ids), latencies per user,
-anything derived from journal content. Status-code families, recompute
-durations, LLM failure counts, and the keystore length carry operations
-signal with zero user signal.
-
-Single-process assumptions: the registry is process-local (same contract
-as the rate counter and keystore). Locking is a plain threading.Lock —
-recompute observations arrive from worker threads.
+"""Collect aggregate operational metrics without recording journal content or account
+identifiers.
 """
 
 from __future__ import annotations
@@ -108,10 +93,7 @@ class MetricsRegistry:
                 self._llm_successes += 1
 
     def observe_audit_chain(self, failures: int) -> None:
-        """Daily chain-verification outcome (independent audit 2026-09-27).
-
-        Counts FAILED patients, not rows: one tampered trail is one signal
-        however many rows it has. Zero when every verified chain holds."""
+        """Count patients whose audit-chain verification failed during the sweep."""
         with self._lock:
             self._audit_chain_failures += failures
 
@@ -334,25 +316,8 @@ class MetricsRegistry:
 
 
 class MetricsMiddleware:
-    """Pure-ASGI response-status counter (no bodies, no paths, no headers).
-
-    Sits INSIDE HardeningMiddleware, so it observes every response the
-    application SENDS — including handled 500s and the dependency-issued
-    429s (which is the rate-limit signal). Two classes of response never
-    reach it:
-
-    * Responses Hardening synthesizes from exceptions the app RAISED — the
-      last-ditch 500 and the deep-nesting 400 — plus its pre-dispatch 429
-      for over-limit malformed-JSON clients (M-1): the exception or
-      short-circuit blows straight through this layer. Since 2026-09-20
-      (M-26) those are tapped into the SAME registry via
-      HardeningMiddleware's ``status_observer`` (wired in main.py), so a
-      crash loop still shows up in ``status="5xx"``.
-    * Hardening's pre-parse rejections — 413 oversize, 408 body timeout,
-      400 framing/content-length: deliberately NOT observed. Those requests
-      never entered the application; that exclusion is the long-standing
-      documented contract (an edge-proxy counter is the right place for
-      them).
+    """Count HTTP response statuses using ASGI messages. The outer middleware separately
+    reports the responses it generates.
     """
 
     def __init__(self, app, registry: MetricsRegistry) -> None:

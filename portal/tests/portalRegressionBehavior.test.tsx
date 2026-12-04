@@ -183,9 +183,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-// ---------------------------------------------------------------------------
 // api.ts — session, transport, and pagination contracts
-// ---------------------------------------------------------------------------
 
 describe("api session + transport", () => {
   it("rejects an empty or whitespace session token before any request", () => {
@@ -263,10 +261,9 @@ describe("api session + transport", () => {
   });
 
   it("clamps a server detail message to 200 characters", async () => {
-    // FE-1 (pentest 2026-09-29): message() now routes detail through the
-    // sanitizeDetail ported from the web client, so the cap marks the cut
-    // with an ellipsis (200 kept characters + "…") instead of a silent
-    // hard slice — the identical web/mobile truncation contract.
+    // message() now routes detail through the sanitizeDetail ported from the web client, so the cap
+    // marks the cut with an ellipsis (200 kept characters + "…") instead of a silent hard slice —
+    // the identical web/mobile truncation contract.
     realApi.setSession("tok", BASE);
     const long = "x".repeat(250);
     vi.stubGlobal("fetch", vi.fn(async () => ({
@@ -401,9 +398,8 @@ describe("api pagination contracts", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
       call += 1;
       urls.push(String(url));
-      // The third call is the insights summary, whose body must carry the
-      // validated state_seq sentinel (2026-09-26 audit L); every other
-      // endpoint here answers an empty JSON object.
+      // The third call is the insights summary, whose body must carry the validated state_seq
+      // sentinel; every other endpoint here answers an empty JSON object.
       return {
         ok: true, status: 200,
         json: async () => (call === 3 ? { phase: "insight", state_seq: 1 } : {}),
@@ -413,7 +409,7 @@ describe("api pagination contracts", () => {
     await realApi.api.me();
     await realApi.api.accessLog();
     await realApi.api.patientInsights("u");
-    // 2026-09-26 audit M-P1: logout joins the documented surface.
+    // Logout joins the documented surface.
     await realApi.api.logout();
     expect(urls).toEqual([
       `${BASE}/api/v1/therapist/me`,
@@ -425,9 +421,7 @@ describe("api pagination contracts", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // crypto.ts — sanitization windows and key hygiene (real WebCrypto)
-// ---------------------------------------------------------------------------
 
 describe("crypto sanitization", () => {
   const { toBase64 } = realCrypto;
@@ -537,9 +531,7 @@ describe("crypto sanitization", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // platform.ts + ui.tsx — seam and kit contracts
-// ---------------------------------------------------------------------------
 
 describe("platform seam", () => {
   it("printPage goes through window.print", () => {
@@ -621,9 +613,7 @@ describe("ui kit contracts", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // LoginView — policy boundaries, TOTP gating, failure-path hygiene
-// ---------------------------------------------------------------------------
 
 describe("LoginView", () => {
   it("password policy boundaries: 11 fails, 12-with-3-classes passes, 15-with-2 fails, 16 passes alone", () => {
@@ -687,8 +677,8 @@ describe("LoginView", () => {
     await typeInto(root, "Authenticator code", "123456");
     await press(root, "Verify code");
     await flush();
-    // 2026-09-28 audit F6: the invalid_credentials code maps to friendly
-    // copy even mid-TOTP-stage (the password itself was rejected).
+    // The invalid_credentials code maps to friendly copy even mid-TOTP-stage (the password itself
+    // was rejected).
     expect(textOf(root)).toContain("Sign-in failed — check your username and password.");
     const passwordField = root.root.findAllByType("input").find((n) => n.props.type === "password")!;
     expect(passwordField.props.value).toBe("");
@@ -728,9 +718,7 @@ describe("LoginView", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PatientView — ordering, pagination guards, hygiene, note machinery
-// ---------------------------------------------------------------------------
 
 describe("PatientView", () => {
   const pattern = (over: Partial<PatternPayload["detail"]> & { kind?: string; label?: string; occurrences?: number }): PatternPayload =>
@@ -841,11 +829,9 @@ describe("PatientView", () => {
   });
 
   it("measure traversal stops at its page cap against an always-full server", async () => {
-    // 2026-09-26 audit L: the traversal retains MAX_MEASURE_PAGES pages plus
-    // ONE bounded terminal probe. An always-full server answers the probe
-    // with rows, so the portal refuses the twenty-first page honestly —
-    // the same fence entries and notes run — instead of accumulating an
-    // unbounded chart.
+    // The traversal retains MAX_MEASURE_PAGES pages plus ONE bounded terminal probe. An always-full
+    // server answers the probe with rows, so the portal refuses the twenty-first page honestly —
+    // the same fence entries and notes run — instead of accumulating an unbounded chart.
     let page = 0;
     mockedApi.patientMeasures.mockImplementation(async () => {
       page += 1;
@@ -864,11 +850,10 @@ describe("PatientView", () => {
   });
 
   it("a pre-paging backend (same rows every request) cannot loop the traversal", async () => {
-    // 2026-09-26 audit L: the silent id-dedupe heuristic is GONE. A server
-    // that answers every request with the same full page keeps the
-    // compatibility continuation alive to the same bounded probe as above,
-    // then fails with the honest page-limit error — bounded, never looping,
-    // and never silently rendering a de-duplicated maybe-stale subset.
+    // The silent id-dedupe heuristic is GONE. A server that answers every request with the same
+    // full page keeps the compatibility continuation alive to the same bounded probe as above, then
+    // fails with the honest page-limit error — bounded, never looping, and never silently rendering
+    // a de-duplicated maybe-stale subset.
     const sameRows = Array.from({ length: 100 }, (_, i) => ({
       id: `m-${i}`, client_measure_id: `c-${i}`, blob: "b", measure_date: "2026-09-01", received_at: "x",
     }));
@@ -1116,9 +1101,7 @@ describe("PatientView", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PatientsView — rotation hygiene, retry policy, TOTP panel discipline
-// ---------------------------------------------------------------------------
 
 describe("PatientsView account security", () => {
   it("the final credential PUT retries exactly up to four attempts on persistent 5xx", async () => {
@@ -1207,8 +1190,8 @@ describe("PatientsView account security", () => {
     await flush(4);
     await typeInto(root, "Current password (to authorize setup)", "current-password-1");
     await press(root, "Set up authenticator");
-    // 2026-09-27 masking: the secret renders masked by default; the reveal
-    // toggle puts the plaintext up while the code is typed in.
+    // The secret renders masked by default; the reveal toggle puts the plaintext up while the code
+    // is typed in.
     await vi.waitFor(() => expect(buttonByLabel(root, "Show secret")).toBe(true), { timeout: 4000 });
     await press(root, "Show secret");
     await vi.waitFor(() => expect(textOf(root)).toContain("SECRET"), { timeout: 4000 });
@@ -1230,9 +1213,8 @@ describe("PatientsView account security", () => {
     await flush(4);
     await typeInto(root, "Current password (to authorize setup)", "current-password-1");
     await press(root, "Set up authenticator");
-    // 2026-09-27 masking: the pending secret exists behind the reveal
-    // toggle — confirm it arrived, then hide the panel and prove the
-    // material (masked or not) is discarded.
+    // The pending secret exists behind the reveal toggle — confirm it arrived, then hide the panel
+    // and prove the material (masked or not) is discarded.
     await vi.waitFor(() => expect(buttonByLabel(root, "Show secret")).toBe(true), { timeout: 4000 });
     expect(textOf(root)).toContain("•".repeat("ONE-TIME-SECRET".length));
     expect(textOf(root)).not.toContain("ONE-TIME-SECRET");
@@ -1298,8 +1280,7 @@ describe("PatientsView caseload", () => {
     const root = await render(<PatientsView displayName="Dr." session={session} onOpen={vi.fn()} onSignOut={vi.fn()} />);
     await flush(4);
     await press(root, "Scan caseload for triage");
-    // 2026-09-26 audit round (M, UX copy): the scan asks once per session
-    // before fetching — confirm it to start the actual run.
+    // The scan asks once per session before fetching — confirm it to start the actual run.
     await press(root, "Start the triage scan");
     await vi.waitFor(() => expect(textOf(root)).toContain("(scanned just now)"), { timeout: 4000 });
     const select = root.root.findAllByType("select")[0]!;

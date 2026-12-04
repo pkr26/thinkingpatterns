@@ -1,9 +1,8 @@
 /**
- * L-3 (2026-09-26 audit) parity pins: the on-device engine's
- * language-gated scoring mirrors brain.py's SENTIMENT_LEXICON_ES /
- * _negators_for / detection heuristic. The DEFAULT (no language) stays
- * byte-identical to the pre-change walk — that is separately pinned by
- * the shared brain vectors; these pins cover the new surface.
+ * The on-device engine's language-gated scoring mirrors brain.py's SENTIMENT_LEXICON_ES /
+ * _negators_for / detection heuristic. The DEFAULT (no language) stays byte-identical to the
+ * pre-change walk — that is separately pinned by the shared brain vectors; these pins cover the new
+ * surface.
  */
 import { describe, expect, it } from "vitest";
 
@@ -34,12 +33,9 @@ describe("language detection (brain heuristic port)", () => {
     expect(detectLanguage(ENGLISH_PARAGRAPH)).toBe("en");
   });
 
-  // 2026-09-28 audit (HIGH, brain parity): the historical min-token floor
-  // default was removed — the server (brain.py, 2026-09-26 statistical
-  // review item 9) applies the SAME share rule to short windows instead
-  // of defaulting to English. The old pin ("me siento fatal hoy" → "en")
-  // flipped: its ES share clears the floor and beats English, so it is
-  // honestly "es" now.
+  // The historical min-token floor default was removed — the server applies the SAME share rule to
+  // short windows instead of defaulting to English. The old pin ("me siento fatal hoy" → "en")
+  // flipped: its ES share clears the floor and beats English, so it is honestly "es" now.
   it("short windows apply the share rule — a short Spanish text is es, a short English one is en", () => {
     expect(detectLanguage("me siento fatal hoy")).toBe("es");
     expect(detectLanguage("feeling great today")).toBe("en");
@@ -53,8 +49,7 @@ describe("language detection (brain heuristic port)", () => {
 
 describe("language-gated sentiment scoring (L-3)", () => {
   it("scores Spanish text with the ES-winning merge (perfecto unmuted)", () => {
-    // "perfecto" carries 2.8 in the ES merge vs 1.3 in the EN-winning
-    // default — the shared word the audit found muted for ES writers.
+    // The shared word has different weights in the English and Spanish lexicons.
     const es = sentimentScore("el día fue perfecto", "es");
     const def = sentimentScore("el día fue perfecto");
     expect(es).toBeGreaterThan(def);

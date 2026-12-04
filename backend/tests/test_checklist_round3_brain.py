@@ -1,22 +1,4 @@
-"""External verification checklist 2026-09-23, round 3: brain engine.
-
-Closes the mapped gaps:
-
-* cross-PROCESS determinism — update() digests must match between two
-  fresh interpreter processes and an in-process run (a hidden clock, RNG
-  seed, or dict-ordering leak would diverge them);
-* the JUST-above-threshold corpus — the mapped suite had comfortably-clear
-  positives and a far-below negative; here the corpus sits 0.002 above the
-  residual mood-delta floor (0.2020 vs MOOD_MIN_DELTA=0.2) and its twin
-  0.003 below (0.1970), pinning the gate at its exact edge;
-* exact N−1 vs N minimum-sample boundaries for the kinds whose floors are
-  engine constants (temporal 8 theme-days, mood_correlation 8 per side,
-  recurring phrase 3 occurrences);
-* adversarial inputs the engine had never been fed directly: a ~1 MB
-  single entry, zero-width characters, Zalgo, null bytes, all-emoji text,
-  and an interleaved bilingual corpus — no crash, finite output, bounded
-  runtime.
-"""
+"""Test cross-process determinism, evidence thresholds and limits on insight generation."""
 
 from __future__ import annotations
 
@@ -72,9 +54,6 @@ def rich_corpus() -> list[JournalEntry]:
         else:
             entries.append(JournalEntry(CALM, d, sentiment=0.3, tod="afternoon"))
     return entries
-
-
-# --- 5a: cross-process determinism ------------------------------------------------
 
 
 class TestCrossProcessDeterminism:
@@ -153,13 +132,8 @@ print(hashlib.sha256(json.dumps([p.to_dict() for p in first.surfaced], sort_keys
         assert brain.dump_state(again.new_state) == brain.dump_state(first.new_state)
 
 
-# --- 5e: the just-above-threshold corpus --------------------------------------------
-
-
 class TestJustAboveThresholdCorpus:
-    """Recalibrated 2026-09-26 (items 1+5): the work days spread across
-    every weekday (a one-weekday pattern is a weekly cycle the engine now
-    absorbs), and replication gets >= 2 fresh work days."""
+    """Spread work entries across weekdays and supply fresh evidence on independent days."""
 
     def _corpus(self, work_sentiment: float) -> list[JournalEntry]:
         days = consecutive(T0 - timedelta(days=69), 70)
@@ -217,9 +191,6 @@ class TestJustAboveThresholdCorpus:
 
 def corpus_work(corpus: list[JournalEntry]) -> float:
     return next(e.sentiment for e in corpus if e.text == WORK_TEXT and e.sentiment)
-
-
-# --- 5g: exact N−1 vs N minimum-sample boundaries ------------------------------------
 
 
 class TestMinimumNBoundaries:
@@ -297,9 +268,6 @@ class TestMinimumNBoundaries:
         assert records, "3 occurrences on 3 distinct days spanning 18 days must register"
         assert records[0].occurrences == 3
         assert records[0].detail["distinct_days"] == 3
-
-
-# --- 5k: adversarial inputs ------------------------------------------------------------
 
 
 class TestAdversarialInputs:

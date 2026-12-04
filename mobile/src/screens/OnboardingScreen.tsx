@@ -1,15 +1,6 @@
 /**
- * First-run onboarding — three short, calm panels shown ONCE after a
- * registration (state in src/onboarding.ts): what Fathom is, how the
- * encryption protects the journal (with the one honest exception), and the
- * no-recovery warning with the 18+ line (2026-09-27: the age floor moved
- * from 13+ to 18+ with the registration age gate — audit 2026-09-28 fixed
- * this stale comment). No verification theater: the acknowledgment is a
- * single button.
- *
- * The privacy policy is one tap from the encryption panel; crisis help is
- * one tap from every panel — a brand-new account is not a reason to be
- * further from support.
+ * Show the onboarding panels after registration. The onboarding state tracks completion and the
+ * panel to resume.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
@@ -30,9 +21,8 @@ interface Panel {
   body: string;
 }
 
-// Per render (2026-09-29 deep audit, P2): the in-app language override
-// changes currentLocale at runtime; a module-load table froze the
-// import-time locale (the 2026-09-26 i18n guard's warning, now resolved).
+// Per render: the in-app language override changes currentLocale at runtime; a module-load table
+// froze the import-time locale.
 function panels(): readonly Panel[] {
   return [
     {
@@ -56,8 +46,8 @@ export function OnboardingScreen({ navigation }: { navigation: any }): React.JSX
   const beginReminderIntent = useReminderPreferenceIntent();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
-  // The reminder opt-in (2026-09-19): off by default, one tap to say yes,
-  // changeable later in Settings. Calm copy — an invitation, never a debt.
+  // The reminder opt-in: off by default, one tap to say yes, changeable later in Settings. Calm
+  // copy — an invitation, never a debt.
   const [remind, setRemind] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
   // Double-tap guard: two presses inside one frame both pass a state-only
@@ -83,9 +73,7 @@ export function OnboardingScreen({ navigation }: { navigation: any }): React.JSX
         if (!cancelled && restored > 0) setIndex(restored);
       })
       .catch(() => {});
-    // E-10 (2026-09-21): M-18's re-entry restored the screen but not the
-    // dismissed-panel position — resume where the user left off instead
-    // of restarting at panel 1.
+    // Resume at the last saved panel after the app returns to onboarding.
     return () => {
       cancelled = true;
       if (finishLifetime.current === view) finishLifetime.current = null;
@@ -178,8 +166,8 @@ export function OnboardingScreen({ navigation }: { navigation: any }): React.JSX
             ? () => void finish()
             : () => {
                 touchActivity();
-                // E-10 (2026-09-21): persist the position so a backgrounded
-                // onboarding resumes here (see loadOnboardingPanel above).
+                // Persist the position so a backgrounded onboarding resumes here (see
+                // loadOnboardingPanel above).
                 if (owner) void saveOnboardingPanel(index + 1, owner);
                 setIndex(index + 1);
               }

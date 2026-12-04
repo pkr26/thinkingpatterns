@@ -29,8 +29,6 @@ vi.mock("../src/offlineQueue", () => ({
 
 vi.mock("../src/unlockProof", () => ({ clearUnlockProof: vi.fn(async () => {}) }));
 vi.mock("../src/brainSync", () => ({ clearRecomputeStamp: vi.fn(async () => {}) }));
-// Re-audit 2026-09-27 (L): signOut also wipes the measure-cadence stamp and
-// the measure reminder prefs — spied so the hygiene contract is pinned.
 vi.mock("../src/measureReminders", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/measureReminders")>();
   return {
@@ -247,8 +245,6 @@ describe("store pins: signOut account hygiene", () => {
     });
     expect(clearRecomputeStamp).toHaveBeenCalledWith("u-9");
     expect(clearUnlockProof).toHaveBeenCalledWith("u-9");
-    // Re-audit 2026-09-27 (L): per-account measure traces die with the
-    // session, alongside the crisis-dialog stamp.
     expect(clearLastMeasureDate).toHaveBeenCalledWith("u-9");
     expect(clearMeasureReminderPrefs).toHaveBeenCalledWith("u-9");
     // The v2 offline-unlock envelope is account material like the salt.

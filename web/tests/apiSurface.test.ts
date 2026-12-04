@@ -115,7 +115,7 @@ describe("endpoint surface", () => {
       new_verifier: "new",
       wrapped_data_key: "wrap",
     });
-    // The possession probe rides the PUT (M-1, 2026-09-28 audit).
+    // The possession probe rides the PUT.
     expect((init.headers as Record<string, string>)["X-Processing-Token"]).toBe("probe-token");
     // new_kdf_params is optional and omitted entirely when absent.
     expect(JSON.parse(String(init.body)).new_kdf_params).toBeUndefined();

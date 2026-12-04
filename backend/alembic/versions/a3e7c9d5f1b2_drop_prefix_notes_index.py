@@ -1,11 +1,5 @@
-"""Drop ix_notes_therapist_patient: strict prefix of the covering index.
-
-2026-09-21 audit B-6: ix_notes_therapist_patient (therapist_id, user_id)
-is a strict prefix of ix_notes_therapist_patient_created (therapist_id,
-user_id, created_at, id). Every notes query filters on the pair AND
-orders by created_at, so only the covering index ever served a plan; the
-shorter one added pure write amplification on every note insert and
-update. Dropped in both the model and the database.
+"""Drop the redundant therapist/patient note index. The remaining covering index has the
+same leading columns.
 
 Revision ID: a3e7c9d5f1b2
 Revises: c8d2f6b1a9e4

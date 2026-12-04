@@ -81,10 +81,10 @@ function seedFromDate(date: string): number {
   return date.split("").reduce((hash, character) => ((hash * 33) ^ character.charCodeAt(0)) >>> 0, 5381);
 }
 
-/** The day's question for the given LOCAL calendar date (YYYY-MM-DD);
- *  defaults to today. E-3 (2026-09-21 audit): the pre-threshold baseline
- *  loop is localized — the Spanish pool (below) is position-parity with
- *  the English one, so the same rotation picks the equivalent question. */
+/**
+ * Select the localized prompt by device-local calendar date. The localized question pools share the
+ * same indices.
+ */
 export function genericQuestionForDate(
   date: string = localDateISO(),
   locale: Locale = "en",
@@ -93,14 +93,13 @@ export function genericQuestionForDate(
   return pool[seedFromDate(date) % pool.length]!;
 }
 
-/** GENERIC_QUESTIONS_ES — embedded copy of shared/generic_questions_es.json
- *  (E-3, 2026-09-21 audit: the entire 30-day baseline question loop used
- *  to be English-only). Position-parity with the English pool: index i in
- *  each pool is the same question. Invariants (pinned by test, including
- *  the shared-file sync and the parity itself): every entry ends with "?",
- *  and "debería" (advice language) never appears — the Spanish mirror of
- *  the English "should" rule. Usted register, matching the app's Spanish
- *  catalog. */
+/**
+ * GENERIC_QUESTIONS_ES — embedded copy of shared/generic_questions_es.json. Position-parity with
+ * the English pool: index i in each pool is the same question. Invariants (pinned by test,
+ * including the shared-file sync and the parity itself): every entry ends with "?", and "debería"
+ * (advice language) never appears — the Spanish mirror of the English "should" rule. Usted
+ * register, matching the app's Spanish catalog.
+ */
 export const GENERIC_QUESTIONS_ES: readonly string[] = [
   "¿Qué ocupó la mayor parte de su mente hoy?",
   "¿Qué se sintió diferente hoy en comparación con ayer?",

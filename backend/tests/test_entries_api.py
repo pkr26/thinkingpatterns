@@ -130,8 +130,7 @@ async def test_since_filter_and_ordering(client):
 
 
 async def test_until_bounds_a_window_exclusively(client):
-    """2026-09-30 wave 1: `until` pairs with `since` so a client can fetch
-    one month of a multi-year journal without walking every newer page."""
+    """Use an exclusive upper date bound to retrieve one month at a time."""
     emu = ClientEmulator("windower", "pass-77")
     await emu.register(client)
     await emu.backdate_account(client, days=10)

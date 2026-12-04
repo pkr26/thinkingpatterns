@@ -1,11 +1,4 @@
-"""Focused regression coverage for API race and byte-paging fail-closed paths.
-
-These tests deliberately exercise paths that a normal single-process request
-rarely reaches: a worker changing a row between metadata and blob reads, a
-deleted account winning a lifecycle race, and explicit response-size limits.
-They use small fakes only where reproducing a second process would otherwise
-make the test nondeterministic.
-"""
+"""Test concurrent changes and byte-bounded API pagination."""
 
 from __future__ import annotations
 
@@ -110,9 +103,7 @@ class _PageFactory:
 
 
 class _FreshExportSession:
-    """Head-transaction double: serves the fresh-user row first, then the
-    insight snapshot ids (L-8, 2026-09-20 — the export head now captures the
-    frozen insight id list alongside the cutoff), then nothing further."""
+    """Return the fresh user and the insight IDs frozen at the start of the export."""
 
     def __init__(self, fresh, snapshot_ids=()):
         self._fresh = fresh
@@ -189,10 +180,7 @@ async def test_entry_paging_retries_when_metadata_row_disappears():
 
     user = _race_user("paging-disappeared")
     session = _EntryPagingRaceSession(user, fetched_rows=[], metadata_size=32, actual_size=0)
-    # 2026-09-26 audit item 22: the shared page verifier answers mid-page
-    # drift with the CANONICAL 409 collection_changed (entries' old
-    # ``conflict`` code for the same condition is deliberately retired) —
-    # one error code for every paginated collection.
+    # Detect a changed revision in the middle of a page sequence.
     with pytest.raises(ApiError, match="entries changed while paging") as raised:
         await entries_api.list_entries(
             Response(), user=user, session=session, since=None, offset=0, limit=1, page_bytes=64
@@ -453,7 +441,7 @@ async def test_export_repages_entries_when_blob_grew_after_metadata(monkeypatch)
         pages=[
             _PageSession([_Result(rows=[])]),  # active shares
             _PageSession([_Result(scalar_rows=[])]),  # consent history
-            # Wave 4: the row fetch is ONE batched IN per metadata page.
+            # Fetch all rows for a metadata page in one query.
             _PageSession(
                 [
                     _Result(rows=first_metadata),
@@ -490,7 +478,7 @@ async def test_export_repages_insights_when_blob_grew_after_metadata(monkeypatch
         blob=b"b" * 8,
         created_at=now,
     )
-    first_metadata = [(first.id, 1), (second.id, 1)]  # (id, size) — 2026-09-20 shape
+    first_metadata = [(first.id, 1), (second.id, 1)]
     second_metadata = [(second.id, 1)]
     bundle = await _collect_export(
         account_api,
@@ -500,7 +488,7 @@ async def test_export_repages_insights_when_blob_grew_after_metadata(monkeypatch
             _PageSession([_Result(rows=[])]),  # active shares
             _PageSession([_Result(scalar_rows=[])]),  # consent history
             _PageSession([_Result(rows=[])]),  # entries
-            # Wave 4: the row fetch is ONE batched IN per metadata page.
+            # Fetch all rows for a metadata page in one query.
             _PageSession(
                 [
                     _Result(rows=first_metadata),
@@ -725,8 +713,7 @@ def test_entries_classifies_missing_driver_context_as_nonunique():
 async def test_entry_replacement_quota_rejects_growth_without_changing_row(settings):
     from app.api import entries as entries_api
 
-    # Wave 4 (2026-09-30): the replacement quota check is O(1) off the
-    # User row's maintained byte counter — no session query happens.
+    # Read the maintained byte counter for the replacement quota check.
     settings.max_user_blob_bytes = 10
     heavy = _race_user("replace-quota")
     heavy.entry_blob_bytes = 10
@@ -759,12 +746,7 @@ async def test_entry_nonunique_commit_error_is_not_mislabeled_as_a_conflict(sett
 
         async def execute(self, statement):
             self.executions += 1
-            # Call order follows the handler: the duplicate idempotency
-            # check runs BEFORE the quota read (audit L-6, 2026-09-20 — a
-            # retry at the quota boundary must answer 409, not 413).
-            # Wave 4 (2026-09-30): the quota read is O(1) off the User row
-            # now (no corpus SELECT) — #2 is the revision advance and #3 the
-            # counter UPDATE, both successful DML.
+            # The duplicate lookup precedes the quota read.
             if self.executions == 1:
                 return SimpleNamespace(scalar_one_or_none=lambda: None)
             if self.executions == 2:
@@ -931,9 +913,7 @@ async def test_therapist_note_quota_rejects_count_and_total_byte_overflow():
     class QuotaSession:
         bind = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
 
-        # 2026-09-26 audit H-6: the aggregate now returns FOUR columns —
-        # live-note count/bytes plus revision count/bytes (the edit
-        # history joined through the note rows).
+        # Count the live notes and their revisions separately when calculating the quota.
         def __init__(self, count: int, total: int, rev_count: int = 0, rev_bytes: int = 0):
             self.count = count
             self.total = total
@@ -965,9 +945,7 @@ async def test_therapist_note_quota_rejects_count_and_total_byte_overflow():
         )
     assert bytes_error.value.code == "blob_quota_exceeded"
 
-    # 2026-09-26 audit H-6: the HISTORY alone can refuse — revision rows
-    # consume the same row budget (stored history at the note cap blocks a
-    # new note) and revision bytes alone consume the byte budget.
+    # Revisions alone can consume the available row budget.
     with pytest.raises(ApiError) as revision_count_error:
         await therapist_api._assert_note_quota(
             QuotaSession(0, 0, rev_count=therapist_api.MAX_NOTES_PER_PATIENT),

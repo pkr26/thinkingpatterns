@@ -1,26 +1,21 @@
 /**
- * The local safety plan (2026-09-27) — minimal, honest, Stanley-Brown-
- * inspired structure. Six fields the user fills about their own hard
- * times: warning signs, coping strategies, people & places, who they can
- * ask for help, professionals/services, and making their environment
- * safer. The structure borrows from the widely used safety-planning
- * approach (Stanley & Brown); the app adds nothing clinical to it — no
- * scoring, no interpretation, no advice. It is a personal tool the user
- * writes for themselves, one tap from crisis help.
+ * The local safety plan — minimal, honest, Stanley-Brown- inspired structure. Six fields the user
+ * fills about their own hard times: warning signs, coping strategies, people & places, who they can
+ * ask for help, professionals/services, and making their environment safer. The structure borrows
+ * from the widely used safety-planning approach (Stanley & Brown); the app adds nothing clinical to
+ * it — no scoring, no interpretation, no advice. It is a personal tool the user writes for
+ * themselves, one tap from crisis help.
  *
- * PRIVACY (the whole point of doing this at all): the plan is encrypted
- * under the account's DATA KEY — AES-256-GCM with AAD binding the user —
- * exactly like the mood log and pending measures (the vault/kvstore
- * idiom). It never leaves the device, the server stores nothing, and a
- * filesystem reader gets ciphertext. Per-user slot:
- * @mindpattern/safety_plan_<userId>. Absence is distinct from an unreadable
- * record: a wrong key, tamper, or invalid shape fails closed so the UI can
- * block an accidental overwrite of safety-critical content.
+ * PRIVACY (the whole point of doing this at all): the plan is encrypted under the account's DATA
+ * KEY — AES-256-GCM with AAD binding the user — exactly like the mood log and pending measures (the
+ * vault/kvstore idiom). It never leaves the device, the server stores nothing, and a filesystem
+ * reader gets ciphertext. Per-user slot: @mindpattern/safety_plan_<userId>. Absence is distinct
+ * from an unreadable record: a wrong key, tamper, or invalid shape fails closed so the UI can block
+ * an accidental overwrite of safety-critical content.
  *
- * POSITION IN THE SAFETY SURFACE: a SUPPLEMENT, never a gate. The static
- * crisis resources (numbers, chat, 911) stay first, always available,
- * offline and pre-unlock; the plan is one more thing a person can hold,
- * readable only while the vault is unlocked.
+ * POSITION IN THE SAFETY SURFACE: a SUPPLEMENT, never a gate. The static crisis resources (numbers,
+ * chat, 911) stay first, always available, offline and pre-unlock; the plan is one more thing a
+ * person can hold, readable only while the vault is unlocked.
  */
 import { captureLocalWritePermit, captureOpaqueLocalWritePermit, commitLocalWrite, type LocalWritePermit } from "./localRekey";
 import AsyncStorage from "@react-native-async-storage/async-storage";

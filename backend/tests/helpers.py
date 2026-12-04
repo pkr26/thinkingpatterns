@@ -1,8 +1,5 @@
-"""ClientEmulator: a faithful mirror of the mobile client's crypto stack.
-
-Uses the same key schedule (PBKDF2 -> HKDF auth/data keys), the same
-AES-256-GCM envelope format and the same AAD bindings as mobile/src/crypto,
-so every API test exercises the exact bytes a real device would send.
+"""Emulate the mobile client's key schedule, AES-GCM envelopes and associated-data bindings
+for API tests.
 """
 
 from __future__ import annotations
@@ -21,11 +18,8 @@ from httpx import AsyncClient
 
 from app.security import crypto, kdf
 
-# Test-only KDF cost. The shipping library floors iterations at
-# kdf.MIN_ITERATIONS (2026-09-16 remediation), so the emulator derives its
-# fast master key with hashlib DIRECTLY: the floor protects production
-# callers, and this emulator is harness code, not the product. The key
-# schedule below (HKDF auth/data keys) is still the real library.
+# Derive fast fixture keys directly with hashlib so tests can use fewer iterations than
+# the production KDF permits.
 FAST_ITERATIONS = 1_000
 
 
@@ -161,8 +155,6 @@ class ClientEmulator:
         self.user_id: str | None = None
         self.token: str | None = None
 
-    # ---- key material encodings -------------------------------------------------
-
     @property
     def salt_b64(self) -> str:
         return base64.b64encode(self.salt).decode("ascii")
@@ -175,8 +167,6 @@ class ClientEmulator:
     def data_key_b64(self) -> str:
         return base64.b64encode(self.data_key).decode("ascii")
 
-    # ---- envelope helpers (identical contract to the mobile app) ----------------
-
     def encrypt_entry(
         self,
         text: str,
@@ -186,12 +176,9 @@ class ClientEmulator:
         content_version: int | None = None,
         tod: str | None = None,
     ) -> str:
-        """Encrypt an entry payload. ``content_version=None`` reproduces the
-        LEGACY v1 three-part AAD (pre-2026-09-20 blobs, and the shape every
-        pre-existing test pins); an int produces the v2 version-bound AAD a
-        current client sends — mirroring the mobile app's migration ladder.
-        ``tod`` (P3, 2026-09-21) rides the v2 payload's optional coarse
-        writing-window bucket exactly as the mobile app sends it."""
+        """Encrypt an entry with three-part legacy associated data when content_version is
+        None, or bind the supplied version for a current client.
+        """
         payload = {
             "v": 1,
             "text": text,
@@ -227,8 +214,6 @@ class ClientEmulator:
         blob = base64.b64decode(blob_b64)
         plaintext = crypto.decrypt(self.data_key, blob, aad)
         return json.loads(plaintext.decode("utf-8"))
-
-    # ---- API flows --------------------------------------------------------------
 
     @property
     def headers(self) -> dict:
@@ -321,9 +306,9 @@ class ClientEmulator:
         content_version: int | None = None,
         tod: str | None = None,
     ) -> dict:
-        """POST an entry. ``content_version`` selects the v2 AAD generation
-        (None = legacy v1 bytes, the pre-2026-09-20 contract older tests and
-        older deployed clients produce) and rides the JSON body when set."""
+        """Send an encrypted entry. A supplied content_version is bound to the ciphertext and
+        included in the request.
+        """
         client_entry_id = client_entry_id or f"e-{entry_date.isoformat()}-{os.urandom(4).hex()}"
         blob = self.encrypt_entry(
             text,
@@ -377,8 +362,6 @@ class ClientEmulator:
         )
         assert response.status_code == 201, response.text
         return response.json()["session_token"]
-
-    # ---- rotation flow (2026-09-20, audit fix H-1/M-3) ---------------------
 
     def derive_new_generation(self, password: str, salt: bytes | None = None) -> None:
         """Derive the NEXT key generation in place (new salt by default).
@@ -535,8 +518,6 @@ class ClientEmulator:
             crypto.build_aad("question", self.user_id, for_date.isoformat()),
         )
 
-    # ---- sharing flows (2026-09-16, additive) -------------------------------
-
     async def pairing_lookup(self, client: AsyncClient, code: str) -> dict:
         response = await client.post(
             "/api/consents/pairing/lookup", headers=self.headers, json={"code": code}
@@ -600,13 +581,6 @@ def daterange(days: int, end: date) -> list[date]:
     return [end - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
 
 
-# ---------------------------------------------------------------------------
-# Therapist sharing (2026-09-16, additive): a faithful mirror of the portal's
-# crypto stack — same key schedule (portal wrap/notes HKDF labels), a real
-# P-256 keypair, the same wrap construction as security.sharing — so the
-# sharing API tests exercise the exact bytes a real browser would send.
-# ---------------------------------------------------------------------------
-
 from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 from cryptography.hazmat.primitives.serialization import (  # noqa: E402
     Encoding,
@@ -649,8 +623,6 @@ class TherapistEmulator:
         self.user_id: str | None = None
         self.token: str | None = None
         self.auto_enroll_mfa = auto_enroll_mfa
-
-    # ---- key material encodings ---------------------------------------------
 
     @property
     def salt_b64(self) -> str:
@@ -712,8 +684,6 @@ class TherapistEmulator:
         )
         plain = crypto.decrypt(self.notes_key, base64.b64decode(blob_b64), aad)
         return json.loads(plain.decode("utf-8"))
-
-    # ---- API flows ------------------------------------------------------------
 
     @property
     def headers(self) -> dict:
@@ -803,13 +773,6 @@ def patient_wrap_for(patient: ClientEmulator, therapist_pub_b64: str, therapist_
     return {"ephemeral_pub": eph_b64, "wrapped_key": wrapped_b64}
 
 
-# ---------------------------------------------------------------------------
-# v2 key scheme (2026-09-26 crypto-architecture wave): a faithful mirror of
-# the v2 client — a RANDOM 32-byte data key wrapped under a KEK derived from
-# the password (security/envelope.py), registered through the v2 fields and
-# unwrapped after every login via GET /auth/key-envelope.
-# ---------------------------------------------------------------------------
-
 from app.security import envelope as envelope_crypto  # noqa: E402
 
 
@@ -823,8 +786,6 @@ class EnvelopeClientEmulator(ClientEmulator):
         # The whole point: the data key is random and NEVER re-derived.
         self.data_key = os.urandom(32)
         self.kdf_params: dict[str, int | str] = dict(kdf.KDF_PARAMS_DEFAULT)
-
-    # ---- envelope construction (identical contract to the v2 client) ---------
 
     def kek_for(self, password: str, salt: bytes) -> bytes:
         master = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, FAST_ITERATIONS)
@@ -848,8 +809,6 @@ class EnvelopeClientEmulator(ClientEmulator):
             username=self.username,
             kdf_params=self.kdf_params,
         )
-
-    # ---- API flows --------------------------------------------------------------
 
     async def register(self, client: AsyncClient) -> dict:  # type: ignore[override]
         response = await client.post(
@@ -889,11 +848,9 @@ class EnvelopeClientEmulator(ClientEmulator):
         # data_key deliberately untouched — no rekey, no consent re-wrap.
 
     async def change_password(self, client: AsyncClient, new_password: str) -> int:
-        """PUT /account/password — the O(1) v2 credential+envelope swap.
-
-        2026-09-28 audit M-1: the swap now requires the possession probe
-        from EVERY caller — a processing session opened with the CURRENT
-        data key (single-use) rides along as X-Processing-Token."""
+        """Replace the v2 credentials and envelope using a single-use processing session
+        opened with the current data key.
+        """
         old_auth_b64 = self.auth_key_b64
         token = await self.open_processing_session(client)
         new_salt = os.urandom(16)
@@ -945,13 +902,6 @@ class EnvelopeClientEmulator(ClientEmulator):
         return response.status_code
 
 
-# ---------------------------------------------------------------------------
-# Added 2026-09-07 (additive only): the preferred verifier transport for
-# DELETE /account is the X-Account-Verifier header; the JSON body remains as
-# a deprecated fallback and keeps its coverage through delete_account() above.
-# ---------------------------------------------------------------------------
-
-
 async def delete_account_via_header(client: AsyncClient, emu: ClientEmulator) -> int:
     """DELETE /account with the verifier in X-Account-Verifier (preferred)."""
     response = await client.request(
@@ -960,11 +910,6 @@ async def delete_account_via_header(client: AsyncClient, emu: ClientEmulator) ->
         headers={**emu.headers, "X-Account-Verifier": emu.auth_key_b64},
     )
     return response.status_code
-
-
-# ---------------------------------------------------------------------------
-# Deterministic TOTP clock (2026-09-26 test-infrastructure audit, item 1)
-# ---------------------------------------------------------------------------
 
 
 class TotpClock:

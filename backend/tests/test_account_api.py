@@ -37,8 +37,7 @@ async def test_export_contains_ciphertext_only(client, app):
     bundle = response.json()
 
     assert bundle["version"] == 3
-    # 2026-09-16 (finding H2): the cleartext username is gone from the
-    # bundle — it was a free account marker for anyone holding the file.
+    # A plaintext username would identify the encrypted export's owner.
     assert bundle["username"] == emu.username
     assert bundle["user_id"] == emu.user_id  # AAD binding needs it to decrypt
     assert bundle["salt"] == emu.salt_b64
@@ -385,10 +384,8 @@ async def test_export_bundle_carries_the_consent_record(client, monkeypatch, set
 
 
 async def test_disclosure_version_change_makes_stale_consent_inert(client, monkeypatch, settings):
-    """Re-worded consent copy must invalidate persisted consent even when
-    the operator forgets to bump MINDPATTERN_LLM_POLICY_VERSION: the
-    disclosure version is part of the policy fingerprint (2026-09-18 audit
-    fix), so journal plaintext never keeps flowing under the old text.
+    """Include the disclosure version in the policy fingerprint so a wording change
+    invalidates older consent.
     """
     from app.services import llm as llm_service
 

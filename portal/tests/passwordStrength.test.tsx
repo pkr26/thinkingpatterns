@@ -1,10 +1,10 @@
-/** Password-strength meter (2026-09-26 audit, UX parity): the portal's
- *  register form now carries the same 4-segment meter + Weak/Fair/Good/
- *  Strong label the patient web app's register form got. The ladder
- *  mirrors the policy text the form already shows (12+ characters, or
- *  16+ as a passphrase; character classes at 12–15) and stays
- *  display-only — passwordPolicyError remains the enforced contract
- *  (covered in views.test.tsx and portalRegressionBehavior.test.tsx). */
+/**
+ * Password-strength meter: the portal's register form now carries the same 4-segment meter +
+ * Weak/Fair/Good/ Strong label the patient web app's register form got. The ladder mirrors the
+ * policy text the form already shows (12+ characters, or 16+ as a passphrase; character classes at
+ * 12–15) and stays display-only — passwordPolicyError remains the enforced contract (covered in
+ * views.test.tsx and portalRegressionBehavior.test.tsx).
+ */
 import { describe, expect, it, vi } from "vitest";
 import { PasswordStrengthMeter } from "../src/ui";
 import { passwordPolicyError, passwordStrength } from "../src/views/LoginView";

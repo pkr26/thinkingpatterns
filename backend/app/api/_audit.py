@@ -1,49 +1,6 @@
-"""AccessLog append + forward-chain verification (2026-09-26 audit item 16).
-
-ONE implementation of the audit hash chain, used by every writer and by
-the verification walk. The chain scope is one PATIENT (user_id): each
-row's ``prev_hash`` is the previous row's ``entry_hash`` in that patient's
-insertion order (``chain_seq``), and ``entry_hash`` is SHA-256 over the
-canonical encoding of (prev_hash, actor_id, user_id, action, occurred_at,
-actor_role) for current v2 records (historical v1 omitted actor_role).
-A database compromise that rewrites or deletes a middle row of a patient's
-trail breaks the link of every later row — silent tampering becomes
-detectable by :func:`verify_access_log_chain`.
-
-Independent audit 2026-09-27 — two honest boundaries of that scheme are
-now closed:
-
-* ``entry_hash`` is over PUBLIC fields, so an attacker with arbitrary DB
-  write access could rewrite a whole trail and recompute every link. New
-  rows also carry ``entry_mac`` = HMAC-SHA256(secret held OUTSIDE the
-  database, "user_id:chain_seq:entry_hash"); the full-rewrite attack now
-  needs the server's MAC key. A keyed verification rejects NULL seals,
-  including genuine pre-column rows, until an operator independently
-  reviews and seals the legacy snapshot with the offline migration tool.
-* A forward chain cannot detect deletion of its NEWEST rows. When
-  ``settings.audit_journal_path`` is set, every committed append also
-  writes a line to that append-only file (outside the database) and
-  verification flags a journal AHEAD of the database head as tail
-  truncation. A journal BEHIND the head is benign (crash between commit
-  and journal write) and never fails verification.
-
-Concurrency: writers serialize per patient on an in-process lock (the
-deployment contract is one process per instance; see singleprocess.py).
-The lock covers the append itself, not the caller's COMMIT — request B
-can read the chain head before A's uncommitted row lands and lose the
-unique-seq race at flush. The append therefore retries on
-IntegrityError: the losing INSERT rolls back to its savepoint, the head
-re-read (now seeing the committed winner) yields the next seq, and the
-audited action survives instead of failing with a 500. The database-side
-``uq_access_log_user_chain_seq`` constraint remains the cross-process
-backstop — an insertion that loses the in-process guarantee fails loudly
-instead of forking the chain.
-
-Retention: the daily sweep atomically advances an HMAC-sealed retained-prefix
-anchor before deleting old rows. Verification requires the oldest survivor
-to match that anchor and the database tail to match the sealed high-water
-state. A fully pruned trail is accepted only when the sealed head predates
-the retention cutoff; a later append continues from that high-water mark.
+"""Append and verify each patient's ordered access-log chain. The row MAC authenticates
+chain position. Independent journal evidence and durable anchors support retention
+and verification of the surviving history.
 """
 
 from __future__ import annotations
@@ -194,12 +151,8 @@ def _effective_mac_keys(
 
 _UTC = timezone.utc
 
-# The access-log cursor grammar (2026-09-26 audit item 18): the keyset is
-# "<tz-aware ISO-8601 instant>|<32-hex row id>". fromisoformat happily
-# accepts naive and date-only forms; a naive cursor silently compares
-# against UTC instants with an implicit local offset, shifting the page by
-# hours per host timezone, and a non-id tail accepted any junk. Both are
-# rejected with the existing malformed-cursor 422.
+# A continuation cursor pairs a timezone-aware instant with a 32-hex row ID, giving a
+# stable order across hosts.
 _CURSOR_ID_RE = re.compile(r"[0-9a-f]{32}")
 
 
@@ -262,13 +215,7 @@ def compute_entry_hash(
 
 
 def compute_entry_mac(mac_key: bytes, user_id: str, chain_seq: int, entry_hash: str) -> str:
-    """Keyed seal over the row's chain position (independent audit 2026-09-27).
-
-    Binds user_id + chain_seq + entry_hash: a rewritten row must not only
-    recompute its link hashes but forge this HMAC under a key that never
-    lives in the database. Binding the seq makes it useless to splice a
-    forged row into a different position of the same patient's chain.
-    """
+    """Authenticate the user ID, sequence number and entry hash at this chain position."""
     return hmac.new(
         mac_key, f"{user_id}:{chain_seq}:{entry_hash}".encode("utf-8"), hashlib.sha256
     ).hexdigest()
@@ -704,9 +651,7 @@ async def _append_journal_entries(journal_path, pending, failure_observer, *, ch
                     _close_reusable_journal_evidence_index_unlocked()
 
     try:
-        # 2026-10-01 audit M14: the append is blocking file I/O — run it on
-        # a worker thread so the event loop never stalls inside the
-        # per-request dependency teardown (scrypt's off-loop precedent).
+        # Move blocking journal I/O off the event loop during request teardown.
         await anyio.to_thread.run_sync(_write)
     except OSError:
         _set_journal_health(False, "io_failure")
@@ -729,13 +674,8 @@ def read_journal_head(journal_path: str, user_id: str) -> tuple[int, str] | None
 
 
 def read_journal_heads(journal_path: str) -> dict[str, tuple[int, str]]:
-    """Every user's (max chain_seq, at) from the journal — ONE pass.
-
-    2026-09-28 audit M-5: the sweep used to call read_journal_head per
-    patient (O(patients × file)); the daily walk now builds this map once
-    and hands it to each verification. A malformed non-empty line latches
-    journal health unhealthy and adds the global corruption sentinel; valid
-    owner heads remain available for diagnosis but verification fails closed.
+    """Read each user's highest recorded journal sequence and its timestamp in a single
+    pass.
     """
     return {
         uid: (item.seq, item.at)
@@ -935,18 +875,9 @@ def journal_owner_status(journal_path: str, user_id: str) -> tuple[bool, bool]:
 
 
 def compact_audit_journal(journal_path: str, cutoff_at: str) -> tuple[int, int]:
-    """Drop journal lines whose ``at`` predates the cutoff; (kept, dropped).
-
-    2026-09-28 audit M-5: the database trail is pruned by retention but
-    the journal file grew forever, and every verification pass walked all
-    of it. Compaction is retention-aligned and SAFE by the journal's own
-    contract: a journal behind the database head is benign (crash-window
-    semantics), and every line older than the retention cutoff describes
-    rows the database no longer has either — the truncation detector only
-    ever compares the journal's NEWEST line. Atomic (temp file + replace)
-    so a crash mid-compaction leaves the old file intact. An OSError
-    propagates to the sweep, latches journal readiness unhealthy, and is
-    retried next cycle without terminating the process.
+    """Atomically compact journal records older than the retention cutoff. Return counts
+    of retained and dropped records. An I/O failure marks the journal unhealthy and
+    propagates to the caller.
     """
     try:
         with _journal_io_lock:
@@ -1163,18 +1094,8 @@ async def append_access_log(
                 record_version=record_version,
             )
             try:
-                # flush (not commit): the INSERT joins the caller's
-                # transaction, so the chain fields (incl. the unique seq)
-                # are validated NOW and the row still commits atomically
-                # with the audited action. The savepoint is the retry seam
-                # — the documented SQLAlchemy recovery pattern: the row is
-                # added INSIDE the nested context because begin_nested()
-                # flushes pending state BEFORE creating the savepoint; an
-                # add outside it would fail that pre-savepoint flush and
-                # poison the caller's whole transaction. On the unique-seq
-                # race the context exit rolls back ONLY this INSERT.
-                # Session doubles in tests may not implement savepoints —
-                # they flush bare (no retry seam, the pre-audit behavior).
+                # Flush inside the savepoint so a unique sequence collision can be retried
+                # without committing or aborting the caller's transaction.
                 begin_nested = getattr(session, "begin_nested", None)
                 if begin_nested is not None:
                     async with session.begin_nested():
@@ -1322,28 +1243,8 @@ async def verify_access_log_chain(
     journal_heads: dict[str, tuple[int, str]] | None = None,
     journal_evidence: Mapping[str, JournalEvidence] | JournalEvidenceIndex | None = None,
 ) -> ChainVerification:
-    """Walk one patient's audit rows in chain order and detect tampering.
-
-    Checks, per surviving row: the recomputed entry_hash matches the stored
-    seal, prev_hash links to the previous row's seal, and chain_seq is
-    contiguous. When ``mac_key`` is provided, every row must carry a valid
-    keyed seal; a NULL seal fails closed. Only an explicitly unkeyed walk
-    counts NULL seals as legacy and checks their links. The OLDEST surviving row is
-    checked against the sealed retained-prefix state, including the hash at
-    the boundary whose predecessor retention may have removed.
-
-    Independent audit 2026-09-27: when ``journal_path`` is set and the
-    journal is AHEAD of the database head for this patient (the journal
-    recorded rows the database no longer has), that is tail truncation and
-    the walk fails. A journal BEHIND the head is benign — a crash between
-    the database commit and the journal append loses lines, it never
-    fabricates them. An empty database with fresh journal lines only fails
-    when the journal's newest line post-dates ``retention_cutoff`` (an
-    empty trail is otherwise legitimate post-retention state).
-
-    This is a pure read path; the daily sweep in main.py runs it for
-    recently-active patients, and the test suite drives it directly
-    against tampered rows.
+    """Verify surviving row hashes, links and sequence numbers against available
+    authenticated chain state and journal evidence.
     """
     effective_mac_keys, _effective_version = _effective_mac_keys(
         mac_key, mac_keys, current_mac_key_version

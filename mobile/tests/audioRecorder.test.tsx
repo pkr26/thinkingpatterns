@@ -1,9 +1,7 @@
 /**
- * useVoiceRecorder lifecycle (VOICE_PLAN remediation, 2026-09-29): the
- * hook driven end to end against the expo-audio/expo-file-system mocks —
- * the prepareToRecordAsync gate (C3), the pinned codec options (C4), the
- * honest clamped duration (M2), take-file hygiene through reset and
- * unmount (M1), and the permission/failed branches.
+ * useVoiceRecorder lifecycle: the hook driven end to end against the expo-audio/expo-file-system
+ * mocks — the prepareToRecordAsync gate (C3), the pinned codec options (C4), the honest clamped
+ * duration, take-file hygiene through reset and unmount, and the permission/failed branches.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";

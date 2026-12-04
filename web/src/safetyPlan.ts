@@ -124,23 +124,20 @@ export async function clearSafetyPlan(userId: string,permit?:WritePermit): Promi
   await serializePlanWrite(userId, () => kv.removeItem(key(userId),permit));
 }
 
-/** Rotation parity with the B-7 rewrap family: re-seal an existing plan
- *  under the incoming key so it survives a v1 password change. A failure
- *  propagates without clearing the recoverable original. */
+/** Re-encrypt the saved safety plan with the incoming data key during rotation. */
 export async function rewrapSafetyPlan(oldKey: Bytes, newKey: Bytes, userId: string): Promise<void> {
   const plan = await loadSafetyPlan(oldKey, userId);
   if (plan === null) return;
   await saveSafetyPlan(newKey, userId, plan);
 }
 
-// --- 2026-10-01 audit M11: live-plan custody ----------------------------------
+// live-plan custody
 //
-// The entry draft got a seal-on-lock/crash registry (2026-09-26 MEDIUM);
-// the safety plan shipped without the equivalent: half-written
-// Stanley-Brown text was destroyed by every idle/hidden-tab lock, bfcache
-// restore, or render crash — clinically significant writing, lost in
-// exactly the states the locks fire in. Same shape as entryDraft's
-// registry: the view publishes a getter, App's lockDown seals it FIRST.
+// The entry draft got a seal-on-lock/crash registry; the safety plan shipped without the
+// equivalent: half-written Stanley-Brown text was destroyed by every idle/hidden-tab lock, bfcache
+// restore, or render crash — clinically significant writing, lost in exactly the states the locks
+// fire in. Same shape as entryDraft's registry: the view publishes a getter, App's lockDown seals
+// it FIRST.
 
 /** The live plan, or null when the mounted editor has no unsaved edits
  *  (a clean editor must never resurrect over itself). */

@@ -40,27 +40,18 @@ interface TrendPoint {
   date: string;
 }
 
-/** The safe walk cap for the history download (LOW a, audit 2026-09-26):
- *  20 pages of up to 100 rows each — beyond this a hostile server feeding
- *  endless continuations must hit a terminal probe, not a silent stop. */
+/**
+ * The safe walk cap for the history download: 20 pages of up to 100 rows each — beyond this a
+ * hostile server feeding endless continuations must hit a terminal probe, not a silent stop.
+ */
 const MAX_MEASURE_PAGES = 20;
 
-/** Do the on-screen answers still match a pending record's picks? (The
- *  reuse gate that keeps ONE client_measure_id across a questionnaire's
- *  retries — audit 2026-09-26 LOW.) */
+/** Reuse the pending measure ID only when the current answers still match it. */
 function samePicks(a: readonly (number | null)[], b: readonly (number | null)[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-/** The patient's own trend: plain bars, dates visible, latest highlighted.
- *  No severity bands, no interpretation (charter).
- *
- *  2026-09-29 deep audit (data-viz MEDIUM): one record used to render a
- *  single ~14px bar in a 140px box — visually an EMPTY card. With < 2
- *  points the chart is a stat line instead (date + score, no SVG), and
- *  the chart itself gains a baseline and a taller plot so early trends
- *  are actually readable. The aria-label carries the numbers (the old
- *  label announced nothing quantitative to screen readers). */
+/** Show scores on the instrument’s scale without adding severity bands or interpreting the trend. */
 function TrendChart({ points }: { points: TrendPoint[] }): React.JSX.Element {
   if (points.length < 2) {
     const only = points[0];
@@ -120,16 +111,13 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
   const [item9, setItem9] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // The opt-in check-in cadence (clinical review 2026-09-27): the
-  // preference loads once per mount; the banner it gates on is computed
-  // LOCALLY from the history this view already decrypts. null = not yet
-  // read (no banner).
+  // The opt-in check-in cadence: the preference loads once per mount; the banner it gates on is
+  // computed LOCALLY from the history this view already decrypts. null = not yet read (no banner).
   const [cadence, setCadence] = useState<MeasureCadencePref | null>(null);
   const generation = useRef(0);
   const beginOperation = usePatientOperation();
-  // The pending-record machinery (audit 2026-09-26 LOW): the record for
-  // the questionnaire currently in flight, and a mount-once guard for the
-  // restore+retry effect below.
+  // The pending-record machinery: the record for the questionnaire currently in flight, and a
+  // mount-once guard for the restore+retry effect below.
   const pendingRef = useRef<PendingMeasure | null>(null);
   // When the restore path seeds responses for a specific instrument, the
   // [active]-reset effect must not wipe them one commit later.
@@ -163,12 +151,10 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
         if (!current()) return;
         revision = result.revision;
         for (const row of result.measures) {
-          // 2026-09-28 audit (LOW): re-check the lock inside the per-row
-          // loop — keys.dataKey is the vault's SHARED buffer, and a lock
-          // landing mid-walk zeroizes it, so every remaining row would
-          // fail GCM and be skipped as tampered/foreign. A locked vault
-          // stops the walk with the honest locked message instead; the
-          // rows already decrypted still render.
+          // re-check the lock inside the per-row loop — keys.dataKey is the vault's SHARED buffer,
+          // and a lock landing mid-walk zeroizes it, so every remaining row would fail GCM and be
+          // skipped as tampered/foreign. A locked vault stops the walk with the honest locked
+          // message instead; the rows already decrypted still render.
           if (!vault.isUnlocked()) {
             decoded.sort((a, b) => a.date.localeCompare(b.date));
             setHistory(decoded);
@@ -203,12 +189,11 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
         }
         offset = result.nextOffset;
       }
-      // LOW a (audit 2026-09-26): the walk hit its page cap without a
-      // terminal page — a hostile server that keeps returning continuations
-      // must not park this view paging forever, and a legitimate end must
-      // be PROVEN. Port of the entries-walk terminal probe (api/client.ts
-      // listEntriesWalk): one extra page decides "complete" vs "lying
-      // continuation" (loud error, terminal handler above renders it).
+      // LOW a: the walk hit its page cap without a terminal page — a hostile server that keeps
+      // returning continuations must not park this view paging forever, and a legitimate end must
+      // be PROVEN. Port of the entries-walk terminal probe (api/client.ts listEntriesWalk): one
+      // extra page decides "complete" vs "lying continuation" (loud error, terminal handler above
+      // renders it).
       if (!complete) {
         if (!current()) return;
         const probe = await api.listMeasuresPage({ offset, ...(revision !== undefined ? { expectedRevision: revision } : {}) });
@@ -224,10 +209,9 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
       setHistory(decoded);
     } catch (err) {
       if (!current()) return;
-      // M-W1 (audit 2026-09-26): EVERY terminal failure leaves the screen
-      // honest — history becomes [] with the error, never a permanent
-      // "Loading…" (a 500/429/409 used to wedge the view; mirrors
-      // History.tsx's terminal-failure handling).
+      // M-W1: EVERY terminal failure leaves the screen honest — history becomes [] with the error,
+      // never a permanent "Loading…" (a 500/429/409 used to wedge the view; mirrors History.tsx's
+      // terminal-failure handling).
       setHistory([]);
       if (!vault.isUnlocked()) {
         setError(t("common.sessionLocked"));
@@ -240,9 +224,8 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
   }, []);
 
   useEffect(() => {
-    // Skip the form reset exactly once when the restore path just seeded
-    // this instrument's answers (audit 2026-09-26 LOW) — otherwise the
-    // restored questionnaire would render blank one commit later.
+    // Skip the form reset exactly once when the restore path just seeded this instrument's answers
+    // — otherwise the restored questionnaire would render blank one commit later.
     const seeded = restoreSeedRef.current === active;
     restoreSeedRef.current = null;
     if (seeded) return;
@@ -369,13 +352,8 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
         return;
       }
       if (err instanceof ApiError && err.status === 0) {
-        // Offline submit failure: a quiet inline status, never a dead end.
-        // The picks stay selected and the pending record stays persisted —
-        // the next mount restores and retries them under the same id
-        // (audit 2026-09-26 LOW; mobile parity).
-        // 2026-10-01 audit M4: the answers ARE safely stored (the encrypted
-        // pending record above), so an item-9 endorsement shows the support
-        // card NOW — offline must not delay the pointer indefinitely.
+        // Keep the encrypted answers and their measure ID for a later retry when the device is
+        // offline.
         if (safetyItemEndorsed(record.kind, record.picks)) setItem9(true);
         setSavedNote(t("measures.pendingOfflineNote"));
         return;

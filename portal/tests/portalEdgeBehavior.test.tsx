@@ -114,10 +114,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-// ---------------------------------------------------------------------------
-// api.ts — URL policy under a stubbed production MODE, error
-// taxonomy, header shapes, and the abort seams
-// ---------------------------------------------------------------------------
+// api.ts — URL policy under a stubbed production MODE, error taxonomy, header shapes, and the abort
+// seams
 
 describe("api URL policy", () => {
   it("the loopback exceptions are exactly the four documented hostnames", () => {
@@ -221,9 +219,7 @@ describe("api error taxonomy and request shapes", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // crypto.ts — error identity, import-key hygiene, sanitizer arms
-// ---------------------------------------------------------------------------
 
 describe("crypto identity and hygiene", () => {
   it("TamperError carries its name and message", async () => {
@@ -295,9 +291,7 @@ describe("crypto identity and hygiene", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // platform.ts — windowless degradation of every seam
-// ---------------------------------------------------------------------------
 
 describe("platform degradation", () => {
   const withoutWindow = async <T,>(fn: () => T): Promise<T> => {
@@ -351,9 +345,7 @@ describe("platform degradation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // App.tsx — idle-lock event matrix, no-session timer, unlock races
-// ---------------------------------------------------------------------------
 
 describe("App idle lock and session races", () => {
 
@@ -376,10 +368,9 @@ describe("App idle lock and session races", () => {
       await typeInto(root, "Password", "pw");
       await press(root, "Sign in");
       await flush();
-      // 2026-09-26 audit round (M): the re-arm list is INTERACTION events
-      // only — bare mousemove was removed (a jiggler used to keep decrypted
-      // charts alive indefinitely); wheel joined scroll for the same class
-      // of intent. The mousemove exclusion is pinned in app.test.tsx.
+      // The re-arm list is INTERACTION events only — bare mousemove was removed (a jiggler used to
+      // keep decrypted charts alive indefinitely); wheel joined scroll for the same class of
+      // intent. The mousemove exclusion is pinned in app.test.tsx.
       for (const event of ["click", "keydown", "scroll", "wheel", "touchstart"]) {
         await act(async () => { await vi.advanceTimersByTimeAsync(9 * 60 * 1000); });
         window.dispatchEvent({ type: event } as Event);
@@ -411,9 +402,7 @@ describe("App idle lock and session races", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // ui.tsx — the theme table and tone colors are contracts
-// ---------------------------------------------------------------------------
 
 describe("ui theme and tones", () => {
   it("the theme table is exactly the patient web app's dark palette (2026-10-02 wave: warm charcoal + sage ported from web/public/app.css — every tone ≥4.5:1 as text on the dark surfaces, see tests/designTokens.test.ts)", () => {
@@ -458,9 +447,7 @@ describe("ui theme and tones", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // LoginView — policy regex arm, derive-path wipes, mode-switch reset
-// ---------------------------------------------------------------------------
 
 describe("LoginView arms", () => {
   it("two character classes at 12-15 characters are NOT three", () => {

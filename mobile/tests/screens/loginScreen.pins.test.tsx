@@ -1,22 +1,4 @@
 import { runTestControl } from "../helpers/testControl";
-/**
- * LoginScreen regression contracts.
- *
- * Coverage includes:
- *  - passwordStrength boundary vectors: the score<=2 / score<=4 band edges,
- *    the length-8/14 points, every Regex character-class mutation, and the
- *    case-variety && gate (|| mutant),
- *  - signInFailureCopy's `instanceof ApiError` gate (a non-ApiError object
- *    carrying status 401 must get the generic fallback, not the 401 copy),
- *  - the confirm-field lifecycle: absent in login mode, no mismatch hint
- *    while confirm is empty, cleared on mode toggle and after success,
- *  - the strength-hint gate (register mode + NON-empty password),
- *  - the vault's ownerUserId binding after login and registration,
- *  - node-exact style overlays (subtitle / strength / mismatch / no-reset):
- *    the global expectStyle matcher hits ANY node, and GhostButton's text
- *    shares {color: muted, fontSize: 14} — so overlays are pinned to their
- *    own Text nodes here.
- */
 // @ts-nocheck -- Tests omit navigation and call Alert mock methods absent from native types.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,8 +40,7 @@ const { __resetLocalKeyLifecycleForTests } = await import("../../src/localWriteG
 const { render, flush, textOf, allText, pressLabel, typeInto, inputByPlaceholder, toggleSwitch } = await import("../helpers/rtr");
 const { resetApi } = await import("../helpers/apiMock");
 
-/** Check the 18+ self-declaration (2026-09-27 age gate) — register mode's
- *  only switch, starting unchecked. */
+/** Check the 18+ self-declaration — register mode's only switch, starting unchecked. */
 async function confirmAge18(root) {
   await toggleSwitch(root, false, true);
 }
@@ -101,13 +82,13 @@ describe("LoginScreen pins: passwordStrength boundary vectors", () => {
   it("a 2-score password is weak at every variety combination (band edge score <= 2)", async () => {
     // Each vector scores exactly 2 with no length points; every condition,
     // regex, and the `score < 2` boundary flip it to fair (3).
-    expect(passwordStrength("aB1").label).toBe("weak"); // case + digit, len 3 (length>=8 → true mutant)
+    expect(passwordStrength("aB1").label).toBe("weak");
     expect(passwordStrength("1!").label).toBe("weak"); // digit + symbol, no letters (case cond → true)
-    expect(passwordStrength("a1!").label).toBe("weak"); // lowercase present, no upper (&& → || mutant)
-    expect(passwordStrength("ABC1!").label).toBe("weak"); // uppercase-only (/[a-z]/ → /[^a-z]/ mutant)
-    expect(passwordStrength("abc1!").label).toBe("weak"); // lowercase-only (/[A-Z]/ → /[^A-Z]/ mutant)
+    expect(passwordStrength("a1!").label).toBe("weak");
+    expect(passwordStrength("ABC1!").label).toBe("weak");
+    expect(passwordStrength("abc1!").label).toBe("weak");
     expect(passwordStrength("aB!").label).toBe("weak"); // case + symbol, no digit (digit cond → true)
-    expect(passwordStrength("aB12").label).toBe("weak"); // case + digit, no symbol (symbol cond → true AND /[^a-zA-Z0-9]/ → /[a-zA-Z0-9]/ mutant)
+    expect(passwordStrength("aB12").label).toBe("weak");
   });
 
   it("length points are exact: the 8/14 boundaries and the digit class", async () => {
@@ -149,10 +130,7 @@ describe("LoginScreen pins: confirm-field lifecycle", () => {
   it("an empty confirm never shows the mismatch hint — even with a password typed", async () => {
     const root = await render(<LoginScreen />);
     await pressLabel(root, "New here? Create an account");
-    // Register mode, nothing typed: no hint (|| / cond→true mutants render one).
     expect(textOf(root)).not.toContain("Passwords don't match.");
-    // Password typed, confirm still empty: still no hint (confirm.length > 0
-    // cond / >= 0 / whole-condition mutants all render one here).
     await typeInto(root, "password", "correct horse");
     expect(textOf(root)).not.toContain("Passwords don't match.");
     // And login mode with a password typed never shows it either.

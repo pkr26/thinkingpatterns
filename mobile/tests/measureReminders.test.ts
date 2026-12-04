@@ -1,11 +1,3 @@
-/**
- * The MBC check-in reminder modules (2026-09-27):
- *  - src/measureReminders.ts: the per-account preference record, the
- *    hostile-input guards, the cadence stamp (forward-only), and the PURE
- *    due / fire-time predicates across calendar boundaries;
- *  - src/notificationRoute.ts: the notification-id → screen mapping and
- *    the one-shot queue the navigator consumes at main-flow entry.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 
@@ -168,8 +160,7 @@ describe("measureReminderDue (PURE, local calendar semantics)", () => {
   });
 
   it("counts CALENDAR days: the same wall date at any hour is the same day", () => {
-    // Completed 2026-08-30; 2026-09-27 is day 28 — due at midnight and at
-    // 23:59 alike (local midnight-to-midnight, never a UTC guess).
+    // Day 28 is due at both ends of the same local calendar day.
     expect(measureReminderDue("2026-08-30", 4, new Date(2026, 8, 27, 0, 0, 0))).toBe(true);
     expect(measureReminderDue("2026-08-30", 4, new Date(2026, 8, 27, 23, 59, 59))).toBe(true);
     // Yesterday-relative: 27 days at 23:59 is still not due.

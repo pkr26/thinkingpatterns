@@ -132,8 +132,6 @@ describe("QuestionView funnels", () => {
     expect(textOf(root)).toContain("no answer is required");
   });
 
-  // 2026-09-29 (P2 coverage gate): the feedback tap and the SUCCESS arms
-  // of load/refresh were untested — Question.tsx sat at 58% functions.
   it("a pattern question records the resonance tap and confirms", async () => {
     const payload = await encrypt(
       DATA_KEY,

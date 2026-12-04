@@ -31,10 +31,11 @@ import { Button, Card, Chip, DotScale, BarScale, ErrorBanner, Icon, MoodScale, N
 
 export type SaveResult = "sent" | "queued";
 
-/** A confirmed voice session riding the pending entry (VOICE_PLAN
- *  2026-09-29): the transcript was written into the editor, the original
- *  recorded take is held in memory (kept ⇒ encrypted + uploaded after the
- *  entry lands), and the payload will carry the v3 voice channels. */
+/**
+ * A confirmed voice session riding the pending entry: the transcript was written into the editor,
+ * the original recorded take is held in memory (kept ⇒ encrypted + uploaded after the entry lands),
+ * and the payload will carry the v3 voice channels.
+ */
 interface VoiceSession {
   audioBlob: Blob | null;
   normalizedMime: string;
@@ -46,11 +47,12 @@ interface VoiceSession {
   keepAudio: boolean;
 }
 
-/** The client-side entry length cap (2026-09-28 audit MEDIUM): the
- *  server's blob ceiling is far higher, so without a client gate a
- *  pathological paste could park a megabyte of ciphertext in the queue
- *  and silently die against entryDraft.ts's 100k parse bound. Mobile's
- *  EntryScreen.tsx contract — the same constant, the same honest copy. */
+/**
+ * The client-side entry length cap: the server's blob ceiling is far higher, so without a client
+ * gate a pathological paste could park a megabyte of ciphertext in the queue and silently die
+ * against entryDraft.ts's 100k parse bound. Mobile's EntryScreen.tsx contract — the same constant,
+ * the same honest copy.
+ */
 const MAX_ENTRY_CHARS = 100_000;
 
 function greetingKey(hour: number): string {
@@ -61,8 +63,10 @@ function greetingKey(hour: number): string {
 
 export function EntryView(props: {
   onSaved: (result: SaveResult, date: string) => void;
-  /** 2026-10-01 audit M3: the crisis prompt is a dead-end card without
-   *  this — its copy promises "resources below" while nothing follows. */
+  /**
+   * The crisis prompt is a dead-end card without this — its copy promises "resources below" while
+   * nothing follows.
+   */
   onCrisis?: () => void;
 }): React.JSX.Element {
   const beginOperation = usePatientOperation();
@@ -79,14 +83,13 @@ export function EntryView(props: {
   const [error, setError] = useState("");
   const [streak, setStreak] = useState<number | null>(null);
   const [queuedCount, setQueuedCount] = useState(0);
-  // --- voice session (VOICE_PLAN 2026-09-29) ---
+  // Voice session
   const [voice, setVoice] = useState<VoiceSession | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [audioAvailable, setAudioAvailable] = useState<boolean | null>(null);
-  // M-1 (audit 2026-09-29): the mic button stays disabled while the
-  // pre-flight meta/consent fetch (and the getUserMedia prompt) is in
-  // flight — a second press in that window cannot start a second flow.
+  // The mic button stays disabled while the pre-flight meta/consent fetch (and the getUserMedia
+  // prompt) is in flight — a second press in that window cannot start a second flow.
   const [micBusy, setMicBusy] = useState(false);
   const recorder = useRecorder({
     unsupported: t("entry.voiceMicUnsupported"),
@@ -94,17 +97,16 @@ export function EntryView(props: {
     failed: t("entry.voiceRecordFailed"),
   });
 
-  /** Lazy feature discovery (VOICE_PLAN): the mic renders on recorder
-   *  capability alone, and the FIRST press resolves the server's
-   *  audio_available once — a deployment without the feature gets the
-   *  honest unavailable note, and no background fetch ever shifts the
-   *  save path's request sequence.
+  /**
+   * Lazy feature discovery: the mic renders on recorder capability alone, and the FIRST press
+   * resolves the server's audio_available once — a deployment without the feature gets the honest
+   * unavailable note, and no background fetch ever shifts the save path's request sequence.
    *
-   *  M-5 (audit 2026-09-29): a TRANSIENT meta failure no longer caches
-   *  audioAvailable=false — only a definitive meta answer may (the old
-   *  catch permanently hid the mic behind one offline blip) — and the
-   *  consent pre-check runs BEFORE any take is recorded: a 403 after the
-   *  take used to record the user's voice and then lose it. */
+   * A TRANSIENT meta failure no longer caches audioAvailable=false — only a definitive meta answer
+   * may (the old catch permanently hid the mic behind one offline blip) — and the consent pre-check
+   * runs BEFORE any take is recorded: a 403 after the take used to record the user's voice and then
+   * lose it.
+   */
   const micPress = async (): Promise<void> => {
     const operation = beginOperation();
     if (micBusy || !operation) return;
@@ -131,8 +133,8 @@ export function EntryView(props: {
         setVoiceError(t("entry.voiceUnavailable"));
         return;
       }
-      // Consent pre-check (M-5): recording without the account's voice
-      // consent would only die to a 403 AFTER the take exists.
+      // Consent pre-check: recording without the account's voice consent would only die to a 403
+      // AFTER the take exists.
       try {
         const consent = await api.getVoiceConsent();
         if (!operation.current()) return;
@@ -154,10 +156,9 @@ export function EntryView(props: {
   const userId = vault.ownerUserId();
   const [draftRestored, setDraftRestored] = useState(false);
 
-  // The live draft, as a ref: App's lockDown reads it through
-  // registerDraftSource the instant a lock fires, BEFORE the vault
-  // zeroizes — a hidden-tab/idle lock must seal the half-written entry,
-  // not destroy it (entryDraft.ts, audit 2026-09-26).
+  // The live draft, as a ref: App's lockDown reads it through registerDraftSource the instant a
+  // lock fires, BEFORE the vault zeroizes — a hidden-tab/idle lock must seal the half-written
+  // entry, not destroy it.
   const draftRef = useRef<EntryDraft>({ text, mood: moodPick, energy: energyPick, sleep: sleepPick, tags });
   draftRef.current = { text, mood: moodPick, energy: energyPick, sleep: sleepPick, tags };
   useEffect(() => {
@@ -187,14 +188,14 @@ export function EntryView(props: {
     return () => clearTimeout(timer);
   },[text,moodPick,energyPick,sleepPick,tags,userId]);
 
-  // The on-device read is a display-only estimate — it never rides in the
-  // payload (H-5); only an explicit pick does.
+  // The on-device read is a display-only estimate — it never rides in the payload; only an explicit
+  // pick does.
   const sentiment = useMemo(
     () => (text.trim() ? sentimentScore(text, detectLanguage(text)) : null),
     [text],
   );
-  // E-3 parity: chips are seed text for the user's own journal — they must
-  // follow the app locale, not default to English.
+  // Chips are seed text for the user's own journal — they must follow the app locale, not default
+  // to English.
   const chips = useMemo(() => promptChipsFor(new Date(), 3, getLocale()), []);
 
   // The streak is device-local value (never synced) — load once per mount.
@@ -207,10 +208,9 @@ export function EntryView(props: {
       .then(value => { if (operation.current()) setQueuedCount(value); }).catch(() => undefined);
   }, [userId]);
 
-  // Restore a draft sealed at lock time (audit 2026-09-26): the editor's
-  // whole multi-field state comes back exactly as it was left. The SLOT
-  // deliberately stays until save/discard — switching views and back must
-  // not lose the draft, and the next lock re-seals whatever is on screen.
+  // Restore a draft sealed at lock time: the editor's whole multi-field state comes back exactly as
+  // it was left. The SLOT deliberately stays until save/discard — switching views and back must not
+  // lose the draft, and the next lock re-seals whatever is on screen.
   useEffect(() => {
     const operation = beginOperation();
     if (!operation) return;
@@ -242,16 +242,8 @@ export function EntryView(props: {
     setTags((current) => (current.includes(tag) ? current.filter((x) => x !== tag) : [...current, tag]));
   };
 
-  // --- voice flow (VOICE_PLAN 2026-09-29) ---------------------------------
-  // Auto-transcribe each finished take exactly once: the ref holds the last
-  // Blob handled, so a re-render with the same recording never re-fires
-  // (and a re-record produces a new Blob → a new transcription).
-  // M-3 (audit 2026-09-29): the effect TOKEN owns the spinner — the old
-  // `cancelled` flag skipped the finally's setTranscribing(false) whenever
-  // the deps changed, but an early-returning successor effect never set it
-  // true again either, parking the UI on "Transcribing…" forever. A token
-  // is minted ONLY by an effect that starts real work, so the finally
-  // clears unless a NEWER transcription genuinely owns the state.
+  // Transcribe a completed recording once per Blob. Only the current operation can release its
+  // loading state.
   const lastTranscribedRef = useRef<Blob | null>(null);
   const transcribeTokenRef = useRef(0);
   useEffect(() => {
@@ -287,8 +279,8 @@ export function EntryView(props: {
           languageRaw: result.language_raw,
           transcribedOriginal: result.original_text,
           englishText: result.english_text,
-          // L-7 (audit 2026-09-29): retention is OPT-IN — the recording is
-          // dropped on save unless the user flips the keep toggle.
+          // Retention is OPT-IN — the recording is dropped on save unless the user flips the keep
+          // toggle.
           keepAudio: false,
         });
         // The transcript lands in the ordinary editor: the user edits it
@@ -304,8 +296,8 @@ export function EntryView(props: {
         } else if (err instanceof ApiError && err.code === "audio_too_large") {
           setVoiceError(t("entry.voiceTooLarge"));
         } else {
-          // Localized honesty (audit 2026-09-29): upstream/provider detail
-          // is implementation English — the user gets the honest retry copy.
+          // Localized honesty: upstream/provider detail is implementation English — the user gets
+          // the honest retry copy.
           setVoiceError(t("entry.voiceTranscribeFailed"));
         }
       } finally {
@@ -314,11 +306,11 @@ export function EntryView(props: {
     })();
   }, [recorder.recording]);
 
-  /** Object URL for reviewing the pending take (L-5, audit 2026-09-29):
-   *  minted in an EFFECT with revoke on change/unmount — a useMemo is not
-   *  allowed to release, so the old shape leaked a fresh URL per blob for
-   *  the tab's lifetime (nothing decrypted or recorded is ever cached at
-   *  rest). */
+  /**
+   * Object URL for reviewing the pending take: minted in an EFFECT with revoke on change/unmount —
+   * a useMemo is not allowed to release, so the old shape leaked a fresh URL per blob for the tab's
+   * lifetime (nothing decrypted or recorded is ever cached at rest).
+   */
   const [takeUrl, setTakeUrl] = useState<string | null>(null);
   useEffect(() => {
     const blob = voice?.audioBlob;
@@ -385,32 +377,28 @@ export function EntryView(props: {
       setError(t("entry.empty"));
       return;
     }
-    // 2026-09-28 audit MEDIUM: the editor itself enforces the entry cap —
-    // mobile EntryScreen parity. entryDraft.ts silently rejects a sealed
-    // draft over 100k, so an over-cap save would pass the server and then
-    // lose its own lock-time draft; the cap keeps both sides consistent.
+    // The editor itself enforces the entry cap — mobile EntryScreen parity. entryDraft.ts silently
+    // rejects a sealed draft over 100k, so an over-cap save would pass the server and then lose its
+    // own lock-time draft; the cap keeps both sides consistent.
     if (text.length > MAX_ENTRY_CHARS) {
       setError(t("entry.tooLongBody", { max: MAX_ENTRY_CHARS.toLocaleString(dateLocaleTag()) }));
       return;
     }
     const owner = vault.ownerUserId();
     if (!owner || !operation) {
-      // The owner/isUnlocked re-check BEFORE the key fetch (audit 2026-09-26
-      // LOW): a lock that landed between the last render and this press
-      // used to hit vault.get()'s throw as an unhandled rejection — now it
-      // is the honest locked message, quietly.
+      // The owner/isUnlocked re-check BEFORE the key fetch: a lock that landed between the last
+      // render and this press used to hit vault.get()'s throw as an unhandled rejection — now it is
+      // the honest locked message, quietly.
       setError(t("common.sessionLocked"));
       return;
     }
     const submitted = JSON.stringify(draftRef.current);
     const date = localDateISO();
-    // The crisis dialog tier runs PRE-encryption, on what was just typed:
-    // the resource prompt must precede any encrypt/send call. Throttled to
-    // once per (account, calendar day) — LOW c (audit 2026-09-26), mobile
-    // crisisDialog parity: a prompt on every draft trains dismissal. The
-    // stamp records BEFORE the prompt so sequential saves cannot
-    // double-fire; it is session-scoped in memory only (audit 2026-09-27),
-    // so a reload fails toward showing.
+    // The crisis dialog tier runs PRE-encryption, on what was just typed: the resource prompt must
+    // precede any encrypt/send call. Throttled to once per (account, calendar day) — LOW c, mobile
+    // crisisDialog parity: a prompt on every draft trains dismissal. The stamp records BEFORE the
+    // prompt so sequential saves cannot double-fire; it is session-scoped in memory only, so a
+    // reload fails toward showing.
     if (detectCrisisLanguage(text) && !crisisPrompt) {
       const shownToday = await crisisDialogShownOn(owner, date).catch(() => false);
       if (!operation.current()) return;
@@ -425,22 +413,19 @@ export function EntryView(props: {
     setBusy(true);
     setError("");
     try {
-      // Immediate re-check inside the try (audit 2026-09-26 LOW, the
-      // Patterns guard pattern): a lock during the crisis-tier awaits must
-      // not turn vault.get() into an unhandled rejection.
+      // Immediate re-check inside the try: a lock during the crisis-tier awaits must not turn
+      // vault.get() into an unhandled rejection.
       if (!operation.current()) return;
       const keys = operation.keys;
-      const entryDate = date; // WEB_PLAN D-7: creation is today-only
+      const entryDate = date;
       const clientEntryId = newClientEntryId(entryDate);
       const createdAt = new Date().toISOString();
-      // M-3 (2026-09-28 audit): snapshot the data key BEFORE the encrypt
-      // await — vault.get()'s buffers are SHARED, and a lock landing during
-      // that await zeroizes them. The Measures P1 fix closed this for the
-      // questionnaire submit; the entry save had the same hole one screen
-      // over: recordMood read the log under the (now zero) shared buffer
-      // and REPLACED it with ciphertext under 32 zero bytes, destroying
-      // the device-local mood history. The snapshot (plus the re-check
-      // below) closes both halves; the copy dies in the finally.
+      // Snapshot the data key BEFORE the encrypt await — vault.get()'s buffers are SHARED, and a
+      // lock landing during that await zeroizes them. The Measures P1 fix closed this for the
+      // questionnaire submit; the entry save had the same hole one screen over: recordMood read the
+      // log under the (now zero) shared buffer and REPLACED it with ciphertext under 32 zero bytes,
+      // destroying the device-local mood history. The snapshot (plus the re-check below) closes
+      // both halves; the copy dies in the finally.
       const dataKey = new Uint8Array(new ArrayBuffer(keys.dataKey.length));
       dataKey.set(keys.dataKey);
       try {
@@ -461,10 +446,9 @@ export function EntryView(props: {
           }
         }
         if (!operation.current()) return;
-        // H-5 (audit 2026-09-26): ONLY the explicit pick rides in the
-        // encrypted payload's sentiment slot — null when no pick was made.
-        // The machine estimate is never written where the backend/therapist
-        // would read it as the user's own report.
+        // ONLY the explicit pick rides in the encrypted payload's sentiment slot — null when no
+        // pick was made. The machine estimate is never written where the backend/therapist would
+        // read it as the user's own report.
         const { blobB64 } = await encryptEntry(
           dataKey,
           owner,
@@ -505,13 +489,7 @@ export function EntryView(props: {
             result = "sent";
           } catch {
             if (!operation.current()) return;
-            // EVERY failure while online parks the entry in the queue —
-            // including a 409 (audit 2026-09-25): this id carries 72 random
-            // bits, so a genuine duplicate is practically impossible, and an
-            // unverified "already exists" is exactly the lying-server case
-            // the queue's M-5 GET-verification exists to referee. The entry
-            // stays safe locally either way; the queue proves or refutes the
-            // 409 before dropping anything.
+            // A conflict must be verified before the queue can discard the entry.
             await enqueue({ userId: owner, clientEntryId, blobB64, entryDate },writePermit);
           }
         } else {
@@ -527,17 +505,15 @@ export function EntryView(props: {
           setSleepPick(null);
           setTags([]);
         }
-        // 2026-10-01 audit M3: the crisis prompt is NOT cleared here — it
-        // rides past the save and stays until dismissed from the card.
+        // The crisis prompt is NOT cleared here — it rides past the save and stays until dismissed
+        // from the card.
         setDraftRestored(false);
         // Queue cleanup before any more asynchronous work. The editor is
         // available for a new draft while a kept recording uploads; a clear
         // queued after that upload could erase the newer autosaved writing.
         if (unchanged && draftHydrated.current) await clearActiveDraft(owner,writePermit).catch(err => setDraftStatus(displayError(err, t("entry.draftFailed"))));
         if (!operation.current()) return;
-        // The kept recording rides only a SENT entry (the offline queue is
-        // the text ciphertext's safety net, not an audio transport —
-        // O-5); a dropped recording warns and never fails the save.
+        // Keep recorded audio queued when a transport failure interrupts its upload.
         if (voice) {
           const kept =
             result === "sent" ? await uploadKeptAudio(dataKey, owner, clientEntryId, voice, operation) : false;
@@ -567,9 +543,10 @@ export function EntryView(props: {
   const editorEmpty =
     text.trim() === "" && moodPick === null && energyPick === null && sleepPick === null && tags.length === 0;
 
-  /** Explicit discard (audit 2026-09-26): wipe the editor AND the sealed
-   *  draft — the user said this entry is not happening. A pending voice
-   *  session (take + transcript) dies with it. */
+  /**
+   * Explicit discard: wipe the editor AND the sealed draft — the user said this entry is not
+   * happening. A pending voice session (take + transcript) dies with it.
+   */
   const discard = (): void => {
     setText("");
     setMoodPick(null);
@@ -607,8 +584,7 @@ export function EntryView(props: {
       {crisisPrompt && (
         <Card title={t("entry.crisisPromptTitle")} tone="sensitive">
           <Note tone="danger">{t("entry.crisisPromptBody")}</Note>
-          {/* 2026-10-01 audit M3: the promised resources, one tap away,
-              plus the mobile dialog's not-now dismissal. */}
+          {/* The promised resources, one tap away, plus the mobile dialog's not-now dismissal. */}
           {props.onCrisis && (
             <Button label={t("measures.getSupport")} onPress={props.onCrisis} small />
           )}
@@ -617,9 +593,10 @@ export function EntryView(props: {
         </Card>
       )}
 
-      {/* Check-in and journal side by side on wide screens — the old
-          single column left ~500px of dead space beside the check-in
-          (audit 2026-09-26 fix; stacks normally below 1000px). */}
+      {/*
+        * Check-in and journal side by side on wide screens — the old single column left ~500px of
+        * dead space beside the check-in.
+        */}
       <div className="today-grid">
       {/* The one-tap check-in — visible by default (Daylio-style
           frictionless); every dimension is optional and never blocks saving. */}
@@ -662,9 +639,10 @@ export function EntryView(props: {
         />
         {draftStatus && <Note role="status">{draftStatus}</Note>}
         {!draftReady && <Button label={t("entry.retryDraft")} onPress={() => setRestoreAttempt(value => value + 1)} small />}
-        {/* Voice capture (VOICE_PLAN 2026-09-29): the mic renders on
-            recorder capability; the first press confirms the server has
-            the feature before any recording starts. */}
+        {/*
+          * Voice capture: the mic renders on recorder capability; the first press confirms the
+          * server has the feature before any recording starts.
+          */}
         {typeof MediaRecorder !== "undefined" && recorder.state !== "recording" && !voice && (
           <div className="row">
             <Button
@@ -749,9 +727,10 @@ export function EntryView(props: {
           </Card>
         )}
         {voiceError && <ErrorBanner message={voiceError} />}
-        {/* L-6 (audit 2026-09-29): the recorder's own failures (permission
-            denied, a dead recorder's onerror) surface beside the flow's
-            errors — the hook set them, but nothing rendered them. */}
+        {/*
+          * The recorder's own failures (permission denied, a dead recorder's onerror) surface
+          * beside the flow's errors — the hook set them, but nothing rendered them.
+          */}
         {recorder.error && !voiceError && <ErrorBanner message={recorder.error} />}
         <div className="row row--wrap">
           {chips.map((chip) => (
@@ -773,9 +752,7 @@ export function EntryView(props: {
         )}
         <ErrorBanner message={error} />
         <div className="stack" style={{ gap: "var(--space-2)" }}>
-          {/* M-3/M-5 (audit 2026-09-29): Save is disabled while a take is
-              still recording or a transcription is in flight — the old
-              path could submit mid-take and strand the session. */}
+          {/* Wait for recording and transcription to finish before saving the entry. */}
           <Button
             label={busy ? t("entry.saving") : t("entry.save")}
             icon="check"

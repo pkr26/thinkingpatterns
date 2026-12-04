@@ -1,17 +1,4 @@
-"""Deep-audit regression pins, 2026-09-28 session.
-
-H-1: recompute must accept the entry payload shape the real clients write.
-Every production client (mobile EntryScreen, web Entry) sets created_at to
-`new Date().toISOString()` — a FULL ISO timestamp, pinned as the canonical
-cross-platform payload by shared/interop_fixtures.json. The inner-date
-sanity check parsed it with date.fromisoformat, which rejects any string
-with a time component, so an account that saved entries from either client
-answered 400 entry_payload_malformed on every recompute once it left the
-30-day baseline phase — no patterns, no brain state, no daily question,
-forever. The backend suite never saw it because tests/helpers.py builds
-the date-only shape. (Found by the 2026-09-28 deep audit, proven red before
-the fix: identical corpus 400'd at head~6ff92db.)
-"""
+"""Exercise recompute with entry payloads written by production clients."""
 
 from __future__ import annotations
 
@@ -26,10 +13,7 @@ CALM = "Long walk by the river, felt calm and grateful. Cooked, ate well, slept 
 
 
 def test_totp_rejects_unicode_decimal_digits_without_crashing():
-    """S-1 (deep audit 2026-09-28): str.isdigit() is True for non-ASCII
-    decimal digits, and hmac.compare_digest raises TypeError on non-ASCII
-    strings — a six-Arabic-Indic-digit code 500'd the login path. The
-    isascii() gate makes it a clean mismatch (None), same as a wrong code."""
+    """Reject Unicode decimal digits before handing an OTP to the verifier."""
     secret = b"k" * 20
     # Each of these used to raise TypeError out of verify_code.
     assert totp.verify_code(secret, "\u0661\u0662\u0663\u0664\u0665\u0666") is None

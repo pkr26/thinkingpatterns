@@ -74,11 +74,10 @@ export function passwordPolicyError(password: string): string {
   if (password.length < 16 && classes < 3) {
     return tr("login.policyVariety");
   }
-  // L-6 (2026-09-20): shape rules the server can never enforce — a
-  // zero-knowledge design leaves it only the derived verifier, so the
-  // password POLICY is entirely client-side. These reject the trivially
-  // guessable families the on-device unlock oracle (unlockProof) would
-  // otherwise crack in minutes on a stolen phone.
+  // Shape rules the server can never enforce — a zero-knowledge design leaves it only the derived
+  // verifier, so the password POLICY is entirely client-side. These reject the trivially guessable
+  // families the on-device unlock oracle (unlockProof) would otherwise crack in minutes on a stolen
+  // phone.
   const lowered = password.toLowerCase();
   const commonWords = [
     "password", "qwerty", "123456", "12345678", "123456789", "letmein",
@@ -101,12 +100,11 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  // AGE GATE (2026-09-27, clinical): registration requires an explicit
-  // "I am 18 or older" self-declaration. It gates the Create-account button
-  // AND the submit path (defense in depth — a keyboard submit or a bypassed
-  // disabled state must never reach the network). Nothing is STORED: the
-  // declaration is an act of the moment, not account data (no date of
-  // birth, no attestation record — the gate is the checkbox, once, here).
+  // AGE GATE: registration requires an explicit "I am 18 or older" self-declaration. It gates the
+  // Create-account button AND the submit path (defense in depth — a keyboard submit or a bypassed
+  // disabled state must never reach the network). Nothing is STORED: the declaration is an act of
+  // the moment, not account data (no date of birth, no attestation record — the gate is the
+  // checkbox, once, here).
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [registrationUncertain, setRegistrationUncertain] = useState(false);
@@ -133,11 +131,10 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
       mounted.current = false; viewLifetime.current++; attempt.current++; pinRequest.current++;
     };
   }, []);
-  // M-3 (2026-09-20): the first origin this device ever authenticated
-  // against is pinned; a DIFFERENT selected server renders a prominent
-  // warning BEFORE the password is typed — the login credential is the
-  // derived auth key with no reset path, so typing it at a phished
-  // "support server" must be a visibly deliberate act.
+  // The first origin this device ever authenticated against is pinned; a DIFFERENT selected server
+  // renders a prominent warning BEFORE the password is typed — the login credential is the derived
+  // auth key with no reset path, so typing it at a phished "support server" must be a visibly
+  // deliberate act.
   const [serverChanged, setServerChanged] = useState(false);
   type PinStatus = "checking" | "verified" | "unverified";
   const [pinStatus, setPinStatusState] = useState<PinStatus>("checking");
@@ -243,33 +240,25 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
      *  login. Held here so the catch can zeroize it if the flow dies before
      *  the vault takes ownership. */
     let sessionDataKey: Buffer | null = null;
-    // L-65 (2026-09-20 audit): once api.register resolves, the ACCOUNT
-    // EXISTS on the server no matter what happens next. A later failure
-    // (session write, unlock proof, salt cache — typically a connection
-    // drop mid-flow) used to surface as a generic "couldn't create
-    // account", stranding the user on a register form whose retry would
-    // now 409 "username taken". The failure copy says the honest next
-    // step: switch to sign-in with the credentials that just worked.
+    // Once api.register resolves, the ACCOUNT EXISTS on the server no matter what happens next. A
+    // later failure (session write, unlock proof, salt cache — typically a connection drop
+    // mid-flow) used to surface as a generic "couldn't create account", stranding the user on a
+    // register form whose retry would now 409 "username taken". The failure copy says the honest
+    // next step: switch to sign-in with the credentials that just worked.
     let accountCreated = false;
     let credentialsVerified = false;
     try {
     let verifiedUserId = "";
       if (mode === "register") {
-        // Buffer.from() copies: quick-crypto's Buffer type differs from
-        // node's in the .d.ts, but the bytes are identical.
-        // Audit 2026-09-28 (LOW): the registration salt entropy now comes
-        // from the app's CSPRNG seam (engine.randomBytes — the same seam
-        // rotation.ts's freshSalt uses) instead of a direct quick-crypto
-        // call, so the vitest suite executes the real shipping path.
+        // Generate the registration salt with the native cryptographic random source and copy its
+        // bytes into the expected buffer type.
         const salt = Buffer.from(engine.randomBytes(16));
         // Async derivation: no 100–400ms JS-thread freeze mid-flow.
         derived = await wait(() => deriveKeysAsync(password, salt), key => zeroize(key.masterKey,key.authKey,key.dataKey));
-        // v2 KEY ENVELOPE (2026-09-26) — the default for every NEW account:
-        // a fresh RANDOM data key, wrapped under a KEK derived from the
-        // same PBKDF2 master key that produced the login verifier. A later
-        // password change rewraps this envelope in O(1) instead of
-        // re-encrypting the whole journal, and the password never again
-        // directly derives the storage key.
+        // V2 KEY ENVELOPE — the default for every NEW account: a fresh RANDOM data key, wrapped
+        // under a KEK derived from the same PBKDF2 master key that produced the login verifier. A
+        // later password change rewraps this envelope in O(1) instead of re-encrypting the whole
+        // journal, and the password never again directly derives the storage key.
         const envelope = await wait(() => buildRegistrationEnvelope(password, salt, name), value => zeroize(value.dataKey));
         sessionDataKey = envelope.dataKey;
         const body = await wait(() => {
@@ -306,31 +295,13 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
         const body = await wait(() => api.login(name, derived!.authKey.toString("base64")));
         await adoptSession(body.token, body.user_id, name, body.issuedAtOrigin);
         credentialsVerified = true;
-        // KEY SCHEME (2026-09-26): v2 accounts fetch the envelope and
-        // unwrap LOCALLY (the username-bound AAD means this blob opens only
-        // under this account's password); v1 accounts keep the derived
-        // data key, byte-for-byte as before. The sealed proof below is
-        // stored under whichever key won.
+        // KEY SCHEME: v2 accounts fetch the envelope and unwrap LOCALLY (the username-bound AAD
+        // means this blob opens only under this account's password); v1 accounts keep the derived
+        // data key, byte-for-byte as before. The sealed proof below is stored under whichever key
+        // won.
         const fetched = await wait(() => fetchEnvelope());
-        // Re-audit 2026-09-27 (M): when the account is v2 but the envelope
-        // can be NEITHER fetched ("invalid" — the server answered with a
-        // shape this client refuses; "unreachable" — the endpoint failed)
-        // NOR read from this device's cache, the old fall-through unlocked
-        // the vault on the v1-DERIVED data key. Every entry written that
-        // session sealed under a key the account's real (envelope) key can
-        // never open — silent, permanent corruption. REFUSE the session
-        // instead: the password was accepted, so the honest copy says the
-        // key could not be verified and NOTHING was changed. ("legacy" — a
-        // 404 from a pre-envelope server — cannot host a v2 account and
-        // keeps v1 semantics.)
-        // independent audit 2026-09-27 (P2): the refusal now also covers the
-        // STALE-v1-MARKER case. Only a definitive server answer ("ok" v1,
-        // or "legacy") or a cached v2 ENVELOPE with material may authorize
-        // the v1 path; after a FAILED fetch, a cached v1 marker is a scheme
-        // hint from an earlier session — routing on it would re-seal the
-        // proof under the v1-derived key, safe today only because v1→v2
-        // wraps the SAME data key and a silent wrong-key write under any
-        // future scheme rotation. Fail closed with honest retry copy.
+        // A v2 login needs an authenticated data-key envelope. If neither the server nor the cache
+        // supplies one, keep the vault locked.
         const envelope: EnvelopeInfo | null =
           fetched.status === "ok" ? fetched.envelope : await wait(() => cachedEnvelope(name));
         if (fetched.status !== "ok" && fetched.status !== "legacy"
@@ -541,9 +512,8 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
         ++pinRequest.current; setPinStatus("unverified");
       }} />}
       {pinStatus !== "checking" && serverChanged && (
-        // Audit fix 20 (2026-09-21): t.colors.error, not a hardcoded hex —
-        // the literal measured 2.89:1 on the dark bg (WCAG AA failure on a
-        // security warning); the theme's error color measures 6.8:1.
+        // t.colors.error, not a hardcoded hex — the literal measured 2.89:1 on the dark bg (WCAG AA
+        // failure on a security warning); the theme's error color measures 6.8:1.
         <Text style={{ color: t.colors.error, fontSize: 13 }} accessibilityLabel={tr("login.serverChangedA11y")}>
           {tr(pinStatus === "verified" ? "login.serverChangedWarning" : "login.serverPreviouslyChanged")}
           {pinStatus === "verified" && <>{"\n"}
@@ -628,9 +598,8 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
         </Text>
       )}
       {mode === "register" && (
-        // The 18+ self-declaration (2026-09-27): a checkbox row the user
-        // must actively check — never pre-ticked, never inferred. Calm copy,
-        // no explanation owed beyond the statement itself.
+        // The 18+ self-declaration: a checkbox row the user must actively check — never pre-ticked,
+        // never inferred. Calm copy, no explanation owed beyond the statement itself.
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Text style={{ color: t.colors.body, fontSize: t.type.bodySmall.fontSize, flex: 1, lineHeight: 19 }}>
             {tr("login.ageConfirm")}
@@ -661,8 +630,6 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
         }}
       />
       {/* Crisis help needs no account and no network. */}
-      {/* Wave 3 (2026-09-30): the recovery-kit entry — a forgotten password
-          no longer means a lost journal for accounts with a kit. */}
       {mode === "login" && (
         <GhostButton
           label={tr("login.useRecoveryKey")}

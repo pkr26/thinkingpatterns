@@ -169,9 +169,8 @@ it.each(Array.from({ length: 9 }, (_, phase) => phase))("a native key receipt de
   });
   const primary = secureStore.setItem(SLOT, "primary private slot").then(() => ({ status: "fulfilled", value: undefined }), reason => ({ status: "rejected", reason }));
   await arrived(entered); const outcomes = await Promise.all([primary, secondary!]);
-  // Phase 2 delivers the second caller after the durable key publication
-  // and before the first caller's shared initialization promise resumes.
-  // Its actual native write succeeds before the finite provider outage.
+  // Start the second caller after durable key publication and before the first initialization
+  // promise resumes.
   expect(outcomes.map(result => result.status)).toEqual(phase === 2 ? ["rejected", "fulfilled"] : ["fulfilled", "rejected"]);
   runTestControl(setSecureStoreBackend, null);
   expect(await secureStore.getItem(SLOT)).toBe(phase === 2 ? null : "primary private slot");

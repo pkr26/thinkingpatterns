@@ -1,29 +1,6 @@
 /**
- * Bootstrap contract test (2026-09-26 audit H-3 follow-up).
- *
- * The Buffer/crypto crash class lives in the ENTRY, not in any src module:
- * on a device, global.Buffer/global.crypto exist only after
- * QuickCrypto.install() runs, so the polyfill module must execute before
- * App's whole module graph. That ordering was previously exercised only
- * under node globals (vitest always has Buffer/crypto), where the bug is
- * invisible.
- *
- * What this test PROVES, in a real child node process:
- *   1. A process that starts with globalThis.Buffer and globalThis.crypto
- *      DELETED gets both back after requiring installPolyfills.cjs alone —
- *      with the REAL react-native-quick-crypto JS and the REAL
- *      @craftzdog/react-native-buffer Buffer (Buffer.from round-trips).
- *   2. index.js requires the polyfill module BEFORE ./App, with no hoisted
- *      ESM `import` that could reorder evaluation.
- *
- * Honest coverage boundary: react-native-quick-crypto's NATIVE JSI addon
- * (NitroModules hybrid objects, the native quick-base64) exists only inside
- * a React Native runtime, so those three packages are stubbed at the
- * require boundary in the child. Everything else — quick-crypto's install()
- * implementation and the Buffer global it installs — is the production
- * code. A device/emulator launch remains the only end-to-end proof of the
- * native addon itself, and Metro's bundling order is pinned here only at
- * the source level.
+ * Start a fresh process without Buffer or crypto so the test exercises the app entry point’s native
+ * polyfill ordering.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

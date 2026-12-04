@@ -1,12 +1,5 @@
-"""Optional therapist TOTP columns on users.
-
-2026-09-21 audit C-2/F-4 ("optional TOTP for therapist accounts"),
-delivered 2026-09-22. Three nullable columns, no defaults: NULL means
-"not enrolled", so this is a plain add on both engines and the
-schema-parity gate (compare_type + compare_server_default) stays trivially
-green. totp_secret stores the AES-256-GCM-wrapped shared secret (never
-plaintext at rest); totp_enabled marks a confirmed enrollment;
-totp_last_counter is the newest timestep already consumed (replay fence).
+"""Add authenticator enrollment and replay-counter fields. NULL values preserve the
+unenrolled state for existing accounts.
 
 Revision ID: d4e5f6a7b8c9
 Revises: b8f4e2a7c9d1
