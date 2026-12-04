@@ -112,9 +112,7 @@ exports[`honestly renders combined rollback and tamper warnings for 1 hidden ent
   <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
     "1 hidden by the rollback guard."
   <div className="banner banner--error" role="alert">
-    "1 entry could not be verified and was hidden — it may have been tampered with."
-  <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No entries yet — today is a fine day to start.""
+    "1 entry could not be verified and was hidden — it may have been tampered with.""
 `;
 
 exports[`honestly renders combined rollback and tamper warnings for 2 hidden entries 1`] = `
@@ -229,9 +227,7 @@ exports[`honestly renders combined rollback and tamper warnings for 2 hidden ent
   <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
     "1 hidden by the rollback guard."
   <div className="banner banner--error" role="alert">
-    "2 entries could not be verified and were hidden — they may have been tampered with."
-  <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No entries yet — today is a fine day to start.""
+    "2 entries could not be verified and were hidden — they may have been tampered with.""
 `;
 
 exports[`localizes the actual failed recording without retaining a busy player: 0 1`] = `

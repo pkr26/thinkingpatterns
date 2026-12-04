@@ -282,7 +282,7 @@ export function HistoryView(): React.JSX.Element {
     } catch (err) {
       if (generation.current !== run || !operation.current()) return;
       // Every terminal failure leaves the screen honest — never a permanent "Loading…".
-      setEntries([]);
+      setEntries(null);
       if (!vault.isUnlocked()) {
         setError(t("common.sessionLocked"));
       } else if (err instanceof ApiError && err.status === 0) {
@@ -318,14 +318,16 @@ export function HistoryView(): React.JSX.Element {
 
   const calendar = useMemo(() => {
     if (!entries) return null;
-    const byDate = new Map(entries.map((entry) => [entry.entryDate, entry]));
+    const picksByDate = new Map<string, number | null>();
+    for (const { entryDate, payload } of entries) {
+      // Entries arrive in stable date/receipt order. Keep the last deliberate pick on each day.
+      picksByDate.set(entryDate, payload.sentiment ?? picksByDate.get(entryDate) ?? null);
+    }
     return monthGrid(cursor.year, cursor.month).map((day) => ({
       iso: day.iso, // null = leading blank
       day: day.day,
-      // The explicit payload pick wins; days without one fall back to the mood log's device-local
-      // estimate (mobile MoodCalendar parity — the log is recorded on every save).
-      value: day.iso !== null ? (byDate.get(day.iso)?.payload.sentiment ?? logMoods[day.iso] ?? null) : null,
-      hasEntry: day.iso !== null && byDate.has(day.iso),
+      value: day.iso !== null ? (picksByDate.get(day.iso) ?? logMoods[day.iso] ?? null) : null,
+      hasEntry: day.iso !== null && picksByDate.has(day.iso),
     }));
   }, [entries, cursor, logMoods]);
 
@@ -641,7 +643,8 @@ export function HistoryView(): React.JSX.Element {
             <Skeleton lines={4} title />
           </>
         )}
-        {visible?.length === 0 && <Note>{query ? t("history.noMatch") : t("history.empty")}</Note>}
+        {visible === null && error && vault.isUnlocked() && <Button label={t("app.crashRetry")} onPress={() => void load()} small variant="ghost" />}
+        {visible?.length === 0 && !error && <Note>{query ? t("history.noMatch") : t("history.empty")}</Note>}
         {visible?.slice(0, shownCount).map((entry) => (
           <article key={entry.clientEntryId} className="entry-card">
             <div className="entry-card__head">

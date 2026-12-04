@@ -370,8 +370,14 @@ export function App(): React.JSX.Element {
     setCrisisOpen(true);
   };
 
+  const navigation = !accountTransitioning && view.kind !== "privacy" && (PRIMARY_KINDS.has(view.kind) || MORE_KINDS.has(view.kind)) ? (
+    <div key={view.kind} className="nav-row row row--wrap row--between">
+      <NavTabs items={navItems} activeId={PRIMARY_KINDS.has(view.kind) ? view.kind : null} onSelect={onNavSelect} />
+      <MoreMenu label={t("nav.more")} items={moreItems} activeIds={activeMore} onSelect={onNavSelect} />
+    </div>
+  ) : undefined;
   return (
-    <AppFrame title="Fathom" onCrisis={openCrisis}>
+    <AppFrame title="Fathom" onCrisis={openCrisis} navigation={navigation}>
       {(erasures.length > 0 || erasureError) && <Card title={t("app.erasureTitle")}>
         <Note>{t("app.erasureExplanation")}</Note><ErrorBanner message={erasureError} />
         <Button label={t("app.erasureRetry")} onPress={() => void retryErasure()} />
@@ -404,12 +410,6 @@ export function App(): React.JSX.Element {
         // opening help never loses the user's place in the app.
         <div className="view-enter" key={view.kind} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
           {errorNote && <ErrorBanner message={errorNote} />}
-          {/* Desktop chrome: tabs + More. Hidden on phones, where the
-              bottom bar (with its own More) takes over. */}
-          <div className="nav-row row row--wrap row--between">
-            <NavTabs items={navItems} activeId={PRIMARY_KINDS.has(view.kind) ? view.kind : null} onSelect={onNavSelect} />
-            <MoreMenu label={t("nav.more")} items={moreItems} activeIds={activeMore} onSelect={onNavSelect} />
-          </div>
           {/*
             * One view crashing must not take the whole app with it — the boundary keeps the frame,
             * nav and the crisis overlay alive, and seals the on-screen draft before showing the

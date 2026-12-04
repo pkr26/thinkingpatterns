@@ -262,15 +262,36 @@ it.each(["v1", "v2"] as const)("refuses the public %s weak-password action befor
   vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: scheme, salt: "", kdf_params: null, wrapped_data_key: null }); const root = await render(<SettingsView onLockdown={() => {}} />); await flush(); const derive = vi.spyOn(crypto.subtle, "deriveBits"); await typeInto(root, t("settings.newPasswordField"), "aaaaaaaaaaaa"); await typeInto(root, t("settings.confirmPasswordField"), "aaaaaaaaaaaa"); await press(root, t("settings.changePasswordButton")); await flush(); expect(textOf(root)).toContain(t("login.policyVarietyWeb")); expect(derive).not.toHaveBeenCalled(); expect(api.openProcessingSession).not.toHaveBeenCalled();
 });
 
-it.each(["absent", "invalid"] as const)("forgets prior declared costs when the public retry returns %s envelope parameters before a native upgrade", async state => {
+it.each(["absent", "invalid"] as const)("uses the legacy cost only for absent parameters and blocks an unrecognized format on upgrade: %s", async state => {
   vi.mocked(api.meta).mockRejectedValueOnce(new ApiError(503, "Metadata briefly unavailable")); vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: params, wrapped_data_key: null }); const root = await render(<SettingsView onLockdown={() => {}} />); await flush();
   vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: state === "absent" ? null : { ...params, version: 91 }, wrapped_data_key: null }); await press(root, t("settings.llmRetry")); await flush(); vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
   const pinned = { algorithm: "pbkdf2-sha256", version: 1, iterations: 600_000 }, upgraded = vi.spyOn(api, "upgradeKeyEnvelope").mockImplementation(async (wrapped, actualParams) => { expect(actualParams).toEqual(pinned); const master = pbkdf2Sync(password, salt, 600_000, 32, "sha256"), kek = Buffer.from(hkdfSync("sha256", master, salt, Buffer.from("mindpattern/envelope/v2"), 32)), wire = Buffer.from(wrapped, "base64"), decipher = createDecipheriv("aes-256-gcm", kek, wire.subarray(0, 12)); decipher.setAAD(Buffer.from(JSON.stringify({ context: "envelope", kdf_params: pinned, username }))); decipher.setAuthTag(wire.subarray(-16)); expect(Buffer.concat([decipher.update(wire.subarray(12, -16)), decipher.final()])).toEqual(Buffer.from(oldData)); return null; });
-  await typeInto(root, t("settings.upgradePasswordField"), password); await press(root, t("settings.upgradeButton")); await settled(root); expect(upgraded).toHaveBeenCalledTimes(1); expect(textOf(root)).toContain(t("settings.upgradeDoneNote"));
+  await typeInto(root, t("settings.upgradePasswordField"), password); await press(root, t("settings.upgradeButton")); await settled(root);
+  if (state === "absent") {
+    expect(upgraded).toHaveBeenCalledTimes(1);
+    expect(textOf(root)).toContain(t("settings.upgradeDoneNote"));
+  } else {
+    expect(upgraded).not.toHaveBeenCalled();
+    expect(textOf(root)).toContain(t("settings.schemeUnknownNote"));
+  }
 });
 
 it("refuses a fresh full-rotation envelope outage without treating the unavailable server as a legacy backend", async () => {
   vi.mocked(api.keyEnvelope).mockResolvedValueOnce({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null }).mockRejectedValue(new ApiError(503, "Envelope service unavailable")); const root = await render(<SettingsView onLockdown={() => {}} />); await flush(); await startChange(root); expect(textOf(root)).toContain(t("settings.rotateFailed")); expect(api.openProcessingSession).not.toHaveBeenCalled();
+});
+
+it("explains a refused current password while keeping the legacy upgrade available", async () => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null });
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
+  vi.spyOn(api, "upgradeKeyEnvelope").mockRejectedValue(new ApiError(403, "invalid credentials", "verification_failed"));
+  const root = await render(<SettingsView onLockdown={() => {}} />);
+  await flush();
+  await typeInto(root, t("settings.upgradePasswordField"), password);
+  await press(root, t("settings.upgradeButton"));
+  await settled(root);
+  expect(textOf(root)).toContain(t("settings.rotateWrongOld"));
+  expect(textOf(root)).toContain(t("settings.upgradeTitle"));
+  expect(textOf(root)).not.toContain(t("settings.upgradeKeyMismatchNote"));
 });
 
 it("reports a native upgrade service outage without inventing a key-mismatch refusal", async () => {
@@ -325,4 +346,24 @@ it.each(["full", "v2", "upgrade"] as const)("gives localized retry guidance for 
   if (flow === "upgrade") { await typeInto(root, t("settings.upgradePasswordField"), password); await press(root, t("settings.upgradeButton")); await settled(root); }
   else await startChange(root);
   expect(textOf(root)).toContain(t(flow === "upgrade" ? "settings.upgradeFailedNote" : "settings.rotateFailed")); expect(textOf(root)).not.toContain("Unclassified current"); expect(lockdown).not.toHaveBeenCalled(); expect(vault.get().dataKey).toEqual(oldData);
+});
+
+
+it("keeps password changes and upgrades unavailable when account key metadata is unrecognized", async () => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "future-format", salt: "", kdf_params: null, wrapped_data_key: null });
+  const root = await render(<SettingsView onLockdown={() => {}} />); await flush();
+  expect(textOf(root)).toContain(t("settings.schemeUnknownNote"));
+  expect(root.root.findAllByType("button").some(n => n.children.includes(t("settings.changePasswordButton")))).toBe(false);
+  expect(root.root.findAllByType("button").some(n => n.children.includes(t("settings.upgradeButton")))).toBe(false);
+});
+
+it.each(["v1", "v2"] as const)("rechecks %s password changes before using unrecognized metadata", async key_scheme => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme, salt: "", kdf_params: null, wrapped_data_key: null });
+  const root = await render(<SettingsView onLockdown={() => {}} />); await flush();
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "future-format", salt: "", kdf_params: null, wrapped_data_key: null });
+  const change = vi.spyOn(api, "changePassword");
+  await startChange(root);
+  expect(textOf(root)).toContain(t("settings.schemeUnknownNote"));
+  expect(change).not.toHaveBeenCalled();
+  expect(api.openProcessingSession).not.toHaveBeenCalled();
 });

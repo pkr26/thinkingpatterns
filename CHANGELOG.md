@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Patients with an existing v3 sharing grant can continue sharing entries and patterns. They must pair again to share questionnaire results and the clinician's caseload summary. A fresh grant starts with voice sharing off. Withdrawing voice permission stops active clinician playback at the next access check.
+- The patient web app preserves pending questionnaire answers during a key rotation and locks the old session when it cannot confirm a legacy password change. History, sharing and questionnaire screens distinguish unavailable data from an empty result.
+- Patient access history identifies the clinician who opened a chart. The clinician portal supports QR and manual authenticator enrollment, and closing account security clears sensitive form entries.
 - Journals can be analyzed on request after the first synced entry. Web and mobile show device-local mood history from the first check-in, and patterns appear when each has enough evidence. The API upgrade requires the database migration that preserves analysis generations when a journal is emptied.
 - The therapist portal puts the active caseload first and adds direct chart navigation to shared patterns, recorded measures, evidence entries, and private clinician notes.
 - Clinician sessions require proof of MFA for patient access. Pairing codes bind to the clinician's current public key. Note migration preserves the original ciphertext and records the destination key.

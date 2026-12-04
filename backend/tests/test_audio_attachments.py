@@ -398,6 +398,26 @@ async def _patient_with_therapist(client, settings, name="shared"):
     return patient, therapist, grant["body"]["id"]
 
 
+async def test_chart_poll_tracks_voice_permission_without_reading_patient_content(client, settings):
+    patient, clinician, consent_id = await _patient_with_therapist(client, settings, "voicepoll")
+    uri = f"/api/v1/therapist/patients/{patient.user_id}/insights"
+    denied = await client.head(uri, headers=clinician.headers)
+    assert denied.status_code == 204 and denied.headers["X-Share-Voice"] == "false"
+    for enabled in (True, False):
+        updated = await client.put(
+            f"/api/v1/consents/{consent_id}/share-voice",
+            headers={**patient.headers, "X-Account-Verifier": patient.auth_key_b64},
+            json={"enabled": enabled},
+        )
+        assert updated.status_code == 200
+        poll = await client.head(uri, headers=clinician.headers)
+        assert poll.status_code == 204 and not poll.content
+        assert poll.headers["X-Share-Voice"] == ("true" if enabled else "false")
+    assert await patient.revoke_consent(client, consent_id) == 204
+    revoked = await client.head(uri, headers=clinician.headers)
+    assert revoked.status_code == 404 and "X-Share-Voice" not in revoked.headers
+
+
 async def test_therapist_audio_requires_share_voice_flag(client, app, settings):
     patient, therapist, consent_id = await _patient_with_therapist(client, settings, "sh1")
     entry_id = await _make_entry(client, patient, "e-t1")

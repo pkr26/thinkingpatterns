@@ -73,6 +73,8 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
         setGeneric({ text: genericQuestionForDate(localDateISO(), getLocale()), offline: true });
         return;
       }
+      setQuestion(null);
+      setGeneric(null);
       setError(displayError(err, t("question.loadFailed")));
     }
   }, [beginOperation]);
@@ -153,9 +155,9 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
             <Note tone="lead">{generic.text}</Note>
             <Note tone="muted">{t(generic.offline ? "question.captionOffline" : "question.captionBaseline")}</Note>
           </>
-        ) : (
+        ) : !error ? (
           <Note role="status">{t("common.loading")}</Note>
-        )}
+        ) : null}
         <ErrorBanner message={error} />
       </Card>
 

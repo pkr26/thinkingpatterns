@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from app.security import envelope
+from app.security import crypto, envelope, kdf
 from tests.helpers import ClientEmulator, EnvelopeClientEmulator
 
 WRAPPED = envelope.WRAPPED_DATA_KEY_BYTES
@@ -175,52 +175,62 @@ class TestRecoveryLogin:
 @pytest.mark.asyncio
 class TestRecoveryPasswordReset:
     async def test_full_flow_reset_proven_by_the_recovery_key(self, client, recovery_key):
-        emu = EnvelopeClientEmulator("rec-reset", "correct horse battery staple")
-        await emu.register(client)
-        await emu.create_entry(
-            client, "words that must survive", __import__("datetime").date.today()
-        )
-        sealed = os.urandom(WRAPPED)
-        await _setup_kit(client, emu, recovery_key, sealed)
+        from datetime import date
 
+        owner = EnvelopeClientEmulator("rec-reset", "original passphrase")
+        await owner.register(client)
+        await owner.create_entry(client, "words that must survive", date.today())
+        seal_key = kdf.hkdf_sha256(recovery_key, None, b"mindpattern/recovery-seal/v2")
+        aad = crypto.build_aad("recovery", owner.user_id, "data-key")
+        await _setup_kit(client, owner, recovery_key, crypto.encrypt(seal_key, owner.data_key, aad))
+
+        proof = b64(recovery_verifier(recovery_key))
         recovered = await client.post(
             "/api/auth/recover",
-            json={
-                "username": "rec-reset",
-                "verifier": b64(recovery_verifier(recovery_key)),
-                "scheme": "v2",
-            },
+            json={"username": owner.username, "verifier": proof, "scheme": "v2"},
         )
         assert recovered.status_code == 200, recovered.text
-        recovery_headers = {"Authorization": f"Bearer {recovered.json()['token']}"}
+        body = recovered.json()
+        assert (await client.get("/api/entries", headers=owner.headers)).status_code == 401
 
-        # The epoch bump killed the emulator's bearer: re-login with the
-        # (still-unchanged) password for the possession probe below.
-        await emu.login(client)
-        # New password wrap for the SAME random data key (v2 semantics —
-        # the data key never changes; only its locker does).
-        new_wrap = emu.wrap_for("a brand new passphrase", os.urandom(16))
-        emu.password = "a brand new passphrase"
-
-        # Possession probe: a session opened with the REAL (unchanged) data key.
-        token = await emu.open_processing_session_for(client, emu.data_key)
+        # This device only has the kit and the newly chosen password.
+        reset = EnvelopeClientEmulator(owner.username, "a brand new passphrase")
+        reset.user_id, reset.token = body["user_id"], body["token"]
+        reset.data_key = crypto.decrypt(
+            seal_key, base64.b64decode(body["recovery_wrapped_data_key"]), aad
+        )
+        token = await reset.open_processing_session_for(client, reset.data_key)
         response = await client.put(
             "/api/account/recovery/password",
-            headers={**recovery_headers, "X-Processing-Token": token},
+            headers={**reset.headers, "X-Processing-Token": token},
             json={
-                "proof": b64(recovery_verifier(recovery_key)),
-                "new_salt": b64(emu.salt),
-                "new_verifier": emu.auth_key_b64,
-                "wrapped_data_key": new_wrap,
+                "proof": proof,
+                "new_salt": reset.salt_b64,
+                "new_verifier": reset.auth_key_b64,
+                "wrapped_data_key": reset.wrap_for(reset.password, reset.salt),
             },
         )
         assert response.status_code == 204, response.text
 
-        # Login with the NEW password works; the corpus still decrypts.
-        await emu.login(client)
-        rows = await client.get("/api/entries", headers=emu.headers)
-        assert rows.status_code == 200
-        assert len(rows.json()) == 1
+        salt_response = await client.post("/api/auth/salt", json={"username": owner.username})
+        salt_response.raise_for_status()
+        new_device = EnvelopeClientEmulator(
+            owner.username, reset.password, base64.b64decode(salt_response.json()["salt"])
+        )
+        await new_device.login(client)
+        key_envelope = await new_device.fetch_envelope(client)
+        new_device.data_key = new_device.unwrap(
+            key_envelope["wrapped_data_key"], new_device.password, new_device.salt
+        )
+        rows = await client.get("/api/entries", headers=new_device.headers)
+        rows.raise_for_status()
+        row = rows.json()[0]
+        assert (
+            new_device.decrypt_entry(row["blob"], row["client_entry_id"], row["content_version"])[
+                "text"
+            ]
+            == "words that must survive"
+        )
 
     async def test_reset_rejects_a_wrong_recovery_key(self, client, recovery_key):
         emu = EnvelopeClientEmulator("rec-badproof", "correct horse battery staple")

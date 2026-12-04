@@ -1163,6 +1163,14 @@
     {
       "phase": "preauth",
       "locale": "en",
+      "key": "login.keySchemeUnsupportedWeb",
+      "plain": "This app cannot open the key format reported for your account. Use a version that supports this format to sign in.",
+      "vars": {},
+      "interpolated": "This app cannot open the key format reported for your account. Use a version that supports this format to sign in."
+    },
+    {
+      "phase": "preauth",
+      "locale": "en",
       "key": "login.envelopeUnlockWeb",
       "plain": "Your account's key envelope could not be opened — nothing was unlocked and nothing changed. Check your connection and try again.",
       "vars": {},
@@ -2556,6 +2564,14 @@
       "plain": "No se pudo iniciar sesión — el servidor envió una respuesta no válida. Inténtelo de nuevo.",
       "vars": {},
       "interpolated": "No se pudo iniciar sesión — el servidor envió una respuesta no válida. Inténtelo de nuevo."
+    },
+    {
+      "phase": "preauth",
+      "locale": "es",
+      "key": "login.keySchemeUnsupportedWeb",
+      "plain": "Esta aplicación no puede abrir el formato de clave indicado para su cuenta. Para iniciar sesión, use una versión compatible con este formato.",
+      "vars": {},
+      "interpolated": "Esta aplicación no puede abrir el formato de clave indicado para su cuenta. Para iniciar sesión, use una versión compatible con este formato."
     },
     {
       "phase": "preauth",
@@ -7777,6 +7793,22 @@
     {
       "phase": "full",
       "locale": "en",
+      "key": "measures.historyIncomplete",
+      "plain": "Some questionnaire results could not be read.",
+      "vars": {},
+      "interpolated": "Some questionnaire results could not be read."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "measures.rotationPending",
+      "plain": "Finish changing your encryption key, then save this questionnaire again.",
+      "vars": {},
+      "interpolated": "Finish changing your encryption key, then save this questionnaire again."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
       "key": "measures.historyTitle",
       "plain": "Your recorded scores",
       "vars": {},
@@ -9739,6 +9771,14 @@
     {
       "phase": "full",
       "locale": "en",
+      "key": "login.keySchemeUnsupportedWeb",
+      "plain": "This app cannot open the key format reported for your account. Use a version that supports this format to sign in.",
+      "vars": {},
+      "interpolated": "This app cannot open the key format reported for your account. Use a version that supports this format to sign in."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
       "key": "login.envelopeUnlockWeb",
       "plain": "Your account's key envelope could not be opened — nothing was unlocked and nothing changed. Check your connection and try again.",
       "vars": {},
@@ -10460,6 +10500,22 @@
     {
       "phase": "full",
       "locale": "en",
+      "key": "settings.accessUnavailable",
+      "plain": "Your access history is unavailable.",
+      "vars": {},
+      "interpolated": "Your access history is unavailable."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "settings.accessRetry",
+      "plain": "Retry access history",
+      "vars": {},
+      "interpolated": "Retry access history"
+    },
+    {
+      "phase": "full",
+      "locale": "en",
       "key": "settings.accessLoadFailedWeb",
       "plain": "Could not load more of the access log — the entries already shown are kept. Try again.",
       "vars": {},
@@ -10827,9 +10883,9 @@
       "phase": "full",
       "locale": "en",
       "key": "share.webDisclosureConfirm",
-      "plain": "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen.",
+      "plain": "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen.",
       "vars": {},
-      "interpolated": "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "interpolated": "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
     },
     {
       "phase": "full",
@@ -10889,11 +10945,11 @@
       "phase": "full",
       "locale": "en",
       "key": "share.webGrantedStatus",
-      "plain": "Shared with {name}. They can now see your patterns and the entries behind them, until you revoke.",
+      "plain": "Shared with {name}. They can now read your journal entries, patterns, wellbeing questionnaire results and patient-list summary. You control access to voice recordings separately.",
       "vars": {
         "name": "value-1"
       },
-      "interpolated": "Shared with value-1. They can now see your patterns and the entries behind them, until you revoke."
+      "interpolated": "Shared with value-1. They can now read your journal entries, patterns, wellbeing questionnaire results and patient-list summary. You control access to voice recordings separately."
     },
     {
       "phase": "full",
@@ -10956,6 +11012,30 @@
       "plain": "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with.",
       "vars": {},
       "interpolated": "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "share.webRenew",
+      "plain": "To share questionnaire results and the patient-list summary under the current terms, ask this therapist for a new pairing code and enter it above.",
+      "vars": {},
+      "interpolated": "To share questionnaire results and the patient-list summary under the current terms, ask this therapist for a new pairing code and enter it above."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "share.webTermsUnknown",
+      "plain": "This app could not verify the sharing terms for this grant. To review the current terms, ask this therapist for a new pairing code and enter it above.",
+      "vars": {},
+      "interpolated": "This app could not verify the sharing terms for this grant. To review the current terms, ask this therapist for a new pairing code and enter it above."
+    },
+    {
+      "phase": "full",
+      "locale": "en",
+      "key": "share.webTermsIncompatible",
+      "plain": "This service and app use different sharing terms. A matching version is required to create or renew a grant.",
+      "vars": {},
+      "interpolated": "This service and app use different sharing terms. A matching version is required to create or renew a grant."
     },
     {
       "phase": "full",
@@ -17061,6 +17141,22 @@
     {
       "phase": "full",
       "locale": "es",
+      "key": "measures.historyIncomplete",
+      "plain": "No se pudieron leer algunos resultados de sus cuestionarios.",
+      "vars": {},
+      "interpolated": "No se pudieron leer algunos resultados de sus cuestionarios."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "measures.rotationPending",
+      "plain": "Termine de cambiar su clave de cifrado y vuelva a guardar este cuestionario.",
+      "vars": {},
+      "interpolated": "Termine de cambiar su clave de cifrado y vuelva a guardar este cuestionario."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
       "key": "measures.historyTitle",
       "plain": "Sus puntajes registrados",
       "vars": {},
@@ -19023,6 +19119,14 @@
     {
       "phase": "full",
       "locale": "es",
+      "key": "login.keySchemeUnsupportedWeb",
+      "plain": "Esta aplicación no puede abrir el formato de clave indicado para su cuenta. Para iniciar sesión, use una versión compatible con este formato.",
+      "vars": {},
+      "interpolated": "Esta aplicación no puede abrir el formato de clave indicado para su cuenta. Para iniciar sesión, use una versión compatible con este formato."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
       "key": "login.envelopeUnlockWeb",
       "plain": "No se pudo abrir el sobre de claves de su cuenta — no se desbloqueó nada y no se cambió nada. Revise su conexión e inténtelo de nuevo.",
       "vars": {},
@@ -19744,6 +19848,22 @@
     {
       "phase": "full",
       "locale": "es",
+      "key": "settings.accessUnavailable",
+      "plain": "El historial de accesos no está disponible.",
+      "vars": {},
+      "interpolated": "El historial de accesos no está disponible."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "settings.accessRetry",
+      "plain": "Volver a cargar el historial de accesos",
+      "vars": {},
+      "interpolated": "Volver a cargar el historial de accesos"
+    },
+    {
+      "phase": "full",
+      "locale": "es",
       "key": "settings.accessLoadFailedWeb",
       "plain": "No se pudo cargar más del registro de accesos — las entradas ya mostradas se conservan. Inténtelo de nuevo.",
       "vars": {},
@@ -20111,9 +20231,9 @@
       "phase": "full",
       "locale": "es",
       "key": "share.webDisclosureConfirm",
-      "plain": "Entiendo: puede leer mis patrones y las entradas descifradas detrás de ellos; cada lectura queda en el registro de auditoría; revocar termina el acceso de inmediato pero no puede desleer lo que ya se vio.",
+      "plain": "Acepto compartir todas las entradas de mi diario, mis patrones, los resultados de mis cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de mi cuenta que aparece en la lista de pacientes de mi terapeuta. Puedo decidir por separado si comparto mis grabaciones de voz. Cada lectura queda registrada. Puedo poner fin al acceso en cualquier momento. Mi terapeuta puede conservar lo que ya haya visto.",
       "vars": {},
-      "interpolated": "Entiendo: puede leer mis patrones y las entradas descifradas detrás de ellos; cada lectura queda en el registro de auditoría; revocar termina el acceso de inmediato pero no puede desleer lo que ya se vio."
+      "interpolated": "Acepto compartir todas las entradas de mi diario, mis patrones, los resultados de mis cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de mi cuenta que aparece en la lista de pacientes de mi terapeuta. Puedo decidir por separado si comparto mis grabaciones de voz. Cada lectura queda registrada. Puedo poner fin al acceso en cualquier momento. Mi terapeuta puede conservar lo que ya haya visto."
     },
     {
       "phase": "full",
@@ -20173,11 +20293,11 @@
       "phase": "full",
       "locale": "es",
       "key": "share.webGrantedStatus",
-      "plain": "Compartido con {name}. Ya puede ver sus patrones y las entradas detrás de ellos, hasta que usted lo revoque.",
+      "plain": "Compartido con {name}. Ya puede leer las entradas de su diario, sus patrones, los resultados de sus cuestionarios de bienestar y el resumen de su cuenta en la lista de pacientes. Usted decide por separado si comparte sus grabaciones de voz.",
       "vars": {
         "name": "value-1"
       },
-      "interpolated": "Compartido con value-1. Ya puede ver sus patrones y las entradas detrás de ellos, hasta que usted lo revoque."
+      "interpolated": "Compartido con value-1. Ya puede leer las entradas de su diario, sus patrones, los resultados de sus cuestionarios de bienestar y el resumen de su cuenta en la lista de pacientes. Usted decide por separado si comparte sus grabaciones de voz."
     },
     {
       "phase": "full",
@@ -20240,6 +20360,30 @@
       "plain": "Lea este código de verificación a su terapeuta — en la sala o por teléfono — y confirme que su portal muestre exactamente el mismo antes de compartir. Si no coincide, DETÉNGASE: una diferencia significa que la conexión fue manipulada.",
       "vars": {},
       "interpolated": "Lea este código de verificación a su terapeuta — en la sala o por teléfono — y confirme que su portal muestre exactamente el mismo antes de compartir. Si no coincide, DETÉNGASE: una diferencia significa que la conexión fue manipulada."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "share.webRenew",
+      "plain": "Para compartir los resultados de sus cuestionarios y el resumen de su cuenta en la lista de pacientes según las condiciones vigentes, pídale a este terapeuta un nuevo código de emparejamiento e introdúzcalo arriba.",
+      "vars": {},
+      "interpolated": "Para compartir los resultados de sus cuestionarios y el resumen de su cuenta en la lista de pacientes según las condiciones vigentes, pídale a este terapeuta un nuevo código de emparejamiento e introdúzcalo arriba."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "share.webTermsUnknown",
+      "plain": "La aplicación no pudo verificar las condiciones de este permiso. Para revisar las condiciones vigentes, pídale a este terapeuta un nuevo código de emparejamiento e introdúzcalo arriba.",
+      "vars": {},
+      "interpolated": "La aplicación no pudo verificar las condiciones de este permiso. Para revisar las condiciones vigentes, pídale a este terapeuta un nuevo código de emparejamiento e introdúzcalo arriba."
+    },
+    {
+      "phase": "full",
+      "locale": "es",
+      "key": "share.webTermsIncompatible",
+      "plain": "El servicio y la aplicación usan condiciones distintas para compartir datos. Se necesitan versiones compatibles para crear o renovar un permiso.",
+      "vars": {},
+      "interpolated": "El servicio y la aplicación usan condiciones distintas para compartir datos. Se necesitan versiones compatibles para crear o renovar un permiso."
     },
     {
       "phase": "full",

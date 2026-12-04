@@ -34,6 +34,11 @@ interface DecodedMeasure {
   date: string;
 }
 
+interface MeasureHistory {
+  rows: DecodedMeasure[];
+  latestUnreadableDate?: string;
+}
+
 interface TrendPoint {
   score: number;
   max: number;
@@ -106,7 +111,8 @@ function TrendChart({ points }: { points: TrendPoint[] }): React.JSX.Element {
 export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element {
   const [active, setActive] = useState<MeasureId>("phq9");
   const [responses, setResponses] = useState<(number | null)[]>([]);
-  const [history, setHistory] = useState<DecodedMeasure[] | null>(null);
+  // null while loading, undefined when the completed history could not be read.
+  const [history, setHistory] = useState<MeasureHistory | null | undefined>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [item9, setItem9] = useState(false);
   const [error, setError] = useState("");
@@ -141,6 +147,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
     const current = (): boolean => generation.current === run && sessionAbortSignal() === signal &&
       !signal?.aborted && (!vault.isUnlocked() || (vault.ownerUserId() === owner && vault.get().dataKey === keys.dataKey));
     const decoded: DecodedMeasure[] = [];
+    let latestUnreadableDate: string | undefined;
     try {
       let revision: string | undefined;
       let offset = 0;
@@ -157,7 +164,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
           // message instead; the rows already decrypted still render.
           if (!vault.isUnlocked()) {
             decoded.sort((a, b) => a.date.localeCompare(b.date));
-            setHistory(decoded);
+            setHistory(decoded.length ? { rows: decoded, latestUnreadableDate } : undefined);
             setError(t("common.sessionLocked"));
             return;
           }
@@ -174,6 +181,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
                 const ceiling = maxScoreForMeasure(payload.measure);
                 if (ceiling !== null && Number.isInteger(payload.score) && payload.score >= 0 && payload.score <= ceiling) {
                   decoded.push({ id: row.id, measureId: payload.measure as MeasureId, score: payload.score, date: row.measure_date });
+                  continue;
                 }
               }
             } finally {
@@ -181,6 +189,9 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
             }
           } catch {
             // Tampered/foreign row: skipped, never rendered.
+          }
+          if (latestUnreadableDate === undefined || row.measure_date > latestUnreadableDate) {
+            latestUnreadableDate = row.measure_date;
           }
         }
         if (result.nextOffset === null) {
@@ -206,13 +217,11 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
       }
       if (!current()) return;
       decoded.sort((a, b) => a.date.localeCompare(b.date));
-      setHistory(decoded);
+      setHistory({ rows: decoded, latestUnreadableDate });
     } catch (err) {
       if (!current()) return;
-      // M-W1: EVERY terminal failure leaves the screen honest — history becomes [] with the error,
-      // never a permanent "Loading…" (a 500/429/409 used to wedge the view; mirrors History.tsx's
-      // terminal-failure handling).
-      setHistory([]);
+      // An interrupted page walk cannot establish an empty history.
+      setHistory(undefined);
       if (!vault.isUnlocked()) {
         setError(t("common.sessionLocked"));
       } else if (err instanceof ApiError && err.status === 0) {
@@ -341,7 +350,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
       }
     } catch (err) {
       if (!operation.current()) return;
-      if (err instanceof ApiError && err.status === 409) {
+      if (err instanceof ApiError && err.status === 409 && err.code === "conflict") {
         // Idempotent retry of a send that already landed: the record dies
         // here too, or every mount would retry it forever.
         await clearPendingMeasure(owner,writePermit).catch(() => undefined);
@@ -349,6 +358,10 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
         pendingRef.current = null;
         setSavedNote(t("measures.alreadyToday"));
         await load();
+        return;
+      }
+      if (err instanceof ApiError && err.code === "rekey_in_progress") {
+        setError(t("measures.rotationPending"));
         return;
       }
       if (err instanceof ApiError && err.status === 0) {
@@ -388,15 +401,18 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
 
   const trend = (id: MeasureId): TrendPoint[] | null => {
     if (!history) return null;
-    return history.filter((row) => row.measureId === id).map((row) => ({ score: row.score, max: INSTRUMENTS[id].maxScore, date: row.date.slice(0, 10) }));
+    return history.rows.filter((row) => row.measureId === id).map((row) => ({ score: row.score, max: INSTRUMENTS[id].maxScore, date: row.date.slice(0, 10) }));
   };
 
   // The cadence fact: the LAST completed measure (any instrument), taken
   // from the already-decrypted history. undefined = history not loaded (a
   // banner must never render over an unknown); null = none completed yet
   // (the first check-in is available).
-  const lastCompletedDate =
-    history === null ? undefined : history.length > 0 ? history[history.length - 1]!.date.slice(0, 10) : null;
+  const latestKnownDate = history?.rows.at(-1)?.date.slice(0, 10) ?? null;
+  const lastCompletedDate = !history ||
+    (history.latestUnreadableDate !== undefined &&
+      (latestKnownDate === null || history.latestUnreadableDate > latestKnownDate))
+    ? undefined : latestKnownDate;
   const showCadenceBanner = cadence !== null && !error && cadenceDue(cadence, lastCompletedDate);
 
   return (
@@ -454,7 +470,9 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
             <Skeleton lines={3} title />
           </>
         )}
-        {history?.length === 0 && <Note>{t("measures.emptyNote")}</Note>}
+        {history === undefined && <Note role="status">{t("measures.loadFailed")}</Note>}
+        {history?.latestUnreadableDate && <Note role="status">{t("measures.historyIncomplete")}</Note>}
+        {history?.rows.length === 0 && !history.latestUnreadableDate && <Note>{t("measures.emptyNote")}</Note>}
         {MEASURE_IDS.map((id) => {
           const rows = trend(id);
           if (!rows || rows.length === 0) return null;

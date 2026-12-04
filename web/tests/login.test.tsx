@@ -138,6 +138,33 @@ describe("sign in", () => {
     expect(textOf(root)).toContain("therapist portal");
   });
 
+  it.each([{ token: "" }, { expires_in: undefined }, { expires_in: 0 }])("rejects incomplete credentials before attempting a v2 unlock: %o", async fields => {
+    authRoutes({ login: tokenResponse({ key_scheme: "v2", ...fields }) });
+    const onSuccess = vi.fn(), root = await render(<LoginView onSuccess={onSuccess} />);
+    await typeInto(root, "Username", "alice"); await typeInto(root, "Password", GOOD_PASSWORD);
+    await press(root, "Sign in"); await finishLogin(root);
+    expect(textOf(root)).toContain("invalid response");
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(hasSession()).toBe(false);
+    expect(vault.isUnlocked()).toBe(false);
+  });
+
+  it.each(["login", "register"] as const)("keeps the vault closed when %s reports an unknown account key format", async mode => {
+    authRoutes({ [mode]: tokenResponse({ key_scheme: "future-format" }) });
+    const onSuccess = vi.fn();
+    const root = await render(<LoginView onSuccess={onSuccess} />);
+    if (mode === "register") await press(root, "Create an account");
+    await typeInto(root, "Username", "alice");
+    await typeInto(root, "Password", GOOD_PASSWORD);
+    if (mode === "register") { await typeInto(root, "Confirm password", GOOD_PASSWORD); await confirmAge(root); }
+    await press(root, mode === "register" ? "Create journal" : "Sign in");
+    await finishLogin(root);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(hasSession()).toBe(false);
+    expect(vault.isUnlocked()).toBe(false);
+    expect(textOf(root)).toContain("cannot open the key format");
+  });
+
   it("W-5: a malformed server user_id is refused fail-closed — no session, no keys", async () => {
     // A hostile server can put anything in user_id; it must never reach
     // the vault owner binding, AAD contexts, or storage keys.

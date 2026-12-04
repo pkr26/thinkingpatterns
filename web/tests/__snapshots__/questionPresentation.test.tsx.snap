@@ -4,8 +4,6 @@ exports[`Writing question renders a safe public surface after its vault is locke
 "<section className="card">
   <h2 className="card__title">
     "Today's question"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Loading…"
   <div className="banner banner--error" role="alert">
     "Your session locked — sign in again."
 <section className="card">

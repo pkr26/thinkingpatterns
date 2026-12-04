@@ -136,8 +136,15 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
     expect(opened).toHaveLength(0);
   });
 
-  it("an ambiguous atomic response locks the old-key session, retains checkpoints, and zeroizes temporary keys", async () => {
-    baseStubs({ rekey: () => jsonResponse({ detail: "atomic response unavailable" }, { status: 500 }) });
+  it.each(["server failure", "lost connection", "spent processing sessions"])("an ambiguous atomic response (%s) locks the old-key session, retains checkpoints, and zeroizes temporary keys", async (failure) => {
+    let attempts = 0;
+    const rekey = vi.fn(() => {
+      attempts++;
+      if (failure === "spent processing sessions" && attempts > 1) return jsonResponse({ detail: "processing session already consumed", code: "processing_session_invalid" }, { status: 403 });
+      if (failure === "lost connection") throw new TypeError("Failed to fetch");
+      return jsonResponse({ detail: "atomic response unavailable" }, { status: 500 });
+    });
+    baseStubs({ rekey });
     const core = await import("../src/crypto/core");
     const zeroSpy = vi.spyOn(core, "zeroize");
     const onLockdown = vi.fn();
@@ -146,6 +153,7 @@ describe("SettingsView rotation (H-4/M-W2, audit 2026-09-26)", () => {
     await fillRotateForm(root);
     await press(root, "Change password");
     await finishSettingsOperation(root);
+    expect(rekey).toHaveBeenCalledTimes(failure === "spent processing sessions" ? 2 : 4);
     // The server HAS moved the corpus to the new key — a live session with
     // the now-dead old key must be locked down, honestly.
     expect(onLockdown).toHaveBeenCalledTimes(1);

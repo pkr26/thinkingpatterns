@@ -435,7 +435,7 @@ exports[`preserves fetched access rows after a page failure and retries the same
 <section className="card">
   <h2 className="card__title">
     "Who accessed your data"
-  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
+  <p className="note note--warn" role="status" style={"whiteSpace":"pre-wrap"}>
     "Could not load more of the access log — the entries already shown are kept. Try again."
   <div className="timeline">
     <div className="timeline__row">

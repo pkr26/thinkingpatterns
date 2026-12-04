@@ -8,7 +8,7 @@ import * as sharing from "../src/crypto/sharing";
 import { vault } from "../src/vault";
 import { __setLocaleForTests, t } from "../src/strings";
 import { installSession, resetTestState, jsonResponse, stubFetch } from "./helpers/api";
-import { isDisabled, press, pressSwitch, render, setCheckbox, textOf, typeInto } from "./helpers/rtr";
+import { isDisabled, press, pressSwitch, render, setCheckbox, textOf, textOfNode, typeInto } from "./helpers/rtr";
 import { publicSurface } from "./helpers/publicSurface";
 
 const owner = "sharing-behavior-owner";
@@ -17,7 +17,7 @@ const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const spki = pair.publicKey.export({ type: "spki", format: "der" });
 const fingerprint = createHash("sha256").update(spki).digest("hex").slice(0, 32).toUpperCase().match(/.{4}/g)!.join(" ");
 const found: PairingLookup = { therapist_id: "therapist-current", display_name: "Dr. Current", wrap_pub_key: spki.toString("base64"), sas: "123 456", wrap_key_fingerprint: "server fingerprint" };
-const consent = (id = "a".repeat(32), fields: Partial<ListedConsent> = {}): ListedConsent => ({ id, therapist_id: found.therapist_id, display_name: found.display_name, username: "doctor-username", status: "active", granted_at: "2026-10-01T05:06:07Z", revoked_at: null, therapist_wrap_pub_key: found.wrap_pub_key, ...fields });
+const consent = (id = "a".repeat(32), fields: Partial<ListedConsent> = {}): ListedConsent => ({ id, therapist_id: found.therapist_id, display_name: found.display_name, username: "doctor-username", status: "active", granted_at: "2026-10-01T05:06:07Z", revoked_at: null, disclosure: "v4", therapist_wrap_pub_key: found.wrap_pub_key, ...fields });
 type Root = Awaited<ReturnType<typeof render>>;
 const surface = (root: Root) => publicSurface(root.toJSON()).replaceAll(fingerprint, "DERIVED_THERAPIST_FINGERPRINT");
 const flush = async () => { for (let i = 0; i < 8; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 2)); }); };
@@ -126,6 +126,7 @@ async function confirm(root: Root) { await typeInto(root, t("settings.reauthPass
 beforeEach(() => {
   resetTestState(); __setLocaleForTests("en"); installSession(owner);
   vault.unlock({ authKey: new Uint8Array(new ArrayBuffer(32)).fill(47), dataKey: new Uint8Array(new ArrayBuffer(32)).fill(49) }, owner);
+  vi.spyOn(api, "meta").mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
   vi.spyOn(api, "listConsents").mockResolvedValue([]); vi.spyOn(api, "pairingLookup").mockResolvedValue(found);
   vi.spyOn(reauth, "freshStepUp").mockResolvedValue({ ok: true, proof: "fresh-action-proof" });
 });
@@ -136,7 +137,42 @@ it.each(["en", "es"] as const)("renders actual current and past grants, voice sc
   const root = await render(<ShareView />); await flush(); expect(surface(root)).toMatchSnapshot();
   expect(textOf(root)).toContain("fallback-doctor"); expect(textOf(root)).toContain("2026-10-01"); expect(textOf(root)).toContain("Dr. Previous");
 });
-it("shows a load error while retaining the honest loading state", async () => {
+it.each(["en", "es"] as const)("explains legacy and unrecognized grants while keeping all revocation controls in %s", async locale => {
+  __setLocaleForTests(locale);
+  const receipts = [consent(), consent("b".repeat(32), { disclosure: "v3" }), consent("c".repeat(32), { disclosure: null }), consent("d".repeat(32), { disclosure: "future" })];
+  vi.mocked(api.listConsents).mockResolvedValue(receipts);
+  const root = await render(<ShareView />); await flush();
+  const cards = root.root.findAll(node => node.type === "div" && node.props.className === "entry-card");
+  expect(cards).toHaveLength(receipts.length);
+  const text = cards.map(card => textOfNode(card));
+  expect(text[0]).not.toContain(t("share.webRenew"));
+  expect(text[1]).toContain(t("share.webRenew"));
+  for (const unknown of text.slice(2)) expect(unknown).toContain(t("share.webTermsUnknown"));
+  expect(cards.every(card => card.findAllByType("button").some(button => textOfNode(button) === t("share.webRevoke")))).toBe(true);
+});
+
+it.each([
+  ["v3", true, "share.webTermsIncompatible"],
+  ["future", true, "share.webTermsIncompatible"],
+  ["", true, "share.webTermsIncompatible"],
+  ["v4", false, "share.unavailableTitle"],
+] as const)("checks server policy %s and availability %s before sending a pairing code", async (version, enabled, message) => {
+  const meta = await api.meta();
+  vi.mocked(api.meta).mockResolvedValue({ ...meta, sharing_available: enabled, sharing_disclosure_version: version });
+  const root = await render(<ShareView />); await lookup(root);
+  expect(api.pairingLookup).not.toHaveBeenCalled();
+  expect(textOf(root)).toContain(t(message));
+  expect(root.root.findAllByType("input").some(input => input.props.type === "checkbox")).toBe(false);
+});
+
+it("distinguishes an unreachable policy from an expired pairing code", async () => {
+  vi.mocked(api.meta).mockRejectedValue(new ApiError(404, "metadata unavailable"));
+  const root = await render(<ShareView />); await lookup(root);
+  expect(api.pairingLookup).not.toHaveBeenCalled();
+  expect(textOf(root)).toContain(t("share.unreachableBody"));
+  expect(textOf(root)).not.toContain(t("share.webCodeExpired"));
+});
+it("offers a retry when the sharing list could not be loaded", async () => {
   vi.mocked(api.listConsents).mockRejectedValue(new Error("consent service temporarily unavailable")); const root = await render(<ShareView />); await flush();
   expect(textOf(root)).toContain("consent service temporarily unavailable"); expect(surface(root)).toMatchSnapshot();
 });
@@ -224,9 +260,24 @@ it.each(["locked", "no-account", "wrong-password", "offline"] as const)("retains
   vi.mocked(reauth.freshStepUp).mockResolvedValue({ ok: false, reason }); const grant = vi.spyOn(api, "grantConsent").mockResolvedValue(consent()); const root = await render(<ShareView />); await requestGrant(root); await confirm(root);
   const keys = { locked: "common.reauthLocked", "no-account": "common.reauthNoAccount", "wrong-password": "common.wrongPassword", offline: "common.reauthOffline" }; expect(textOf(root)).toContain(t(keys[reason])); expect(grant).not.toHaveBeenCalled(); expect(root.root.findAllByType("input").find(n => n.props.type === "password")!.props.value).toBe(""); expect(surface(root)).toMatchSnapshot();
 });
-it.each([new ApiError(409, "policy changed", "disclosure_outdated"), new Error("grant failed")])("keeps the pairing available after a failed grant and shows honest recovery: %#", async failure => {
+it.each([new ApiError(409, "policy changed", "disclosure_outdated"), new Error("grant failed")])("requires renewed consent after a policy change and permits retry for other grant failures: %#", async failure => {
   vi.spyOn(api, "grantConsent").mockRejectedValue(failure); const root = await render(<ShareView />); await requestGrant(root); await confirm(root);
-  expect(textOf(root)).toContain(t(failure instanceof ApiError ? "share.webTermsChanged" : "share.webGrantFailed")); expect(textOf(root)).toContain(found.display_name); expect(surface(root)).toMatchSnapshot();
+  expect(textOf(root)).toContain(t(failure instanceof ApiError ? "share.webTermsChanged" : "share.webGrantFailed")); if (failure instanceof ApiError) {
+    expect(textOf(root)).not.toContain(found.display_name);
+    expect(root.root.findAllByType("input").filter(n => n.props.type === "password" || n.props.type === "checkbox")).toHaveLength(0);
+  } else expect(textOf(root)).toContain(found.display_name);
+  expect(surface(root)).toMatchSnapshot();
+});
+it("retires an expired pairing after lookup and lets the patient confirm a fresh code", async () => {
+  const grant = vi.spyOn(api, "grantConsent").mockRejectedValueOnce(new ApiError(404, "pairing code not found", "not_found")).mockResolvedValue(consent());
+  const root = await render(<ShareView />); await requestGrant(root); await confirm(root);
+  expect(textOf(root)).toContain(t("share.webCodeExpired"));
+  expect(root.root.findAllByType("input").filter(n => n.props.type === "password" || n.props.type === "checkbox")).toHaveLength(0);
+  await typeInto(root, t("share.webPairingCode"), "FRESH-CODE"); await press(root, t("share.webLookUp")); await flush();
+  await setCheckbox(root, t("share.webFingerprintConfirm"), true); await setCheckbox(root, t("share.webDisclosureConfirm"), true);
+  await press(root, t("share.webConfirmShare")); await confirm(root);
+  expect(grant).toHaveBeenLastCalledWith("FRESH-CODE", expect.any(String), expect.any(String), "fresh-action-proof");
+  expect(textOf(root)).toContain(t("share.webGrantedStatus", { name: found.display_name }));
 });
 it("cancels a sensitive prompt without dispatching and clears its password", async () => {
   const grant = vi.spyOn(api, "grantConsent").mockResolvedValue(consent()); const root = await render(<ShareView />); await requestGrant(root); await typeInto(root, t("settings.reauthPasswordField"), "discard me"); await press(root, t("common.cancel"));
@@ -266,6 +317,15 @@ it.each([new ApiError(503, "service unavailable"), new Error("revoke unavailable
 it.each(["load", "lookup"] as const)("uses honest fallback copy for an empty public error: %s", async stage => {
   if (stage === "load") vi.mocked(api.listConsents).mockRejectedValue(new Error("")); else vi.mocked(api.pairingLookup).mockRejectedValue(new Error(""));
   const root = await render(<ShareView />); await flush(); if (stage === "lookup") await lookup(root); expect(textOf(root)).toContain(t(stage === "load" ? "share.webLoadFailed" : "share.webLookupFailed"));
+  if (stage === "load") {
+    expect(textOf(root)).not.toContain(t("common.loading"));
+    expect(textOf(root)).not.toContain(t("share.webNoGrants"));
+    vi.mocked(api.listConsents).mockResolvedValue([]);
+    await press(root, t("app.crashRetry"));
+    await flush();
+    expect(textOf(root)).toContain(t("share.webNoGrants"));
+    expect(textOf(root)).not.toContain(t("share.webLoadFailed"));
+  }
 });
 it("displays the active progress and danger states while fresh revocation authentication is pending", async () => {
   const step = deferred<reauth.FreshStepUpResult>(); vi.mocked(reauth.freshStepUp).mockReturnValue(step.promise); vi.mocked(api.listConsents).mockResolvedValue([consent()]); const revoke = vi.spyOn(api, "revokeConsent").mockResolvedValue(null); let mounted: Root | undefined;
@@ -391,7 +451,7 @@ it("clears revocation arming before a concurrent relationship reappears in the r
   vi.mocked(api.listConsents).mockResolvedValue([consent()]); vi.spyOn(api, "revokeConsent").mockResolvedValue(null); const root = await render(<ShareView />); await flush(); await press(root, t("share.webRevoke")); await press(root, t("share.webRevoke")); await confirm(root); vi.mocked(reauth.freshStepUp).mockClear(); await press(root, t("share.webRevoke")); expect(root.root.findAllByType("input").some(n => n.props.type === "password")).toBe(false); expect(reauth.freshStepUp).not.toHaveBeenCalled(); await press(root, t("common.cancel")); expect(surface(root)).toMatchSnapshot();
 });
 it("renders all past relationship names with a readable delimiter", async () => {
-  vi.mocked(api.listConsents).mockResolvedValue([consent("b".repeat(32), { display_name: "Dr. Previous A", status: "revoked" }), consent("c".repeat(32), { display_name: "Dr. Previous B", status: "revoked" })]); const root = await render(<ShareView />); await flush(); expect(textOf(root)).toContain(t("share.webRevokedList", { names: "Dr. Previous A, Dr. Previous B" }));
+  vi.mocked(api.listConsents).mockResolvedValue([consent("b".repeat(32), { display_name: "Dr. Previous A", status: "revoked" }), consent("c".repeat(32), { display_name: "", username: "previous-doctor", status: "revoked" })]); const root = await render(<ShareView />); await flush(); expect(textOf(root)).toContain(t("share.webRevokedList", { names: "Dr. Previous A, previous-doctor" }));
 });
 it.each(["grant", "revoke", "voice"] as const)("refuses a visible sensitive control after the live vault locks: %s", async action => {
   vi.mocked(api.listConsents).mockResolvedValue([consent()]); const root = await render(<ShareView />); await flush();
@@ -479,4 +539,21 @@ it("retires a computed grant wrap when the vault changes owners while retaining 
       }
     } finally { held.mockRestore(); }
   }
+});
+
+it("requires a consistent server key ID before displaying the sharing decision", async () => {
+  const grant = vi.spyOn(api, "grantConsent");
+  const localId = createHash("sha256").update(spki).digest("hex").slice(0, 16);
+  const otherId = (localId[0] === "0" ? "1" : "0") + localId.slice(1);
+  vi.mocked(api.pairingLookup).mockResolvedValueOnce({ ...found, wrap_key_fingerprint: otherId });
+  const root = await render(<ShareView />);
+  await lookup(root);
+  expect(textOf(root)).toContain(t("share.mismatchBody"));
+  expect(textOf(root)).not.toContain(t("share.webConfirmShare"));
+  expect(grant).not.toHaveBeenCalled();
+
+  vi.mocked(api.pairingLookup).mockResolvedValueOnce({ ...found, wrap_key_fingerprint: localId });
+  await lookup(root);
+  expect(textOf(root)).toContain(fingerprint);
+  expect(textOf(root)).toContain(t("share.webConfirmShare"));
 });

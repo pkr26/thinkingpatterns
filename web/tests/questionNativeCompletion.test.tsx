@@ -17,6 +17,23 @@ async function question(text="Native question",pid:string|undefined="topic:nativ
 function routes(first:unknown,recompute:unknown={phase:"insight"},latest?:unknown){let questions=0;return stubFetch(url=>{if(url.endsWith("/questions/today"))return jsonResponse(++questions===1?first:latest??first);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse(recompute);if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});if(url.includes("/entries?"))return jsonResponse([],{headers:{"X-Entries-Revision":"1"}});return jsonResponse({code:"not_found"},{status:404});});}
 async function ready(_first:unknown,onRefreshed=(message:string)=>{void message;}){const root=await render(<QuestionView onRefreshed={onRefreshed}/>);await settle(30,5);return root;}
 describe("native reflection completion",()=>{
+ it("replaces both the previous question and its loading status after a completed request fails", async () => {
+   const first = await question("An earlier prompt");
+   routes(first);
+   const root = await ready(first);
+   expect(textOf(root)).toContain("An earlier prompt");
+   stubFetch(url => {
+     if (url.endsWith("/questions/today")) return jsonResponse({}, { status: 503 });
+     if (url.endsWith("/processing/sessions")) return jsonResponse({session_token:"test",expires_in:300});
+     if (url.endsWith("/insights/recompute")) return jsonResponse({phase:"baseline"});
+     return jsonResponse({phase:"baseline",active_days:1,blob:null});
+   });
+   await press(root, "Refresh patterns");
+   await settle(25, 5);
+   expect(textOf(root)).toContain(t("errors.serverError"));
+   expect(textOf(root)).not.toContain("An earlier prompt");
+   expect(textOf(root)).not.toContain(t("common.loading"));
+ });
  it("offers both feedback choices and announces a held refresh through its disabled action", async () => {
    const content = await question();
    routes(content);

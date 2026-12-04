@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import importlib.util
 import json
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -24,6 +25,16 @@ class FrontendBrainBehaviorCorpusTests(unittest.TestCase):
 
     def test_checked_in_cases_reproduce_from_the_backend_component_apis(self) -> None:
         artifact = json.loads(gzip.decompress(GENERATOR.OUTPUT.read_bytes()))
+        self.assertEqual(artifact["unicode_version"], GENERATOR.CORPUS_UNICODE_VERSION)
+        if unicodedata.unidata_version == "15.0.0":
+            # Python 3.12 predates the assignment of these Todhri letters. Unicode
+            # 16 adds their composed/decomposed forms, each in three test contexts.
+            forms = ("\U000105c9", "\U000105d2\u0307", "\U000105da\u0307", "\U000105e4")
+            later_cases = {sample for form in forms for sample in (form, f"ab{form}", f"happy {form} sad")}
+            for section in ("fold", "tokenize"):
+                self.assertEqual({row[0] for row in artifact[section]} & later_cases, later_cases)
+                artifact[section] = [row for row in artifact[section] if row[0] not in later_cases]
+            artifact["unicode_version"] = unicodedata.unidata_version
         self.assertEqual(artifact, self.payload)
 
     def test_cases_cover_language_scoping_and_unsupported_script_eligibility(self) -> None:

@@ -8,8 +8,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "backend"))
@@ -20,122 +21,112 @@ GINA = "audit-gina"
 GINA_PW = "audit-gina-2026"
 
 
-def gina_text(day: date) -> str:
+def previous_gina_text(day: date) -> str:
     if day.day % 9 == 0:
-        return "Hard stretch. cutting again after the argument, numb the whole evening. Ate nothing."
+        return (
+            "Hard stretch. cutting again after the argument, numb the whole evening. Ate nothing."
+        )
     if day.weekday() == 6:
         return "Sunday again, low and flat. Didn't leave the flat, just watched series."
     return "Work was fine. Cooked dinner, called my sister, slept okay."
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--api", default="http://localhost:8001")
-    parser.add_argument("--db-file", required=True)
-    args = parser.parse_args()
+def gina_text(day: date, anchor: date) -> str:
+    content = "I watered the plants and walked past the old bookshop slowly."
+    if (anchor - day).days <= 30:
+        content += " I asked for help with thoughts of self-harm again after dinner."
+    return content
 
-    import httpx
 
-    async with httpx.AsyncClient(base_url=args.api, timeout=60) as client:
-        # Re-authenticate the therapist from the first seed run by redoing
-        # its deterministic registration attempt against the live salt —
-        # simplest correct path: a fresh login with server-salt keys.
-        import base64
-        import hashlib
+async def seed(client, db, state):
+    from app.models import Consent, TherapistNote, User
+    from sqlalchemy import select, update
 
-        from app.security import kdf as keyderive
+    therapist, anchor = await caseload.clinician(client, db, state)
+    gina, journal_changed = await caseload.patient_fixture(
+        client,
+        db,
+        GINA,
+        GINA_PW,
+        70,
+        lambda day: gina_text(day, anchor.date()),
+        anchor,
+        previous_text_for=previous_gina_text,
+    )
+    _, new_grant = await caseload.grant(client, gina, therapist)
+    patterns = await caseload.analyzed_patterns(
+        client, db, gina, therapist, journal_changed or new_grant
+    )
+    if not any(pattern["detail"].get("sensitive") for pattern in patterns):
+        raise RuntimeError("The sensitive caseload fixture did not surface its expected pattern")
 
-        salt_resp = await client.post(
-            "/api/auth/salt", json={"username": caseload.THERAPIST}
-        )
-        salt = base64.b64decode(salt_resp.json()["salt"])
-        master = hashlib.pbkdf2_hmac(
-            "sha256", caseload.THERAPIST_PW.encode(), salt, caseload.LIVE_ITERATIONS
-        )
-        auth_key = keyderive.derive_auth_key(master)
-        login = await client.post(
-            "/api/auth/login",
-            json={
-                "username": caseload.THERAPIST,
-                "verifier": base64.b64encode(auth_key).decode(),
-            },
-        )
-        assert login.status_code == 200, login.text
-        therapist = caseload.LiveTherapistEmulator(
-            caseload.THERAPIST, caseload.THERAPIST_PW, "Dr. Audit Field"
-        )
-        therapist.user_id = login.json()["user_id"]
-        therapist.token = login.json()["token"]
-        print(f"  {caseload.THERAPIST}: logged in")
-
-        gina = await caseload.register_patient(client, GINA, GINA_PW)
-        if gina:
-            await caseload.backdate_user(
-                f"sqlite+aiosqlite:///{args.db_file}", gina.user_id, 70
-            )
-            await caseload.seed_journal(client, gina, 70, gina_text)
-            await caseload.grant(client, gina, therapist)
-            await caseload.recompute(client, gina)
-
-    # Adjust fixture timestamps directly in the local test database.
-    import sqlite3
-
-    conn = sqlite3.connect(args.db_file)
-    now = datetime.now(timezone.utc)
+    # Only the named clinician's synthetic grants and exact fixture notes are backdated.
     offsets = {
-        "audit-carol": 21,
-        "audit-dave": 14,
-        "audit-eve": 7,
-        "audit-frank": 21,
+        caseload.CAROL: 21,
+        caseload.DAVE: 14,
+        caseload.EVE: 7,
+        caseload.FRANK: 21,
         GINA: 30,
     }
-    for name, days in offsets.items():
-        conn.execute(
-            """UPDATE consents SET granted_at = ?
-               WHERE user_id = (SELECT id FROM users WHERE username = ?)""",
-            ((now - timedelta(days=days)).isoformat(), name),
+    async with db.begin() as conn:
+        for name, age in offsets.items():
+            patient_id = select(User.id).where(User.username == name).scalar_subquery()
+            relationship = update(Consent).where(
+                Consent.user_id == patient_id, Consent.therapist_id == therapist.user_id
+            )
+            await conn.execute(relationship.values(granted_at=anchor - timedelta(days=age)))
+            if name == caseload.FRANK:
+                await conn.execute(
+                    relationship.where(Consent.status == "revoked").values(
+                        revoked_at=anchor - timedelta(days=2)
+                    )
+                )
+        carol_id = (
+            await conn.execute(select(User.id).where(User.username == caseload.CAROL))
+        ).scalar_one_or_none()
+    if carol_id:
+        carol = SimpleNamespace(user_id=carol_id)
+        notes = await caseload.pages(
+            client, f"/api/therapist/patients/{carol_id}/notes", therapist.headers
         )
-    conn.execute(
-        """UPDATE consents SET revoked_at = ?
-           WHERE user_id = (SELECT id FROM users WHERE username = 'audit-frank')""",
-        ((now - timedelta(days=2)).isoformat(),),
+        async with db.begin() as conn:
+            for cid, content, edited, age, _ in caseload.CAROL_NOTES:
+                note = caseload.find_note(therapist, carol, notes, cid, content, edited)
+                if note:
+                    await conn.execute(
+                        update(TherapistNote)
+                        .where(
+                            TherapistNote.id == note["id"],
+                            TherapistNote.therapist_id == therapist.user_id,
+                            TherapistNote.user_id == carol_id,
+                        )
+                        .values(created_at=anchor - timedelta(days=age))
+                    )
+    print("Sensitive caseload ready.")
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--api", default="http://localhost:8001")
+    parser.add_argument("--db-file", required=True, type=Path)
+    parser.add_argument(
+        "--mfa-file",
+        type=Path,
+        help="Local authenticator enrollment used for the caseload",
     )
-    # Notes: spread carol's three notes across the last three weeks
-    # (created_at ASC order preserved), keep updated_at >= created_at.
-    conn.execute(
-        """UPDATE therapist_notes SET created_at = ? WHERE id = (
-             SELECT n.id FROM therapist_notes n JOIN users t ON n.therapist_id = t.id
-             JOIN users p ON n.user_id = p.id
-             WHERE t.username='audit-doc' AND p.username='audit-carol'
-             ORDER BY n.created_at ASC LIMIT 1)""",
-        ((now - timedelta(days=19)).isoformat(),),
-    )
-    conn.execute(
-        """UPDATE therapist_notes SET created_at = ? WHERE id = (
-             SELECT n.id FROM therapist_notes n JOIN users t ON n.therapist_id = t.id
-             JOIN users p ON n.user_id = p.id
-             WHERE t.username='audit-doc' AND p.username='audit-carol'
-             ORDER BY n.created_at ASC LIMIT 1 OFFSET 1)""",
-        ((now - timedelta(days=8)).isoformat(),),
-    )
-    conn.execute(
-        """UPDATE therapist_notes SET created_at = ? WHERE id = (
-             SELECT n.id FROM therapist_notes n JOIN users t ON n.therapist_id = t.id
-             JOIN users p ON n.user_id = p.id
-             WHERE t.username='audit-doc' AND p.username='audit-carol'
-             ORDER BY n.created_at ASC LIMIT 1 OFFSET 2)""",
-        ((now - timedelta(days=1)).isoformat(),),
-    )
-    conn.commit()
-    rows = conn.execute(
-        """SELECT p.username, n.created_at FROM therapist_notes n
-           JOIN users p ON n.user_id = p.id
-           WHERE p.username = 'audit-carol' ORDER BY n.created_at"""
-    ).fetchall()
-    for row in rows:
-        print(f"  note backdated: {row[0]} {row[1]}")
-    conn.close()
-    print("addendum done")
+    args = parser.parse_args()
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    url = "sqlite+aiosqlite:///" + str(args.db_file.resolve())
+    db = create_async_engine(url)
+    state = caseload.mfa_file_for(url, args.mfa_file)
+    try:
+        with caseload.fixture_lock(state):
+            async with caseload.FixtureClient(base_url=args.api, timeout=60) as client:
+                await seed(client, db, state)
+    finally:
+        await db.dispose()
 
 
 if __name__ == "__main__":

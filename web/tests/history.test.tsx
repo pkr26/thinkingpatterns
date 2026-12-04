@@ -137,19 +137,24 @@ describe("HistoryView", () => {
     // Prefer an explicit mood from the entry, then fall back to the device’s local mood log.
     const { localDateISO } = await import("../src/dates");
     const { recordMood } = await import("../src/moodLog");
-    // Two days guaranteed inside the calendar's displayed (current) month.
+    // Keep the dates inside the calendar's displayed month.
     const now = new Date();
     const inMonth = (day: number): string => localDateISO(new Date(now.getFullYear(), now.getMonth(), day));
     const pickDay = inMonth(3);
     const noPickDay = inMonth(4);
+    const neutralDay = inMonth(5);
     const rows = [
+      await encryptedRow({ id: "e-earlier-pick", date: pickDay, text: "another pick", sentiment: -1, version: 1 }),
       await encryptedRow({ id: "e-pick", date: pickDay, text: "a good day, picked", sentiment: 0.6, version: 1 }),
+      await encryptedRow({ id: "e-later-no-pick", date: pickDay, text: "plain writing", sentiment: null, version: 1 }),
       await encryptedRow({ id: "e-nopick", date: noPickDay, text: "a quiet unpicked day", sentiment: null, version: 1 }),
+      await encryptedRow({ id: "e-neutral", date: neutralDay, text: "an explicit neutral day", sentiment: 0, version: 1 }),
+      await encryptedRow({ id: "e-after-neutral", date: neutralDay, text: "later writing", sentiment: null, version: 1 }),
     ];
-    // The log holds a strongly negative estimate for BOTH days — the pick
-    // must override it on its day, and stand in on the unpicked day.
+    // Give every date a conflicting estimate so that explicit picks, including zero, are observable.
     await recordMood(DATA_KEY, USER, pickDay, -0.8);
     await recordMood(DATA_KEY, USER, noPickDay, -1.8);
+    await recordMood(DATA_KEY, USER, neutralDay, -1.8);
     stubFetch((url) => (!url.includes("offset=0") ? entriesResponse([]) : entriesResponse(rows)));
     const root = await render(<HistoryView />);
     await settle(40, 5);
@@ -163,6 +168,7 @@ describe("HistoryView", () => {
       );
     // Explicit pick 0.6 → the warm sage "lighter" fill, not the log's dark rose.
     expect(tile(pickDay)?.props.style.backgroundColor).toBe("#8fb98d");
+    expect(String(tile(neutralDay)?.props["aria-label"])).toContain("Okay");
     // No pick → the mood log's strong negative shows through instead of
     // a blank tile.
     expect(tile(noPickDay)?.props.style.backgroundColor).toBe("#cd8f82");

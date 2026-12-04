@@ -20,6 +20,7 @@ describe('independent UI custody probes',()=>{
  it('editing a pairing code invalidates a lookup that is still awaiting its response',async()=>{
   const pending=deferred<Awaited<ReturnType<typeof api.pairingLookup>>>();
   const lookup=vi.spyOn(api,'pairingLookup').mockImplementationOnce(()=>pending.promise).mockResolvedValue({therapist_id:'new-therapist',display_name:'New Doctor',wrap_pub_key:toBase64(new Uint8Array(91).fill(4))});
+  vi.spyOn(api, "meta").mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
   vi.spyOn(api,'listConsents').mockResolvedValue([]);
   const root=await render(<ShareView/>);
   await typeInto(root,'Pairing code','OLD12345');await press(root,'Look up');
@@ -38,6 +39,7 @@ describe('independent UI custody probes',()=>{
   const wrap=vi.spyOn(sharing,'wrapDataKeyForTherapist').mockImplementationOnce(()=>pending.promise);
   const grant=vi.spyOn(api,'grantConsent').mockResolvedValue({id:'unused',therapist_id:'old-therapist',display_name:'Old Doctor',username:'old-doctor',status:'active',granted_at:'2026-10-03T00:00:00Z',revoked_at:null});
   vi.spyOn(api,'pairingLookup').mockResolvedValue({therapist_id:'old-therapist',display_name:'Old Doctor',wrap_pub_key:toBase64(new Uint8Array(91).fill(3))});
+  vi.spyOn(api, "meta").mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
   vi.spyOn(api,'listConsents').mockResolvedValue([]);
   const root=await render(<ShareView/>);await typeInto(root,'Pairing code','OLD12345');await press(root,'Look up');await settle(20,3);
   for(const checkbox of root.root.findAllByType('input').filter(node=>node.props.type==='checkbox'))await act(async()=>checkbox.props.onChange({target:{checked:true}}));

@@ -1,4 +1,5 @@
 import { storedBearer } from "../helpers/storedBearer";
+import { initializeBiometricInstallation } from "../../src/biometricUnlock";
 /** Settings actions through the actual credential, HTTP, crypto, Keychain
  * and storage providers. Held completions exercise a replacement vault. */
 import React from "react";
@@ -382,6 +383,7 @@ it.each(["daily", "measure"] as const)("an initial Native %s read cannot undo a 
   expect(JSON.parse((await storage.getItem(key))!)).toMatchObject(kind === "daily" ? { hour: 9, minute: 0 } : { intervalWeeks: 2 });
 });
 it("an initial Native biometric presence read cannot undo a completed wrap", async () => {
+  await initializeBiometricInstallation();
   keychain.__setBiometryType("FaceID"); const held = pause(), has = keychain.hasGenericPassword; let first = true;
   vi.spyOn(keychain, "hasGenericPassword").mockImplementation(async options => { const value = await has(options); if (first && options?.service === "com.mindpattern.biometric-unlock.v1." + USER) { first = false; await held.run(); } return value; });
   await mount(); await vi.waitFor(() => expect(held.entered()).toBe(true));
@@ -967,6 +969,7 @@ it("adopting the real password proof after Native biometric unlock preserves the
 });
 
 it("held Native biometric presence cannot advertise an enabled wrap before its actual receipt", async () => {
+  await initializeBiometricInstallation();
   keychain.__setBiometryType("FaceID"); const held = pause(), has = keychain.hasGenericPassword; let first = true;
   vi.spyOn(keychain, "hasGenericPassword").mockImplementation(async options => { const answer = await has(options); if (first && options?.service === "com.mindpattern.biometric-unlock.v1." + USER) { first = false; await held.run(); } return answer; });
   await mount(); await vi.waitFor(() => expect(held.entered()).toBe(true));

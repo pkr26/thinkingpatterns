@@ -8,6 +8,7 @@ the surfaced patterns reflect lifecycle, not just today's corpus.
 
 from __future__ import annotations
 
+import base64
 import json
 from datetime import date, timedelta
 
@@ -370,3 +371,55 @@ async def test_recompute_response_carries_lifecycle_counters(client):
     assert body["patterns_fading"] == 0  # nothing can fade on first contact
     # First contact: every surfaced pattern is a first qualification.
     assert body["patterns_stored"] == body["patterns_new"]
+
+
+async def test_tag_only_journal_has_calendar_evidence_without_mood(client):
+    patient = ClientEmulator("tag-calendar", "local-password")
+    await patient.register(client)
+    await patient.backdate_account(client, days=72)
+    # No mood or text was supplied. Recurring explicit tags still have dates.
+    for offset in range(70, 0, -1):
+        day = date.today() - timedelta(days=offset)
+        entry_id = f"tag-day-{day.isoformat()}"
+        payload = {
+            "v": 2,
+            "text": "",
+            "created_at": day.isoformat(),
+            "tags": ["studio"] if day.weekday() == 0 else ["garden"],
+        }
+        aad = crypto.entry_aad_v2(patient.user_id, entry_id, 1)
+        blob = crypto.encrypt(patient.data_key, json.dumps(payload).encode(), aad)
+        posted = await client.post(
+            "/api/entries",
+            headers=patient.headers,
+            json={
+                "client_entry_id": entry_id,
+                "content_version": 1,
+                "entry_date": day.isoformat(),
+                "blob": base64.b64encode(blob).decode(),
+            },
+        )
+        posted.raise_for_status()
+    await patient.recompute(client)
+    result = await patient.decrypt_insights(client)
+    assert result["stats"]["total_entries"] == 70
+    assert all(pattern["kind"] != "mood_correlation" for pattern in result["stats"]["patterns"])
+
+
+def test_tag_only_theme_counts_distinct_writing_days_in_weekday_baseline():
+    from app.services import brain
+    from app.services.patterns import JournalEntry
+
+    days = daterange(98, TODAY)
+    entries = [
+        JournalEntry("", day, tags=(("studio",) if day.weekday() == 0 else ("garden",)))
+        for day in days
+    ]
+    state = brain.fresh_state()
+    for limit in (77, 84, 91, 98):
+        result = brain.update(state, entries[:limit], days[limit - 1])
+        state = brain.load_state(brain.dump_state(result.new_state))
+    card = next(p for p in result.surfaced if p.kind == "temporal" and p.label == "studio")
+    assert card.detail["day_fraction"] == 1
+    assert card.detail["base_rate"] == pytest.approx(1 / 7, abs=0.004)
+    assert not any(p.kind == "mood_correlation" for p in result.surfaced)

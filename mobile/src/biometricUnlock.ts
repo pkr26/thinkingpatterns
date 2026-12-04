@@ -4,11 +4,12 @@ import { NativeModules, Platform } from "react-native";
 import * as Keychain from "react-native-keychain";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { captureLocalWritePermit, assertLocalWritePermit, commitLocalWrite, commitLocalErasureWrite, commitOriginErasureWrite, localWriteScopeEpoch } from "./localWriteGuard";
-import { accountStorageKey } from "./accountStorage";
+import { accountStorageKey, isOriginBoundStorageKey } from "./accountStorage";
 const SERVICE = "com.mindpattern.biometric-unlock.v1";
 const serviceFor = (userId: string): string => `${SERVICE}.${userId}`;
 const legacyDisabled = accountStorageKey.biometricLegacyDisabled;
 const ownerMarker = accountStorageKey.biometricOwner;
+const INSTALL_POLICY = "@mindpattern/biometric.install.v1";
 const authenticatedLegacyOwners = new Set<string>();
 let mutations: Promise<unknown> = Promise.resolve();
 function serialized<T>(run: () => Promise<T>): Promise<T> {
@@ -41,6 +42,28 @@ async function exists(service: string): Promise<boolean> {
 async function legacyAllowed(userId: string): Promise<boolean> {
   try { return (await AsyncStorage.getItem(legacyDisabled(userId))) !== "1"; } catch { return false; }
 }
+/** iOS Keychain items can survive uninstall. Record whether this sandbox already
+ * held account data before sign-in can write new credentials. An existing install
+ * may have enrolled with an older app that did not yet record an owner marker. */
+export async function initializeBiometricInstallation(): Promise<void> {
+  if (Platform.OS !== "ios") return;
+  await serialized(async () => {
+    if (await AsyncStorage.getItem(INSTALL_POLICY) !== null) return;
+    const keys = await AsyncStorage.getAllKeys();
+    const upgrading = keys.some(key => key === "@mindpattern/user_id" || isOriginBoundStorageKey(key));
+    await AsyncStorage.setItem(INSTALL_POLICY, upgrading ? "upgrade" : "enrollment-required");
+  });
+}
+
+async function iosBiometricService(userId: string): Promise<string | null> {
+  try {
+    const marker = await AsyncStorage.getItem(ownerMarker(userId));
+    if (marker !== "1" && (marker !== null || await AsyncStorage.getItem(INSTALL_POLICY) !== "upgrade")) return null;
+    const service = serviceFor(userId);
+    if (await exists(service)) return service;
+    return await legacyAllowed(userId) && await exists(SERVICE) ? SERVICE : null;
+  } catch { return null; }
+}
 export async function biometricsSupported(): Promise<boolean> {
   try { return (await Keychain.getSupportedBiometryType()) !== null; } catch { return false; }
 }
@@ -54,7 +77,7 @@ export async function enableBiometricUnlock(userId: string, dataKey: Buffer): Pr
     // Publish the non-secret owner inventory before the native key. A crash
     // after Keychain accepts the wrap must never leave an unenumerable
     // per-owner service that a later origin retirement cannot discover.
-    await AsyncStorage.setItem(ownerMarker(userId), "1");
+    await AsyncStorage.setItem(ownerMarker(userId), Platform.OS === "ios" ? "pending" : "1");
     if (Platform.OS === "android") {
       await Keychain.resetGenericPassword({ service: serviceFor(userId) });
       await Keychain.resetGenericPassword({ service: SERVICE });
@@ -77,6 +100,7 @@ export async function enableBiometricUnlock(userId: string, dataKey: Buffer): Pr
     } else {
       await AsyncStorage.setItem(legacyDisabled(userId), "1");
     }
+    await AsyncStorage.setItem(ownerMarker(userId), "1");
   }));
 }
 export async function disableBiometricUnlock(userId: string): Promise<void> {
@@ -139,7 +163,7 @@ export async function hasBiometricUnlock(userId: string): Promise<boolean> {
     try { await retireLegacyAndroidBiometrics(); return await androidCustody().has(userId); }
     catch { return false; }
   }
-  return (await exists(serviceFor(userId))) || ((await legacyAllowed(userId)) && (await exists(SERVICE)));
+  return (await iosBiometricService(userId)) !== null;
 }
 export async function unwrapBiometricDataKey(userId: string): Promise<Buffer | null> {
   if (Platform.OS === "android") {
@@ -148,8 +172,7 @@ export async function unwrapBiometricDataKey(userId: string): Promise<Buffer | n
       return encoded && /^[A-Za-z0-9+/]{43}=$/.test(encoded) ? Buffer.from(encoded, "base64") : null;
     } catch { return null; }
   }
-  const service = (await exists(serviceFor(userId))) ? serviceFor(userId)
-    : ((await legacyAllowed(userId)) && (await exists(SERVICE))) ? SERVICE : null;
+  const service = await iosBiometricService(userId);
   if (!service) return null;
   try {
     const creds = await Keychain.getGenericPassword({ service, accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET });

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CrisisCard, crisisSmsLink, smsBodySeparator } from "../src/crisis";
-import { BarScale, Dialog, DotScale, MoreMenu, MoodScale, SegmentedControl, ToastHost } from "../src/ui";
+import { AppFrame, BarScale, Dialog, DotScale, MoreMenu, MoodScale, SegmentedControl, ToastHost } from "../src/ui";
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -29,6 +29,30 @@ function render(ui: React.ReactElement): void {
     root!.render(ui);
   });
 }
+
+it("focuses the requested screen past desktop navigation while preserving the History route", () => {
+  const original = location.href;
+  try {
+    history.replaceState(null, "", "#/history");
+    render(<AppFrame title="Fathom" onCrisis={() => {}} navigation={<nav><button>Today</button></nav>}>
+      <button>Edit journal entry</button>
+    </AppFrame>);
+    const main = container!.querySelector("main")!;
+    const nav = container!.querySelector("nav")!;
+    const skip = container!.querySelector<HTMLAnchorElement>(".skip-link")!;
+    expect(main.tabIndex).toBe(-1);
+    expect(nav.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main.querySelector("button")?.textContent).toBe("Edit journal entry");
+    skip.focus();
+    const follow = new MouseEvent("click", { bubbles: true, cancelable: true });
+    skip.dispatchEvent(follow);
+    expect(follow.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(main);
+    expect(location.hash).toBe("#/history");
+  } finally {
+    history.replaceState(null, "", original);
+  }
+});
 
 function pressKey(target: Node, key: string, shift = false): boolean {
   const event = new KeyboardEvent("keydown", { key, shiftKey: shift, bubbles: true, cancelable: true });

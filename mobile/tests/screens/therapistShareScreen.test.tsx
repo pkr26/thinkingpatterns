@@ -9,8 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import nodeCrypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Alert, TextInput } from "react-native";
+import { Alert, Switch, TextInput } from "react-native";
+import { GhostButton } from "../../src/components/buttons";
 import { deriveWrapKek, WRAP_CONTEXT } from "../../src/crypto/sharing";
+import { t } from "../../src/strings";
 import { buildAad, decrypt } from "../../src/crypto/envelope";
 
 vi.mock("../../src/api/client", async (importOriginal) => {
@@ -63,6 +65,7 @@ const activeConsent = {
   therapist_id: THERAPIST_ID,
   display_name: "Dr. Active",
   username: "dractive",
+  disclosure: "v4",
   status: "active",
   granted_at: "2026-09-01T10:00:00Z",
   revoked_at: null,
@@ -70,7 +73,9 @@ const activeConsent = {
 const revokedConsent = {
   ...activeConsent,
   id: "b".repeat(32),
+  therapist_id: "c".repeat(32),
   display_name: "Dr. Past",
+  username: "drpast",
   status: "revoked",
   revoked_at: "2026-09-10T10:00:00Z",
 };
@@ -137,12 +142,18 @@ describe("consent list", () => {
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Dr. Active");
+    expect(textOf(root)).not.toContain(t("share.reviewGrant"));
     // The granted-at timestamp renders through the locale date format (en-US long form), not a raw
     // ISO slice.
     expect(textOf(root)).toContain("Sharing since September 1, 2026");
     expect(textOf(root)).toContain("Dr. Past");
     expect(textOf(root)).toContain("Stopped September 10, 2026");
-    expect(touchableByLabel(root, "Stop sharing")).toBeTruthy();
+    expect(root.root.findAllByType(Switch).map(control => control.props.accessibilityLabel))
+      .toEqual(["Let Dr. Active hear my recordings"]);
+    const stopControls = root.root.findAllByType(GhostButton).filter(control => control.props.label === "Stop sharing");
+    expect(stopControls).toHaveLength(1);
+    await pressLabel(root, "Stop sharing");
+    expect(lastAlert()[0]).toBe("Stop sharing with Dr. Active?");
   });
 });
 
@@ -238,7 +249,6 @@ describe("grant", () => {
     await flush();
     await pressLabel(root, "Share with Dr. Real");
     await flush();
-    const { t } = await import("../../src/strings");
     const fingerprint = nodeCrypto.createHash("sha256").update(Buffer.from(THERAPIST_PUB, "base64"))
       .digest("hex").slice(0, 32).toUpperCase().match(/.{4}/g)!.join(" ");
     expect(lastAlert()[1]).toBe([t("share.grantBody"), t("share.fingerprintNote", { fingerprint })].join("\n\n"));
@@ -487,7 +497,7 @@ describe("cancel paths", () => {
   });
 });
 
-describe("M-25: sharing-disclosure version gate (v3)", () => {
+describe("M-25: sharing-disclosure version gate (v4)", () => {
   /** Same drive as the grant describe's helper: code → lookup → confirm →
    *  the password card. */
   async function drive(root: Awaited<ReturnType<typeof render>>): Promise<void> {
@@ -500,23 +510,23 @@ describe("M-25: sharing-disclosure version gate (v3)", () => {
     await flush();
   }
 
-  it("a matching v3 server offers the normal grant flow", async () => {
+  it("a matching v4 server offers the normal grant flow", async () => {
     vi.mocked(api.meta).mockResolvedValue({
       sharing_available: true,
-      sharing_disclosure_version: "v3",
+      sharing_disclosure_version: "v4",
     } as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Add your therapist");
     expect(textOf(root)).not.toContain("Sharing terms updated");
-    // The v3 disclosure names the full measure scope explicitly.
+    // The current disclosure names the full measure scope explicitly.
     expect(textOf(root)).not.toContain("wellbeing measures"); // not on this screen yet (lookup card)
   });
 
-  it("an OLDER server disclosure (v1) shows the calm terms-updated state, not a grant entry", async () => {
+  it.each(["v1", "v3"])("an older server disclosure (%s) displays the terms-updated state", async (version) => {
     vi.mocked(api.meta).mockResolvedValue({
       sharing_available: true,
-      sharing_disclosure_version: "v1",
+      sharing_disclosure_version: version,
     } as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
@@ -527,10 +537,10 @@ describe("M-25: sharing-disclosure version gate (v3)", () => {
     expect(text).not.toContain("e.g. 7X2KQM4N");
   });
 
-  it("a NEWER server disclosure (v4) shows the same calm state", async () => {
+  it("a NEWER server disclosure (v5) shows the same calm state", async () => {
     vi.mocked(api.meta).mockResolvedValue({
       sharing_available: true,
-      sharing_disclosure_version: "v4",
+      sharing_disclosure_version: "v5",
     } as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
@@ -543,22 +553,23 @@ describe("M-25: sharing-disclosure version gate (v3)", () => {
       sharing_available: true,
       sharing_disclosure_version: "v1",
     } as never);
-    vi.mocked(api.listConsents).mockResolvedValue([activeConsent] as never);
+    vi.mocked(api.listConsents).mockResolvedValue([{ ...activeConsent, disclosure: "v3" }] as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
     expect(textOf(root)).toContain("Dr. Active");
+    expect(textOf(root)).toContain(t("share.reviewGrant"));
     // The granted-at timestamp renders through the locale date format (en-US long form), not a raw
     // ISO slice.
     expect(textOf(root)).toContain("Sharing since September 1, 2026");
     expect(touchableByLabel(root, "Stop sharing")).toBeTruthy();
   });
 
-  it("a legacy meta without the field never counts as stale", async () => {
+  it("keeps new grants unavailable when the server omits its disclosure version", async () => {
     vi.mocked(api.meta).mockResolvedValue({ sharing_available: true } as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
-    expect(textOf(root)).toContain("Add your therapist");
-    expect(textOf(root)).not.toContain("Sharing terms updated");
+    expect(textOf(root)).not.toContain("Add your therapist");
+    expect(textOf(root)).toContain("Sharing terms updated");
   });
 
   it("a 409 disclosure_outdated rejection gets the dedicated calm copy (nothing was shared)", async () => {
@@ -630,7 +641,6 @@ describe("L-66: a failed consents load is unknown status, not 'not sharing'", ()
 // fingerprint. The match code renders beside the pairing flow with compare-out-of-band copy;
 // malformed or absent values NEVER render (an older server predates the fields).
 describe("SAS display (out-of-band pairing verification)", () => {
-  const FINGERPRINT = "0123456789abcdef";
 
   it("renders the SAS and the compare-out-of-band copy beside the pairing-code input", async () => {
     const root = await render(<TherapistShareScreen navigation={nav} />);
@@ -645,7 +655,7 @@ describe("SAS display (out-of-band pairing verification)", () => {
       display_name: "Dr. Real",
       wrap_pub_key: THERAPIST_PUB,
       sas: "123 456",
-      wrap_key_fingerprint: FINGERPRINT,
+      wrap_key_fingerprint: honestServerFingerprint(),
     } as never);
     const root = await render(<TherapistShareScreen navigation={nav} />);
     await flush();
@@ -701,7 +711,13 @@ describe("SAS display (out-of-band pairing verification)", () => {
     await typeInto(root, "e.g. 7X2KQM4N", "7X2KQM4N");
     await pressLabel(root, "Find my therapist");
     await flush();
-    expect(textOf(root)).toContain("Do not continue");
+    expect(textOf(root)).toContain(t("share.mismatchBody"));
+    const share = touchableByLabel(root, "Share with Dr. Real");
+    expect(share.props.disabled).toBe(true);
+    const alertsBefore = vi.mocked(Alert.alert).mock.calls.length;
+    share.props.onPress();
+    expect(Alert.alert).toHaveBeenCalledTimes(alertsBefore);
+    expect(api.grantConsent).not.toHaveBeenCalled();
   });
 
   // The cross-check must actually pass on an honest server. The old inline compare held the
@@ -732,6 +748,7 @@ describe("SAS display (out-of-band pairing verification)", () => {
     // The mismatch alert's distinctive body copy is absent (the SAS note's
     // generic "Do not continue." instruction is always present and is not
     // the alert).
+    expect(touchableByLabel(root, "Share with Dr. Real").props.disabled).toBe(false);
     expect(textOf(root)).not.toContain("the pairing may have been intercepted");
   });
 
@@ -857,7 +874,7 @@ describe("sharing native dialog and response boundaries", () => {
     const root = await render(<TherapistShareScreen navigation={nav} />); await flush(); await grantCard(root, " 7X2KQM4N ");
     expect(api.pairingLookup).toHaveBeenCalledWith("7X2KQM4N"); await pressAlertButton("Fingerprints match — continue"); await reauth(root);
     expect(api.grantConsent.mock.calls.at(-1)![0]).toBe("7X2KQM4N"); expect(unwrapGrant(api.grantConsent.mock.calls.at(-1)![2], api.grantConsent.mock.calls.at(-1)![1]).equals(dataKey)).toBe(true);
-    expect(lastAlert().slice(0,2)).toEqual(["Sharing started", "Dr. Real can now read your entries, patterns and wellbeing measures from their portal."]);
+    expect(lastAlert().slice(0,2)).toEqual(["Sharing started", "Dr. Real can now read your journal entries, patterns, questionnaire results and the summary on their patient list. Sharing voice recordings is a separate choice."]);
     await (await import("../helpers/rtr")).act(async () => root.unmount());
   });
   it("native grant and revocation dialogs preserve their cancellation and destructive roles", async () => {
@@ -1088,14 +1105,14 @@ it("a retired metadata response cannot re-enable sharing after a newer disabled 
     await act(async () => { resolveNew({ sharing_available: false }); await newMeta; });
     await tick();
     expect(JSON.stringify(root.toJSON())).toContain("Therapist sharing unavailable");
-    await act(async () => { resolveOld({ sharing_available: true }); await oldMeta; });
+    await act(async () => { resolveOld({ sharing_available: true, sharing_disclosure_version: "v4" }); await oldMeta; });
     await tick();
     expect(JSON.stringify(root.toJSON()), "newer disabled sharing must survive retired metadata").toContain("Therapist sharing unavailable");
     expect(JSON.stringify(root.toJSON())).not.toContain("Add your therapist");
     expect(vi.mocked(api.listConsents)).not.toHaveBeenCalled();
   } finally {
     if (root) await act(async () => { root.unmount(); });
-    resolveOld({ sharing_available: true }); resolveNew({ sharing_available: false });
+    resolveOld({ sharing_available: true, sharing_disclosure_version: "v4" }); resolveNew({ sharing_available: false });
     await act(async () => { await Promise.all([oldMeta, newMeta]); });
   }
 }, 30_000);
@@ -1109,7 +1126,7 @@ it("a retired consent list cannot replace the newer view list", async () => {
   const newList = new Promise<any>(resolve => { resolveNew = resolve; });
   const listMock = vi.mocked(api.listConsents);
   listMock.mockReturnValueOnce(oldList).mockReturnValueOnce(newList);
-  vi.mocked(api.meta).mockResolvedValue({ sharing_available: true } as never);
+  vi.mocked(api.meta).mockResolvedValue({ sharing_available: true, sharing_disclosure_version: "v4" } as never);
   const host = (mode: "visible" | "hidden") => <React.Activity mode={mode}><TherapistShareScreen navigation={nav} /></React.Activity>;
   let root!: import("react-test-renderer").ReactTestRenderer;
   const tick = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); };
@@ -1156,12 +1173,12 @@ it("a retired metadata completion cannot end a newer loading check", async () =>
     await act(async () => { resolveOld({ sharing_available: false }); await oldMeta; });
     await tick();
     expect(JSON.stringify(root.toJSON()).includes("Can’t reach the server") || JSON.stringify(root.toJSON()).includes("Therapist sharing unavailable"), "older completion must not end new loading").toBe(false);
-    await act(async () => { resolveNew({ sharing_available: true }); await newMeta; });
+    await act(async () => { resolveNew({ sharing_available: true, sharing_disclosure_version: "v4" }); await newMeta; });
     await tick();
     expect(JSON.stringify(root.toJSON())).toContain("Add your therapist");
   } finally {
     if (root) await act(async () => { root.unmount(); });
-    resolveOld({ sharing_available: false }); resolveNew({ sharing_available: true });
+    resolveOld({ sharing_available: false }); resolveNew({ sharing_available: true, sharing_disclosure_version: "v4" });
     await act(async () => { await Promise.all([oldMeta, newMeta]); });
   }
 }, 30_000);
@@ -1208,7 +1225,7 @@ it("a retired consent rejection cannot erase the newer view list", async () => {
   const newList = new Promise<any>(resolve => { resolveNew = resolve; });
   const listMock = vi.mocked(api.listConsents);
   listMock.mockReturnValueOnce(oldList).mockReturnValueOnce(newList);
-  vi.mocked(api.meta).mockResolvedValue({ sharing_available: true } as never);
+  vi.mocked(api.meta).mockResolvedValue({ sharing_available: true, sharing_disclosure_version: "v4" } as never);
   const host = (mode: "visible" | "hidden") => <React.Activity mode={mode}><TherapistShareScreen navigation={nav} /></React.Activity>;
   let root!: import("react-test-renderer").ReactTestRenderer;
   const tick = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); };

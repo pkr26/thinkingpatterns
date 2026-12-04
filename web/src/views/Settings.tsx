@@ -7,10 +7,10 @@
  * erasure checkpoint until cleanup completes.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, auth, ApiError, sessionUsername, type ReviewedConsentPolicy } from "../api/client";
+import { api, auth, ApiError, sessionUsername, type PatientAccessRow, type ReviewedConsentPolicy } from "../api/client";
 import { usePatientOperation, type PatientOperation } from "../patientOperation";
 import { deriveMasterKey, toBase64, fromBase64, zeroize, type Bytes } from "../crypto/core";
-import { KDF_PARAMS_DEFAULT, rewrapDataKey, validateKdfParams, type KdfParams } from "../crypto/envelope";
+import { isKnownKeyScheme, KDF_PARAMS_DEFAULT, rewrapDataKey, validateKdfParams } from "../crypto/envelope";
 import { wrapDataKeyForTherapist } from "../crypto/sharing";
 import { derivePatientKeys, type PatientKeys } from "../crypto/keys";
 import { CADENCE_INTERVALS, readMeasureCadence, writeMeasureCadence, type MeasureCadencePref } from "../measureCadence";
@@ -115,10 +115,9 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   // A FAILED meta/consent read is an explicit unknown state with a retry — the LLM section used to
   // vanish silently.
   const [llmLoad, setLlmLoad] = useState<"loading" | "known" | "unknown">("loading");
-  const [accessRows, setAccessRows] = useState<{ at: string; action: string; actor: string }[] | null>(null);
+  const [accessRows, setAccessRows] = useState<PatientAccessRow[] | null>(null);
   const [accessCursor, setAccessCursor] = useState<string | null>(null);
-  // A failed page-2 fetch surfaces here instead of wiping the rows already on screen.
-  const [accessError, setAccessError] = useState("");
+  const [accessError, setAccessError] = useState<"first" | "more" | null>(null);
   const [queued, setQueued] = useState<number | null>(null);
   const [rejected, setRejected] = useState<number>(0);
   const [queueEvictions, setQueueEvictions] = useState(0);
@@ -155,13 +154,11 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   const generation = useRef(0);
   const accessGeneration = useRef(0);
 
-  /**
-   * The account's CURRENT validated kdf_params as the mount-time envelope read reported them: null
-   * for v1 accounts (the upgrade card's only audience) and any backend that predates params — those
-   * keep the pinned 600k default. A v2 account's declared params ride here so the flows below never
-   * re-wrap under params the stored AAD does not declare.
-   */
-  const envelopeParams = useRef<KdfParams | null>(null);
+  const requireSchemeRetry = (): void => {
+    setKeyScheme(null);
+    setSchemeUnknown(true);
+    setError(t("settings.schemeUnknownNote"));
+  };
 
   const load = useCallback(async (): Promise<void> => {
     const run = generation.current + 1;
@@ -187,8 +184,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       ),
     ]);
     if (!current()) return;
-    if (envelope) {
-      setKeyScheme(envelope.key_scheme === "v2" ? "v2" : "v1");
+    if (envelope && isKnownKeyScheme(envelope.key_scheme)) {
+      setKeyScheme(envelope.key_scheme);
       setSchemeUnknown(false);
       // Surface the rekey hint a previous v2 password change left behind — but only while the
       // account really is v2. A v1 account rekeys on every password change by construction, so a
@@ -219,18 +216,6 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           if (!current()) return;
           setShowRekeyHint(false);
           setRekeyHintReadFailed(true);
-        }
-      }
-      // Remember the DECLARED params when they parse — an invalid echo (hostile/buggy server)
-      // leaves null, which every consumer below treats as the pinned default for v1-shaped state;
-      // the v2 rotation re-validates FRESH at press time regardless.
-      if (envelope.kdf_params == null) {
-        envelopeParams.current = null;
-      } else {
-        try {
-          envelopeParams.current = validateKdfParams(envelope.kdf_params);
-        } catch {
-          envelopeParams.current = null;
         }
       }
     } else {
@@ -293,24 +278,20 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     const run = generation.current;
     const request = ++accessGeneration.current;
     const current = () => run === generation.current && request === accessGeneration.current && operation.current();
+    if (!cursor) {
+      setAccessRows(null);
+      setAccessCursor(null);
+      setAccessError(null);
+    }
     try {
       const page = await api.accessLogPage(cursor);
       if (!current()) return;
       setAccessRows((current) => (cursor && current ? [...current, ...page.rows] : page.rows));
       setAccessCursor(page.nextCursor);
-      setAccessError("");
+      setAccessError(null);
     } catch {
       if (!current()) return;
-      // A page-2 failure must not WIPE the rows already on screen — the fetched pages were true
-      // when fetched and the next press retries the cursor. Keep them, surface the honest banner;
-      // only a FRESH load failure may reset to the empty state.
-      if (cursor) {
-        setAccessError(t("settings.accessLoadFailedWeb"));
-      } else {
-        setAccessRows([]);
-        setAccessCursor(null);
-        setAccessError("");
-      }
+      setAccessError(cursor ? "more" : "first");
     }
   }, [beginOperation]);
 
@@ -459,15 +440,6 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         setError(t("common.sessionLocked"));
         return;
       }
-      // Reuse a pending salt so retries derive the same keys as the interrupted rotation. Notify
-      // other signed-in tabs before the rekey.
-      broadcastTabLockdown("rotation");
-      const legacySaltKey = legacyPendingSaltKey(owner);
-      const newSalt = await rotationSalt(owner,localStore.get(legacySaltKey));
-      const newSaltB64 = toBase64(newSalt);
-      // The fenced KV copy is now durable. Stop consulting the legacy
-      // unfenced copy on every future retry.
-      localStore.remove(legacySaltKey);
       // The full rotation now serves v2 accounts too (the post-password-change rekey hint routes
       // here), so the final credential step is scheme-aware below — and the derivation must use the
       // account's OWN declared kdf_params, fetched FRESH at press time exactly like the v2 change:
@@ -481,8 +453,13 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           ? { key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null }
           : null),
       );
+      if (!operation.current()) { setError(t("common.sessionLocked")); return; }
       if (!envelope) {
         setError(t("settings.rotateFailed"));
+        return;
+      }
+      if (!isKnownKeyScheme(envelope.key_scheme) || envelope.key_scheme !== keyScheme) {
+        requireSchemeRetry();
         return;
       }
       const params = envelope.kdf_params == null ? KDF_PARAMS_DEFAULT : validateKdfParams(envelope.kdf_params);
@@ -496,6 +473,17 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         setError(t("common.sessionLocked"));
         return;
       }
+      // Reuse a pending salt so retries derive the same keys as the interrupted rotation. Notify
+      // other signed-in tabs before the rekey.
+      broadcastTabLockdown("rotation");
+      if (!operation.current()) { setError(t("common.sessionLocked")); return; }
+      const legacySaltKey = legacyPendingSaltKey(owner);
+      const newSalt = await rotationSalt(owner,localStore.get(legacySaltKey));
+      const newSaltB64 = toBase64(newSalt);
+      // The fenced KV copy is now durable. Stop consulting the legacy
+      // unfenced copy on every future retry.
+      localStore.remove(legacySaltKey);
+      if (!operation.current()) { setError(t("common.sessionLocked")); return; }
       newKeys = await derivePatientKeys(await deriveMasterKey(newPassword, newSalt));
       let wrappingMaster: Bytes | null = null;
       try {
@@ -555,9 +543,12 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           if (!result?.credential_rotated || result.operation_id !== credential.operation_id) throw new Error("The server did not confirm the atomic credential change. Its encrypted checkpoint is retained.");
           serverMovedToNewKey = true; break;
         } catch (error) {
-          const retryable = !(error instanceof ApiError) || error.status >= 500;
-          if (!retryable) throw error;
-          if (attempt === 4) {
+          const retryable = !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
+          // A worker can consume its one-use sessions and commit a batch before the response
+          // goes missing. A refusal of the spent sessions cannot resolve that earlier attempt.
+          const spentAfterUnconfirmed = attempt > 1 && error instanceof ApiError && error.code === "processing_session_invalid";
+          if (!retryable && !spentAfterUnconfirmed) throw error;
+          if (attempt === 4 || spentAfterUnconfirmed) {
             props.onLockdown("Password change could not be confirmed. Encrypted local originals are retained. Try signing in with the new password; if it was not committed, sign in with the old password and repeat the same change.");
             return;
           }
@@ -638,10 +629,6 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     const authKey = new Uint8Array(new ArrayBuffer(old.authKey.length));
     authKey.set(old.authKey);
     try {
-      // Lock every other signed-in tab down before the credential swap kills its bearer mid-write
-      // (the v2 corpus key never rotates, but a mid-flight save under a dying session is its own
-      // honest-loss window).
-      broadcastTabLockdown("rotation");
       // The re-wrap KEEPS the account's CURRENT kdf_params. The server retains the stored params
       // blob when new_kdf_params is absent, so deriving and wrapping under the 600k DEFAULT would
       // desynchronize the blob from the AAD and brick the next unlock of any non-default-params
@@ -649,6 +636,11 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       // account's own envelope, fetched FRESH at press time and validated. A params change is a
       // separate future action, deliberately not smuggled into a password change.
       const envelope = await api.keyEnvelope();
+      if (!operation.current()) { setError(t("common.sessionLocked")); return; }
+      if (envelope?.key_scheme !== "v2") {
+        requireSchemeRetry();
+        return;
+      }
       const params = envelope.kdf_params == null ? KDF_PARAMS_DEFAULT : validateKdfParams(envelope.kdf_params);
       if (params.algorithm !== "pbkdf2-sha256") {
         // This build derives PBKDF2 only (no native WebCrypto Argon2):
@@ -664,6 +656,11 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         setError(t("common.sessionLocked"));
         return;
       }
+      // Lock every other signed-in tab down before the credential swap kills its bearer mid-write
+      // (the v2 corpus key never rotates, but a mid-flight save under a dying session is its own
+      // honest-loss window).
+      broadcastTabLockdown("rotation");
+      if (!operation.current()) { setError(t("common.sessionLocked")); return; }
       // Open a processing session with the CURRENT data key FIRST — the server's possession probe
       // authorizes the envelope swap on every v2 password change (the verifier alone proves the
       // credential, not the key). Failure here surfaces the honest retry error; there is no
@@ -743,11 +740,22 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     try {
       const { salt } = await auth.saltFor(username);
       saltBytes = fromBase64(salt);
-      // Derive and re-wrap under the account's DECLARED params (the mount-time envelope read), not
-      // an implicit 600k default — v1 accounts declare none, so the default holds byte-for-byte
-      // there, but a params-bearing account must never have its blob re-wrapped under params the
-      // stored AAD does not declare.
-      const params = envelopeParams.current ?? KDF_PARAMS_DEFAULT;
+      const envelope = await api.keyEnvelope().catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return { key_scheme: "v1", kdf_params: null };
+        throw error;
+      });
+      if (!operation.current()) return;
+      if (envelope?.key_scheme !== "v1") {
+        requireSchemeRetry();
+        return;
+      }
+      let params;
+      try {
+        params = envelope.kdf_params == null ? KDF_PARAMS_DEFAULT : validateKdfParams(envelope.kdf_params);
+      } catch {
+        requireSchemeRetry();
+        return;
+      }
       if (params.algorithm !== "pbkdf2-sha256") {
         // This build derives PBKDF2 only: refuse BEFORE any server step.
         setError(t("settings.kdfUnsupportedWeb"));
@@ -781,6 +789,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     } catch (err) {
       if (err instanceof ApiError && err.code === "envelope_key_mismatch") {
         setError(t("settings.upgradeKeyMismatchNote"));
+      } else if (err instanceof ApiError && err.status === 403 && err.code === "verification_failed") {
+        setError(t("settings.rotateWrongOld"));
       } else {
         setError(displayError(err, t("settings.upgradeFailedNote")));
       }
@@ -865,6 +875,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           "no-account": t("common.reauthNoAccount"),
           "wrong-password": t("common.wrongPassword"),
           offline: t("common.reauthOffline"),
+          "key-format": t("login.keySchemeUnsupportedWeb"),
         } as const;
         setError(messages[stepped.reason]);
         return;
@@ -1126,16 +1137,16 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       </Card>
 
       <Card title={t("settings.accessTitle")}>
-        {accessRows === null && <Note role="status">{t("common.loading")}</Note>}
+        {accessRows === null && !accessError && <Note role="status">{t("common.loading")}</Note>}
         {accessRows?.length === 0 && <Note>{t("settings.accessEmpty")}</Note>}
-        {/* A failed "Show more" keeps the rows already fetched and says so — never a silent wipe. */}
-        {accessError && <Note tone="warn">{accessError}</Note>}
+        {accessError && <Note role="status" tone="warn">{t(accessError === "first" ? "settings.accessUnavailable" : "settings.accessLoadFailedWeb")}</Note>}
+        {accessError === "first" && <Button label={t("settings.accessRetry")} onPress={() => void loadAccess()} small variant="ghost" />}
         {accessRows && accessRows.length > 0 && (
           <div className="timeline">
             {accessRows.map((row, index) => (
               <div key={index} className="timeline__row">
                 <span className="mono" style={{ color: "var(--muted)", flex: "none" }}>{row.at.slice(0, 19).replace("T", " ")}</span>
-                <span>{row.action}{row.actor && row.actor !== "self" ? ` (${row.actor})` : ""}</span>
+                <span>{row.action}{row.actor && row.actor !== "self" ? ` (${row.actor_name?.trim() || row.actor})` : ""}</span>
               </div>
             ))}
           </div>

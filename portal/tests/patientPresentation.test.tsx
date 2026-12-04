@@ -32,6 +32,7 @@ vi.mock("../src/api", async (importOriginal) => {
         wrap_key_blob: "KQ==",
       })),
       patients: vi.fn(async () => []),
+      checkPatientSharing: vi.fn(async (): Promise<boolean | null> => true),
       patientInsights: vi.fn(async () => ({
         phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "BLOB==",
         // The echoed generation now travels with every insights summary; the default payload below
@@ -57,7 +58,7 @@ vi.mock("../src/api", async (importOriginal) => {
 const { api, ApiError } = await import("../src/api");
 const { PatientView, resetInsightsFreshness } = await import("../src/views/PatientView");
 const provider = vi.mocked(await import("../src/crypto"));
-const { render, flush, textOf, press, typeTextarea } = await import("./helpers/rtr");
+const { render, flush, textOf, press, typeTextarea, buttonByLabel } = await import("./helpers/rtr");
 const patient = {user_id:"user-1",username:"patienta",status:"active",granted_at:"2026-09-01T10:00:00Z",revoked_at:null as string|null,ephemeral_pub:"public",wrapped_key:"sealed",share_voice:true};
 const session = {username:"drportal",userId:"therapist-1",noteKey:new Uint8Array(32),noteKeyV2:new Uint8Array(32),privateKey:{} as CryptoKey,publicKeyB64:"public"};
 const pattern = (kind="temporal", detail:Record<string,unknown>={}): import("../src/crypto").PatternPayload => ({kind,label:"work",occurrences:4,confidence:0.75,detail:{pattern_pid:`${kind}:work`,...detail}});
@@ -237,8 +238,21 @@ it.each(["playing","failed"])("limits %s voice output to the one requested recor
  if(mode==="playing"){vi.spyOn(provider,"decryptAudio").mockResolvedValueOnce(new Uint8Array([82,73,70,70,1,2]));vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:one-recording");vi.spyOn(URL,"revokeObjectURL").mockImplementation(()=>{});}
  else vi.mocked(api.patientAudio).mockRejectedValueOnce(new ApiError(410,"expired","audio_expired"));
  await press(root,"play recording");await flush(12);
- if(mode==="playing")expect(root.root.findAllByType("audio")).toHaveLength(1);
- else expect(root.root.findAllByType("p").filter(node=>node.children.join("")==="this recording expired and was deleted")).toHaveLength(1);
+ if (mode === "playing") {
+   const first = root.root.findByType("audio");
+   const { onEnded, onError } = first.props;
+   expect(first.props.src).toBe("blob:one-recording");
+   vi.mocked(provider.decryptAudio).mockResolvedValueOnce(new Uint8Array([6, 5, 4]));
+   vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:second-recording");
+   await press(root, "play recording");
+   await flush(12);
+   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one-recording");
+   expect(root.root.findByType("audio").props.src).toBe("blob:second-recording");
+   await act(async () => { onEnded(); onError(); });
+   expect(root.root.findByType("audio").props.src).toBe("blob:second-recording");
+   await press(root, "stop recording");
+   expect(root.root.findAllByType("audio")).toHaveLength(0);
+ } else expect(root.root.findAllByType("p").filter(node=>node.children.join("")==="this recording expired and was deleted")).toHaveLength(1);
 });
 
 it("preserves distinct pending requests when a legacy pattern and a modern pattern share a draft scope",async()=>{
@@ -339,6 +353,35 @@ async function evidence(translation: { english_text?: string | null; transcript_
 it("renders chronological mood evidence and toggles translated text back to the original language",async()=>{
   vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-10-05T00:00:00Z"));
   const root=await evidence();output(root,"chronological chart and English translation");await press(root,"show original (fr)");output(root,"original French words");await press(root,"show translation");output(root,"translated again");
+});
+
+it("revalidates the voice permission of an already-playing recording independently of shared text", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const root = await evidence();
+  vi.spyOn(provider, "decryptAudio").mockImplementation(async () => new Uint8Array([1, 2]));
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:scoped-recording");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const check = async (voice: boolean | null): Promise<void> => {
+    vi.mocked(api.checkPatientSharing).mockResolvedValueOnce(voice);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  };
+  await press(root, "play recording");
+  await flush(12);
+  expect(root.root.findAllByType("audio")).toHaveLength(1);
+  await check(true);
+  expect(root.root.findAllByType("audio")).toHaveLength(1);
+  await check(false);
+  expect(root.root.findAllByType("audio")).toHaveLength(0);
+  expect(revoke).toHaveBeenCalledWith("blob:scoped-recording");
+  expect(buttonByLabel(root, "play recording")).toBe(false);
+  expect(root.root.findAllByProps({ className: "entry-text" }).length).toBeGreaterThan(0);
+  await check(true);
+  await press(root, "play recording");
+  await flush(12);
+  expect(api.patientAudio).toHaveBeenCalledTimes(2);
+  await check(null);
+  expect(root.root.findAllByType("audio")).toHaveLength(0);
+  expect(buttonByLabel(root, "play recording")).toBe(true);
 });
 
 it("keeps original evidence visible when an authenticated translation is empty",async()=>{

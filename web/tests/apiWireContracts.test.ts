@@ -11,6 +11,7 @@ interface Operation {
   path: string;
   invoke: () => Promise<unknown>;
   anonymous?: boolean;
+  response?: unknown;
 }
 
 const consent = "a".repeat(32);
@@ -42,7 +43,7 @@ const operations: Operation[] = [
   { name: "step up", verb: "POST", path: "/account/step-up", invoke: () => api.stepUp("ver", "llm_consent") },
   { name: "read analysis consent", verb: "GET", path: "/account/llm-consent", invoke: () => api.getLlmConsent() },
   { name: "withdraw analysis consent", verb: "PUT", path: "/account/llm-consent", invoke: () => api.setLlmConsent(false, "proof") },
-  { name: "read access log", verb: "GET", path: "/account/access-log?cursor=a%2Fb", invoke: () => api.accessLogPage("a/b") },
+  { name: "read access log", verb: "GET", path: "/account/access-log?cursor=a%2Fb", response: [], invoke: () => api.accessLogPage("a/b") },
   { name: "rotate stored data", verb: "POST", path: "/processing/rekey", invoke: () => api.rekeyStoredData("before", "after", "ver", rotation) },
   { name: "rotate credentials", verb: "PUT", path: "/account/credential", invoke: () => api.rotateCredential("old", "salt", "new") },
   { name: "look up pairing", verb: "POST", path: "/consents/pairing/lookup", invoke: () => api.pairingLookup("ABC123") },
@@ -52,7 +53,7 @@ const operations: Operation[] = [
 
 describe("patient API routing and authorization", () => {
   it.each(operations)("$name uses its documented HTTP operation", async operation => {
-    const transport = stubFetch(() => jsonResponse({}));
+    const transport = stubFetch(() => jsonResponse(operation.response ?? {}));
     let result: Promise<unknown> | undefined;
     expect(() => { result = operation.invoke(); }).not.toThrow();
     expect(result).toBeInstanceOf(Promise);

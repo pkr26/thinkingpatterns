@@ -103,6 +103,9 @@ export async function saveSafetyPlan(dataKey: Bytes, userId: string, plan: Safet
 /** Return null only for an absent record. Unreadable ciphertext is retained
  *  and raises StorageReadError so hydration cannot replace it as empty. */
 export async function loadSafetyPlan(dataKey: Bytes, userId: string): Promise<SafetyPlan | null> {
+  // Reopening the view may race the previous editor’s encrypted save on navigation.
+  const pending = planWrites.get(userId);
+  if (pending) await pending;
   const raw = await kv.getItem(key(userId));
   if (!raw) return null;
   let plaintext: Bytes | null = null;

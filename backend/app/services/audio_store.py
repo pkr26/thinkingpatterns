@@ -784,6 +784,20 @@ async def drain_audio_deletions(
             .returning(AudioDeletion.attempts)
         )
         attempts_before = claim.scalar_one_or_none()
+        live_attachment = None
+        if attempts_before is not None and row.owner_id is None:
+            # Inventory can discover an orphan before its metadata is
+            # restored. Recheck anonymous deletion work at claim time.
+            live = select(AudioAttachment.id).where(
+                AudioAttachment.backend == row.backend,
+                AudioAttachment.storage_key == row.storage_key,
+            )
+            if row.storage_locator is not None:
+                live = live.where(
+                    (AudioAttachment.storage_locator == row.storage_locator)
+                    | AudioAttachment.storage_locator.is_(None)
+                )
+            live_attachment = await session.scalar(live.limit(1))
         await session.commit()
         if attempts_before is None:
             continue
@@ -792,7 +806,8 @@ async def drain_audio_deletions(
             AudioDeletion.not_before == lease_until,
         )
         try:
-            await store_for_object(settings, row).delete(row.storage_key)
+            if live_attachment is None:
+                await store_for_object(settings, row).delete(row.storage_key)
         except AudioStoreError:
             if failure_observer is not None:
                 failure_observer()
@@ -972,6 +987,19 @@ async def reconcile_audio_inventory(
             await store.delete(key)
         except AudioStoreError:
             deferred += 1
+            if not key_tombstones:
+                # Keep the failed removal durable while the cursor advances.
+                # A full listing can otherwise finish with orphaned bytes on
+                # disk and an empty deletion queue.
+                session.add(
+                    AudioDeletion(
+                        backend=store.backend,
+                        storage_locator=current_locator,
+                        storage_key=key,
+                        not_before=utcnow(),
+                        created_at=modified,
+                    )
+                )
             # The provider exception is normalized at the store boundary;
             # log only this allowlisted class, never a subclass name or
             # message supplied by a third-party SDK.

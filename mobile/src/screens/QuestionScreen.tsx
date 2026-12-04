@@ -200,6 +200,12 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
     }
   };
 
+  const replaceWithLocalQuestion = (text: string | null) => {
+    setQuestion(null);
+    setPatternPid(null);
+    setGeneric(text);
+  };
+
   const reportFailure = (err: unknown) => {
     const message = failureCopy(err);
     setError(message);
@@ -303,6 +309,10 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
         summary = await api.insights(() => ownsOperation(operation));
         assertOwnership(operation);
         setPhaseAssumedOffline(false); // a real answer replaces any assumption
+        if (summary?.phase !== "baseline" && summary?.phase !== "insight") {
+          setPhase("unknown");
+          throw new Error(tr("insights.unknownPhase"));
+        }
       } catch (err) {
         if (!ownsOperation(operation)) return;
         if (err instanceof ApiError && err.status === 0) {
@@ -310,9 +320,10 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
           // not "baseline". The generic question still renders; the captions say what is true.
           setPhase("baseline"); // display path only — see phaseAssumedOffline
           setPhaseAssumedOffline(true);
-          setGeneric(genericQuestionForDate(localDateISO(), getLocale()));
+          replaceWithLocalQuestion(genericQuestionForDate(localDateISO(), getLocale()));
           return;
         }
+        replaceWithLocalQuestion(null);
         throw err;
       }
       if (summary.phase !== "insight") {
@@ -320,7 +331,7 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
         // Day-one value: a reflective question TODAY from the built-in
         // pool, computed on-device — nothing leaves the phone for it, so
         // no key ships and no consent explainer belongs here.
-        setGeneric(genericQuestionForDate(localDateISO(), getLocale()));
+        replaceWithLocalQuestion(genericQuestionForDate(localDateISO(), getLocale()));
         return;
       }
       setPhase("insight");
@@ -337,7 +348,10 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
         // 404 = none stored yet (expected, continue to recompute). Anything
         // else is a real failure and must NOT silently fall through to
         // opening a processing session.
-        if (!(err instanceof ApiError && err.status === 404)) throw err;
+        if (!(err instanceof ApiError && err.status === 404)) {
+          if (ownsOperation(operation)) replaceWithLocalQuestion(null);
+          throw err;
+        }
       }
       // 3) Insight phase, no question yet: this step sends the data key in
       // a single-use processing session. The vault must hold THIS account's
@@ -346,8 +360,13 @@ export function QuestionScreen({ navigation }: { navigation: any }): React.JSX.E
       // is told plainly what happens BEFORE anything is sent.
       // The mount auto-load stops HERE (allowKeyShip=false): the button
       // below is the explicit act that may continue.
-      setGeneric(genericQuestionForDate(localDateISO(), getLocale()));
-      if (!allowKeyShip) return;
+      const fallback = genericQuestionForDate(localDateISO(), getLocale());
+      if (!allowKeyShip) {
+        replaceWithLocalQuestion(fallback);
+        return;
+      }
+      // Keep the current dated prompt available while an explicit refresh is pending.
+      setGeneric(fallback);
       const sessionUserId = await api.getUserId();
       assertOwnership(operation);
       if (!sessionUserId || vault.ownerUserId() !== sessionUserId) {

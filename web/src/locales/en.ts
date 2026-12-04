@@ -668,6 +668,8 @@ export const en: Record<string, string> = {
   "measures.offlineNote":
     "Your recorded history needs a connection to load. Completing the questionnaire also needs one — nothing here works offline yet.",
   "measures.loadFailed": "Could not load your measures.",
+  "measures.historyIncomplete": "Some questionnaire results could not be read.",
+  "measures.rotationPending": "Finish changing your encryption key, then save this questionnaire again.",
   "measures.historyTitle": "Your recorded scores",
   "measures.emptyNote": "Nothing recorded yet.",
   "measures.stemsHeader": "Over the last 2 weeks, how often have you been bothered by:",
@@ -728,11 +730,11 @@ export const en: Record<string, string> = {
   "share.codeNotFoundBody": "Check the code with your therapist — it expires 15 minutes after they generate it.",
   "share.lookupFailedTitle": "Couldn’t look up the code",
   "share.grantTitle": "Share with {name}?",
-  // Sharing disclosure v3: the scope this consent records
+  // Sharing disclosure v4: the scope this consent records
   // now names every patient-derived class the therapist can read — journal
   // entries, patterns/insights, wellbeing measures (PHQ-9, GAD-7, PHQ-2)
   // and the caseload summaries derived from them. Keep in sync with the
-  // server's SHARING_DISCLOSURE_VERSION bump to "v3".
+  // server's SHARING_DISCLOSURE_VERSION.
   "share.grantBody":
     "They will be able to read every journal entry, every pattern computed from them, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and the summary of your account that appears on their caseload list — from their therapist portal. They cannot change or delete anything — only read, and write their own private notes.\n\nYou can stop sharing at any time; that ends their access immediately, but it cannot unread what they have already seen. You will be asked for your password.",
   "share.revokeTitle": "Stop sharing with {name}?",
@@ -888,8 +890,10 @@ export const en: Record<string, string> = {
   "insights.freshnessWeb": "Your pattern data failed its freshness check — it may have been replayed. Try again in a moment.",
   "insights.offlineWeb": "Offline — patterns need a connection to refresh.",
   "insights.summaryFailedWeb": "Could not read your pattern summary.",
+  "insights.unreadableWeb": "This browser could not decrypt your pattern data. If you changed your password on another device, sign in again.",
   "insights.decryptFailedWeb": "Your pattern data could not be decrypted.",
   "insights.methodFallbackWeb": "Computed within your own journal, against your own baseline.",
+  "insights.stateWeb.archived": "archived",
   "insights.stateWeb.confirmed": "established",
   "insights.webmethod.temporal": "Compared how often this word appears on each weekday against your own writing schedule, with multiple-testing correction across every claim.",
   "insights.webmethod.mood_correlation": "Compared your mood on days this appears versus days it doesn't — always against your own baseline, never anyone else's.",
@@ -927,6 +931,7 @@ export const en: Record<string, string> = {
   "login.enterPwWeb": "Enter your password.",
   "login.therapistRoleWeb": "This is a therapist account — use the therapist portal instead.",
   "login.invalidResponseWeb": "Sign-in failed — the server sent an invalid response. Try again.",
+  "login.keySchemeUnsupportedWeb": "This app cannot open the key format reported for your account. Use a version that supports this format to sign in.",
   "login.envelopeUnlockWeb": "Your account's key envelope could not be opened — nothing was unlocked and nothing changed. Check your connection and try again.",
   "login.kdfUnsupportedWeb": "This account uses key-protection parameters this browser cannot derive (for example Argon2id). Nothing was unlocked — use the mobile app to sign in.",
   "login.rateLimitedWeb": "Too many attempts — try again in about {seconds}s.",
@@ -1018,6 +1023,8 @@ export const en: Record<string, string> = {
   "settings.accessTitle": "Who accessed your data",
   "settings.accessEmpty": "No recorded access beyond your own yet.",
   "settings.accessLoadFailedWeb": "Could not load more of the access log — the entries already shown are kept. Try again.",
+  "settings.accessUnavailable": "Your access history is unavailable.",
+  "settings.accessRetry": "Retry access history",
   "settings.showMore": "Show more",
   "settings.rotateTitle": "Change password",
   "settings.rotateNote": "Re-encrypts your entire journal under the new password, re-wraps every therapist grant, and signs out every device — including the mobile app.",
@@ -1065,14 +1072,14 @@ export const en: Record<string, string> = {
   "share.webFingerprint": "Their key fingerprint: {fingerprint}",
   "share.webFingerprintWarn": "Read this fingerprint back to your therapist (in the room or on the phone). If it does not match what their portal shows, STOP — a mismatch means the key was substituted.",
   "share.webFingerprintConfirm": "We read the key fingerprint back to each other and it MATCHED. (A substituted key would decrypt nothing — but checking is the only proof the right therapist is on the other end.)",
-  "share.webDisclosureConfirm": "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen.",
+  "share.webDisclosureConfirm": "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen.",
   "share.webConfirmShare": "Confirm and share",
   "share.webGrantsTitle": "Your grants",
   "share.webNoGrants": "No active grants — your journal is shared with no one.",
   "share.webSince": "{name} ({username}) — since {date}",
   "share.webRevoke": "Revoke access",
   "share.webRevokedList": "Revoked or ended: {names}.",
-  "share.webGrantedStatus": "Shared with {name}. They can now see your patterns and the entries behind them, until you revoke.",
+  "share.webGrantedStatus": "Shared with {name}. They can now read your journal entries, patterns, wellbeing questionnaire results and patient-list summary. You control access to voice recordings separately.",
   "share.webRevokedStatus": "Revoked — {name} loses access immediately. What they already read cannot be unread.",
   "share.webCodeRule": "Type the pairing code your therapist shows.",
   "share.webCodeExpired": "That code is not valid — codes expire after 15 minutes and work once.",
@@ -1081,6 +1088,9 @@ export const en: Record<string, string> = {
   "share.webSasOwnId": "Your pairing id (also read it to them): {id}",
   "share.webSasCompareNote": "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with.",
   "share.webTermsChanged": "The sharing terms changed — start the pairing again to see the current disclosure.",
+  "share.webRenew": "To share questionnaire results and the patient-list summary under the current terms, ask this therapist for a new pairing code and enter it above.",
+  "share.webTermsUnknown": "This app could not verify the sharing terms for this grant. To review the current terms, ask this therapist for a new pairing code and enter it above.",
+  "share.webTermsIncompatible": "This service and app use different sharing terms. A matching version is required to create or renew a grant.",
   "share.webGrantFailed": "Could not complete sharing.",
   "share.webRevokeFailed": "Could not revoke.",
   "share.webLoadFailed": "Could not load sharing.",

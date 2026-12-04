@@ -14,7 +14,7 @@ import { clearUnlockProof } from "./unlockProof";
 import { clearRecomputeStamp } from "./brainSync";
 import { abortInFlightFlush, flushQueueOnReconnect } from "./offlineQueue";
 import { abortInFlightAudioFlush, flushAudioQueue } from "./audioQueue";
-import { retireLegacyAndroidBiometrics } from "./biometricUnlock";
+import { initializeBiometricInstallation, retireLegacyAndroidBiometrics } from "./biometricUnlock";
 import { scrubAudioShares } from "./audio/shareScratch";
 import { clearCrisisDialogStamp, migrateLegacyDialogStates } from "./crisisDialog";
 import { syncReminderSchedule, syncMeasureReminderSchedule } from "./reminderSync";
@@ -217,7 +217,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     // hydration, unlock navigation, reminders, and authenticated metadata
     // cannot observe the retained tuple until retry has first retired it.
     void (async () => {
-      try { await Promise.all([scrubAllVoiceScratchFiles(), retireLegacyDeviceKey()]); }
+      try { await Promise.all([scrubAllVoiceScratchFiles(), retireLegacyDeviceKey(), initializeBiometricInstallation()]); }
       catch {
         if (ownsBootGeneration()) {
           setErasureIncomplete(true);

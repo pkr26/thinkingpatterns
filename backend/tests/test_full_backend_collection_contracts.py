@@ -97,11 +97,17 @@ def envelope(failure, status, detail, code, headers=None):
 async def test_consent_page_keeps_the_owners_revision_and_continuation(revision):
     owner = SimpleNamespace(id=OWNER)
     first = SimpleNamespace(
-        id="active", status="active", granted_at=NOW, revoked_at=None, share_voice=True
+        id="active",
+        status="active",
+        disclosure="v3",
+        granted_at=NOW,
+        revoked_at=None,
+        share_voice=True,
     )
     second = SimpleNamespace(
         id="retained",
         status="revoked",
+        disclosure=None,
         granted_at=NOW - timedelta(days=1),
         revoked_at=NOW,
         share_voice=False,
@@ -133,8 +139,8 @@ async def test_consent_page_keeps_the_owners_revision_and_continuation(revision)
         session.execute.assert_not_awaited()
     else:
         page = await consents._list_consents_page(response, owner, session, 1, 0, revision)
-        assert [(row.id, row.therapist_id, row.share_voice) for row in page] == [
-            ("active", OTHER, True)
+        assert [(row.id, row.therapist_id, row.share_voice, row.disclosure) for row in page] == [
+            ("active", OTHER, True, "v3")
         ]
         assert response.headers["X-Consents-Revision"] == "7"
         assert response.headers["X-Next-Offset"] == "1"

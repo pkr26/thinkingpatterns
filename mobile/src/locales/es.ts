@@ -462,6 +462,7 @@ export const es: Record<string, string> = {
   "insights.state.emerging": "evidencia temprana",
   "insights.state.confirmed": "visto con consistencia",
   "insights.state.fading": "desvaneciéndose",
+  "insights.state.archived": "archivado",
   "insights.state.observed": "observado",
   "insights.kind.temporal": "HORARIO",
   "insights.kind.mood_correlation": "VÍNCULO CON EL ÁNIMO",
@@ -948,17 +949,15 @@ export const es: Record<string, string> = {
   "share.codeNotFoundBody": "Revise el código con su terapeuta — expira 15 minutos después de que lo genere.",
   "share.lookupFailedTitle": "No se pudo buscar el código",
   "share.grantTitle": "¿Compartir con {name}?",
-  // Divulgación de compartir v3: el alcance nombra cada clase derivada del
-  // paciente — entradas, patrones, cuestionarios PHQ-9/GAD-7/PHQ-2 y
-  // resúmenes de lista de casos. Se mantiene alineado con el servidor.
   "share.grantBody":
-    "Esa persona podrá leer cada entrada del diario, cada patrón calculado a partir de ellas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de su cuenta que aparece en su lista de casos — desde su portal de terapeuta. No puede cambiar ni eliminar nada — solo leer, y escribir sus propias notas privadas.\n\nPuede dejar de compartir en cualquier momento; eso termina su acceso de inmediato, pero no puede desleer lo que ya haya leído. Se le pedirá su contraseña.",
+    "Esa persona podrá leer cada entrada del diario, cada patrón calculado a partir de ellas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de su cuenta que aparece en su lista de casos — desde su portal de terapeuta. No puede cambiar ni eliminar nada — solo leer, y escribir sus propias notas privadas. Las grabaciones de voz se comparten por separado y esa opción está desactivada al principio.\n\nPuede dejar de compartir en cualquier momento; eso termina su acceso de inmediato, pero no puede desleer lo que ya haya leído. Se le pedirá su contraseña.",
   "share.revokeTitle": "¿Dejar de compartir con {name}?",
   "share.revokeBody": "Su acceso termina de inmediato. Conserva todo lo que ya haya leído. Se le pedirá su contraseña.",
   "share.stopSharing": "Dejar de compartir",
   "share.noAccount": "no hay ninguna cuenta guardada en este dispositivo",
   "share.grantDoneTitle": "Compartir iniciado",
-  "share.grantDoneBody": "{name} ya puede leer sus entradas, patrones y cuestionarios de bienestar desde su portal.",
+  "share.grantDoneBody": "{name} ya puede leer las entradas de su diario, sus patrones, los resultados de sus cuestionarios y el resumen que aparece en la lista de pacientes. Usted decide por separado si comparte sus grabaciones de voz.",
+  "share.reviewGrant": "Para revisar si desea compartir los resultados de sus cuestionarios y el resumen que aparece en la lista de pacientes, pida a su terapeuta un nuevo código de vinculación y confírmelo aquí.",
   "share.revokeDoneTitle": "Compartir detenido",
   "share.revokeDoneBody": "El acceso de esa persona ha terminado.",
   "share.unavailableTitle": "Compartir con terapeutas no disponible",
@@ -990,7 +989,7 @@ export const es: Record<string, string> = {
   "share.mismatchBody":
     "Si las huellas no coinciden, el emparejamiento podría haber sido interceptado. Contacte a su terapeuta por un canal de confianza antes de compartir nada.",
   "share.disclosure":
-    "Compartir le permite a esa persona leer sus entradas del diario, sus patrones e ideas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y su línea de resumen en la lista de casos (nunca cambiar nada), y escribir sus propias notas privadas. Puede detenerlo en cualquier momento; lo que ya se leyó no se puede desleer.",
+    "Compartir le permite a esa persona leer sus entradas del diario, sus patrones e ideas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y su línea de resumen en la lista de casos (nunca cambiar nada), y escribir sus propias notas privadas. Puede detenerlo en cualquier momento; lo que ya se leyó no se puede desleer. Las grabaciones de voz se comparten por separado y esa opción está desactivada al principio.",
   "share.shareWithName": "Compartir con {name}",
   "share.reauthGrantTitle": "Escriba su contraseña para compartir con {name}",
   "share.reauthRevokeTitle": "Escriba su contraseña para dejar de compartir",

@@ -1107,14 +1107,17 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         max(1, min(2, settings.db_pool_size + settings.db_max_overflow - 1))
     )
 
-    # Expose pagination and revision headers on both application and middleware-generated
-    # responses.
+    # Cross-origin browser clients read the same paging, revision and current voice-sharing
+    # headers as same-origin clients.
     cors_expose_headers = [
         "X-Next-Offset",
         "X-Entries-Revision",
         "X-Notes-Revision",
         "X-Measures-Revision",
         "X-Next-Cursor",
+        "X-Consents-Revision",
+        "X-Patients-Revision",
+        "X-Share-Voice",
     ]
     app.add_middleware(
         CORSMiddleware,

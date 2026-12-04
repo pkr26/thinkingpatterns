@@ -10,7 +10,7 @@ import { useState } from "react";
 import { ApiError, api, auth, clearSession, MINIMUM_AGE_ATTESTATION, sessionAbortSignal, setSession, type TokenResponse } from "../api/client";
 import { displayError } from "../errors";
 import { deriveMasterKey, fromBase64, toBase64, zeroize, KDF_ITERATIONS, type Bytes } from "../crypto/core";
-import { createRegistrationEnvelope, unwrapEnvelope, validateKdfParams } from "../crypto/envelope";
+import { createRegistrationEnvelope, isKnownKeyScheme, unwrapEnvelope, validateKdfParams } from "../crypto/envelope";
 import { derivePatientKeys, type PatientKeys } from "../crypto/keys";
 import { randomBytes } from "../platform";
 import { t } from "../strings";
@@ -79,7 +79,22 @@ function strengthOf(password: string): 0 | 1 | 2 | 3 | 4 {
 
 /** Adopt a successful token response: install the session, hand the keys
  *  to the vault (which zeroizes the master key), or wipe everything. */
-type AdoptionResult = "ok" | "therapist-role" | "invalid-response";
+function validateTokenResponse(token: TokenResponse): void {
+  if (!token || typeof token.token !== "string" || !token.token.trim() ||
+      typeof token.user_id !== "string" || !USER_ID_PATTERN.test(token.user_id) ||
+      typeof token.role !== "string" || !token.role ||
+      !Number.isSafeInteger(token.expires_in) || token.expires_in <= 0) {
+    vault.lock();
+    clearSession();
+    throw new ApiError(0, "Invalid sign-in response", "invalid_token_response");
+  }
+}
+
+const adoptionMessages = {
+  "therapist-role": "login.therapistRoleWeb",
+  "unsupported-scheme": "login.keySchemeUnsupportedWeb",
+} as const;
+type AdoptionResult = "ok" | keyof typeof adoptionMessages;
 async function adoptSession(keys: PatientKeys, token: TokenResponse, username: string, onSuccess: (s: LoginSuccess) => void | Promise<void>): Promise<AdoptionResult> {
   if (token.role !== "user") {
     // Clear any preinstalled session if the account role cannot use the patient app.
@@ -88,14 +103,12 @@ async function adoptSession(keys: PatientKeys, token: TokenResponse, username: s
     clearSession();
     return "therapist-role";
   }
-  if (!USER_ID_PATTERN.test(token.user_id)) {
-    // A hostile or broken server returned an account id outside the
-    // contract — refuse it before it can reach the vault owner binding,
-    // AAD contexts, or storage keys, and leave nothing behind.
+  const unsupportedScheme = token.key_scheme !== undefined && !isKnownKeyScheme(token.key_scheme);
+  if (unsupportedScheme) {
     zeroize(keys.authKey, keys.dataKey, keys.masterKey);
     vault.lock();
     clearSession();
-    return "invalid-response";
+    return "unsupported-scheme";
   }
   // expires_in rides along: the client schedules the proactive lockDown slightly before the token
   // dies, instead of discovering expiry as a 401 mid-write.
@@ -220,6 +233,7 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
 
   const describeError = (err: unknown): string => {
     if (err instanceof ApiError) {
+      if (err.code === "invalid_token_response") return t("login.invalidResponseWeb");
       if (err.code === "invalid_credentials") return t("login.invalidCredentialsWeb");
       if (mode === "register" && err.code === "conflict") return t("login.usernameTakenWeb");
       if (err.code === "rate_limited" && err.retryAfterMs !== undefined) {
@@ -265,6 +279,7 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
         let token: TokenResponse;
         try {
           token = await auth.login(username, toBase64(keys.authKey));
+          validateTokenResponse(token);
         } catch (err) {
           zeroize(keys.authKey, keys.dataKey, keys.masterKey);
           throw err;
@@ -281,12 +296,8 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
           }
         }
         const adoption = await adoptSession(keys, token, username, props.onSuccess);
-        if (adoption === "therapist-role") {
-          setError(t("login.therapistRoleWeb"));
-          return;
-        }
-        if (adoption === "invalid-response") {
-          setError(t("login.invalidResponseWeb"));
+        if (adoption !== "ok") {
+          setError(t(adoptionMessages[adoption]));
           return;
         }
       } else {
@@ -311,6 +322,7 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
             kdfParams: envelope.kdfParams as unknown as Record<string, unknown>,
             wrappedDataKeyB64: envelope.wrappedDataKeyB64,
           });
+          validateTokenResponse(token);
           if (token.key_scheme === "v2") {
             zeroize(derivedDataKey); // the derived label is dead weight now
           } else {
@@ -325,12 +337,8 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
           throw err;
         }
         const adoption = await adoptSession(keys, token, username, props.onSuccess);
-        if (adoption === "therapist-role") {
-          setError(t("login.therapistRoleWeb"));
-          return;
-        }
-        if (adoption === "invalid-response") {
-          setError(t("login.invalidResponseWeb"));
+        if (adoption !== "ok") {
+          setError(t(adoptionMessages[adoption]));
           return;
         }
       }

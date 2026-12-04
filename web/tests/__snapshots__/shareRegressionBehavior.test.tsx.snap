@@ -246,7 +246,7 @@ exports[`hides a malformed comparison fingerprint independently of a usable serv
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=true type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -302,7 +302,7 @@ exports[`hides malformed optional comparison data while keeping a usable local f
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=true type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -311,168 +311,6 @@ exports[`hides malformed optional comparison data while keeping a usable local f
       <path d="M8.2 10.8l7.6-4.1">
       <path d="M8.2 13.2l7.6 4.1">
     "Confirm and share"
-<section className="card">
-  <h2 className="card__title">
-    "Your grants"
-  <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No active grants — your journal is shared with no one.""
-`;
-
-exports[`keeps the pairing available after a failed grant and shows honest recovery: 0 1`] = `
-"<section className="card">
-  <h2 className="card__title">
-    "Enter your password to share with Dr. Current"
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "For your protection, type your current password now. An unlocked session alone cannot authorize this change."
-  <label className="field">
-    <span className="field__label">
-      "Current password"
-    <input autoComplete="current-password" className="input" type="password" value="">
-  <div className="row row--wrap">
-    <button className="btn" disabled=true type="button">
-      "Verify and continue"
-    <button className="btn btn--ghost" disabled=false type="button">
-      "Cancel"
-<section className="card">
-  <h2 className="card__title">
-    "Share with a therapist"
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
-  <label className="field">
-    <span className="field__label">
-      "Pairing code"
-    <input className="input" placeholder="from your therapist's portal" type="text" value="  PAIR1234  ">
-  <button className="btn btn--ghost btn--small" disabled=false type="button">
-    "Look up"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Therapist: Dr. Current"
-  <div className="stack" style={"gap":"var(--space-1)"}>
-    <span className="fingerprint">
-      "123 456"
-    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-      "Their key id: server fingerprint"
-    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-      "Your pairing id (also read it to them): sharing-behavior-owner"
-    <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
-      "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with."
-  <div className="stack" style={"gap":"var(--space-1)"}>
-    <span className="fingerprint">
-      "DERIVED_THERAPIST_FINGERPRINT"
-    <span className="row" style={"gap":8}>
-      <button className="btn btn--ghost btn--small" disabled=false type="button">
-        <svg aria-hidden="true" fill="none" focusable="false" height=15 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=15>
-          <rect height="10.5" rx="2" width="10.5" x="9" y="9">
-          <path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5v1">
-        "Copy fingerprint"
-  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
-    "Read this fingerprint back to your therapist (in the room or on the phone). If it does not match what their portal shows, STOP — a mismatch means the key was substituted."
-  <label className="checkbox">
-    <input checked=true className="checkbox__input" type="checkbox">
-    <span aria-hidden="true" className="checkbox__box">
-      <span className="checkbox__check">
-        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
-          <path d="M5 12.5l4.5 4.5L19 7.5">
-    <span>
-      "We read the key fingerprint back to each other and it MATCHED. (A substituted key would decrypt nothing — but checking is the only proof the right therapist is on the other end.)"
-  <label className="checkbox">
-    <input checked=true className="checkbox__input" type="checkbox">
-    <span aria-hidden="true" className="checkbox__box">
-      <span className="checkbox__check">
-        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
-          <path d="M5 12.5l4.5 4.5L19 7.5">
-    <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
-  <button className="btn" disabled=false type="button">
-    <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
-      <circle cx="18" cy="5.5" r="2.4">
-      <circle cx="6" cy="12" r="2.4">
-      <circle cx="18" cy="18.5" r="2.4">
-      <path d="M8.2 10.8l7.6-4.1">
-      <path d="M8.2 13.2l7.6 4.1">
-    "Confirm and share"
-  <div className="banner banner--error" role="alert">
-    "The sharing terms changed — start the pairing again to see the current disclosure."
-<section className="card">
-  <h2 className="card__title">
-    "Your grants"
-  <p className="note" style={"whiteSpace":"pre-wrap"}>
-    "No active grants — your journal is shared with no one.""
-`;
-
-exports[`keeps the pairing available after a failed grant and shows honest recovery: 1 1`] = `
-"<section className="card">
-  <h2 className="card__title">
-    "Enter your password to share with Dr. Current"
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "For your protection, type your current password now. An unlocked session alone cannot authorize this change."
-  <label className="field">
-    <span className="field__label">
-      "Current password"
-    <input autoComplete="current-password" className="input" type="password" value="">
-  <div className="row row--wrap">
-    <button className="btn" disabled=true type="button">
-      "Verify and continue"
-    <button className="btn btn--ghost" disabled=false type="button">
-      "Cancel"
-<section className="card">
-  <h2 className="card__title">
-    "Share with a therapist"
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
-  <label className="field">
-    <span className="field__label">
-      "Pairing code"
-    <input className="input" placeholder="from your therapist's portal" type="text" value="  PAIR1234  ">
-  <button className="btn btn--ghost btn--small" disabled=false type="button">
-    "Look up"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Therapist: Dr. Current"
-  <div className="stack" style={"gap":"var(--space-1)"}>
-    <span className="fingerprint">
-      "123 456"
-    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-      "Their key id: server fingerprint"
-    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-      "Your pairing id (also read it to them): sharing-behavior-owner"
-    <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
-      "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with."
-  <div className="stack" style={"gap":"var(--space-1)"}>
-    <span className="fingerprint">
-      "DERIVED_THERAPIST_FINGERPRINT"
-    <span className="row" style={"gap":8}>
-      <button className="btn btn--ghost btn--small" disabled=false type="button">
-        <svg aria-hidden="true" fill="none" focusable="false" height=15 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=15>
-          <rect height="10.5" rx="2" width="10.5" x="9" y="9">
-          <path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5v1">
-        "Copy fingerprint"
-  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
-    "Read this fingerprint back to your therapist (in the room or on the phone). If it does not match what their portal shows, STOP — a mismatch means the key was substituted."
-  <label className="checkbox">
-    <input checked=true className="checkbox__input" type="checkbox">
-    <span aria-hidden="true" className="checkbox__box">
-      <span className="checkbox__check">
-        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
-          <path d="M5 12.5l4.5 4.5L19 7.5">
-    <span>
-      "We read the key fingerprint back to each other and it MATCHED. (A substituted key would decrypt nothing — but checking is the only proof the right therapist is on the other end.)"
-  <label className="checkbox">
-    <input checked=true className="checkbox__input" type="checkbox">
-    <span aria-hidden="true" className="checkbox__box">
-      <span className="checkbox__check">
-        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
-          <path d="M5 12.5l4.5 4.5L19 7.5">
-    <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
-  <button className="btn" disabled=false type="button">
-    <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
-      <circle cx="18" cy="5.5" r="2.4">
-      <circle cx="6" cy="12" r="2.4">
-      <circle cx="18" cy="18.5" r="2.4">
-      <path d="M8.2 10.8l7.6-4.1">
-      <path d="M8.2 13.2l7.6 4.1">
-    "Confirm and share"
-  <div className="banner banner--error" role="alert">
-    "Could not complete sharing."
 <section className="card">
   <h2 className="card__title">
     "Your grants"
@@ -574,6 +412,27 @@ exports[`names the fallback therapist identity in the voice authentication promp
         "Revocar acceso""
 `;
 
+exports[`offers a retry when the sharing list could not be loaded 1`] = `
+"<section className="card">
+  <h2 className="card__title">
+    "Share with a therapist"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
+  <label className="field">
+    <span className="field__label">
+      "Pairing code"
+    <input className="input" placeholder="from your therapist's portal" type="text" value="">
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Look up"
+<section className="card">
+  <h2 className="card__title">
+    "Your grants"
+  <div className="banner banner--error" role="alert">
+    "consent service temporarily unavailable"
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Try again""
+`;
+
 exports[`refuses an empty pairing code and trims a nonempty lookup before displaying real key verification details 1`] = `
 "<section className="card">
   <h2 className="card__title">
@@ -623,7 +482,7 @@ exports[`refuses an empty pairing code and trims a nonempty lookup before displa
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=true type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -808,7 +667,7 @@ exports[`requires fresh action-bound authentication, wraps the actual live key, 
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -817,6 +676,108 @@ exports[`requires fresh action-bound authentication, wraps the actual live key, 
       <path d="M8.2 10.8l7.6-4.1">
       <path d="M8.2 13.2l7.6 4.1">
     "Confirm and share"
+<section className="card">
+  <h2 className="card__title">
+    "Your grants"
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "No active grants — your journal is shared with no one.""
+`;
+
+exports[`requires renewed consent after a policy change and permits retry for other grant failures: 0 1`] = `
+"<section className="card">
+  <h2 className="card__title">
+    "Share with a therapist"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
+  <label className="field">
+    <span className="field__label">
+      "Pairing code"
+    <input className="input" placeholder="from your therapist's portal" type="text" value="  PAIR1234  ">
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Look up"
+  <div className="banner banner--error" role="alert">
+    "The sharing terms changed — start the pairing again to see the current disclosure."
+<section className="card">
+  <h2 className="card__title">
+    "Your grants"
+  <p className="note" style={"whiteSpace":"pre-wrap"}>
+    "No active grants — your journal is shared with no one.""
+`;
+
+exports[`requires renewed consent after a policy change and permits retry for other grant failures: 1 1`] = `
+"<section className="card">
+  <h2 className="card__title">
+    "Enter your password to share with Dr. Current"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "For your protection, type your current password now. An unlocked session alone cannot authorize this change."
+  <label className="field">
+    <span className="field__label">
+      "Current password"
+    <input autoComplete="current-password" className="input" type="password" value="">
+  <div className="row row--wrap">
+    <button className="btn" disabled=true type="button">
+      "Verify and continue"
+    <button className="btn btn--ghost" disabled=false type="button">
+      "Cancel"
+<section className="card">
+  <h2 className="card__title">
+    "Share with a therapist"
+  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
+  <label className="field">
+    <span className="field__label">
+      "Pairing code"
+    <input className="input" placeholder="from your therapist's portal" type="text" value="  PAIR1234  ">
+  <button className="btn btn--ghost btn--small" disabled=false type="button">
+    "Look up"
+  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
+    "Therapist: Dr. Current"
+  <div className="stack" style={"gap":"var(--space-1)"}>
+    <span className="fingerprint">
+      "123 456"
+    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+      "Their key id: server fingerprint"
+    <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
+      "Your pairing id (also read it to them): sharing-behavior-owner"
+    <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
+      "Read this verification code to your therapist — in the room or on the phone — and make sure their portal shows exactly the same one before you share. If it does not match, STOP: a mismatch means the connection was tampered with."
+  <div className="stack" style={"gap":"var(--space-1)"}>
+    <span className="fingerprint">
+      "DERIVED_THERAPIST_FINGERPRINT"
+    <span className="row" style={"gap":8}>
+      <button className="btn btn--ghost btn--small" disabled=false type="button">
+        <svg aria-hidden="true" fill="none" focusable="false" height=15 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=15>
+          <rect height="10.5" rx="2" width="10.5" x="9" y="9">
+          <path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5v1">
+        "Copy fingerprint"
+  <p className="note note--warn" style={"whiteSpace":"pre-wrap"}>
+    "Read this fingerprint back to your therapist (in the room or on the phone). If it does not match what their portal shows, STOP — a mismatch means the key was substituted."
+  <label className="checkbox">
+    <input checked=true className="checkbox__input" type="checkbox">
+    <span aria-hidden="true" className="checkbox__box">
+      <span className="checkbox__check">
+        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
+          <path d="M5 12.5l4.5 4.5L19 7.5">
+    <span>
+      "We read the key fingerprint back to each other and it MATCHED. (A substituted key would decrypt nothing — but checking is the only proof the right therapist is on the other end.)"
+  <label className="checkbox">
+    <input checked=true className="checkbox__input" type="checkbox">
+    <span aria-hidden="true" className="checkbox__box">
+      <span className="checkbox__check">
+        <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
+          <path d="M5 12.5l4.5 4.5L19 7.5">
+    <span>
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
+  <button className="btn" disabled=false type="button">
+    <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
+      <circle cx="18" cy="5.5" r="2.4">
+      <circle cx="6" cy="12" r="2.4">
+      <circle cx="18" cy="18.5" r="2.4">
+      <path d="M8.2 10.8l7.6-4.1">
+      <path d="M8.2 13.2l7.6 4.1">
+    "Confirm and share"
+  <div className="banner banner--error" role="alert">
+    "Could not complete sharing."
 <section className="card">
   <h2 className="card__title">
     "Your grants"
@@ -971,7 +932,7 @@ exports[`retains the action and clears its password after fresh authentication r
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -1052,7 +1013,7 @@ exports[`retains the action and clears its password after fresh authentication r
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -1133,7 +1094,7 @@ exports[`retains the action and clears its password after fresh authentication r
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -1214,7 +1175,7 @@ exports[`retains the action and clears its password after fresh authentication r
         <svg aria-hidden="true" fill="none" focusable="false" height=13 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=13>
           <path d="M5 12.5l4.5 4.5L19 7.5">
     <span>
-      "I understand: they can read my patterns and the decrypted entries behind them; every read is audit-logged; revoking ends access immediately but cannot unread what has already been seen."
+      "I agree to share all my journal entries, patterns, wellbeing questionnaire results (PHQ-9, GAD-7 and PHQ-2), and the summary of my account in my therapist’s patient list. Voice recordings are a separate choice. Each read is logged. I can stop future access at any time. My therapist may keep what they have already seen."
   <button className="btn" disabled=false type="button">
     <svg aria-hidden="true" fill="none" focusable="false" height=17 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=17>
       <circle cx="18" cy="5.5" r="2.4">
@@ -1332,27 +1293,6 @@ exports[`retains the grant and shows a failed revocation without claiming succes
         "Revoke access"
       <button className="btn btn--ghost btn--small" disabled=false type="button">
         "Cancel""
-`;
-
-exports[`shows a load error while retaining the honest loading state 1`] = `
-"<section className="card">
-  <h2 className="card__title">
-    "Share with a therapist"
-  <p className="note note--muted" style={"whiteSpace":"pre-wrap"}>
-    "Zero-knowledge: your key is wrapped to your therapist's public key — the server never sees it, and neither does anyone else."
-  <label className="field">
-    <span className="field__label">
-      "Pairing code"
-    <input className="input" placeholder="from your therapist's portal" type="text" value="">
-  <button className="btn btn--ghost btn--small" disabled=false type="button">
-    "Look up"
-  <div className="banner banner--error" role="alert">
-    "consent service temporarily unavailable"
-<section className="card">
-  <h2 className="card__title">
-    "Your grants"
-  <p className="note" role="status" style={"whiteSpace":"pre-wrap"}>
-    "Loading…""
 `;
 
 exports[`shows the appropriate failed lookup without stale therapist details: 0 1`] = `

@@ -6,7 +6,7 @@ import {Alert,Switch,Text,TextInput,TouchableOpacity} from "react-native";
 import {TherapistShareScreen} from "../../src/screens/TherapistShareScreen";
 import {api,getBaseUrl,setBaseUrl,SHARING_DISCLOSURE_VERSION} from "../../src/api/client";
 import {vault} from "../../src/vault";
-import {t as tr} from "../../src/strings";
+import { getLocale, setLocale, t as tr } from "../../src/strings";
 import {SessionProvider,useSession} from "../../src/store";
 import {emitAppState} from "../helpers/rnMock";
 import {setSecureStoreBackend} from "../../src/secureStore";
@@ -204,7 +204,7 @@ describe("Native therapist sharing completion",()=>{
   await mount();await grantCard();let releaseMeta!:()=>void,releaseLookup!:()=>void;const metaHeld=new Promise<void>(resolve=>releaseMeta=resolve),lookupHeld=new Promise<void>(resolve=>releaseLookup=resolve);nativeGate=async path=>{if(path.endsWith("/meta"))await metaHeld;if(path.endsWith("/pairing/lookup"))await lookupHeld;};await confirm();await lookup();policy=false;releaseMeta();await flush();expect(text()).toContain("Therapist sharing unavailable");releaseLookup();await flush();expect(text()).not.toContain("Dr. Native");
  });
  it("a Native policy outage after a stale disclosure hides the obsolete terms card",async()=>{
-  disclosure="v4";consents=[consent()];await mount();expect(text()).toContain("Sharing terms updated");await press("Stop sharing");await choose("Stop sharing");metaUnavailable=true;await confirm();expect(text()).toContain("Can’t reach the server");expect(text()).not.toContain("Sharing terms updated");
+  disclosure="v5";consents=[consent()];await mount();expect(text()).toContain("Sharing terms updated");await press("Stop sharing");await choose("Stop sharing");metaUnavailable=true;await confirm();expect(text()).toContain("Can’t reach the server");expect(text()).not.toContain("Sharing terms updated");
  });
 
  it.each(["route","session"]as const)("a failed Native lookup retired by its %s cannot publish a global alert",async retirement=>{
@@ -220,7 +220,7 @@ describe("Native therapist sharing completion",()=>{
   await act(async()=>{root=ReactTestRenderer.create(<FirstCommit/>);});expect(first).not.toContain("Can’t reach the server");await flush();
  });
  it("a Native disclosure conflict refreshes the stale sharing policy before another grant is offered",async()=>{
-  await mount();await grantCard();disclosure="v4";actionStatus=409;actionError={detail:"Sharing terms changed",code:"disclosure_outdated"};await confirm();expect(text()).toContain("Sharing terms updated");expect(text()).not.toContain("Add your therapist");
+  await mount();await grantCard();disclosure="v5";actionStatus=409;actionError={detail:"Sharing terms changed",code:"disclosure_outdated"};await confirm();expect(text()).toContain("Sharing terms updated");expect(text()).not.toContain("Add your therapist");
  });
  it.each([401,403])("Native verified action status %i retains its complete user guidance",async status=>{
   consents=[consent()];await mount();await press("Stop sharing");await choose("Stop sharing");actionStatus=status;actionError={detail:"Proof refused",...(status===403?{code:"verification_failed"}:{})};await confirm();expect(Alert.alert.mock.lastCall?.[1]).not.toBe("");expect(Alert.alert.mock.lastCall?.[0]).toBe(status===401?"Session expired":"That password didn't match");
@@ -318,4 +318,29 @@ describe("Native therapist sharing completion",()=>{
   await mount();await grantCard();await fill("password",PASSWORD);const node=button("Confirm with password");
   await act(async()=>{await Promise.all([nativeTap(node),nativeTap(node)]);});await flush();expect(Alert.alert.mock.lastCall?.[0]).toBe("Sharing started");expect(Alert.alert.mock.calls.filter(call=>call[0]==="Sharing started")).toHaveLength(1);
  });
+});
+
+it.each(["en", "es"] as const)("shows the sharing scope before a patient can approve in %s", async (locale) => {
+  const previous = getLocale();
+  setLocale(locale);
+  try {
+    await mount();
+    await fill(tr("share.codePlaceholder"), "7X2KQM4N");
+    await press(tr("share.findTherapist"));
+    const scopes = locale === "en"
+      ? [/journal entr(y|ies)/i, /pattern/i, /PHQ-9/i, /GAD-7/i, /PHQ-2/i, /caseload/i, /voice recordings/i]
+      : [/diario/i, /patr[oó]n/i, /PHQ-9/i, /GAD-7/i, /PHQ-2/i, /lista de casos/i, /grabaciones de voz/i];
+    const card = text();
+    for (const scope of scopes) expect(card).toMatch(scope);
+
+    await press(tr("share.shareWithName", { name: "Dr. Native" }));
+    const decision = String(Alert.alert.mock.lastCall?.[1]);
+    for (const scope of scopes) expect(decision).toMatch(scope);
+    expect(consents).toHaveLength(0);
+    await choose(tr("share.fingerprintsMatch"));
+    expect(text()).toContain(tr("common.confirmWithPassword"));
+    expect(consents).toHaveLength(0);
+  } finally {
+    setLocale(previous);
+  }
 });

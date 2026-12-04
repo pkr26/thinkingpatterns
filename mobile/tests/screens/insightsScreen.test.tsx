@@ -306,6 +306,44 @@ describe("InsightsScreen phases", () => {
     expect(text).toContain("Details for this observation are unavailable.");
   });
 
+  it.each([["en", "early evidence", "archived"], ["es", "evidencia temprana", "archivado"]] as const)(
+    "renders the candidate and archived states in %s",
+    async (locale, candidate, archived) => {
+      const { __setLocaleForTests } = await import("../../src/strings");
+      runTestControl(__setLocaleForTests, locale);
+      try {
+        vi.mocked(api.insights).mockResolvedValue({
+          phase: "insight", active_days: 12, blob: insightsBlob({ stats: { patterns: [
+            pattern({ label: "reading", detail: { pattern_state: "candidate" } }),
+            pattern({ label: "cooking", detail: { pattern_state: "archived" } }),
+          ] } }),
+        } as never);
+        const root = await render(<InsightsScreen />);
+        await flush();
+        expect(textOf(root)).toContain(candidate);
+        expect(textOf(root)).toContain(archived);
+      } finally {
+        runTestControl(__setLocaleForTests, "en");
+      }
+    },
+  );
+
+  it("retires verified cards after a failed reload and shows them again on successful retry", async () => {
+    const summary = { phase: "insight", active_days: 3, blob: insightsBlob({ stats: { patterns: [pattern({ label: "reading" })] } }) };
+    vi.mocked(api.insights).mockResolvedValue(summary as never);
+    const root = await render(<InsightsScreen />);
+    await flush();
+    const reload = root.root.findByType(ScrollView).props.refreshControl.props.onRefresh;
+    expect(textOf(root)).toContain("You've mentioned 'reading'");
+    vi.mocked(api.insights).mockRejectedValueOnce(new Error("Temporary fixture failure"));
+    await act(async () => { await reload(); });
+    expect(textOf(root)).toContain("Temporary fixture failure");
+    expect(textOf(root)).not.toContain("You've mentioned 'reading'");
+    await act(async () => { await reload(); });
+    expect(textOf(root)).toContain("You've mentioned 'reading'");
+    expect(textOf(root)).not.toContain("Temporary fixture failure");
+  });
+
   it("renders the v2 mood-trend kind and lifecycle badges", async () => {
     vi.mocked(api.insights).mockResolvedValue({
       phase: "insight",
@@ -618,7 +656,7 @@ describe("InsightsScreen evidence view", () => {
     const dayAt = (back: number) => localDateISO(new Date(Date.now() - back * 86_400_000));
     await recordMood(dataKey, "user-1", dayAt(2), 0.4);
     await recordMood(dataKey, "user-1", dayAt(1), -0.6);
-    await recordMood(dataKey, "user-1", dayAt(0), 0.2);
+    await recordMood(dataKey, "user-1", dayAt(0), 0);
 
     vi.mocked(api.insights).mockResolvedValue({
       phase: "baseline",
@@ -640,6 +678,7 @@ describe("InsightsScreen evidence view", () => {
       (n) => n.props.accessibilityRole === "image" && typeof n.props.accessibilityLabel === "string",
     );
     expect(summary).toHaveLength(1);
+    expect(styles).toContainEqual(expect.objectContaining({ backgroundColor: "#a29a8c", height: 3, top: 20.5 }));
     expect(summary[0].props.accessibilityLabel).toMatch(/^Mood trend: (rising|falling|steady) over 3 days, latest (positive|negative|neutral)$/);
   });
 

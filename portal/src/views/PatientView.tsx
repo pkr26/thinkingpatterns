@@ -147,11 +147,8 @@ function useVoicePlayback(unwrapKey: () => Promise<Uint8Array<ArrayBuffer> | nul
   const toggle = useCallback(
     async (entry: EntryRow): Promise<void> => {
       if (!entry.audio || !entry.client_entry_id || !entry.patientUserId) return;
-      if (playingId) {
-        release();
-        return;
-      }
       release();
+      if (playingId === entry.audio.attachment_id) return;
       const operation = playbackGeneration.current;
       setFailedId(null);
       setError(null);
@@ -183,7 +180,13 @@ function useVoicePlayback(unwrapKey: () => Promise<Uint8Array<ArrayBuffer> | nul
     [fail, playingId, release, unwrapKey],
   );
 
-  return { playingId, url, failedId, error, toggle, release, fail };
+  const finish = (source: string, failedAttachment?: string): void => {
+    if (urlRef.current !== source) return;
+    if (failedAttachment) fail(failedAttachment, "playback failed — try again");
+    else release();
+  };
+
+  return { playingId, url, failedId, error, toggle, release, finish };
 }
 // The server also caps each page at 2 MiB of raw ciphertext.  Keep the
 // client-side aggregate finite: an evidence card describes at most 60 dates,
@@ -547,6 +550,7 @@ export function PatientView(props: {
    * measures are unavailable.
    */
   const [sharingAccess, setSharingAccess] = useState<"available" | "checking" | "unverified" | "ended">("available");
+  const [voiceShared, setVoiceShared] = useState(patient.share_voice === true);
   const sharingEnded = useRef(false);
   const notesOnly = patient.status !== "active" || sharingAccess === "ended";
   const showSharedData = !notesOnly && sharingAccess === "available";
@@ -842,8 +846,12 @@ export function PatientView(props: {
       checking = true;
       lastCheck = Date.now();
       try {
-        await api.checkPatientSharing(patient.user_id);
+        const voiceAllowed = await api.checkPatientSharing(patient.user_id);
         if (!closed && !sharingEnded.current && generation === visibilityGeneration && !document.hidden) {
+          // Legacy servers confirm the grant but omit its voice scope. Release any cached take.
+          // A replay still requires an authorized download from the server.
+          if (voiceAllowed !== true) releaseVoicePlayback();
+          if (typeof voiceAllowed === "boolean") setVoiceShared(voiceAllowed);
           setSharingAccess("available");
         }
       } catch (err) {
@@ -1413,7 +1421,7 @@ export function PatientView(props: {
                 {entry.audio && entry.client_entry_id && (
                   <div className="entry-audio">
                     {/* Offer playback only when the patient’s current grant includes voice. */}
-                    {patient.share_voice === true && (
+                    {voiceShared && (
                       <button
                         type="button"
                         className="link-button"
@@ -1433,8 +1441,8 @@ export function PatientView(props: {
                         controls
                         autoPlay
                         src={voicePlayback.url}
-                        onEnded={() => voicePlayback.release()}
-                        onError={() => voicePlayback.fail(entry.audio!.attachment_id, "playback failed — try again")}
+                        onEnded={() => voicePlayback.finish(voicePlayback.url!)}
+                        onError={() => voicePlayback.finish(voicePlayback.url!, entry.audio!.attachment_id)}
                       />
                     )}
                   </div>

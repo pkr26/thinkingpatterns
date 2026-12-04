@@ -217,7 +217,8 @@ it.each([
 ])("does not render an authenticated invalid measurement %j", async payload => {
   server([await row("invalid", payload, "2026-09-30")]); const root = await ready();
   expect(root.root.findAll(n => n.props.role === "img")).toHaveLength(0);
-  expect(textOf(root)).toContain(t("measures.emptyNote"));
+  expect(textOf(root)).toContain(t("measures.historyIncomplete"));
+  expect(textOf(root)).not.toContain(t("measures.emptyNote"));
 });
 
 it.each(["phq9", "gad7", "phq2"] as const)("answers %s through its native questionnaire controls and clears old status on instrument change", async kind => {
@@ -330,7 +331,7 @@ it("changing only one answer after an offline attempt mints a fresh id; an uncha
       }
       const body = JSON.parse(String(init.body)) as { client_measure_id: string; blob: string };
       if (body.client_measure_id === retained.clientMeasureId) throw new Error("SetupError: the current acknowledged record is verified before any remount retry");
-      const response = () => conflict ? jsonResponse({ detail: "already recorded" }, { status: 409 }) : jsonResponse({ id: "accepted-old-questionnaire" }, { status: 201 });
+      const response = () => conflict ? jsonResponse({ detail: "measure already exists", code: "conflict" }, { status: 409 }) : jsonResponse({ id: "accepted-old-questionnaire" }, { status: 201 });
       if (boundary === "post-success" || boundary === "post-conflict") {
         reached = true; return own("controlled HTTP response delivery", deliveryGate.then(response));
       }
@@ -618,7 +619,7 @@ it("two completed questionnaires use independent server idempotency records", as
     const body = JSON.parse(String(init.body));
     const plain = await decrypt(key(), fromBase64(body.blob), buildAad("measure", OWNER, body.client_measure_id));
     const payload = JSON.parse(new TextDecoder().decode(plain));
-    if (accepted.has(body.client_measure_id)) return jsonResponse({ detail: "already recorded" }, { status: 409 });
+    if (accepted.has(body.client_measure_id)) return jsonResponse({ detail: "measure already exists", code: "conflict" }, { status: 409 });
     accepted.set(body.client_measure_id, payload.score); return jsonResponse({ id: `saved-${accepted.size}` }, { status: 201 });
   });
   const root = await ready(); await press(root, "PHQ-2"); await pick(root, 0, 1); await pick(root, 1, 2);

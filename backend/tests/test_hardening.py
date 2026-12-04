@@ -119,22 +119,22 @@ async def test_salt_lookup_rate_limited(client, settings):
 
 
 async def test_recompute_rate_limited(client, settings):
-    settings.processing_rate_limit = 2
     emu = ClientEmulator("hammer", "p")
     await emu.register(client)
     await emu.create_entry(client, "one calm day", TODAY)
-    token = await emu.open_processing_session(client)
-    statuses = [
-        (
-            await client.post(
-                "/api/insights/recompute",
-                headers={**emu.headers, "X-Processing-Token": token},
-            )
-        ).status_code
-        for _ in range(4)
+    # Session creation has its own limit. Provision each single-use capability
+    # before lowering the recompute budget.
+    tokens = [await emu.open_processing_session(client) for _ in range(4)]
+    settings.processing_rate_limit = 2
+    responses = [
+        await client.post(
+            "/api/insights/recompute",
+            headers={**emu.headers, "X-Processing-Token": token},
+        )
+        for token in tokens
     ]
-    assert statuses[:2] == [200, 200]
-    assert statuses[2:] == [429, 429]
+    assert [response.status_code for response in responses] == [200, 200, 429, 429]
+    assert all(int(response.headers["Retry-After"]) >= 1 for response in responses[2:])
 
 
 def test_keystore_binds_owner():

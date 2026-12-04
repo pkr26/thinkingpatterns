@@ -50,7 +50,7 @@ const LIFECYCLE_KEY: Record<string, string> = {
   emerging: "insights.state.emerging",
   confirmed: "insights.stateWeb.confirmed",
   fading: "insights.state.fading",
-  archived: "insights.state.fading",
+  archived: "insights.stateWeb.archived",
 };
 
 /** Plain-language method copy per pattern kind, as catalog keys (M-W5). */
@@ -111,7 +111,7 @@ function MoodTrendChart({ days }: { days: { date: string; value: number }[] }): 
       {days.map((day, index) => {
         const magnitude = Math.max(2, Math.abs(day.value) * scale);
         const x = index * (barWidth + gap);
-        const y = day.value >= 0 ? mid - magnitude : mid;
+        const y = day.value === 0 ? mid - magnitude / 2 : day.value > 0 ? mid - magnitude : mid;
         return (
           <rect key={day.date} x={x} y={y} width={barWidth} height={magnitude} rx={2.5} className="chart__bar" style={{ fill: moodFill(day.value) }}>
             <title>{`${day.date}: ${day.value.toFixed(2)}`}</title>
@@ -171,7 +171,11 @@ export function PatternsView(props: { onCrisis: () => void; onOpenQuestion?: () 
       message: displayError(err, t("errors.generic")),
     }) as ReconcileOutcome);
     if (generation.current !== run || !operation.viewCurrent()) return;
-    if (outcome.kind === "credentialRotated" || outcome.kind === "locked") {
+    if (outcome.kind === "credentialRotated") {
+      setError(t("insights.unreadableWeb"));
+      return;
+    }
+    if (outcome.kind === "locked") {
       setError(t("errors.sessionEndedWeb"));
       return;
     }
@@ -200,6 +204,10 @@ export function PatternsView(props: { onCrisis: () => void; onOpenQuestion?: () 
     // Keep support for the legacy baseline phase while rejecting unknown wire values.
     if (summary.phase !== "baseline" && summary.phase !== "insight") {
       setError(t("insights.unknownPhase"));
+      return;
+    }
+    if (!Number.isSafeInteger(summary.active_days) || summary.active_days < 0) {
+      setError(t("insights.summaryFailedWeb"));
       return;
     }
     setSummary({ activeDays: summary.active_days, hasAnalysis: outcome.payload !== null });
@@ -341,9 +349,9 @@ export function PatternsView(props: { onCrisis: () => void; onOpenQuestion?: () 
               <Note>{pattern.label}</Note>
             )}
             <div className="row row--wrap">
-              {state && <Note tone="muted">{`${t("insights.evidencePrefix")}: ${state}${pattern.detail.is_new ? ` · ${t("insights.newFlag").trim()}` : ""}`}</Note>}
+              <Note tone="muted">{`${t("insights.evidencePrefix")}: ${state || "—"}${pattern.detail.is_new ? t("insights.newFlag") : ""}`}</Note>
               <Note tone="muted">{t(pattern.occurrences === 1 ? "insights.seenOne" : "insights.seenMany", { count: pattern.occurrences })}</Note>
-              {pattern.detail.last_seen && <Note tone="muted">{t("insights.lastSeen", { date: pattern.detail.last_seen })}</Note>}
+              <Note tone="muted">{t("insights.lastSeen", { date: pattern.detail.last_seen ?? "—" })}</Note>
             </div>
             <details className="disclosure">
               <summary>

@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.spyOn(api, "getVoiceConsent").mockResolvedValue({ enabled: true, active_for_current_policy: true, voice_consent_at: null, voice_consent_disclosure: null, voice_consent_policy: null });
   vi.spyOn(api, "transcribeAudio").mockResolvedValue(transcript); vi.spyOn(api, "createEntry").mockResolvedValue({ id: "saved" }); vi.spyOn(api, "uploadAudioAttachment").mockResolvedValue({ attachment_id: "audio-saved", expires_at: "2026-11-04", size_bytes: audioBytes.length }); vi.spyOn(api, "translateText").mockResolvedValue({ english_text: "New translation" });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); __setLocaleForTests("en"); });
+afterEach(() => { vault.lock(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); __setLocaleForTests("en"); });
 
 it("keeps an exact-cap editor draft intact when a public writing starter would exceed its raw encrypted bound", async () => {
   const text = "x" + " ".repeat(99_999), root = await mount(); await typeArea(root, t("entry.question"), text); const chip = promptChipsFor(new Date(), 3, "en")[0]!; await press(root, chip);
@@ -374,6 +374,7 @@ it("keeps a whitespace-only editor empty for discard, private sentiment display 
 it("retries actual draft restoration repeatedly before the third native read returns the preserved authenticated writing", async () => {
   const saved = { text: "Preserved through repeated native read failures", mood: 0.5, energy: 3, sleep: 4, tags: ["family"] }; await drafts.saveActiveDraft(key, owner, saved); const actual = drafts.loadActiveDraft; vi.spyOn(drafts, "loadActiveDraft").mockRejectedValueOnce(new StorageReadError("First local read refused")).mockRejectedValueOnce(new StorageReadError("Second local read refused")).mockImplementation(actual);
   const root = await mount(); expect(textOf(root)).toContain("First local read refused"); await press(root, t("entry.retryDraft")); await flush(); expect(textOf(root)).toContain("Second local read refused"); await press(root, t("entry.retryDraft")); await flush(); expect(root.root.findAllByType("textarea")[0]!.props.value).toBe(saved.text); expect(isDisabled(root, t("entry.save"))).toBe(false);
+  expect(textOf(root)).not.toContain("Second local read refused");
 });
 it("does not let an unmounted account's source overwrite another account's authentic parked draft during a later native lock", async () => {
   const root = await mount(); await typeArea(root, t("entry.question"), "Old account private navigation writing"); await act(async () => { root.unmount(); }); await flush(); const nextOwner = "parked-draft-replacement", nextKey = new Uint8Array(32).fill(93), parked = { text: "Replacement account preserved private writing", mood: -0.5, energy: 2, sleep: 3, tags: ["work"] };
@@ -508,10 +509,10 @@ it("does not disclose edited voice text after its accepted native writing permit
   await press(root, t("entry.save")); await flush(); expect(retired).toBe(true); expect(api.translateText).not.toHaveBeenCalled(); expect(api.createEntry).not.toHaveBeenCalled();
 });
 
-it("does not dispatch saved writing after an accepted native mood commit retires its account", async () => {
-  const root = await mount(); await typeArea(root, t("entry.question"), "Private writing awaiting native mood receipt"); const write = kv.setItem.bind(kv); let retired = false;
+it("does not publish success when a mood update retires the account after durable entry storage", async () => {
+  const saved = vi.fn(), root = await mount(saved); await typeArea(root, t("entry.question"), "Private writing awaiting native mood receipt"); const write = kv.setItem.bind(kv); let retired = false;
   vi.spyOn(kv, "setItem").mockImplementation(async (...args) => { await write(...args); if (args[0] === `mindpattern.moodlog.${owner}`) { retired = true; clearSession(); } });
-  await press(root, t("entry.save")); await flush(); expect(retired).toBe(true); expect(api.createEntry).not.toHaveBeenCalled(); expect(await queueLength(owner)).toBe(0);
+  await press(root, t("entry.save")); await flush(); expect(retired).toBe(true); expect(api.createEntry).toHaveBeenCalledTimes(1); expect(saved).not.toHaveBeenCalled(); expect(textOf(root)).not.toContain("Writing streak:"); expect(await queueLength(owner)).toBe(0);
 });
 
 it("does not read a kept recording after accepted native draft removal retires the save", async () => {

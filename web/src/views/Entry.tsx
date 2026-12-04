@@ -5,7 +5,7 @@
  * sentiment stays device-local. Saves upload ciphertext or queue it offline.
  * Session locks seal unfinished writing before the editor unmounts.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError } from "../api/client";
 import { usePatientOperation, type PatientOperation } from "../patientOperation";
 import { displayError } from "../errors";
@@ -19,9 +19,9 @@ import { localDateISO } from "../dates";
 import { newClientEntryId } from "../entryId";
 import { recordMood, localStreak } from "../moodLog";
 import { ENERGY_OPTIONS, MOOD_OPTIONS, SLEEP_OPTIONS, ACTIVITY_TAGS, activityTagLabel } from "../mood";
-import { enqueue, queueLength } from "../offlineQueue";
+import { enqueue, queueLength, subscribeQueueLength } from "../offlineQueue";
 import { promptChipsFor } from "../promptChips";
-import { isOnline } from "../platform";
+import { isOnline, onWindowEvent } from "../platform";
 import { zeroize } from "../crypto/core";
 import { detectLanguage, sentimentScore } from "../brain/sentiment";
 import { dateLocaleTag, getLocale, t } from "../strings";
@@ -61,6 +61,12 @@ function greetingKey(hour: number): string {
   return "entry.greetingEvening";
 }
 
+function subscribeConnectivity(listener: () => void): () => void {
+  const stopOnline = onWindowEvent("online", listener);
+  const stopOffline = onWindowEvent("offline", listener);
+  return () => { stopOnline(); stopOffline(); };
+}
+
 export function EntryView(props: {
   onSaved: (result: SaveResult, date: string) => void;
   /**
@@ -70,6 +76,7 @@ export function EntryView(props: {
   onCrisis?: () => void;
 }): React.JSX.Element {
   const beginOperation = usePatientOperation();
+  const online = useSyncExternalStore(subscribeConnectivity, isOnline, isOnline);
   const [text, setTextState] = useState("");
   const textRevision = useRef(0);
   const setText = (value: string): void => { textRevision.current++; setTextState(value); };
@@ -109,7 +116,7 @@ export function EntryView(props: {
    */
   const micPress = async (): Promise<void> => {
     const operation = beginOperation();
-    if (micBusy || !operation) return;
+    if (micBusy || !operation || !isOnline()) return;
     setVoiceError("");
     setMicBusy(true);
     try {
@@ -198,15 +205,31 @@ export function EntryView(props: {
   // to English.
   const chips = useMemo(() => promptChipsFor(new Date(), 3, getLocale()), []);
 
-  // The streak is device-local value (never synced) — load once per mount.
+  const streakRead = useRef(0);
+  const refreshStreak = useCallback((operation: PatientOperation): void => {
+    const request = ++streakRead.current;
+    void localStreak(operation.keys.dataKey, operation.owner).then(value => {
+      if (operation.current() && request === streakRead.current) setStreak(value);
+    }).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     const operation = beginOperation();
     if (!operation) return;
-    void localStreak(operation.keys.dataKey, operation.owner)
-      .then(value => { if (operation.current()) setStreak(value); }).catch(() => undefined);
-    void queueLength(operation.owner)
-      .then(value => { if (operation.current()) setQueuedCount(value); }).catch(() => undefined);
-  }, [userId]);
+    setStreak(null);
+    setQueuedCount(0);
+    refreshStreak(operation);
+    let receivedCommit = false;
+    const unsubscribe = subscribeQueueLength(operation.owner, value => {
+      if (!operation.current()) return;
+      receivedCommit = true;
+      setQueuedCount(value);
+    });
+    void queueLength(operation.owner).then(value => {
+      if (operation.current() && !receivedCommit) setQueuedCount(value);
+    }).catch(() => undefined);
+    return unsubscribe;
+  }, [beginOperation, refreshStreak, userId]);
 
   // Restore a draft sealed at lock time: the editor's whole multi-field state comes back exactly as
   // it was left. The SLOT deliberately stays until save/discard — switching views and back must not
@@ -219,6 +242,7 @@ export function EntryView(props: {
     loadActiveDraft(operation.keys.dataKey, owner)
       .then((draft) => {
         if (cancelled || !operation.current()) return;
+        setDraftStatus(null);
         draftHydrated.current = true; setDraftReady(true);
         if (!draft) return;
         // Never clobber typing that raced the restore: the slot keeps the
@@ -476,12 +500,6 @@ export function EntryView(props: {
         // draft is still on screen for a post-unlock re-save) instead of
         // recording the mood log under a dead key.
         if (!operation.current()) return;
-        // The mood log is device-local metadata recorded on EVERY save
-        // (mobile EntryScreen parity): the explicit pick wins, the quick
-        // text estimate fills in when there is none.
-        await recordMood(dataKey, owner, date, moodPick ?? sentimentScore(text, detectLanguage(text)), energyPick).catch(() => undefined);
-
-        if (!operation.current()) return;
         let result: SaveResult = "queued";
         if (isOnline()) {
           try {
@@ -496,6 +514,10 @@ export function EntryView(props: {
           await enqueue({ userId: owner, clientEntryId, blobB64, entryDate },writePermit);
         }
         if (!operation.current()) return;
+        // A writing day counts after the encrypted entry reaches the server or the durable queue.
+        await recordMood(dataKey, owner, date, moodPick ?? sentimentScore(text, detectLanguage(text)), energyPick).catch(() => undefined);
+        if (!operation.current()) return;
+        refreshStreak(operation);
         const unchanged = JSON.stringify(draftRef.current) === submitted;
         if (unchanged) {
           draftRef.current = { text: "",mood:null,energy:null,sleep:null,tags:[] };
@@ -650,7 +672,7 @@ export function EntryView(props: {
               icon="mic"
               small
               variant="ghost"
-              disabled={busy || transcribing || micBusy || !isOnline()}
+              disabled={busy || transcribing || micBusy || !online}
               onPress={() => void micPress()}
             />
           </div>
@@ -716,7 +738,7 @@ export function EntryView(props: {
                 icon="mic"
                 small
                 variant="ghost"
-                disabled={busy || transcribing || micBusy || !isOnline()}
+                disabled={busy || transcribing || micBusy || !online}
                 onPress={() => {
                   discardVoice();
                   void micPress();
@@ -764,8 +786,8 @@ export function EntryView(props: {
             <Button label={t("entry.discard")} icon="x" onPress={discard} small variant="ghost" disabled={busy || editorEmpty} />
           </span>
           <span className="row" style={{ gap: 6, justifyContent: "center" }}>
-            <Icon name={isOnline() ? "shield" : "alert"} size={14} />
-            <span className="note note--muted">{isOnline() ? t("entry.draftMemoryNote") : t("entry.offlineQueueNote")}</span>
+            <Icon name={online ? "shield" : "alert"} size={14} />
+            <span className="note note--muted">{online ? t("entry.draftMemoryNote") : t("entry.offlineQueueNote")}</span>
           </span>
         </div>
       </Card>

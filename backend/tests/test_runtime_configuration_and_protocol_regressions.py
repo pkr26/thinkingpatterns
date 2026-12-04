@@ -132,6 +132,9 @@ def test_cors_expose_headers_contract():
         "X-Notes-Revision",
         "X-Measures-Revision",
         "X-Next-Cursor",
+        "X-Consents-Revision",
+        "X-Patients-Revision",
+        "X-Share-Voice",
     ]
     # native-client default: no origins allowed without an explicit allowlist
     assert cors[0].kwargs["allow_origins"] == []

@@ -27,7 +27,7 @@ import { emitAppState } from "../helpers/rnMock";
 import {takeStashedDraft,stashDraft,hasDraft} from "../../src/store";
 import {publicSurface} from "../helpers/publicSurface";
 import {assertPublicSurface} from "../helpers/publicSurfaceOracle";
-import {hasBiometricUnlock,enableBiometricUnlock} from "../../src/biometricUnlock";
+import {hasBiometricUnlock,enableBiometricUnlock,initializeBiometricInstallation} from "../../src/biometricUnlock";
 import {getMeasureReminderPrefs} from "../../src/measureReminders";
 import {installedNativeAlert} from "../helpers/nativeAlert";
 import {engine} from "../../src/crypto/engine";
@@ -104,6 +104,7 @@ async function recordVoice(uri = files.cacheDirectory + "root-native-entry-take.
 
 const partnerDomains=["bio-legacy-file-first","bio-legacy-metadata-first"] as const;
 it.each(partnerDomains)("a paired genuine %s Native partner keeps the first captured save failure",async courier=>{
+ await initializeBiometricInstallation(); // The pre-existing account uses its legacy Keychain slot.
  const alerts=installedNativeAlert();vi.spyOn(Alert,"alert").mockImplementation(alerts.alert);await mount();await recordVoice();status=422;await press("Save entry");await flush();
  let firstWindow:ReturnType<typeof ReactTestRenderer.create>;
  await act(async()=>{firstWindow=ReactTestRenderer.create(<alerts.Window/>);});

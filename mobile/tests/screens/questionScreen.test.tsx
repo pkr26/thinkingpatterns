@@ -183,6 +183,29 @@ describe("QuestionScreen", () => {
     expect(api.questionToday).not.toHaveBeenCalled();
   });
 
+  it.each(["service failure", "baseline", "offline", "unknown phase"] as const)("retires a previous delivered question on %s and can recover", async (outcome) => {
+    const summary = { phase: "insight", active_days: 31, days_remaining: 0 };
+    const delivery = { for_date: FOR_DATE, blob: questionBlob("A verified earlier prompt?", FOR_DATE, "reading") };
+    vi.mocked(api.insights).mockResolvedValue(summary as never);
+    vi.mocked(api.questionToday).mockResolvedValue(delivery as never);
+    const root = await render(<QuestionScreen />);
+    await flush();
+    expect(textOf(root)).toContain("A verified earlier prompt?");
+    if (outcome === "service failure") vi.mocked(api.questionToday).mockRejectedValueOnce(new ApiError(503, "test"));
+    if (outcome === "baseline") vi.mocked(api.insights).mockResolvedValueOnce({ ...summary, phase: "baseline" } as never);
+    if (outcome === "unknown phase") vi.mocked(api.insights).mockResolvedValueOnce({ ...summary, phase: "unsupported" } as never);
+    if (outcome === "offline") vi.mocked(api.insights).mockRejectedValueOnce(new ApiError(0, "test"));
+    await pressLabel(root, "Refresh");
+    await flush();
+    expect(textOf(root)).not.toContain("A verified earlier prompt?");
+    if (outcome === "service failure") expect(textOf(root)).toContain("The server hit a problem");
+    else if (outcome === "unknown phase") expect(textOf(root)).toContain("unknown insights phase");
+    else expect(textOf(root)).toContain("What took up most space in your mind today?");
+    await pressLabel(root, outcome === "service failure" || outcome === "unknown phase" ? "Show today's question" : "Refresh");
+    await flush();
+    expect(textOf(root)).toContain("A verified earlier prompt?");
+  });
+
   it("a SERVER error (500) on the phase check stays an error — no offline fallback", async () => {
     vi.mocked(api.insights).mockRejectedValue(new ApiError(500, "boom"));
     const root = await render(<QuestionScreen />);

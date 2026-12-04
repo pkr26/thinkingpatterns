@@ -192,12 +192,16 @@ describe("LoginView", () => {
     await flush();
     expect(textOf(root)).toContain("JBSWY3DPEHPK3PXP");
     expect(textOf(root)).toContain("otpauth://");
+    await vi.waitFor(() => expect(root.root.findAllByProps({
+      role: "img", "aria-label": "Scan this QR code with your authenticator app",
+    })).toHaveLength(1));
     expectPublicView(root, "mandatory MFA enrollment and local QR");
 
     await typeInto(root, "Authenticator code", "123456");
     await press(root, "Enable two-factor authentication");
     await flush();
     expect(textOf(root)).toContain("ABCDE12345");
+    expect(root.root.findAllByProps({ "aria-label": "Scan this QR code with your authenticator app" })).toHaveLength(0);
     expect(textOf(root)).not.toContain("JBSWY3DPEHPK3PXP");
     expect(textOf(root)).not.toContain("otpauth://");
 

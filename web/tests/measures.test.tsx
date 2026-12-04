@@ -1,6 +1,6 @@
 /**
  * MeasuresView load-path hardening: M-W1 — every terminal failure (500/429/409) must leave the
- * screen honest with the history emptied, never a permanent "Loading…" wedge; LOW a — the walk's
+ * screen with an unavailable history report, never a permanent "Loading…" wedge; LOW a — the walk's
  * 20-page cap gets the entries-walk terminal probe, so a hostile server feeding endless
  * continuations surfaces a loud error instead of a silent stop; LOW (offline gap) — a completed
  * questionnaire that fails to send persists data-key-encrypted and retries on the next mount under
@@ -111,7 +111,7 @@ afterEach(() => {
 });
 
 describe("MeasuresView terminal failures (M-W1, audit 2026-09-26)", () => {
-  it("a 500 surfaces an honest error and empties the history — never a permanent Loading wedge", async () => {
+  it("a 500 reports unavailable history without claiming the patient has no measures", async () => {
     stubFetch((url) => {
       if (url.startsWith(`${ORIGIN}/api/v1/measures?`)) return jsonResponse({ detail: "database on fire" }, { status: 500 });
       return jsonResponse({}, { status: 404 });
@@ -120,9 +120,9 @@ describe("MeasuresView terminal failures (M-W1, audit 2026-09-26)", () => {
     await settle(60, 4);
     expect(textOf(root)).toContain("The server hit a problem — try again in a moment.");
     expect(textOf(root)).not.toContain("database on fire");
-    // Unstuck: the loading state resolved to the honest empty history.
     expect(textOf(root)).not.toContain("Loading…");
-    expect(textOf(root)).toContain("Nothing recorded yet.");
+    expect(textOf(root)).toContain("Could not load your measures.");
+    expect(textOf(root)).not.toContain("Nothing recorded yet.");
   });
 
   it("a 429 (throttled) and a 409 (collection changed mid-walk) also resolve honestly", async () => {
@@ -289,6 +289,31 @@ describe("MeasuresView offline persistence (audit 2026-09-26 LOW: the offline ga
     expect(textOf(root)).toContain("Already recorded.");
     expect(await loadPendingMeasure(vault.get().dataKey, USER)).toBeNull();
     await clearPendingMeasure(USER);
+  });
+
+  it.each(["rekey_in_progress", undefined])("keeps the original pending answers when a 409 has no duplicate receipt (%s)", async code => {
+    const key = vault.get().dataKey;
+    const pending: PendingMeasure = { kind: "phq2", clientMeasureId: "m-rotation-retry", picks: [2, 3], date: "2026-09-26" };
+    await savePendingMeasure(key, USER, pending);
+    const posted: string[] = [];
+    stubFetch((url, init) => {
+      if (url.endsWith("/measures") && init.method === "POST") {
+        posted.push((JSON.parse(String(init.body)) as { client_measure_id: string }).client_measure_id);
+        return posted.length === 1
+          ? jsonResponse({ code }, { status: 409 })
+          : jsonResponse({ id: "accepted" }, { status: 201 });
+      }
+      return jsonResponse([], { headers: { "X-Measures-Revision": "2" } });
+    });
+    const root = await render(<MeasuresView onCrisis={() => undefined} />);
+    await settle(60, 6);
+    expect(textOf(root)).not.toContain("Already recorded.");
+    if (code === "rekey_in_progress") expect(textOf(root)).toContain("Finish changing your encryption key");
+    expect(await loadPendingMeasure(key, USER)).toEqual(pending);
+    await press(root, "Save measure");
+    await settle(60, 6);
+    expect(posted).toEqual([pending.clientMeasureId, pending.clientMeasureId]);
+    expect(await loadPendingMeasure(key, USER)).toBeNull();
   });
 
   it("the persisted record is ciphertext in the slot, never plaintext picks", async () => {
@@ -675,6 +700,30 @@ describe("check-in cadence banner (2026-09-27)", () => {
     const root = await render(<MeasuresView onCrisis={() => undefined} />);
     await settle(40, 4);
     expect(textOf(root)).not.toContain("A check-in is available");
+  });
+
+  it.each([
+    { validDaysAgo: null, due: false },
+    { validDaysAgo: 35, due: false },
+    { validDaysAgo: 21, due: true },
+  ])("keeps readable scores and reports incomplete history when the valid result is $validDaysAgo days old", async ({ validDaysAgo, due }) => {
+    await writeMeasureCadence(USER, { enabled: true, intervalWeeks: 2, snoozedUntil: null });
+    const daysAgo = (days: number) => localDateISO(new Date(Date.now() - days * 86_400_000));
+    const rows = [{ id: "unreadable", client_measure_id: "bad", blob: "QUJD", measure_date: daysAgo(28), received_at: "r" }];
+    if (validDaysAgo !== null) {
+      const day = daysAgo(validDaysAgo);
+      const bytes = new TextEncoder().encode(measurePayload("phq2", [1, 2], day + "T12:00:00Z"));
+      const blob = toBase64(await encrypt(vault.get().dataKey, bytes, buildAad("measure", USER, "good")));
+      rows.push({ id: "readable", client_measure_id: "good", blob, measure_date: day, received_at: "r" });
+    }
+    stubFetch(() => jsonResponse(rows, { headers: { "X-Measures-Revision": "2" } }));
+    const root = await render(<MeasuresView onCrisis={() => undefined} />);
+    await settle(40, 4);
+    const text = textOf(root);
+    expect(text).toContain("Some questionnaire results could not be read.");
+    expect(text).not.toContain("Nothing recorded yet.");
+    expect(text.includes("3 of 6")).toBe(validDaysAgo !== null);
+    expect(text.includes("A check-in is available")).toBe(due);
   });
 
   it("off by default: no banner without the opt-in, even with nothing recorded", async () => {

@@ -140,6 +140,12 @@ it("shows honest initial progress before any encrypted listing has arrived", asy
 });
 it.each([new ApiError(0, "offline"), new Error("temporary journal service failure")])("ends loading with honest public fetch failure: %#", async failure => {
   vi.mocked(client.listEntriesWalk).mockRejectedValue(failure); const root = await render(<HistoryView />); await flush(); expect(textOf(root)).toContain(failure instanceof ApiError ? t("history.loadOffline") : failure.message); expect(textOf(root)).not.toContain(t("common.loading"));
+  expect(textOf(root)).not.toContain(t("history.empty"));
+  vi.mocked(client.listEntriesWalk).mockResolvedValue([]);
+  await press(root, t("app.crashRetry"));
+  await flush();
+  expect(textOf(root)).toContain(t("history.empty"));
+  expect(textOf(root)).not.toContain(t("app.crashRetry"));
 });
 it("deletes a playing recording and updates only that entry's attachment", async () => {
   const encrypted = await encryptAudio(reference, owner, "recorded", new Uint8Array([2, 4, 6])); vi.spyOn(api, "fetchAudioAttachment").mockResolvedValue(attachment(encrypted.blobB64)); vi.spyOn(api, "deleteAudioAttachment").mockResolvedValue(null);

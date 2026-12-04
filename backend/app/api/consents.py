@@ -67,9 +67,9 @@ router = APIRouter(
     dependencies=[Depends(require_sharing_enabled)],
 )
 
-# Grants record the version of the disclosure shown to the patient. Measure access requires
-# a disclosure that covers it.
-SHARING_DISCLOSURE_VERSION = "v3"
+# The v3 web confirmation omitted measures and caseload summaries. Existing grants
+# retain their recorded version until the patient accepts the corrected disclosure.
+SHARING_DISCLOSURE_VERSION = "v4"
 
 # The wrap of a 32-byte data key is 12 + 32 + 16 = 60 bytes; a little
 # headroom for format evolution, still far below anything worth storing.
@@ -177,6 +177,7 @@ def _consent_out(consent: Consent, therapist: User) -> ConsentOut:
         display_name=therapist.display_name or therapist.username,
         username=therapist.username,
         status=consent.status,
+        disclosure=consent.disclosure,
         granted_at=consent.granted_at,
         revoked_at=consent.revoked_at,
         # Return the therapist key so the patient can rewrap a rotated data key without

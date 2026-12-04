@@ -751,10 +751,15 @@ export function Avatar({ name }: { name: string }): React.JSX.Element {
 
 /* app frame */
 /** Keep crisis resources within one interaction from every screen. */
-export function AppFrame(props: { title: string; onCrisis: () => void; children: ReactNode }): React.JSX.Element {
+export function AppFrame(props: { title: string; onCrisis: () => void; navigation?: ReactNode; children: ReactNode }): React.JSX.Element {
+  const main = useRef<HTMLElement>(null);
+  const content = <main ref={main} className={props.navigation ? "app-content" : "app-main"} id="app-content" tabIndex={-1}>{props.children}</main>;
   return (
     <>
-      <a href="#app-content" className="skip-link">{t("nav.skipToContent")}</a>
+      <a href="#app-content" className="skip-link" onClick={event => {
+        event.preventDefault();
+        main.current?.focus();
+      }}>{t("nav.skipToContent")}</a>
       <header className="app-header">
         <h1 className="brand__name" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Logo />
@@ -770,7 +775,7 @@ export function AppFrame(props: { title: string; onCrisis: () => void; children:
           {t("nav.getHelp")}
         </button>
       </header>
-      <main className="app-main" id="app-content">{props.children}</main>
+      {props.navigation ? <div className="app-main">{props.navigation}{content}</div> : content}
     </>
   );
 }

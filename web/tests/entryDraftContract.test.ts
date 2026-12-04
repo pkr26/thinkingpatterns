@@ -3,6 +3,7 @@ import { buildAad } from "../src/crypto/aad";
 import { decrypt, encrypt, toBase64 } from "../src/crypto/core";
 import { clearActiveDraft, loadActiveDraft, preserveActiveDraft, registerDraftSource, rewrapActiveDraft, saveActiveDraft, type EntryDraft } from "../src/entryDraft";
 import { kv, setKvBackendForTests, StorageReadError } from "../src/kvstore";
+import { EMPTY_SAFETY_PLAN, loadSafetyPlan, saveSafetyPlan } from "../src/safetyPlan";
 import { vault } from "../src/vault";
 import { observeSecretCopies } from "./helpers/secretCustody";
 import { displayError } from "../src/errors";
@@ -194,4 +195,22 @@ describe("encrypted draft public storage contract", () => {
     if (fail) expect(store.get(slot)).toBe(previous);
     else expect((await loadActiveDraft(dataKey, owner))?.text).toBe("Writing when the session locks");
   });
+});
+
+
+it.each(["journal", "safety plan"] as const)("restores the just-closed %s while its encrypted write is pending", async kind => {
+  const plan = { ...EMPTY_SAFETY_PLAN, coping: "Go for a walk" };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const write = kv.setItem.bind(kv);
+  vi.spyOn(kv, "setItem").mockImplementation(async (...args) => { await gate; await write(...args); });
+  const saving = kind === "journal" ? saveActiveDraft(dataKey, owner, valid) : saveSafetyPlan(dataKey, owner, plan);
+  const restoring = kind === "journal" ? loadActiveDraft(dataKey, owner) : loadSafetyPlan(dataKey, owner);
+  try {
+    await vi.waitFor(() => expect(kv.setItem).toHaveBeenCalledTimes(1));
+  } finally {
+    release();
+  }
+  await saving;
+  expect(await restoring).toEqual(kind === "journal" ? valid : plan);
 });

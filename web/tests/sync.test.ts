@@ -32,6 +32,14 @@ afterEach(() => {
 });
 
 describe("reconcileInsights funnels", () => {
+  it("reports missing analysis metadata without retiring the current session", async () => {
+    for (const response of [null, {}, { phase: "insight", blob: "" }]) {
+      stubFetch(() => jsonResponse(response));
+      expect(await reconcileInsights()).toEqual({ kind: "error", message: "Could not read your pattern summary." });
+      expect(vault.isUnlocked()).toBe(true);
+    }
+  });
+
   it("ok: decrypts, verifies the generation, and reports the phase", async () => {
     stubFetch(async () => jsonResponse({ phase: "insight", active_days: 40, streak: 3, days_remaining: 0, blob: await insightsBlob(7), state_seq: 7 }));
     const outcome = await reconcileInsights();

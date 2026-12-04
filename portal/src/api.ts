@@ -1030,8 +1030,11 @@ export const api = {
     }
     throw new ApiError(0, "could not obtain a stable patient snapshot");
   },
-  checkPatientSharing: (userId: string) =>
-    request<null>("HEAD", `/therapist/patients/${encodeURIComponent(userId)}/insights`),
+  checkPatientSharing: async (userId: string): Promise<boolean | null> => {
+    const { headers } = await requestWithResponse<null>("HEAD", `/therapist/patients/${encodeURIComponent(userId)}/insights`);
+    const voice = headers.get("X-Share-Voice");
+    return voice === "true" ? true : voice === "false" ? false : null;
+  },
   patientInsights: async (userId: string): Promise<InsightsSummary> => {
     const summary = await request<InsightsSummary>(
       "GET",

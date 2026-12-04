@@ -457,6 +457,7 @@ export const en: Record<string, string> = {
   "insights.state.emerging": "early evidence",
   "insights.state.confirmed": "seen consistently",
   "insights.state.fading": "fading",
+  "insights.state.archived": "archived",
   "insights.state.observed": "observed",
   "insights.kind.temporal": "TIMING",
   "insights.kind.mood_correlation": "MOOD LINK",
@@ -941,19 +942,16 @@ export const en: Record<string, string> = {
   "share.codeNotFoundBody": "Check the code with your therapist — it expires 15 minutes after they generate it.",
   "share.lookupFailedTitle": "Couldn’t look up the code",
   "share.grantTitle": "Share with {name}?",
-  // Sharing disclosure v3: the scope this consent records
-  // now names every patient-derived class the therapist can read — journal
-  // entries, patterns/insights, wellbeing measures (PHQ-9, GAD-7, PHQ-2)
-  // and the caseload summaries derived from them. Keep in sync with the
-  // server's SHARING_DISCLOSURE_VERSION bump to "v3".
+  // The scope shown at confirmation must match the server's sharing disclosure.
   "share.grantBody":
-    "They will be able to read every journal entry, every pattern computed from them, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and the summary of your account that appears on their caseload list — from their therapist portal. They cannot change or delete anything — only read, and write their own private notes.\n\nYou can stop sharing at any time; that ends their access immediately, but it cannot unread what they have already seen. You will be asked for your password.",
+    "They will be able to read every journal entry, every pattern computed from them, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and the summary of your account that appears on their caseload list — from their therapist portal. They cannot change or delete anything — only read, and write their own private notes. Voice recordings are a separate choice and start turned off.\n\nYou can stop sharing at any time; that ends their access immediately, but it cannot unread what they have already seen. You will be asked for your password.",
   "share.revokeTitle": "Stop sharing with {name}?",
   "share.revokeBody": "Their access ends immediately. They keep anything they have already read. You will be asked for your password.",
   "share.stopSharing": "Stop sharing",
   "share.noAccount": "no saved account on this device",
   "share.grantDoneTitle": "Sharing started",
-  "share.grantDoneBody": "{name} can now read your entries, patterns and wellbeing measures from their portal.",
+  "share.grantDoneBody": "{name} can now read your journal entries, patterns, questionnaire results and the summary on their patient list. Sharing voice recordings is a separate choice.",
+  "share.reviewGrant": "To review sharing your questionnaire results and patient-list summary, ask your therapist for a new pairing code and confirm it here.",
   "share.revokeDoneTitle": "Sharing stopped",
   "share.revokeDoneBody": "Their access has ended.",
   "share.unavailableTitle": "Therapist sharing unavailable",
@@ -985,7 +983,7 @@ export const en: Record<string, string> = {
   "share.mismatchBody":
     "If the fingerprints do not match, the pairing may have been intercepted. Contact your therapist on a channel you already trust before sharing anything.",
   "share.disclosure":
-    "Sharing lets them read your journal entries, your patterns and insights, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and your caseload-summary line (never change anything), and write their own private notes. You can stop at any time; what they already read cannot be unread.",
+    "Sharing lets them read your journal entries, your patterns and insights, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and your caseload-summary line (never change anything), and write their own private notes. You can stop at any time; what they already read cannot be unread. Voice recordings are a separate choice and start turned off.",
   "share.shareWithName": "Share with {name}",
   "share.reauthGrantTitle": "Enter your password to share with {name}",
   "share.reauthRevokeTitle": "Enter your password to stop sharing",

@@ -46,6 +46,9 @@ export async function reconcileInsights(): Promise<ReconcileOutcome> {
     return { kind: "error", message: displayError(err, t("errors.generic")) };
   }
   if (!current()) return { kind: "locked" };
+  if (!summary || (summary.blob !== null && (typeof summary.blob !== "string" || !summary.blob))) {
+    return { kind: "error", message: t("insights.summaryFailedWeb") };
+  }
   if (summary.blob === null) {
     // There is no stored analysis generation to verify.
     return { kind: "ok", phase: summary.phase, stateSeq: null, summary, payload: null };

@@ -567,7 +567,7 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
           busy={busy}
         />
         <InlineStatus message={status} tone={statusTone} />
-        <GhostButton label={tr("measures.backToSettings")} onPress={() => navigation.goBack()} center={false} />
+        <GhostButton label={tr("measures.backToSettings")} onPress={() => navigation.popTo("Settings")} center={false} />
         <CrisisHelpButton onPress={() => navigation.navigate("Crisis")} />
       </ScrollView>
     </MainShell>

@@ -354,6 +354,17 @@
       "ConsentOut": {
         "description": "The patient's view of their grants.",
         "properties": {
+          "disclosure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disclosure"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -7355,7 +7366,7 @@
         ]
       },
       "head": {
-        "description": "Revalidate chart access without reading or auditing patient content.",
+        "description": "Revalidate chart and voice access without reading patient content.",
         "operationId": "check_patient_sharing_api_therapist_patients__user_id__insights_head",
         "parameters": [
           {
@@ -7386,7 +7397,19 @@
         ],
         "responses": {
           "204": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Share-Voice": {
+                "description": "Whether this patient currently shares voice recordings with this clinician.",
+                "schema": {
+                  "enum": [
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -12275,7 +12298,7 @@
         ]
       },
       "head": {
-        "description": "Revalidate chart access without reading or auditing patient content.",
+        "description": "Revalidate chart and voice access without reading patient content.",
         "operationId": "check_patient_sharing_api_v1_therapist_patients__user_id__insights_head",
         "parameters": [
           {
@@ -12306,7 +12329,19 @@
         ],
         "responses": {
           "204": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Share-Voice": {
+                "description": "Whether this patient currently shares voice recordings with this clinician.",
+                "schema": {
+                  "enum": [
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

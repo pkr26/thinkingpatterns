@@ -65,9 +65,9 @@ describe("sharing client methods", () => {
       wrapped_key: "WRAPPED",
       disclosure: SHARING_DISCLOSURE_VERSION,
     });
-    // v3: the disclosure names every supported measure and
+    // v4: the disclosure names every supported measure and
     // caseload summaries — kept in lockstep with the server's constant.
-    expect(SHARING_DISCLOSURE_VERSION).toBe("v3");
+    expect(SHARING_DISCLOSURE_VERSION).toBe("v4");
   });
 
   it("listConsents GETs the consent list", async () => {

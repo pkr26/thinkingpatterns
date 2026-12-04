@@ -13,10 +13,10 @@ it("renders an authenticator-scannable local QR code with an accessible label", 
   expect(svg.props["aria-label"]).toBe("Scan this QR code with your authenticator app");
   expect(svg.props.className).toBe("totp-qr");
   expect(svg.props.shapeRendering).toBe("crispEdges");
-  expect(svg.props.width).toBe("224");
-  expect(svg.props.height).toBe("224");
   const [, , width, height] = String(svg.props.viewBox).split(" ").map(Number);
   expect(width).toBe(height);
+  expect(svg.props.width).toBe(width! * 4);
+  expect(svg.props.height).toBe(height! * 4);
   const background = root.root.findByType("rect");
   expect(background.props.width).toBe(width);
   expect(background.props.height).toBe(height);

@@ -137,9 +137,11 @@ const METHOD_NOTE_KEYS: Record<string, string> = {
 /** Lifecycle states rendered as evidence labels. "Seen consistently" is
  *  deliberately softer than the old "established" next to low-mood cards. */
 const STATE_LABEL_KEYS: Record<string, string> = {
+  candidate: "insights.state.emerging",
   emerging: "insights.state.emerging",
   confirmed: "insights.state.confirmed",
   fading: "insights.state.fading",
+  archived: "insights.state.archived",
 };
 
 const KIND_LABEL_KEYS: Record<string, string> = {
@@ -514,8 +516,11 @@ function MoodSparkline({ days }: { days: MoodDay[] }) {
         const barHeight = Math.max(3, Math.abs(d.value) * (height / 2 - 2));
         return (
           <View key={d.date} style={styles.sparkCol}>
+            {d.value === 0 && (
+              <View style={{ position: "absolute", left: 0, right: 0, top: (height - barHeight) / 2, height: barHeight, borderRadius: 1, backgroundColor: t.colors.muted }} />
+            )}
             <View style={{ height: height / 2, justifyContent: "flex-end" }}>
-              {d.value >= 0 && (
+              {d.value > 0 && (
                 <View style={[styles.sparkBarUp, { backgroundColor: t.colors.success, height: barHeight }]} />
               )}
             </View>
@@ -755,7 +760,12 @@ export function InsightsScreen({ navigation }: { navigation?: any }): React.JSX.
     } catch (err) {
       // Calm copy for server failures; our own local Error text passes.
       // A superseded load's failure is not the screen's failure.
-      if (current()) setError(requestFailureCopy(err));
+      if (current()) {
+        setPatterns([]);
+        setLanguageNote(false);
+        setHasAnalysis(false);
+        setError(requestFailureCopy(err));
+      }
     } finally {
       if (progressRead) finishProgressRead(progressRead);
       if (epoch === loadEpochRef.current) setBusy(false);

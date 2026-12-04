@@ -1331,7 +1331,7 @@ class TestAuditAndCascades:
         assert share["status"] == "active"
         assert share["revoked_at"] is None
         assert share["scope"] == "full"
-        assert share["disclosure"] == "v3"
+        assert share["disclosure"] == "v4"
         assert share["share_voice"] is False
 
 

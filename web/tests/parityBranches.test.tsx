@@ -71,6 +71,7 @@ describe("ShareView grant flow (the full path)", () => {
     let grantBody: Record<string, unknown> | null = null;
     let grantHeaders: Record<string, string> = {};
     stubFetch((url, init) => {
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/consents/pairing/lookup")) {
         return jsonResponse({ therapist_id: "t-9", display_name: "Dr. Cove", wrap_pub_key: spkiB64Real });
       }
@@ -107,7 +108,7 @@ describe("ShareView grant flow (the full path)", () => {
     await settle(60, 4);
     expect(grantBody).not.toBeNull();
     expect(grantBody!.code).toBe("ZZ99ZZ99");
-    expect(grantBody!.disclosure).toBe("v3");
+    expect(grantBody!.disclosure).toBe("v4");
     expect(typeof grantBody!.ephemeral_pub).toBe("string");
     expect(typeof grantBody!.wrapped_key).toBe("string");
     expect(grantHeaders["X-Step-Up-Proof"]).toBe("grant-proof");
@@ -171,7 +172,7 @@ describe("MeasuresView branches", () => {
 describe("SettingsView branches", () => {
   function coreStubs(extra?: { llm?: () => Response; export?: () => Response; access?: (cursor?: string) => Response; rekey?: () => Response }) {
     return stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent") && init.method === "GET") return (extra?.llm ?? (() => jsonResponse({ enabled: false })))();
       if (url.endsWith("/llm-consent") && init.method === "PUT") {
         return jsonResponse({ detail: "no provider configured", code: "llm_unavailable" }, { status: 409 });
@@ -281,7 +282,7 @@ describe("SettingsView rotation with an active grant (the rewrap loop)", () => {
     for (const b of spki) binary += String.fromCharCode(b);
     const spkiB64 = btoa(binary);
     stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([]);
       if (url.endsWith("/processing/sessions")) {
@@ -320,7 +321,7 @@ describe("SettingsView rotation with an active grant (the rewrap loop)", () => {
 
   it("an export failure surfaces honestly", async () => {
     stubFetch((url) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([]);
       if (url.endsWith("/account/export-ticket")) return jsonResponse({ detail: "slow down", code: "rate_limited" }, { status: 429, headers: { "Retry-After": "5" } });

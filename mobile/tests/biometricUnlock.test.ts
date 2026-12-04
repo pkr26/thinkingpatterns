@@ -13,6 +13,7 @@ import {
   disableBiometricUnlock,
   enableBiometricUnlock,
   hasBiometricUnlock,
+  initializeBiometricInstallation,
   unwrapBiometricDataKey,
 } from "../src/biometricUnlock";
 
@@ -32,9 +33,36 @@ const mock = Keychain as unknown as {
 const DATA_KEY = Buffer.alloc(32, 7);
 const DATA_KEY_B = Buffer.alloc(32, 11);
 
-beforeEach(() => {
+beforeEach(async () => {
   mock.__reset();
   storage.__reset();
+  await storage.setItem("@mindpattern/user_id", "existing account record");
+  await initializeBiometricInstallation();
+});
+
+it("requires new enrollment after an iOS reinstall even after the same account signs in", async () => {
+  await enableBiometricUnlock("user-1", DATA_KEY);
+  await Keychain.setGenericPassword("user-1", DATA_KEY.toString("base64"), { service: SERVICE });
+  storage.__reset(); // iOS removes the app sandbox and retains both Keychain services.
+  await initializeBiometricInstallation();
+  await storage.setItem("@mindpattern/user_id", "new signed-in session");
+  await initializeBiometricInstallation();
+  expect(await hasBiometricUnlock("user-1")).toBe(false);
+  expect(await unwrapBiometricDataKey("user-1")).toBeNull();
+  expect(mock.__getReadCount()).toBe(0);
+  mock.__failWrites(true);
+  await expect(enableBiometricUnlock("user-1", DATA_KEY_B)).rejects.toThrow();
+  expect(await hasBiometricUnlock("user-1")).toBe(false);
+  mock.__failWrites(false);
+  await enableBiometricUnlock("user-1", DATA_KEY_B);
+  expect(await unwrapBiometricDataKey("user-1")).toEqual(DATA_KEY_B);
+});
+
+it("preserves a per-account enrollment created before an existing install recorded owner markers", async () => {
+  await Keychain.setGenericPassword("user-1", DATA_KEY.toString("base64"), { service: serviceFor("user-1") });
+  expect(await hasBiometricUnlock("user-1")).toBe(true);
+  expect(mock.__getReadCount()).toBe(0);
+  expect(await unwrapBiometricDataKey("user-1")).toEqual(DATA_KEY);
 });
 
 describe("biometricsSupported", () => {

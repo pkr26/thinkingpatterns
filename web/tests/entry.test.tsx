@@ -1,3 +1,7 @@
+import { act } from "react";
+import * as queueStore from "../src/offlineQueue";
+import * as moodStore from "../src/moodLog";
+import { localStreak } from "../src/moodLog";
 /** EntryView: the daily journal flow — online save, offline queueing, the
  *  PRE-encryption crisis tier, the on-device sentiment read, and the
  *  structured v2 channels. Real crypto; fetch stubs at the API edge. */
@@ -41,6 +45,7 @@ beforeEach(() => {
   unlockVault();
 });
 afterEach(() => {
+  vault.lock();
   vi.unstubAllGlobals();
   setKvBackendForTests(null);
 });
@@ -75,6 +80,57 @@ describe("EntryView", () => {
     await typeArea(root, "How was today?", "I am happy and calm and light today");
     await flush();
     expect(textOf(root)).toContain("On-device read");
+  });
+
+  it("updates the mounted streak and queue badges after saves and a reconnect flush", async () => {
+    const onSaved = vi.fn();
+    stubFetch(() => jsonResponse({ id: "saved" }, { status: 201 }));
+    vi.stubGlobal("navigator", { ...navigator, locks: navigator.locks, onLine: false });
+    const root = await render(<EntryView onSaved={onSaved} />);
+    await typeArea(root, "How was today?", "First offline writing");
+    await press(root, "Save entry"); await settle(25, 4);
+    expect(textOf(root)).toContain("Writing streak: 1 day");
+    expect(textOf(root)).toContain("1 entry waiting to sync");
+    await typeArea(root, "How was today?", "Second offline writing");
+    await press(root, "Save entry"); await settle(25, 4);
+    expect(textOf(root)).toContain("2 entries waiting to sync");
+    vi.stubGlobal("navigator", { ...navigator, locks: navigator.locks, onLine: true });
+    await act(async () => { await queueStore.flushQueue("user-1"); });
+    expect(textOf(root)).not.toContain("waiting to sync");
+    expect(textOf(root)).toContain("Writing streak: 1 day");
+    expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps current badge counts when the initial reads finish after an offline save", async () => {
+    let releaseInitial!: (count: number) => void;
+    const delayed = new Promise<number>(resolve => { releaseInitial = resolve; });
+    const queued = vi.spyOn(queueStore, "queueLength").mockReturnValueOnce(delayed);
+    const streak = vi.spyOn(moodStore, "localStreak").mockReturnValueOnce(delayed);
+    try {
+      vi.stubGlobal("navigator", { ...navigator, locks: navigator.locks, onLine: false });
+      const root = await render(<EntryView onSaved={() => undefined} />);
+      await typeArea(root, "How was today?", "Write while counts load");
+      await press(root, "Save entry"); await settle(25, 4);
+      await act(async () => { releaseInitial(0); await delayed; });
+      expect(textOf(root)).toContain("Writing streak: 1 day");
+      expect(textOf(root)).toContain("1 entry waiting to sync");
+    } finally {
+      releaseInitial(0); queued.mockRestore(); streak.mockRestore();
+    }
+  });
+
+  it("retains a draft and leaves the streak unchanged when neither upload nor local queue commits", async () => {
+    stubFetch(() => jsonResponse({}, { status: 503 }));
+    const enqueue = vi.spyOn(queueStore, "enqueue").mockRejectedValue(new Error("Local queue unavailable"));
+    try {
+      const onSaved = vi.fn(), root = await render(<EntryView onSaved={onSaved} />);
+      await typeArea(root, "How was today?", "Keep this unsaved entry");
+      await press(root, "Save entry"); await settle(25, 4);
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(textOf(root)).not.toContain("Writing streak:");
+      expect(await localStreak(vault.get().dataKey, "user-1")).toBe(0);
+      expect(root.root.findByType("textarea").props.value).toBe("Keep this unsaved entry");
+    } finally { enqueue.mockRestore(); }
   });
 
   it("offline: parks the entry in the encrypted queue and says so", async () => {

@@ -62,7 +62,8 @@ describe("PatternsView funnels", () => {
     stubFetch(() => jsonResponse({ phase: "insight", active_days: 40, streak: 1, days_remaining: 0, blob: toBase64(blob), state_seq: 4 }));
     const root = await render(<PatternsView onCrisis={() => undefined} />);
     await settle(40, 4);
-    expect(textOf(root)).toContain("session ended");
+    expect(textOf(root)).toContain("could not decrypt your pattern data");
+    expect(textOf(root)).toContain("sign in again");
   });
 
   it("a freshness failure says so", async () => {
@@ -247,6 +248,7 @@ describe("final function-coverage batch", () => {
 
   it("ShareView: a successful lookup shows the therapist before any grant", async () => {
     stubFetch((url) => {
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.includes("/pairing/lookup")) {
         return jsonResponse({
           therapist_id: "t-1",

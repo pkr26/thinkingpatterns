@@ -442,7 +442,7 @@ async def test_export_v3_covers_consent_sharing_access_and_age_records(client, s
     share = next(item for item in bundle["shares"] if item["id"] == consent_id)
     assert share["therapist_id"] == therapist.user_id
     assert share["scope"] == "full"
-    assert share["disclosure"] == "v3"
+    assert share["disclosure"] == "v4"
     assert share["share_voice"] is True
 
     events = {(item["kind"], item["action"]) for item in bundle["consent_events"]}

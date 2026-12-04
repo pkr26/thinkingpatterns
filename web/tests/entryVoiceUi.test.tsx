@@ -5,12 +5,13 @@
  * getUserMedia/MediaRecorder globals drive the real useVoiceRecorder hook through its states.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
 
 import { EntryView } from "../src/views/Entry";
 import { vault } from "../src/vault";
 import { t } from "../src/strings";
 import { installSession, jsonResponse, resetTestState, stubFetch } from "./helpers/api";
-import { press, pressSwitch, render, settle, textOf } from "./helpers/rtr";
+import { isDisabled, press, pressSwitch, render, settle, textOf } from "./helpers/rtr";
 
 const USER = "user-1";
 const DATA_KEY = new Uint8Array(32).fill(9);
@@ -104,6 +105,35 @@ beforeEach(() => {
 });
 
 describe("EntryView voice UI states", () => {
+  it("updates the microphone and draft hint when connectivity changes while Today stays open", async () => {
+    const previousWindow = window;
+    const previousOnline = Object.getOwnPropertyDescriptor(navigator, "onLine");
+    const events = new EventTarget();
+    let online = true;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+    vi.stubGlobal("window", Object.assign(Object.create(previousWindow), {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+    }));
+    try {
+      const root = await render(<EntryView onSaved={() => undefined} />);
+      await settle(40, 3);
+      expect(isDisabled(root, t("entry.micRecord"))).toBe(false);
+      online = false;
+      await act(async () => { events.dispatchEvent(new Event("offline")); });
+      expect(isDisabled(root, t("entry.micRecord"))).toBe(true);
+      expect(textOf(root)).toContain(t("entry.offlineQueueNote"));
+      online = true;
+      await act(async () => { events.dispatchEvent(new Event("online")); });
+      expect(isDisabled(root, t("entry.micRecord"))).toBe(false);
+      expect(textOf(root)).toContain(t("entry.draftMemoryNote"));
+    } finally {
+      vi.stubGlobal("window", previousWindow);
+      if (previousOnline) Object.defineProperty(navigator, "onLine", previousOnline);
+      else Reflect.deleteProperty(navigator, "onLine");
+    }
+  });
+
   it.each([
     { failure: "unsupported format", copy: "entry.voiceMicUnsupported" },
     { failure: "microphone permission", copy: "entry.voiceMicDenied" },

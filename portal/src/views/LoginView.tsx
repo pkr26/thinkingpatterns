@@ -8,6 +8,7 @@ import { api, auth, ApiError, clearSession, MINIMUM_AGE_ATTESTATION, normalizeAp
 import { deriveMasterKey, derivePortalKeys, fromBase64, generateTherapistKeyPair, toBase64 } from "../crypto";
 import { Button, Card, Disclosure, ErrorBanner, Field, Note, PasswordStrengthMeter } from "../ui";
 import { currentOrigin, randomBytes } from "../platform";
+import { AuthenticatorQr } from "../AuthenticatorQr";
 
 export interface PortalKeys {
   username: string;
@@ -463,7 +464,10 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
             {mfaEnrollment.backupCodes === null ? (
               <>
                 <Note>Add this account to your authenticator app, then enter its current 6-digit code.</Note>
-                <div className="totp-secret"><code>{mfaEnrollment.secret}</code></div>
+                <div className="totp-secret">
+                  {mfaEnrollment.uri && <AuthenticatorQr uri={mfaEnrollment.uri} />}
+                  <code>{mfaEnrollment.secret}</code>
+                </div>
                 <Disclosure summary="Can’t scan a QR code? Show the setup URI">
                   <code>{mfaEnrollment.uri}</code>
                 </Disclosure>

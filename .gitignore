@@ -25,6 +25,8 @@ coverage/
 .DS_Store
 *.db
 *.sqlite3
+*.caseload-totp.json
+*.caseload-totp.json.lock
 .env
 
 # SQLite sidecars contain database content and must stay local.

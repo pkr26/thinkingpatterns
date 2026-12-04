@@ -4207,6 +4207,16 @@ exports[`saves a kept voice entry offline as real text ciphertext and reports th
   <span className="row row--wrap" style={"gap":10}>
     <span className="note note--muted">
       "Monday, October 5"
+    <span className="pill-note" role="status">
+      <svg aria-hidden="true" fill="none" focusable="false" height=14 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=14>
+        <path d="M12 3c1 3 4.2 4.6 4.2 8.2a4.7 4.7 0 0 1-9.4 0c0-1.6.6-3 1.5-4.2.4 1 1.1 1.6 2 1.8C10.4 7 11.5 5 12 3z">
+      "Writing streak: 1 day"
+    <span className="pill-note pill-note--warn" role="status">
+      <svg aria-hidden="true" fill="none" focusable="false" height=14 stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth=1.8 viewBox="0 0 24 24" width=14>
+        <path d="M12 4 2.8 20h18.4z">
+        <path d="M12 10v4.2">
+        <path d="M12 17.4v.1">
+      "1 entry waiting to sync — saved on this device, encrypted."
 <div className="today-grid">
   <section className="card">
     <h2 className="card__title">

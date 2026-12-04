@@ -75,6 +75,7 @@ beforeEach(() => {
     vault.unlock({ authKey, dataKey: DATA.slice() }, OWNER);
   } catch (error) { throw new Error("SetupError: independent native600000 authentication fixture failed", { cause: error }); }
   finally { master?.fill(0); }
+  vi.spyOn(api, "meta").mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
   vi.spyOn(api, "listConsents").mockResolvedValue([]);
   vi.spyOn(api, "pairingLookup").mockResolvedValue(found);
   vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: SALT.toString("base64") });

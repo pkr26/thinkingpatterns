@@ -32,6 +32,10 @@ import { ensureAsciiJson } from "./aad";
 
 const ENVELOPE_KEK_INFO = new TextEncoder().encode("mindpattern/envelope/v2");
 export const ENVELOPE_CONTEXT = "envelope";
+
+export function isKnownKeyScheme(value: unknown): value is "v1" | "v2" {
+  return value === "v1" || value === "v2";
+}
 /** nonce(12) + ct(32) + tag(16): the wrapped 32-byte data key's exact size. */
 export const WRAPPED_DATA_KEY_BYTES = NONCE_SIZE + KEY_SIZE + 16;
 

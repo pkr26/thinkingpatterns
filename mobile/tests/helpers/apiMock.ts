@@ -28,7 +28,7 @@ export const ENTRY_PAGE_BYTES = 2 * 1024 * 1024;
 export function makeApiMock() {
   const listEntries = vi.fn(async () => []);
   return {
-    meta: vi.fn(async () => ({ unlock_days: 1, llm_available: false, sharing_available: true })),
+    meta: vi.fn(async () => ({ unlock_days: 1, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" })),
     getBaseUrl: vi.fn(async () => "http://localhost:8000"),
     isLoggedIn: vi.fn(async () => false),
     getUserId: vi.fn(async () => "user-1"),

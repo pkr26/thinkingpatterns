@@ -96,7 +96,7 @@ function installTransport(state: State): void {
       return wire.accepted ? jsonResponse({ token: "synthetic-share-token", user_id: OWNER, expires_in: 3600, role: "user", key_scheme: "v1" }) : jsonResponse({ code: "wrong_password" }, { status: 401 });
     }
     if (path === "/api/v1/auth/key-envelope") return jsonResponse({ key_scheme: "v1", salt: SALT.toString("base64"), kdf_params: null, wrapped_data_key: null });
-    if (path === "/api/v1/meta") return jsonResponse({ version: "synthetic", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3", audio_available: false });
+    if (path === "/api/v1/meta") return jsonResponse({ version: "synthetic", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4", audio_available: false });
     if (path === "/api/v1/entries" || path === "/api/v1/consents" && wire.method === "GET") return jsonResponse(path.endsWith("entries") ? [] : state.rows);
     if (path === "/api/v1/account/step-up") {
       wire.action = String(body?.action);
@@ -114,7 +114,7 @@ function installTransport(state: State): void {
       state.proofs.delete(wire.proof!); state.consumed.push(wire.proof!);
       if (action === "sharing_grant") {
         if (state.rejectDisclosure) { wire.accepted = false; return jsonResponse({ code: "disclosure_outdated" }, { status: 409 }); }
-        state.rows = [{ id: CONSENT, therapist_id: THERAPIST, display_name: "Dr. Public Protocol", username: "synthetic_clinician", status: "active", granted_at: "2026-10-07T12:00:00Z", revoked_at: null, share_voice: false, therapist_wrap_pub_key: SPKI.toString("base64") }];
+        state.rows = [{ id: CONSENT, therapist_id: THERAPIST, display_name: "Dr. Public Protocol", username: "synthetic_clinician", status: "active", granted_at: "2026-10-07T12:00:00Z", revoked_at: null, share_voice: false, disclosure: "v4", therapist_wrap_pub_key: SPKI.toString("base64") }];
         return jsonResponse(state.rows[0], { status: 201 });
       }
       if (action === "sharing_voice") { state.rows = state.rows.map(row => ({ ...row, share_voice: body?.enabled === true })); return jsonResponse({ id: CONSENT, share_voice: state.rows[0]?.share_voice }); }
@@ -197,7 +197,7 @@ it("real App login grants an independently authenticated key, changes voice scop
   await requestGrant(root); expect(textOf(root)).toContain(FINGERPRINT); expect(isDisabled(root, "Verify and continue")).toBe(true);
   await submit(root); await finish(state, root);
   const grant = state.wires.find(wire => wire.action === "sharing_grant" && wire.path === "/api/v1/consents");
-  expect(grant?.accepted).toBe(true); expect(grant?.body?.code).toBe("PUBLIC123"); expect(grant?.body?.disclosure).toBe("v3");
+  expect(grant?.accepted).toBe(true); expect(grant?.body?.code).toBe("PUBLIC123"); expect(grant?.body?.disclosure).toBe("v4");
   expect(typeof grant!.body!.ephemeral_pub).toBe("string"); expect(typeof grant!.body!.wrapped_key).toBe("string");
   const ephemeralWire = Buffer.from(String(grant!.body!.ephemeral_pub), "base64"), wrappedWire = Buffer.from(String(grant!.body!.wrapped_key), "base64");
   expect(ephemeralWire.length).toBe(91); expect(ephemeralWire.toString("base64")).toBe(grant!.body!.ephemeral_pub);
@@ -243,6 +243,6 @@ it("real Share action proof reaches a disclosure refusal without claiming a gran
   let opened: Buffer | undefined, authenticationRejected = false;
   try { opened = openActualWrap(grant!.body!, state.nativeAuthenticationControl); } catch (error) { if (!(error instanceof AuthenticatedWrapRejection)) throw error; authenticationRejected = true; }
   expect(authenticationRejected).toBe(false); expect(opened).toEqual(EXPECTED_DATA);
-  expect(state.rows).toEqual([]); expect(textOf(root)).toContain(t("share.webTermsChanged")); expect(textOf(root)).toContain("Dr. Public Protocol"); expect(textOf(root)).not.toContain(t("share.webGrantedStatus", { name: "Dr. Public Protocol" }));
-  expect(root.root.findAllByType("input").find(node => node.props.type === "password")?.props.value).toBe(""); expect(state.transfers.map(transfer => [...transfer.key])).toEqual(state.transfers.map(transfer => new Array(transfer.key.length).fill(0))); expect(adopted.authKey).toEqual(new Uint8Array(EXPECTED_AUTH)); expect(adopted.dataKey).toEqual(new Uint8Array(EXPECTED_DATA)); expect(state.unexpected).toEqual([]); state.stage = "passed";
+  expect(state.rows).toEqual([]); expect(textOf(root)).toContain(t("share.webTermsChanged")); expect(textOf(root)).not.toContain("Dr. Public Protocol"); expect(textOf(root)).not.toContain(t("share.webGrantedStatus", { name: "Dr. Public Protocol" }));
+  expect(root.root.findAllByType("input").filter(node => node.props.type === "password")).toHaveLength(0); expect(state.transfers.map(transfer => [...transfer.key])).toEqual(state.transfers.map(transfer => new Array(transfer.key.length).fill(0))); expect(adopted.authKey).toEqual(new Uint8Array(EXPECTED_AUTH)); expect(adopted.dataKey).toEqual(new Uint8Array(EXPECTED_DATA)); expect(state.unexpected).toEqual([]); state.stage = "passed";
 });

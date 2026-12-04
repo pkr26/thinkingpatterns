@@ -597,12 +597,13 @@ async def _grant_direct(app, patient_id: str, therapist_id: str, disclosure: str
         return consent_id
 
 
-async def test_mb2_v1_disclosure_gets_no_summary_written_or_served(client, app):
+@pytest.mark.parametrize("legacy_version", ["v1", "v3"])
+async def test_mb2_legacy_disclosure_gets_no_summary_written_or_served(client, app, legacy_version):
     """Older disclosure versions cannot authorize writing or serving a caseload summary."""
     from app.models import Consent
 
-    therapist, patient = await _mature_shared_pair(client, "v1")
-    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure="v1")
+    therapist, patient = await _mature_shared_pair(client, legacy_version)
+    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure=legacy_version)
     await patient.recompute(client)
 
     async with app.state.sessionmaker() as session:
@@ -631,9 +632,9 @@ async def test_mb2_v1_disclosure_gets_no_summary_written_or_served(client, app):
     assert row["summary_updated_at"] is None
 
 
-async def test_mb2_current_v3_disclosure_summary_written_and_served(client, app):
-    therapist, patient = await _mature_shared_pair(client, "v3")
-    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure="v3")
+async def test_mb2_current_disclosure_summary_written_and_served(client, app):
+    therapist, patient = await _mature_shared_pair(client, "current")
+    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure="v4")
     await patient.recompute(client)
 
     listed = await client.get("/api/therapist/patients", headers=therapist.headers)
@@ -644,14 +645,15 @@ async def test_mb2_current_v3_disclosure_summary_written_and_served(client, app)
     assert row["summary_updated_at"] is not None
 
 
-async def test_mb2_stale_v1_summary_is_not_served_after_the_gate(client, app):
-    """The serve gate must treat pre-existing (pre-fix) v1 summaries as
+@pytest.mark.parametrize("legacy_version", ["v1", "v3"])
+async def test_mb2_stale_summary_is_not_served_after_the_gate(client, app, legacy_version):
+    """The serve gate must treat pre-existing legacy summaries as
     no-summary — legacy rows written while the recompute persisted every
     active consent's summary are not resurrected by the list."""
     from app.models import Consent
 
     therapist, patient = await _mature_shared_pair(client, "legacy")
-    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure="v1")
+    await _grant_direct(app, patient.user_id, therapist.user_id, disclosure=legacy_version)
     # A pre-fix world wrote a summary for this consent anyway.
     async with app.state.sessionmaker() as session:
         await session.execute(

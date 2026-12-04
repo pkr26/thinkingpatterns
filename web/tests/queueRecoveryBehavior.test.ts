@@ -248,6 +248,17 @@ it("retains an expired queue and exposes the public session recovery error", asy
   catch (error) { expect(error).toBeInstanceOf(SessionExpiredError); expect((error as Error).name).toBe("SessionExpiredError"); expect(displayError(error, "Retry")).toBe("session expired mid-flush — unsent entries were preserved for recovery"); }
   expect(await queueLength()).toBe(1);
 });
+it("syncs newly queued writing immediately after an earlier empty probe", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(100_000_000);
+  const post = vi.spyOn(api, "createEntry").mockResolvedValue({ id: "accepted" });
+  await flushQueueOnReconnect();
+  await enqueue(entry("newly-offline"));
+  await flushQueueOnReconnect();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(await queueLength(owner)).toBe(0);
+});
+
 it("throttles reconnects only before ten seconds, allowing the exact boundary and a backward clock correction", async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); const start = 100_000_000; vi.setSystemTime(start);
   const post = vi.spyOn(api, "createEntry").mockResolvedValue({ id: "accepted" });

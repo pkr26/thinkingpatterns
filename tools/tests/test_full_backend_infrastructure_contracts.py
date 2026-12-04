@@ -1108,7 +1108,8 @@ async def test_app_capacity_policies_and_cors_are_exposed_at_the_request_boundar
             )
             assert (
                 response.headers["access-control-expose-headers"]
-                == "X-Next-Offset, X-Entries-Revision, X-Notes-Revision, X-Measures-Revision, X-Next-Cursor"
+                == "X-Next-Offset, X-Entries-Revision, X-Notes-Revision, X-Measures-Revision, X-Next-Cursor, "
+                "X-Consents-Revision, X-Patients-Revision, X-Share-Voice"
             )
             # Health and readiness intentionally share one operations bucket.
             assert (

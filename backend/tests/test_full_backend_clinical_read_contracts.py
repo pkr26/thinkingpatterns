@@ -585,9 +585,10 @@ async def test_roster_retirement_is_specific_to_the_current_clinician(sharing_db
     "phase,disclosure,status",
     [
         ("insight", "v3", "active"),
-        ("baseline", "v3", "active"),
+        ("insight", "v4", "active"),
+        ("baseline", "v4", "active"),
         ("insight", "v1", "active"),
-        ("insight", "v3", "revoked"),
+        ("insight", "v4", "revoked"),
     ],
 )
 async def test_roster_summary_obeys_current_phase_disclosure_and_grant(
@@ -606,7 +607,7 @@ async def test_roster_summary_obeys_current_phase_disclosure_and_grant(
         await chart_rows(db, "entries")
     out = await therapist.list_patients(db.request, Response(), db.other, db.session, 100, 0, "0")
     assert len(out) == 1 and out[0].user_id == OWNER
-    serves = phase == "insight" and disclosure == "v3" and status == "active"
+    serves = phase == "insight" and disclosure == "v4" and status == "active"
     assert out[0].summary_blob == (b64(BLOB) if serves else None)
     assert out[0].summary_eph_pub == (db.spki if serves else None)
     assert out[0].wrapped_key == (b64(BLOB) if status == "active" else None)

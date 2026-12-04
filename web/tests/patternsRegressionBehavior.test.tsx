@@ -62,6 +62,8 @@ it.each(["en", "es"] as const)("renders authored methods, lifecycle, disclosure 
   expect(root.root.findAllByType("details")).toHaveLength(kinds.length);
   expect(textOf(root)).toContain(t("insights.methodFallbackWeb"));
   expect(textOf(root)).toContain("future_state");
+  expect(textOf(root)).toContain(t("insights.stateWeb.archived"));
+  expect(textOf(root)).not.toContain("· ·");
   expect(textOf(root)).not.toContain("A repeated rumination observation");
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
 });
@@ -102,6 +104,14 @@ it("shows the first device-local mood check-in when the analysis server is offli
   const root = await ready();
   expect(textOf(root)).toContain(t("insights.offlineWeb"));
   expect(root.root.findAllByType("rect")).toHaveLength(1);
+});
+
+it("centers a neutral mood marker on the chart baseline", async () => {
+  await recordMood(key(), OWNER, "2026-09-01", 0);
+  server(() => jsonResponse({ phase: "baseline", active_days: 1, blob: null }));
+  const root = await ready();
+  const marker = root.root.findByType("rect").props;
+  expect(marker.y + marker.height / 2).toBe(root.root.findByType("line").props.y1);
 });
 
 it("redraws visible mood bars when the browser changes its resolved palette", async () => {
@@ -250,6 +260,16 @@ it("a native shared-lock failure reports a safe public error instead of leaving 
     expect(textOf(root)).toContain("host lock unavailable");
     expect(failures).toEqual([]);
   } finally { process.removeListener("unhandledRejection", observe); }
+});
+
+it("refuses an incomplete writing-day count instead of labeling it as data", async () => {
+  for (const active_days of [undefined, -1, 1.5]) {
+    server(() => jsonResponse({ phase: "baseline", active_days, blob: null }));
+    const root = await ready();
+    expect(textOf(root)).toContain(t("insights.summaryFailedWeb"));
+    expect(textOf(root)).not.toContain("writing day");
+    await act(async () => { root.unmount(); });
+  }
 });
 
 it("a threshold-stamp storage fault reports the authored verified-analysis failure", async () => {

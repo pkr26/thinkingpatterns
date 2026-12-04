@@ -109,7 +109,7 @@ const cases = {
         m.hiddenBefore &&
           m.focused &&
           m.shown &&
-          m.destination === "#app-content",
+          m.destination === "app-content" && m.routePreserved,
         "The keyboard skip action must appear and navigate to the actual main region",
       );
     },
@@ -356,6 +356,7 @@ async function action(tab, name) {
       }),
     );
   if (name === "skip-navigation") {
+    const route = await tab.evaluate("location.hash");
     const hiddenBefore = await tab.evaluate(
       "document.querySelector('.skip-link').getBoundingClientRect().right<0",
     );
@@ -376,11 +377,12 @@ async function action(tab, name) {
           "window.__skipShown={focused:document.activeElement.matches('.skip-link:focus-visible'),shown:document.querySelector('.skip-link').getBoundingClientRect().top>=0 && document.querySelector('.skip-link').getBoundingClientRect().left>=0}",
         );
     }
-    await tab.waitFor("location.hash==='#app-content'");
+    await tab.waitFor("document.activeElement.matches('main#app-content')");
     return {
       ...(await tab.evaluate("window.__skipShown")),
       hiddenBefore,
-      destination: await tab.evaluate("location.hash"),
+      destination: await tab.evaluate("document.activeElement.id"),
+      routePreserved: (await tab.evaluate("location.hash")) === route,
     };
   }
   // The fixture entries are in September of the current year. Reach one through the real month controls.

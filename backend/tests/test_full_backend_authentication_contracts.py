@@ -827,7 +827,7 @@ async def seed_consent(db, **changes):
         user_id=OWNER,
         therapist_id=OTHER,
         status="active",
-        disclosure="v3",
+        disclosure=consents.SHARING_DISCLOSURE_VERSION,
         ephemeral_pub=db.spki,
         wrapped_key=BLOB,
         granted_at=NOW,
@@ -926,7 +926,10 @@ async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_re
     db = sharing_db
     row = await seed_pairing(db)
     body = ConsentGrantRequest(
-        code=db.code.lower(), ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+        code=db.code.lower(),
+        ephemeral_pub=db.spki,
+        wrapped_key=b64(BLOB),
+        disclosure=consents.SHARING_DISCLOSURE_VERSION,
     )
     result = await consents.grant_consent(
         body, db.request, db.owner, db.session, "credential", "proof"
@@ -942,7 +945,7 @@ async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_re
         consent.ephemeral_pub,
         consent.wrapped_key,
         consent.share_voice,
-    ) == (OWNER, OTHER, "active", "v3", db.spki, BLOB, False)
+    ) == (OWNER, OTHER, "active", consents.SHARING_DISCLOSURE_VERSION, db.spki, BLOB, False)
     assert row.consumed_at == NOW
     assert result.model_dump() == dict(
         id=consent.id,
@@ -954,6 +957,7 @@ async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_re
         revoked_at=None,
         therapist_wrap_pub_key=db.spki,
         share_voice=False,
+        disclosure=consents.SHARING_DISCLOSURE_VERSION,
     )
     assert (
         db.step_ups[-1][1]["action"] == "sharing_grant"
@@ -963,7 +967,9 @@ async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_re
     assert [
         (e.user_id, e.kind, e.action, e.disclosure, e.consent_id, e.share_voice, e.occurred_at)
         for e in events
-    ] == [(OWNER, "sharing", "granted", "v3", consent.id, False, NOW)]
+    ] == [
+        (OWNER, "sharing", "granted", consents.SHARING_DISCLOSURE_VERSION, consent.id, False, NOW)
+    ]
     assert (db.owner.consents_revision, db.other.patients_revision) == (1, 1)
     assert db.audit[-1] == dict(actor_id=OWNER, actor_role="user", user_id=OWNER, action="grant")
     with pytest.raises(ApiError) as failure:
@@ -990,7 +996,10 @@ async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_re
         and revived.revoked_at is None
         and revived.share_voice is False
     )
-    assert consent.wrapped_key == b"n" * 256 and consent.disclosure == "v3"
+    assert (
+        consent.wrapped_key == b"n" * 256
+        and consent.disclosure == consents.SHARING_DISCLOSURE_VERSION
+    )
     assert (db.owner.consents_revision, db.other.patients_revision) == (2, 2)
 
 
@@ -1012,7 +1021,9 @@ async def test_consent_wrap_shape_failures_are_exact_and_never_modify_permission
     with pytest.raises(ApiError) as failure:
         if route == "grant":
             await consents.grant_consent(
-                ConsentGrantRequest(code=db.code, disclosure="v3", **body),
+                ConsentGrantRequest(
+                    code=db.code, disclosure=consents.SHARING_DISCLOSURE_VERSION, **body
+                ),
                 db.request,
                 db.owner,
                 db.session,
@@ -1089,9 +1100,9 @@ async def test_consent_voice_rewrap_revoke_preserve_evidence_and_noop_is_idempot
         [(e.kind, e.action, e.disclosure, e.consent_id, e.share_voice) for e in events]
     ) == sorted(
         [
-            ("sharing_voice", "granted", "v3", consent.id, True),
-            ("sharing_voice", "withdrawn", "v3", consent.id, False),
-            ("sharing_voice", "granted", "v3", consent.id, True),
+            ("sharing_voice", "granted", consents.SHARING_DISCLOSURE_VERSION, consent.id, True),
+            ("sharing_voice", "withdrawn", consents.SHARING_DISCLOSURE_VERSION, consent.id, False),
+            ("sharing_voice", "granted", consents.SHARING_DISCLOSURE_VERSION, consent.id, True),
         ]
     )
     assert [e["action"] for e in db.audit] == [
@@ -1134,7 +1145,7 @@ async def test_consent_voice_rewrap_revoke_preserve_evidence_and_noop_is_idempot
         withdrawn.share_voice,
         withdrawn.disclosure,
         withdrawn.consent_id,
-    ) == ("sharing", "withdrawn", True, "v3", consent.id)
+    ) == ("sharing", "withdrawn", True, consents.SHARING_DISCLOSURE_VERSION, consent.id)
     assert (db.owner.consents_revision, db.other.patients_revision) == (5, 5)
     await consents.revoke_consent(consent.id, db.request, db.owner, db.session, "credential", None)
     assert (db.owner.consents_revision, db.other.patients_revision) == (5, 5)
@@ -1208,7 +1219,7 @@ async def test_consents_pages_return_retained_revoked_history_in_stable_order_an
             status="active" if index == 1 else "revoked",
             share_voice=index == 1,
             granted_at=NOW - timedelta(seconds=index),
-            disclosure="v3",
+            disclosure=consents.SHARING_DISCLOSURE_VERSION,
         )
         for index, person in enumerate(clinicians, 1)
     ]
@@ -1732,7 +1743,7 @@ async def seed_relationships(db, *, side, count, active_count):
             therapist_id=partner.id if side == "patient" else OTHER,
             status="active" if index < active_count else "revoked",
             granted_at=NOW,
-            disclosure="v3",
+            disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ephemeral_pub=db.spki if index < active_count else None,
             wrapped_key=BLOB if index < active_count else None,
         )
@@ -1768,7 +1779,10 @@ async def test_grant_respects_real_account_relationship_boundaries_without_consu
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -1851,7 +1865,10 @@ async def test_consent_calls_reauthorize_the_database_after_a_stale_dependency_s
         if operation == "grant":
             await consents.grant_consent(
                 ConsentGrantRequest(
-                    code=db.code, disclosure="v3", ephemeral_pub=db.spki, wrapped_key=b64(BLOB)
+                    code=db.code,
+                    disclosure=consents.SHARING_DISCLOSURE_VERSION,
+                    ephemeral_pub=db.spki,
+                    wrapped_key=b64(BLOB),
                 ),
                 db.request,
                 db.owner,
@@ -1950,7 +1967,7 @@ async def test_permission_event_reserve_blocks_expansion_but_keeps_withdrawal_av
                 user_id=OWNER,
                 kind="sharing_voice",
                 action="withdrawn",
-                disclosure="v3",
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
                 consent_id=consent.id,
                 share_voice=False,
                 occurred_at=NOW,
@@ -1964,7 +1981,10 @@ async def test_permission_event_reserve_blocks_expansion_but_keeps_withdrawal_av
         with pytest.raises(ApiError) as failure:
             await consents.grant_consent(
                 ConsentGrantRequest(
-                    code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                    code=db.code,
+                    ephemeral_pub=db.spki,
+                    wrapped_key=b64(BLOB),
+                    disclosure=consents.SHARING_DISCLOSURE_VERSION,
                 ),
                 db.request,
                 db.owner,
@@ -2049,7 +2069,10 @@ async def test_grant_database_integrity_races_have_correct_account_or_conflict_e
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -2248,7 +2271,10 @@ async def test_grant_atomic_consumption_refuses_a_code_that_expires_after_prefli
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -2731,7 +2757,10 @@ async def test_consent_operations_reload_previously_cached_revocation_state(shar
         await seed_pairing(db)
         response = await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -2799,7 +2828,10 @@ async def test_exact_minimum_consent_wrap_is_accepted_for_grant_and_rewrap(shari
     await seed_pairing(db)
     response = await consents.grant_consent(
         ConsentGrantRequest(
-            code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(b"m" * 28), disclosure="v3"
+            code=db.code,
+            ephemeral_pub=db.spki,
+            wrapped_key=b64(b"m" * 28),
+            disclosure=consents.SHARING_DISCLOSURE_VERSION,
         ),
         db.request,
         db.owner,
@@ -2887,7 +2919,10 @@ async def test_active_grant_refresh_at_capacity_stays_available_but_revoked_extr
     await seed_pairing(db)
     response = await consents.grant_consent(
         ConsentGrantRequest(
-            code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+            code=db.code,
+            ephemeral_pub=db.spki,
+            wrapped_key=b64(BLOB),
+            disclosure=consents.SHARING_DISCLOSURE_VERSION,
         ),
         db.request,
         db.owner,
@@ -2910,7 +2945,7 @@ async def test_active_grant_refresh_at_capacity_stays_available_but_revoked_extr
             therapist_id=extra.id,
             status="active",
             granted_at=NOW,
-            disclosure="v3",
+            disclosure=consents.SHARING_DISCLOSURE_VERSION,
             wrapped_key=BLOB,
             ephemeral_pub=db.spki,
         )
@@ -2920,7 +2955,10 @@ async def test_active_grant_refresh_at_capacity_stays_available_but_revoked_extr
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code="HGFEDCBA", ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code="HGFEDCBA",
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -2962,7 +3000,10 @@ async def test_grant_rechecks_clinician_after_code_preflight_before_database_gra
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -3062,7 +3103,10 @@ async def test_cached_active_consent_cannot_bypass_regrant_quota_after_external_
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -3178,7 +3222,10 @@ async def test_grant_does_not_cross_a_reissued_code_into_another_clinicians_fenc
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -3603,7 +3650,10 @@ async def test_consent_grant_expired_pairing_is_flat_at_both_database_reads(
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,
@@ -3886,7 +3936,10 @@ async def test_consent_grant_unavailable_clinician_is_flat_before_fences(sharing
     with pytest.raises(ApiError) as failure:
         await consents.grant_consent(
             ConsentGrantRequest(
-                code=db.code, ephemeral_pub=db.spki, wrapped_key=b64(BLOB), disclosure="v3"
+                code=db.code,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
             ),
             db.request,
             db.owner,

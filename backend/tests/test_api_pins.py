@@ -155,7 +155,10 @@ async def test_same_day_recompute_with_extra_pattern_serves_same_question(client
     assert second["pattern_pid"] == first["pattern_pid"]
 
 
-async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client):
+@pytest.mark.parametrize("legacy_disclosure", ["v1", "v3"])
+async def test_legacy_consent_refuses_measures_but_keeps_entries_and_insights(
+    client, legacy_disclosure
+):
     patient = ClientEmulator("h14-v1", "deep-password")
     await patient.register(client)
     await seed_corpus(client, patient, days=32)
@@ -165,14 +168,17 @@ async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client
     await th.register(client)
     consent = await _grant_share(client, patient, th)
 
-    # Simulate the legacy population: a live grant recorded under the v1
-    # disclosure, before the copy named measures.
+    # Recreate the persisted grant a patient would have before upgrading.
     app = client._transport.app  # noqa: SLF001
     async with app.state.sessionmaker() as session:
         await session.execute(
-            update(Consent).where(Consent.id == consent.id).values(disclosure="v1")
+            update(Consent).where(Consent.id == consent.id).values(disclosure=legacy_disclosure)
         )
         await session.commit()
+
+    receipts = await client.get("/api/consents", headers=patient.headers)
+    assert receipts.status_code == 200
+    assert receipts.json()[0]["disclosure"] == legacy_disclosure
 
     entries = await client.get(
         f"/api/therapist/patients/{patient.user_id}/entries", headers=th.headers
@@ -192,7 +198,7 @@ async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client
     # The meta block the mobile client branches on to offer re-consent.
     from app.api.consents import SHARING_DISCLOSURE_VERSION
 
-    assert SHARING_DISCLOSURE_VERSION == "v3"
+    assert SHARING_DISCLOSURE_VERSION == "v4"
     assert body["meta"]["sharing_disclosure_version"] == SHARING_DISCLOSURE_VERSION
     # Re-consent needs the complete refusal envelope, including a readable
     # explanation, while exposing no measures under the old disclosure.
@@ -215,6 +221,8 @@ async def test_v1_consent_refuses_measures_but_keeps_entries_and_insights(client
         client, code, lookup["body"]["wrap_pub_key"], lookup["body"]["therapist_id"]
     )
     assert regranted["status"] == 201, regranted
+    assert regranted["body"]["disclosure"] == SHARING_DISCLOSURE_VERSION
+    assert regranted["body"]["id"] == consent.id
     allowed = await client.get(
         f"/api/therapist/patients/{patient.user_id}/measures", headers=th.headers
     )

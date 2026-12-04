@@ -775,6 +775,7 @@ class ConsentOut(BaseModel):
     display_name: str
     username: str
     status: str
+    disclosure: str | None = None
     granted_at: datetime
     revoked_at: datetime | None = None
     # A patient can use the therapist public key to rewrap a rotated data key without

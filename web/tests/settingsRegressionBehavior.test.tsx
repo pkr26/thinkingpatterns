@@ -679,13 +679,17 @@ it("shows and retries a real rejected-drawer counter read failure without discar
     expect(JSON.parse(records.get(lossSlot)!)).toEqual({ rejected: 3, quarantine: 3 });
   } finally { setKvBackendForTests(null); }
 });
-it("starts with empty access history after its first page fails and retries from the first page", async () => {
-  const pages = vi.mocked(api.accessLogPage).mockRejectedValueOnce(new Error("first page unavailable")).mockResolvedValue({ rows: [row("recovered audit row")], nextCursor: null });
-  const root = await mount(); expect(textOf(root)).toContain(t("settings.accessEmpty")); expect(textOf(root)).not.toContain(t("settings.showMore"));
-  vi.mocked(api.keyEnvelope).mockRejectedValue(new ApiError(503, "scheme unavailable")); vi.mocked(api.meta).mockRejectedValue(new Error("metadata unavailable"));
-  // A fresh mount presents the ordinary retry for unavailable account data.
-  await act(async () => { root.unmount(); }); const retry = await mount(); vi.mocked(api.meta).mockResolvedValue(meta); await press(retry, t("settings.llmRetry")); await flush();
-  expect(pages).toHaveBeenLastCalledWith(undefined); expect(textOf(retry)).toContain("recovered audit row");
+it("retries the failed first access page in place and identifies distinct clinicians", async () => {
+  const rows = ["Dr. Finch", "Dr. River"].map(actor_name => ({ ...row("entry.read", "therapist"), actor_name }));
+  const pages = vi.mocked(api.accessLogPage).mockRejectedValueOnce(new Error("first page unavailable")).mockResolvedValue({ rows, nextCursor: null });
+  const root = await mount();
+  expect(textOf(root)).toContain(t("settings.accessUnavailable"));
+  expect(textOf(root)).not.toContain(t("settings.accessEmpty"));
+  expect(textOf(root)).not.toContain(t("settings.showMore"));
+  await press(root, t("settings.accessRetry")); await flush();
+  expect(pages).toHaveBeenLastCalledWith(undefined);
+  for (const entry of rows) expect(textOf(root)).toContain(entry.actor_name);
+  expect(textOf(root)).not.toContain(t("settings.accessUnavailable"));
 });
 it("does not sweep the replacement account's rekey warning from an abandoned partial settings load", async () => {
   let rejectVoice!: (error: Error) => void; vi.mocked(api.getVoiceConsent).mockImplementation(() => new Promise((_resolve, reject) => { rejectVoice = reject; }));
@@ -850,8 +854,8 @@ it("refuses the public access continuation after the native vault lock", async (
   vi.mocked(api.accessLogPage).mockResolvedValue({ rows: [row("Already admitted access history")], nextCursor: "unrequested-native-cursor" }); const root = await mount(); vi.mocked(api.accessLogPage).mockClear(); const before = publicSurface(root.toJSON()); vault.lock(); await press(root, t("settings.showMore")); await flush(); expect(api.accessLogPage).not.toHaveBeenCalled(); expect(publicSurface(root.toJSON())).toBe(before);
 });
 
-it("keeps the fresh native access failure quiet after it has replaced the retained history", async () => {
-  vi.mocked(api.accessLogPage).mockRejectedValue(new ApiError(503, "Native access page unavailable")); const root = await mount(), card = root.root.findAllByType("section").find(section => section.findAllByType("h2").some(node => textOfNode(node) === t("settings.accessTitle")))!; expect(textOfNode(card)).toBe(t("settings.accessTitle") + t("settings.accessEmpty"));
+it("distinguishes an unavailable history from a successful empty history", async () => {
+  vi.mocked(api.accessLogPage).mockRejectedValue(new ApiError(503, "Native access page unavailable")); const root = await mount(), card = root.root.findAllByType("section").find(section => section.findAllByType("h2").some(node => textOfNode(node) === t("settings.accessTitle")))!; expect(textOfNode(card)).toBe(t("settings.accessTitle") + t("settings.accessUnavailable") + t("settings.accessRetry"));
 });
 
 it("dismisses an old visible hint after a native vault lock without dispatching unavailable storage", async () => {

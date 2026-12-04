@@ -382,3 +382,36 @@ it("preserves a key-derivation failure while scrubbing the unlocked sharing iden
   expect(rotate).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(textOf(root)).toContain("The secure key provider could not derive the notes key."));
 });
+
+
+it("clears unsent account credentials, rotation approval, and late clipboard feedback on dismissal", async () => {
+  const root = await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />);
+  await press(root, "Show account security");
+  await typeInto(root, "Current password (to authorize setup)", "setup-credential");
+  await press(root, "Set up authenticator");
+  await flush();
+  await typeInto(root, "6-digit code from the app", "123456");
+  const passwordLabels = [
+    "Current password", "New password", "Repeat new password",
+    "Current password (the one you sign in with)", "The password you were changing to",
+    "Current password (to authorize rotation)", "Current password (to authorize setup)",
+  ];
+  for (const label of passwordLabels) await typeInto(root, label, "unsent-credential");
+  const rotation = () => root.root.findByProps({ "aria-label": "Confirm sharing-key rotation" });
+  await act(async () => rotation().props.onChange({ target: { checked: true } }));
+  let finishCopy!: (copied: boolean) => void;
+  vi.spyOn(platform, "copyToClipboard").mockImplementationOnce(() => new Promise(resolve => { finishCopy = resolve; }));
+  await press(root, "Copy secret");
+  await press(root, "Hide account security");
+  await press(root, "Show account security");
+  await act(async () => finishCopy(true));
+
+  const inputs = root.root.findAllByType("input");
+  const passwords = inputs.filter(input => input.props.type === "password");
+  expect(passwords).toHaveLength(passwordLabels.length);
+  for (const input of passwords) expect(input.props.value).toBe("");
+  expect(rotation().props.checked).toBe(false);
+  expect(textOf(root)).not.toContain("copied to clipboard");
+  expect(textOf(root)).not.toContain("6-digit code from the app");
+  expect(textOf(root)).toContain("Set up authenticator");
+});

@@ -110,6 +110,7 @@
   },
   "ConsentOut": {
     "properties": {
+      "disclosure": {"anyOf": [{"type": "string"}, {"type": "null"}]},
       "display_name": {"type": "string"},
       "granted_at": {"format": "date-time", "type": "string"},
       "id": {"type": "string"},

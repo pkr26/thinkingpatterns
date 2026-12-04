@@ -821,13 +821,13 @@
     "share.codeNotFoundBody": "Check the code with your therapist — it expires 15 minutes after they generate it.",
     "share.lookupFailedTitle": "Couldn’t look up the code",
     "share.grantTitle": "Share with {name}?",
-    "share.grantBody": "They will be able to read every journal entry, every pattern computed from them, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and the summary of your account that appears on their caseload list — from their therapist portal. They cannot change or delete anything — only read, and write their own private notes.\n\nYou can stop sharing at any time; that ends their access immediately, but it cannot unread what they have already seen. You will be asked for your password.",
+    "share.grantBody": "They will be able to read every journal entry, every pattern computed from them, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and the summary of your account that appears on their caseload list — from their therapist portal. They cannot change or delete anything — only read, and write their own private notes. Voice recordings are a separate choice and start turned off.\n\nYou can stop sharing at any time; that ends their access immediately, but it cannot unread what they have already seen. You will be asked for your password.",
     "share.revokeTitle": "Stop sharing with {name}?",
     "share.revokeBody": "Their access ends immediately. They keep anything they have already read. You will be asked for your password.",
     "share.stopSharing": "Stop sharing",
     "share.noAccount": "no saved account on this device",
     "share.grantDoneTitle": "Sharing started",
-    "share.grantDoneBody": "{name} can now read your entries, patterns and wellbeing measures from their portal.",
+    "share.grantDoneBody": "{name} can now read your journal entries, patterns, questionnaire results and the summary on their patient list. Sharing voice recordings is a separate choice.",
     "share.revokeDoneTitle": "Sharing stopped",
     "share.revokeDoneBody": "Their access has ended.",
     "share.unavailableTitle": "Therapist sharing unavailable",
@@ -853,7 +853,7 @@
     "share.fingerprintsDontMatch": "They don’t match",
     "share.mismatchTitle": "Do not continue",
     "share.mismatchBody": "If the fingerprints do not match, the pairing may have been intercepted. Contact your therapist on a channel you already trust before sharing anything.",
-    "share.disclosure": "Sharing lets them read your journal entries, your patterns and insights, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and your caseload-summary line (never change anything), and write their own private notes. You can stop at any time; what they already read cannot be unread.",
+    "share.disclosure": "Sharing lets them read your journal entries, your patterns and insights, your wellbeing measures (PHQ-9, GAD-7 and PHQ-2 questionnaires), and your caseload-summary line (never change anything), and write their own private notes. You can stop at any time; what they already read cannot be unread. Voice recordings are a separate choice and start turned off.",
     "share.shareWithName": "Share with {name}",
     "share.reauthGrantTitle": "Enter your password to share with {name}",
     "share.reauthRevokeTitle": "Enter your password to stop sharing",
@@ -916,7 +916,8 @@
     "insights.startBody": "You can request an analysis from the Question screen. Patterns appear when your entries support them.",
     "insights.openQuestion": "Open Question",
     "insights.spark.single": "One day recorded. Mood: {latest}.",
-    "insights.spark.two": "Two days recorded. Latest mood: {latest}."
+    "insights.spark.two": "Two days recorded. Latest mood: {latest}.",
+    "share.reviewGrant": "To review sharing your questionnaire results and patient-list summary, ask your therapist for a new pairing code and confirm it here."
   },
   "es": {
     "app.crashTitle": "Algo salió mal",
@@ -1740,13 +1741,13 @@
     "share.codeNotFoundBody": "Revise el código con su terapeuta — expira 15 minutos después de que lo genere.",
     "share.lookupFailedTitle": "No se pudo buscar el código",
     "share.grantTitle": "¿Compartir con {name}?",
-    "share.grantBody": "Esa persona podrá leer cada entrada del diario, cada patrón calculado a partir de ellas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de su cuenta que aparece en su lista de casos — desde su portal de terapeuta. No puede cambiar ni eliminar nada — solo leer, y escribir sus propias notas privadas.\n\nPuede dejar de compartir en cualquier momento; eso termina su acceso de inmediato, pero no puede desleer lo que ya haya leído. Se le pedirá su contraseña.",
+    "share.grantBody": "Esa persona podrá leer cada entrada del diario, cada patrón calculado a partir de ellas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y el resumen de su cuenta que aparece en su lista de casos — desde su portal de terapeuta. No puede cambiar ni eliminar nada — solo leer, y escribir sus propias notas privadas. Las grabaciones de voz se comparten por separado y esa opción está desactivada al principio.\n\nPuede dejar de compartir en cualquier momento; eso termina su acceso de inmediato, pero no puede desleer lo que ya haya leído. Se le pedirá su contraseña.",
     "share.revokeTitle": "¿Dejar de compartir con {name}?",
     "share.revokeBody": "Su acceso termina de inmediato. Conserva todo lo que ya haya leído. Se le pedirá su contraseña.",
     "share.stopSharing": "Dejar de compartir",
     "share.noAccount": "no hay ninguna cuenta guardada en este dispositivo",
     "share.grantDoneTitle": "Compartir iniciado",
-    "share.grantDoneBody": "{name} ya puede leer sus entradas, patrones y cuestionarios de bienestar desde su portal.",
+    "share.grantDoneBody": "{name} ya puede leer las entradas de su diario, sus patrones, los resultados de sus cuestionarios y el resumen que aparece en la lista de pacientes. Usted decide por separado si comparte sus grabaciones de voz.",
     "share.revokeDoneTitle": "Compartir detenido",
     "share.revokeDoneBody": "El acceso de esa persona ha terminado.",
     "share.unavailableTitle": "Compartir con terapeutas no disponible",
@@ -1772,7 +1773,7 @@
     "share.fingerprintsDontMatch": "No coinciden",
     "share.mismatchTitle": "No continúe",
     "share.mismatchBody": "Si las huellas no coinciden, el emparejamiento podría haber sido interceptado. Contacte a su terapeuta por un canal de confianza antes de compartir nada.",
-    "share.disclosure": "Compartir le permite a esa persona leer sus entradas del diario, sus patrones e ideas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y su línea de resumen en la lista de casos (nunca cambiar nada), y escribir sus propias notas privadas. Puede detenerlo en cualquier momento; lo que ya se leyó no se puede desleer.",
+    "share.disclosure": "Compartir le permite a esa persona leer sus entradas del diario, sus patrones e ideas, sus cuestionarios de bienestar (PHQ-9, GAD-7 y PHQ-2) y su línea de resumen en la lista de casos (nunca cambiar nada), y escribir sus propias notas privadas. Puede detenerlo en cualquier momento; lo que ya se leyó no se puede desleer. Las grabaciones de voz se comparten por separado y esa opción está desactivada al principio.",
     "share.shareWithName": "Compartir con {name}",
     "share.reauthGrantTitle": "Escriba su contraseña para compartir con {name}",
     "share.reauthRevokeTitle": "Escriba su contraseña para dejar de compartir",
@@ -1835,6 +1836,7 @@
     "insights.startBody": "Puede solicitar un análisis desde la pantalla Pregunta. Los patrones aparecerán cuando sus entradas los respalden.",
     "insights.openQuestion": "Ir a Pregunta",
     "insights.spark.single": "Un día registrado. Ánimo: {latest}.",
-    "insights.spark.two": "Dos días registrados. Ánimo más reciente: {latest}."
+    "insights.spark.two": "Dos días registrados. Ánimo más reciente: {latest}.",
+    "share.reviewGrant": "Para revisar si desea compartir los resultados de sus cuestionarios y el resumen que aparece en la lista de pacientes, pida a su terapeuta un nuevo código de vinculación y confírmelo aquí."
   }
 }

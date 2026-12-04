@@ -106,6 +106,15 @@ function scopeId(origin: string, userId: string): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+const queueLengthObservers = new Set<(key: string, count: number) => void>();
+
+export function subscribeQueueLength(userId: string, notify: (count: number) => void): () => void {
+  const key = `${STORAGE_PREFIX}.items.${scopeId(currentOrigin(), userId)}`;
+  const receive = (changed: string, count: number): void => { if (changed === key) notify(count); };
+  queueLengthObservers.add(receive);
+  return () => { queueLengthObservers.delete(receive); };
+}
+
 async function scopeFor(userId: string): Promise<QueueScope> {
   if (!userId) throw new Error("cannot access an offline queue without an account id");
   const origin = currentOrigin();
@@ -337,6 +346,7 @@ async function writeItems(key: string, items: QueuedEntry[],permit:WritePermit):
   } else {
     await kv.setItem(key, serializeItems(items),permit);
   }
+  for (const receive of queueLengthObservers) receive(key, items.length);
 }
 
 async function rejectedFor(scope: QueueScope, generation = queueGeneration): Promise<QueuedEntry[]> {
@@ -651,18 +661,25 @@ export async function requeueRejected(userId?: string): Promise<number> {
 }
 
 const RECONNECT_FLUSH_MIN_INTERVAL_MS = 10_000;
-let lastReconnectFlushAt = 0;
+let lastReconnectFlush: { signal: AbortSignal; at: number } | null = null;
 
 export async function flushQueueOnReconnect(): Promise<void> {
-  const now = Date.now();
-  // Throttle only within a real, forward-looking window: a clock step BACKWARDS (NTP correction, or
-  // a faked clock in tests) must not leave the flusher throttled until the wall clock catches up to
-  // a stale future timestamp.
-  if (now >= lastReconnectFlushAt && now - lastReconnectFlushAt < RECONNECT_FLUSH_MIN_INTERVAL_MS) return;
-  lastReconnectFlushAt = now;
-  const userId = sessionUserId();
-  if (!userId || (await queueLength(userId)) === 0) return;
-  await withLock(QUEUE_LOCK_NAME, () => flushQueue(userId)).catch(() => {});
+  const signal = sessionAbortSignal(), userId = sessionUserId();
+  if (!signal || !userId) return;
+  const throttled = (): boolean => {
+    if (lastReconnectFlush?.signal !== signal) return false;
+    const elapsed = Date.now() - lastReconnectFlush.at;
+    return elapsed >= 0 && elapsed < RECONNECT_FLUSH_MIN_INTERVAL_MS;
+  };
+  if (throttled()) return;
+  const count = await queueLength(userId);
+  // Another reconnect can claim the interval while the storage read is outstanding.
+  if (count === 0 || signal.aborted || throttled()) return;
+  // Empty probes leave the next reconnect available for newly queued writing.
+  lastReconnectFlush = { signal, at: Date.now() };
+  await withLock(QUEUE_LOCK_NAME, async () => {
+    if (!signal.aborted && sessionAbortSignal() === signal) await flushQueue(userId);
+  }).catch(() => {});
 }
 
 /**
@@ -673,7 +690,8 @@ export async function clearQueue(userId?: string): Promise<void> {
   const scope = await scopeFor(await resolveUserId(userId));
   await withLock(QUEUE_LOCK_NAME, async () => {
     queueGeneration += 1;
-    for(const key of [scope.queue,scope.rejected,scope.quarantine,scope.evictions])await kv.removeItem(key,scope.permit);
+    await writeItems(scope.queue, [], scope.permit);
+    for(const key of [scope.rejected,scope.quarantine,scope.evictions])await kv.removeItem(key,scope.permit);
   });
 }
 

@@ -29,6 +29,16 @@ afterEach(() => {
 });
 
 describe("fresh action-bound step-up", () => {
+  it("requires a recognized account key format before issuing an action proof", async () => {
+    const transport = stubFetch((url) => {
+      if (url.endsWith("/auth/salt")) return jsonResponse({ salt: toBase64(SALT) });
+      if (url.endsWith("/auth/key-envelope")) return jsonResponse({ key_scheme: "future-format" });
+      throw new Error("An unsupported account must not request a proof.");
+    });
+    expect(await freshStepUp(PASSWORD, "sharing_grant")).toEqual({ ok: false, reason: "key-format" });
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   it("derives from the freshly typed password and sends only the verifier and action", async () => {
     const fetch = stubFetch((url, init) => {
       if (url.endsWith("/auth/salt")) return jsonResponse({ salt: toBase64(SALT) });

@@ -34,7 +34,7 @@ let sent: Array<{ client_measure_id: string; blob: string; measure_date: string 
 let gets: number;
 let releases: Array<() => void>;
 let stage: number;
-const navigation = { navigate: vi.fn(), goBack: vi.fn() };
+const navigation = { navigate: vi.fn(), popTo: vi.fn() };
 const flush = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 function words(): string {
   const flat = (value: unknown): string => Array.isArray(value) ? value.map(flat).join("") : typeof value === "string" || typeof value === "number" ? String(value) : "";
@@ -67,7 +67,7 @@ beforeEach(async () => {
   await api.setSession("native measures bearer", USER, "alice");
   await clearCrisisDialogStamp(USER);
   vault.unlock({ masterKey: Buffer.alloc(32, 3), authKey: Buffer.alloc(32, 4), dataKey: Buffer.from(KEY) }, USER); installLocalDataKey(USER, vault.get().dataKey);
-  serverRows = []; serverStatus = 201; sent = []; gets = 0; releases = []; stage = 0; touchActivity.mockClear(); navigation.navigate.mockClear(); navigation.goBack.mockClear(); vi.mocked(Alert.alert).mockClear();
+  serverRows = []; serverStatus = 201; sent = []; gets = 0; releases = []; stage = 0; touchActivity.mockClear(); navigation.navigate.mockClear(); navigation.popTo.mockClear(); vi.mocked(Alert.alert).mockClear();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
     if (!path.endsWith("/measures")) throw new Error("Unexpected Native measures path " + path);
@@ -131,7 +131,7 @@ it("Native instrument changes clear prior answers and all real questionnaire tap
   expect(button("Question 1: Not at all").props.accessibilityState.selected).toBe(false); expect(touchActivity).toHaveBeenCalledTimes(4);
 });
 it("Native settings and help controls navigate through the shipped destinations", async () => {
-  await mount(); await press("Back to settings"); expect(navigation.goBack).toHaveBeenCalledOnce();
+  await mount(); await press("Back to settings"); expect(navigation.popTo).toHaveBeenCalledWith("Settings");
   const help = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel?.includes("Need help"))!;
   expect(help).toBeDefined(); await act(async () => help.props.onPress()); expect(navigation.navigate).toHaveBeenCalledWith("Crisis");
 });

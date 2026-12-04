@@ -663,6 +663,9 @@ async def test_cors_middleware_contract(settings):
         "X-Notes-Revision",
         "X-Measures-Revision",
         "X-Next-Cursor",
+        "X-Consents-Revision",
+        "X-Patients-Revision",
+        "X-Share-Voice",
     ]
     assert cors.kwargs["allow_origins"] == []
 
@@ -2092,7 +2095,7 @@ async def test_meta_payload_is_exact(client):
         "llm_policy_fingerprint": None,
         "sharing_available": True,
         # The disclosure names the shared measures, voice metadata and caseload summaries.
-        "sharing_disclosure_version": "v3",
+        "sharing_disclosure_version": "v4",
         "sharing_access_log_retention_days": 730,
         # Voice availability also requires a configured transcription endpoint.
         "audio_available": False,

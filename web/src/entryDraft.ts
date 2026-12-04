@@ -36,7 +36,11 @@ const slotChains = new Map<string, Promise<unknown>>();
 
 function chained<T>(userId: string, operation: () => Promise<T>): Promise<T> {
   const run = (slotChains.get(userId) ?? Promise.resolve()).then(operation, operation);
-  slotChains.set(userId, run.catch(() => {}));
+  const tail = run.catch(() => undefined);
+  slotChains.set(userId, tail);
+  void tail.then(() => {
+    if (slotChains.get(userId) === tail) slotChains.delete(userId);
+  });
   return run;
 }
 
@@ -103,6 +107,9 @@ export async function saveActiveDraft(dataKey: Bytes, userId: string, draft: Ent
 /** Return null only for an absent record. Unreadable ciphertext is retained
  *  and raises StorageReadError so hydration cannot replace it as empty. */
 export async function loadActiveDraft(dataKey: Bytes, userId: string): Promise<EntryDraft | null> {
+  // Reopening the view may race the previous editor’s encrypted save on navigation.
+  const pending = slotChains.get(userId);
+  if (pending) await pending;
   const raw = await kv.getItem(key(userId));
   if (!raw) return null;
   let plaintext: Bytes | null = null;

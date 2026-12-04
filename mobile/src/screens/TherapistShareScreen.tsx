@@ -34,7 +34,7 @@ type PendingAction =
   | null;
 
 /**
- * The sharing-disclosure version THIS app renders: "v3" copy names journal entries,
+ * The sharing-disclosure version this app renders. The current copy names journal entries,
  * patterns/insights, all wellbeing measures (PHQ-9, GAD-7, and PHQ-2) and the caseload summaries.
  * The server echoes its own current version in GET /meta (sharing_disclosure_version) and rejects a
  * grant whose reviewed disclosure is stale with 409 disclosure_outdated — the screen compares the
@@ -89,6 +89,10 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
   const [consentsPending, setConsentsPending] = useState(true);
   const [code, setCode] = useState("");
   const [lookup, setLookup] = useState<PairingLookup | null>(null);
+  const keyMismatch = lookup !== null && serverFingerprintMatches(
+    lookup.wrap_pub_key,
+    typeof lookup.wrap_key_fingerprint === "string" ? lookup.wrap_key_fingerprint : "",
+  ) === false;
   const [pending, setPending] = useState<PendingAction>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,11 +124,10 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         if (!current()) return;
         const enabled = meta?.sharing_available === true;
         setSharingAvailable(enabled);
-        // Only a server that has sharing enabled reports a disclosure
-        // version; absent (legacy server / disabled) never counts as stale.
+        // A new grant requires an explicit match with the terms this client presents.
         const serverVersion = (meta as { sharing_disclosure_version?: unknown } | undefined)
           ?.sharing_disclosure_version;
-        setDisclosureStale(enabled && typeof serverVersion === "string" && serverVersion !== SHARING_DISCLOSURE_VERSION);
+        setDisclosureStale(enabled && serverVersion !== SHARING_DISCLOSURE_VERSION);
         if (enabled) {
           api.listConsents()
             .then((list) => {
@@ -177,7 +180,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
   }, [refresh]);
 
   const findTherapist = async () => {
-    if (!mounted.current || submitting.current || busy || sharingAvailable !== true || !code.trim()) return;
+    if (!mounted.current || submitting.current || busy || sharingAvailable !== true || disclosureStale || !code.trim()) return;
     const scope = localWriteScopeEpoch(), lifetime = viewLifetime.current;
     submitting.current = true;
     setBusy(true);
@@ -206,7 +209,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
   };
 
   const confirmGrant = () => {
-    if (!lookup) return;
+    if (!lookup || disclosureStale || keyMismatch) return;
     // Require an explicit fingerprint comparison on the confirmation step before sharing the key.
     const sas = validSas(lookup.sas);
     const sasLine = sas !== null ? `\n\n${tr("share.sasNote", { sas })}` : "";
@@ -267,6 +270,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
    *  contract). */
   const confirmWithPassword = async () => {
     if (!mounted.current || submitting.current || !pending || busy || !password || !vault.isUnlocked()) return;
+    if (pending.kind === "grant" && (sharingAvailable !== true || disclosureStale)) return;
     submitting.current = true;
     const scope = localWriteScopeEpoch(), owner = vault.ownerUserId(), lifetime = viewLifetime.current;
     const key = vault.isUnlocked() ? vault.get().dataKey : null;
@@ -425,6 +429,9 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
           </Text>
           {consent.status === "active" && (
             <>
+              {consent.disclosure !== SHARING_DISCLOSURE_VERSION && (
+                <Text style={themed.footnote}>{tr("share.reviewGrant")}</Text>
+              )}
               {/*
                 * Share-voice: additive scope on the live grant; absent on older backends reads as
                 * OFF, never guessed as on.
@@ -494,7 +501,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         </>
       )}
 
-      {sharingAvailable === true && lookup && !pending && (
+      {sharingAvailable === true && !disclosureStale && lookup && !pending && (
         <View style={[styles.card, { backgroundColor: t.colors.card, borderRadius: t.radius.lg }]}>
           <Text style={[styles.cardTitle, { color: t.colors.text }]}>{lookup.display_name}</Text>
           {/*
@@ -511,17 +518,11 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
             * Compare the server’s claimed fingerprint with the one derived locally from the
             * returned wrap-key bytes.
             */}
-          {(() => {
-            const match = serverFingerprintMatches(
-              lookup.wrap_pub_key,
-              typeof lookup.wrap_key_fingerprint === "string" ? lookup.wrap_key_fingerprint : "",
-            );
-            return match === false ? (
-              <Text style={{ color: t.colors.error, fontSize: 12, lineHeight: 18 }} accessibilityRole="alert">
-                {tr("share.mismatchTitle")}: {tr("share.mismatchBody")}
-              </Text>
-            ) : null;
-          })()}
+          {keyMismatch && (
+            <Text style={{ color: t.colors.error, fontSize: 12, lineHeight: 18 }} accessibilityRole="alert">
+              {tr("share.mismatchTitle")}: {tr("share.mismatchBody")}
+            </Text>
+          )}
           <Text style={themed.footnote}>
             {tr("share.fingerprintNote", { fingerprint: therapistKeyFingerprint(lookup.wrap_pub_key) })}
           </Text>
@@ -529,7 +530,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
           <PrimaryButton
             label={tr("share.shareWithName", { name: lookup.display_name })}
             onPress={confirmGrant}
-            disabled={busy}
+            disabled={busy || keyMismatch}
           />
           <GhostButton
             label={tr("common.cancel")}
@@ -539,7 +540,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         </View>
       )}
 
-      {sharingAvailable === true && pending && (
+      {sharingAvailable === true && pending && (pending.kind !== "grant" || !disclosureStale) && (
         <View style={[styles.reauthCard, { backgroundColor: t.colors.cardDeep, borderRadius: t.radius.lg }]}>
           <Text style={[styles.reauthTitle, { color: t.colors.text }]}>
             {pending.kind === "grant"

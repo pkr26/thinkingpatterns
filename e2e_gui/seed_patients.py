@@ -1,7 +1,7 @@
 """Seed patients with and without saved analysis against a development API.
 
 Alice has 70 journal days and questionnaire history, including a flagged PHQ-9
-response. Bob has 10 days and no analysis. Each journal ends yesterday so its
+response. Bob has one writing day and no analysis. Each journal ends yesterday so its
 entries qualify for a same-day recompute. Existing registrations are skipped.
 
 After granting access, run --recompute-user e2e-alice to populate the active

@@ -7,7 +7,7 @@
  * Revocation uses its own proof and explains the limits of withdrawing access.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, sessionAbortSignal, type ListedConsent } from "../api/client";
+import { api, ApiError, sessionAbortSignal, SHARING_DISCLOSURE_VERSION, type ListedConsent } from "../api/client";
 import { zeroize } from "../crypto/core";
 import { keyFingerprint, wrapDataKeyForTherapist } from "../crypto/sharing";
 import { freshStepUp } from "../reauth";
@@ -33,6 +33,7 @@ type PendingSensitiveAction =
 
 export function ShareView(): React.JSX.Element {
   const [consents, setConsents] = useState<ListedConsent[] | null>(null);
+  const [listError, setListError] = useState("");
   const [code, setCode] = useState("");
   const [lookup, setLookup] = useState<LookupState | null>(null);
   const [disclosureAccepted, setDisclosureAccepted] = useState(false);
@@ -51,8 +52,9 @@ export function ShareView(): React.JSX.Element {
   const load = useCallback(async (): Promise<void> => {
     const run = generation.current + 1;
     generation.current = run;
+    setListError("");
     if (!vault.isUnlocked()) {
-      setError(t("common.sessionLocked"));
+      setListError(t("common.sessionLocked"));
       return;
     }
     try {
@@ -61,7 +63,8 @@ export function ShareView(): React.JSX.Element {
       setConsents(rows);
     } catch (err) {
       if (generation.current !== run) return;
-      setError(displayError(err, t("share.webLoadFailed")));
+      setConsents(null);
+      setListError(displayError(err, t("share.webLoadFailed")));
     }
   }, []);
 
@@ -88,10 +91,31 @@ export function ShareView(): React.JSX.Element {
     }
     setBusy(true);
     try {
+      const policy = await api.meta().catch(() => null);
+      if (!current()) return;
+      if (!policy) {
+        setError(t("share.unreachableBody"));
+        return;
+      }
+      if (!policy.sharing_available) {
+        setError(t("share.unavailableTitle"));
+        return;
+      }
+      if (policy.sharing_disclosure_version !== SHARING_DISCLOSURE_VERSION) {
+        setError(t("share.webTermsIncompatible"));
+        return;
+      }
       const found = await api.pairingLookup(pairingCode);
       if (!current()) return;
       const fingerprint = await keyFingerprint(found.wrap_pub_key);
       if (!current()) return;
+      // The optional server key ID uses the first 16 hex digits of the same DER digest.
+      const serverId = found.wrap_key_fingerprint;
+      if (typeof serverId === "string" && /^[0-9a-f]{16}$/.test(serverId) &&
+          serverId !== fingerprint.replaceAll(" ", "").slice(0, 16).toLowerCase()) {
+        setError(t("share.mismatchBody"));
+        return;
+      }
       setLookup({
         code: pairingCode,
         name: found.display_name,
@@ -162,6 +186,7 @@ export function ShareView(): React.JSX.Element {
           "no-account": t("common.reauthNoAccount"),
           "wrong-password": t("common.wrongPassword"),
           offline: t("common.reauthOffline"),
+          "key-format": t("login.keySchemeUnsupportedWeb"),
         } as const;
         setError(messages[stepped.reason]);
         return;
@@ -182,15 +207,19 @@ export function ShareView(): React.JSX.Element {
         setDisclosureAccepted(false);
         setFingerprintVerified(false);
       } else if (pending.kind === "revoke") {
-        setStatus(t("share.webRevokedStatus", { name: pending.consent.display_name }));
+        setStatus(t("share.webRevokedStatus", { name: pending.consent.display_name || pending.consent.username }));
         setArmedRevoke(null);
       }
       setPendingSensitive(null);
       await load();
     } catch (err) {
       if (!current()) return;
-      if (err instanceof ApiError && err.code === "disclosure_outdated") {
-        setError(t("share.webTermsChanged"));
+      if (pending.kind === "grant" && err instanceof ApiError && (err.code === "disclosure_outdated" || err.status === 404)) {
+        setPendingSensitive(null);
+        setLookup(null);
+        setDisclosureAccepted(false);
+        setFingerprintVerified(false);
+        setError(t(err.code === "disclosure_outdated" ? "share.webTermsChanged" : "share.webCodeExpired"));
       } else if (pending.kind === "grant") {
         setError(t("share.webGrantFailed"));
       } else if (pending.kind === "revoke") {
@@ -312,7 +341,13 @@ export function ShareView(): React.JSX.Element {
       </Card>
 
       <Card title={t("share.webGrantsTitle")}>
-        {consents === null && <Note role="status">{t("common.loading")}</Note>}
+        {listError && (
+          <>
+            <ErrorBanner message={listError} />
+            {vault.isUnlocked() && <Button label={t("app.crashRetry")} onPress={() => void load()} small variant="ghost" />}
+          </>
+        )}
+        {consents === null && !listError && <Note role="status">{t("common.loading")}</Note>}
         {consents !== null && active.length === 0 && <Note>{t("share.webNoGrants")}</Note>}
         {active.map((consent) => (
           <div key={consent.id} className="entry-card">
@@ -323,6 +358,9 @@ export function ShareView(): React.JSX.Element {
                 <Note tone="muted">{t("share.webSinceDate", { date: consent.granted_at.slice(0, 10) })}</Note>
               </div>
             </div>
+            {consent.disclosure !== SHARING_DISCLOSURE_VERSION && (
+              <Note tone="warn">{t(["v1", "v2", "v3"].includes(consent.disclosure ?? "") ? "share.webRenew" : "share.webTermsUnknown")}</Note>
+            )}
             <Toggle
               checked={consent.share_voice === true}
               onChange={(enabled) => toggleShareVoice(consent, enabled)}
@@ -343,7 +381,7 @@ export function ShareView(): React.JSX.Element {
           </div>
         ))}
         {past.length > 0 && (
-          <Note tone="muted">{t("share.webRevokedList", { names: past.map((consent) => consent.display_name).join(", ") })}</Note>
+          <Note tone="muted">{t("share.webRevokedList", { names: past.map((consent) => consent.display_name || consent.username).join(", ") })}</Note>
         )}
       </Card>
     </>

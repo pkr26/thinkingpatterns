@@ -126,6 +126,7 @@ export const API_ERROR_CODES = [
   "consent_review_required",
   "llm_unavailable",
   "feedback_blob_invalid",
+  "rekey_in_progress",
   "rekey_key_mismatch",
   "processing_session_required",
   "processing_session_invalid",
@@ -1045,7 +1046,14 @@ export interface ListedMeasuresPage {
 // sharing
 
 /** Keep in sync with backend/app/api/consents.py SHARING_DISCLOSURE_VERSION. */
-export const SHARING_DISCLOSURE_VERSION = "v3";
+export const SHARING_DISCLOSURE_VERSION = "v4";
+
+export interface PatientAccessRow {
+  at: string;
+  action: string;
+  actor: string;
+  actor_name?: string | null;
+}
 
 export type StepUpAction =
   | "account_delete"
@@ -1069,6 +1077,8 @@ export interface ListedConsent {
    *  after a rekey needs the CURRENT key, which may have rotated since the
    *  grant. */
   therapist_wrap_pub_key?: string;
+  /** The terms the patient accepted. Older services may omit this field. */
+  disclosure?: string | null;
   /** Voice-sharing grant: default false; additive for older backends. */
   share_voice?: boolean;
 }
@@ -1597,16 +1607,20 @@ export const api = {
   accessLogPage: async (
     cursor?: string,
   ): Promise<{
-    rows: { at: string; action: string; actor: string }[];
+    rows: PatientAccessRow[];
     nextCursor: string | null;
   }> => {
-    const response = await requestWithResponse<
-      { at: string; action: string; actor: string }[]
-    >(
+    const response = await requestWithResponse<PatientAccessRow[]>(
       "GET",
       `/account/access-log${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
     );
-    const rows = Array.isArray(response.data) ? response.data : [];
+    const rows = response.data;
+    if (!Array.isArray(rows) || rows.some(row => !row ||
+      typeof row.at !== "string" || typeof row.action !== "string" || typeof row.actor !== "string" ||
+      (row.actor_name != null && typeof row.actor_name !== "string")
+    )) {
+      throw new ApiError(0, "Invalid access history response");
+    }
     const next = response.headers.get("X-Next-Cursor");
     return { rows, nextCursor: next && next.trim() ? next : null };
   },

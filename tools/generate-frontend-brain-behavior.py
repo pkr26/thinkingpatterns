@@ -3,7 +3,7 @@
 
 The expected results are outputs of the backend tokenizer, morphology,
 sentiment scorer and language gate, never copies of frontend lookup tables.
-Regenerate with `.venv/bin/python tools/generate-frontend-brain-behavior.py`.
+Regenerate with `python3.14 tools/generate-frontend-brain-behavior.py` (Unicode 16.0).
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from app.services import brain
 from app.services.patterns import WORD_RE
 
 OUTPUT = ROOT / "shared" / "frontend_brain_behavior.json.gz"
+CORPUS_UNICODE_VERSION = "16.0.0"
 
 
 def tokenize(text: str) -> list[str]:
@@ -189,6 +190,11 @@ def build_payload() -> dict:
 
 
 def main() -> None:
+    if unicodedata.unidata_version != CORPUS_UNICODE_VERSION:
+        raise SystemExit(
+            f"The shared corpus requires Unicode {CORPUS_UNICODE_VERSION}. "
+            f"This interpreter uses {unicodedata.unidata_version}. Run the generator with Python 3.14."
+        )
     payload = build_payload()
     encoded = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
     OUTPUT.write_bytes(gzip.compress(encoded, mtime=0))

@@ -91,6 +91,14 @@ it("checks active sharing with an authenticated bodyless HEAD and reports denial
   );
 });
 
+it.each([["true", true], ["false", false], ["1", null]] as const)(
+  "reads voice scope %s from the active-grant check",
+  async (header, expected) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204, headers: { "X-Share-Voice": header } })));
+    await expect(api.checkPatientSharing("patient")).resolves.toBe(expected);
+  },
+);
+
 it.each([null, {}, Array(101).fill({ client_measure_id: "measure" })])("refuses malformed or oversized measure page %j", async payload => {
   vi.stubGlobal("fetch", vi.fn(async () => json(payload)));
   await expect(api.patientMeasures("patient")).rejects.toMatchObject({ message: "server returned an invalid measures page" });

@@ -1,7 +1,7 @@
 /** Fresh-password verification and action-bound step-up for web. */
 import { api, auth, sessionAbortSignal, sessionUsername, type StepUpAction } from "./api/client";
 import { deriveMasterKey, fromBase64, toBase64, zeroize, type Bytes } from "./crypto/core";
-import { validateKdfParams } from "./crypto/envelope";
+import { isKnownKeyScheme, validateKdfParams } from "./crypto/envelope";
 import { derivePatientKeys } from "./crypto/keys";
 import { vault } from "./vault";
 
@@ -16,7 +16,7 @@ function keysEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 export type ReauthResult =
   | { ok: true; verifier: string }
-  | { ok: false; reason: "locked" | "no-account" | "wrong-password" | "offline" };
+  | { ok: false; reason: "locked" | "no-account" | "wrong-password" | "offline" | "key-format" };
 
 export async function verifyPasswordForVault(password: string): Promise<ReauthResult> {
   if (!password) return { ok: false, reason: "wrong-password" };
@@ -42,6 +42,7 @@ export async function verifyPasswordForVault(password: string): Promise<ReauthRe
       return { ok: false, reason: current() ? "offline" : "locked" };
     }
     if (!current()) return { ok: false, reason: "locked" };
+    if (!isKnownKeyScheme(envelope?.key_scheme)) return { ok: false, reason: "key-format" };
     salt = fromBase64(saltResponse.salt);
     if (envelope.key_scheme === "v2") {
       if (envelope.kdf_params == null) return { ok: false, reason: "offline" };
@@ -69,7 +70,7 @@ export async function verifyPasswordForVault(password: string): Promise<ReauthRe
 
 export type FreshStepUpResult =
   | { ok: true; proof: string }
-  | { ok: false; reason: "locked" | "no-account" | "wrong-password" | "offline" };
+  | { ok: false; reason: "locked" | "no-account" | "wrong-password" | "offline" | "key-format" };
 
 export async function freshStepUp(password: string, action: StepUpAction): Promise<FreshStepUpResult> {
   const owner = vault.ownerUserId(), username = sessionUsername(), signal = sessionAbortSignal();

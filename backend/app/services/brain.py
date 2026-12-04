@@ -4171,7 +4171,7 @@ def update(
     # Per-entry eligibility matters even in a supported-language window:
     # a minority of unsupported entries must not become fabricated mood.
     # Explicit finite ratings remain available regardless of script/text.
-    mood_entries = [
+    eligible_entries = [
         item
         for item, entry_language in zip(per_entry, entry_languages)
         if (item[0].sentiment is not None and math.isfinite(item[0].sentiment))
@@ -4183,7 +4183,7 @@ def update(
     ]
 
     day_buckets: dict[date, list[float]] = {}
-    for entry, _, _, sentiment in mood_entries:
+    for entry, _, _, sentiment in eligible_entries:
         # Empty text with no explicit mood has no measured mood value.
         if not entry.text and entry.sentiment is None:
             continue
@@ -4229,13 +4229,12 @@ def update(
                 day_sense_buckets.setdefault(entry.entry_date, []).append(density)
     day_sense = sorted((day, sum(v) / len(v)) for day, v in day_sense_buckets.items())
 
-    # Day-level writing calendar: one calendar day, one Bernoulli (see
-    # _detect_themes) — the BASE RATE counts distinct journaling days per
-    # weekday too, so clustered journals cannot inflate their own
-    # reference rate. Built from the mood-relevant entries so a language-
-    # gated corpus cannot manufacture weekday claims from noise moods.
+    # Keep the weekday denominator on the same eligible writing calendar as
+    # the theme counts. A tag-only day can establish when an activity occurred
+    # without contributing a zero mood to the separate mood comparison.
+    calendar_days = {entry.entry_date for entry, _, _, _ in eligible_entries}
     weekday_days: dict[int, int] = {}
-    for entry_day in day_buckets:
+    for entry_day in calendar_days:
         weekday_days[entry_day.weekday()] = weekday_days.get(entry_day.weekday(), 0) + 1
 
     # Within-person residuals: each entry's mood minus the user's own rolling
@@ -4260,10 +4259,10 @@ def update(
             sentiment,
             entry.sentiment is not None and math.isfinite(entry.sentiment),
         )
-        for entry, tokens, themes, sentiment in mood_entries
+        for entry, tokens, themes, sentiment in eligible_entries
     ]
     day_themes: dict[date, set[str]] = {}
-    for entry, _, themes, _ in mood_entries:
+    for entry, _, themes, _ in eligible_entries:
         day_themes.setdefault(entry.entry_date, set()).update(themes)
 
     signals: list[_Signal] = []
@@ -4293,7 +4292,7 @@ def update(
             _detect_themes(
                 residual_per_entry,
                 weekday_days,
-                len(day_buckets),
+                len(calendar_days),
                 resid_lag1,
                 language,
                 entry_language_by_id,
@@ -4575,7 +4574,7 @@ def update(
     # observation.
     mood_observations = [
         item
-        for item in mood_entries
+        for item in eligible_entries
         if item[0].text or (item[0].sentiment is not None and math.isfinite(item[0].sentiment))
     ]
     sentiments = [s for _, _, _, s in mood_observations]

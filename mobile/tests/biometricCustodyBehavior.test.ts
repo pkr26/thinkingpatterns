@@ -2,12 +2,16 @@ import { beforeEach, expect, it, vi } from "vitest";
 import * as Keychain from "react-native-keychain";
 import * as native from "./helpers/keychainMock";
 import storage from "./helpers/storageMock";
-import { biometricsSupported, enableBiometricUnlock, disableBiometricUnlock, eraseBiometricUnlock, eraseOriginBiometricUnlocks, hasBiometricUnlock, unwrapBiometricDataKey } from "../src/biometricUnlock";
+import { biometricsSupported, enableBiometricUnlock, disableBiometricUnlock, eraseBiometricUnlock, eraseOriginBiometricUnlocks, hasBiometricUnlock, initializeBiometricInstallation, unwrapBiometricDataKey } from "../src/biometricUnlock";
 import { changeLocalSessionOwner } from "../src/localWriteGuard";
 
 const SERVICE = "com.mindpattern.biometric-unlock.v1", KEY = Buffer.alloc(32, 7);
 const owned = (owner: string) => `${SERVICE}.${owner}`;
-beforeEach(() => { vi.restoreAllMocks(); native.__reset(); storage.__reset(); });
+beforeEach(async () => {
+  vi.restoreAllMocks(); native.__reset(); storage.__reset();
+  await storage.setItem("@mindpattern/user_id", "existing account record");
+  await initializeBiometricInstallation();
+});
 
 it("degrades unavailable native biometry and legacy tombstone reads to the password path", async () => {
   vi.spyOn(Keychain, "getSupportedBiometryType").mockRejectedValue(new Error("native enrollment unavailable"));

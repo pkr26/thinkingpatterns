@@ -174,6 +174,7 @@ describe("ShareView", () => {
     const calls: { url: string; init: RequestInit }[] = [];
     stubFetch((url, init) => {
       calls.push({ url, init });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/consents/pairing/lookup")) {
         return jsonResponse({ therapist_id: "t-1", display_name: "Dr. River", wrap_pub_key: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcokO" + "B".repeat(60) });
       }
@@ -215,6 +216,7 @@ describe("ShareView", () => {
 
   it("a failed lookup explains expired codes", async () => {
     stubFetch((url) => {
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/consents/pairing/lookup")) return jsonResponse({ detail: "no such code" }, { status: 404 });
       if (new URL(url).pathname.endsWith("/consents")) return jsonResponse([]);
       return jsonResponse({}, { status: 404 });
@@ -229,13 +231,14 @@ describe("ShareView", () => {
 
   it("SAS display (2026-09-26): the lookup's sas + wrap-key fingerprint render with compare-out-of-band copy and the patient's own pairing id", async () => {
     stubFetch((url) => {
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/consents/pairing/lookup")) {
         return jsonResponse({
           therapist_id: "t-1",
           display_name: "Dr. River",
           wrap_pub_key: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcokO" + "B".repeat(60),
           sas: "482 913",
-          wrap_key_fingerprint: "a1b2c3d4e5f60718",
+          wrap_key_fingerprint: "63ff756585688ae7",
         });
       }
       if (new URL(url).pathname.endsWith("/consents")) return jsonResponse([]);
@@ -250,7 +253,7 @@ describe("ShareView", () => {
     // pairing id (the input the therapist's portal needs), and the honest
     // compare-by-voice instruction — including the STOP on mismatch.
     expect(textOf(root)).toContain("482 913");
-    expect(textOf(root)).toContain("a1b2c3d4e5f60718");
+    expect(textOf(root)).toContain("63ff756585688ae7");
     expect(textOf(root)).toContain(USER);
     expect(textOf(root)).toContain("Read this verification code to your therapist");
     expect(textOf(root)).toContain("shows exactly the same");
@@ -258,6 +261,7 @@ describe("ShareView", () => {
 
   it("a backend predating the SAS fields hides the comparison block (the local fingerprint check stays)", async () => {
     stubFetch((url) => {
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/consents/pairing/lookup")) {
         return jsonResponse({ therapist_id: "t-1", display_name: "Dr. Old", wrap_pub_key: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcokO" + "B".repeat(60) });
       }
@@ -314,7 +318,7 @@ describe("SettingsView", () => {
   it("toggles transcript-translation consent with fresh step-up and reports honestly", async () => {
     let enabled = false;
     stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: true, llm_provider_name: "Example translation", llm_data_retention: "None", llm_policy_fingerprint: "a".repeat(64), llm_disclosure_version: "v3", sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent") && init.method === "GET") return jsonResponse({ enabled, active_for_current_policy: enabled });
       if (url.endsWith("/llm-consent") && init.method === "PUT") {
         enabled = (JSON.parse(String(init.body)) as { enabled: boolean }).enabled;
@@ -338,7 +342,7 @@ describe("SettingsView", () => {
   it("export downloads the encrypted bundle via the seam", async () => {
     stubFetch((url) => {
       if (url.endsWith("/account/export")) return new Response('{"bundle":"ciphertext"}', { status: 200 });
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([], {});
       return jsonResponse({}, { status: 404 });
@@ -352,7 +356,7 @@ describe("SettingsView", () => {
 
   it("deletion requires the typed confirmation", async () => {
     const mock = stubFetch((url) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([], {});
       return jsonResponse({}, { status: 404 });
@@ -378,7 +382,7 @@ describe("SettingsView", () => {
   it("rotation commits rekey + sharing wraps + credential atomically (epoch death disclosed)", async () => {
     const order: string[] = [];
     stubFetch((url, init) => {
-      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (url.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (url.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (url.endsWith("/access-log")) return jsonResponse([]);
       if (url.endsWith("/processing/sessions")) {

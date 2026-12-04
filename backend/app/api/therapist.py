@@ -167,9 +167,9 @@ NOTES_REVISION_HEADER = "X-Notes-Revision"
 
 
 def _assert_custody_write(user: User, version: int | None) -> None:
-    if user.notes_keyring_blob is None:
-        return
     if version is None:
+        if user.notes_keyring_blob is None:
+            return
         raise ApiError(
             status_code=409,
             detail="upgrade the client before writing notes",
@@ -896,7 +896,7 @@ async def _active_consent(
         )
     )
     if status_only:
-        query = query.options(load_only(Consent.status, raiseload=True))
+        query = query.options(load_only(Consent.status, Consent.share_voice, raiseload=True))
     consent = (await session.execute(query)).scalars().first()
     if consent is None or consent.status != "active":
         raise ApiError(status_code=404, detail="patient not found", code="not_found")
@@ -1135,6 +1135,16 @@ async def list_patients(
 @router.head(
     "/patients/{user_id}/insights",
     status_code=204,
+    responses={
+        204: {
+            "headers": {
+                "X-Share-Voice": {
+                    "description": "Whether this patient currently shares voice recordings with this clinician.",
+                    "schema": {"type": "string", "enum": ["true", "false"]},
+                }
+            }
+        }
+    },
     dependencies=[
         Depends(require_sharing_enabled),
         Depends(make_rate_limiter("therapist-insights", "read_rate_limit", "read_rate_window")),
@@ -1145,13 +1155,16 @@ async def check_patient_sharing(
     user: User = Depends(require_therapist),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Revalidate chart access without reading or auditing patient content."""
+    """Revalidate chart and voice access without reading patient content."""
     if len(user_id) > 32:
         raise ApiError(status_code=404, detail="patient not found", code="not_found")
     async with _therapist_sharing_guard(session, user) as user:
         async with sharing_locks.hold(sharing_patient_lock_key(user_id)):
-            await _active_consent(session, user, user_id, status_only=True)
-    return Response(status_code=204)
+            consent = await _active_consent(session, user, user_id, status_only=True)
+            return Response(
+                status_code=204,
+                headers={"X-Share-Voice": "true" if consent.share_voice else "false"},
+            )
 
 
 @router.get(

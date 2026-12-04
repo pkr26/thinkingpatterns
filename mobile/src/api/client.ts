@@ -174,7 +174,7 @@ const PINNED_ORIGIN_KEY = "@mindpattern/pinned_origin";
  * Keep the disclosure version in sync with backend/app/api/consents.py. The server records this
  * version on the consent and gates measure access on it.
  */
-export const SHARING_DISCLOSURE_VERSION = "v3";
+export const SHARING_DISCLOSURE_VERSION = "v4";
 
 export const MINIMUM_AGE_ATTESTATION = "minimum_age_confirmed_v1" as const;
 export type MinimumAgeAttestation = typeof MINIMUM_AGE_ATTESTATION;
@@ -201,6 +201,7 @@ export interface ListedConsent {
   display_name: string;
   username: string;
   status: string;
+  disclosure?: string | null;
   granted_at: string;
   revoked_at: string | null;
   /** Wrap-key rotation reuses the therapist’s public key to share the new patient data key. */

@@ -44,7 +44,7 @@ describe("real HTTP requests", () => {
     ["password rotation retaining cost", () => api.changePassword({ verifierB64: "old", newSaltB64: "salt", newVerifierB64: "new", wrappedDataKeyB64: "wrapped", processingToken: "processing" }), "PUT", "/account/password", { verifier: "old", new_salt: "salt", new_verifier: "new", wrapped_data_key: "wrapped" }, { "X-Processing-Token": "processing" }],
     ["key envelope upgrade", () => api.upgradeKeyEnvelope("wrapped", { iterations: 600000 }, "processing", "proof"), "POST", "/account/key-envelope/upgrade", { kdf_params: { iterations: 600000 }, wrapped_data_key: "wrapped" }, { "X-Processing-Token": "processing", "X-Account-Verifier": "proof" }],
     ["pairing lookup", () => api.pairingLookup("123 456"), "POST", "/consents/pairing/lookup", { code: "123 456" }],
-    ["consent grant", () => api.grantConsent("123 456", "ephemeral", "wrapped", "share-proof"), "POST", "/consents", { code: "123 456", ephemeral_pub: "ephemeral", wrapped_key: "wrapped", disclosure: "v3" }, { "X-Step-Up-Proof": "share-proof" }],
+    ["consent grant", () => api.grantConsent("123 456", "ephemeral", "wrapped", "share-proof"), "POST", "/consents", { code: "123 456", ephemeral_pub: "ephemeral", wrapped_key: "wrapped", disclosure: "v4" }, { "X-Step-Up-Proof": "share-proof" }],
     ["consent rewrap", () => api.rewrapConsent("a".repeat(32), "ephemeral", "wrapped", "share-proof"), "PUT", "/consents/" + "a".repeat(32) + "/rewrap", { ephemeral_pub: "ephemeral", wrapped_key: "wrapped" }, { "X-Step-Up-Proof": "share-proof" }],
     ["consent revocation", () => api.revokeConsent("a".repeat(32), "share-proof"), "DELETE", "/consents/" + "a".repeat(32), undefined, { "X-Step-Up-Proof": "share-proof" }],
     ["atomic data rekey", () => api.rekeyStoredData("old-session", "new-session", "proof", { operation_id: "operation", new_salt: "salt", new_verifier: "next" }), "POST", "/processing/rekey", { operation_id: "operation", new_salt: "salt", new_verifier: "next" }, { "X-Processing-Token": "old-session", "X-New-Processing-Token": "new-session", "X-Account-Verifier": "proof" }],
@@ -227,7 +227,11 @@ describe("pagination wire boundaries", () => {
     expect(await api.accessLogPage("previous/+ ?")).toEqual({ rows, nextCursor: "next/+ ?" });
     expect(new URL(fetch.mock.calls[0]![0] as string).searchParams.get("cursor")).toBe("previous/+ ?");
     stubFetch(() => jsonResponse({ rows }, { headers: { "X-Next-Cursor": " " } }));
-    expect(await api.accessLogPage()).toEqual({ rows: [], nextCursor: null });
+    await expect(api.accessLogPage()).rejects.toThrow("Invalid access history response");
+    for (const malformed of [null, {}, { ...rows[0], actor_name: 3 }]) {
+      stubFetch(() => jsonResponse([malformed]));
+      await expect(api.accessLogPage()).rejects.toThrow("Invalid access history response");
+    }
   });
 });
 

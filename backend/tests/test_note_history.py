@@ -38,6 +38,29 @@ async def _shared_note(client) -> tuple[TherapistEmulator, ClientEmulator, dict]
     return therapist, patient, created.json()
 
 
+async def test_legacy_note_rejects_an_incorrect_explicit_custody_version(client):
+    therapist, patient, note = await _shared_note(client)
+    path = f"/api/therapist/notes/{note['id']}"
+    edit = {
+        "base_version": note["version"],
+        "blob": therapist.encrypt_note(patient, "nh-1", REVISED_TEXT),
+    }
+    refused = await client.patch(
+        path, headers=therapist.headers, json={**edit, "custody_version": 1}
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "version_conflict"
+    history = await client.get(f"{path}/revisions", headers=therapist.headers)
+    assert history.json() == []
+
+    # The refused request left the original version available for an ordinary edit.
+    updated = await client.patch(
+        path, headers=therapist.headers, json={**edit, "custody_version": 0}
+    )
+    assert updated.status_code == 200
+    assert updated.json()["version"] == note["version"] + 1
+
+
 async def test_update_preserves_the_superseded_text(client):
     therapist, patient, note = await _shared_note(client)
     updated = await client.patch(

@@ -317,7 +317,7 @@ vi.mock("../src/vault", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/vault")>();
   return { vault: { ...actual.vault, lock: vi.fn(() => actual.vault.lock()) } };
 });
-vi.mock("../src/biometricUnlock", () => ({ retireLegacyAndroidBiometrics: vi.fn(async () => undefined), disableBiometricUnlock: vi.fn(async () => undefined) }));
+vi.mock("../src/biometricUnlock", () => ({ initializeBiometricInstallation: vi.fn(async () => undefined), retireLegacyAndroidBiometrics: vi.fn(async () => undefined), disableBiometricUnlock: vi.fn(async () => undefined) }));
 
 const { api, ApiError } = await import("../src/api/client");
 const mockedApi = vi.mocked(api);

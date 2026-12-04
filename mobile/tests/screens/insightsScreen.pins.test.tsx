@@ -334,7 +334,7 @@ describe("InsightsScreen pins: sparklineSummary boundaries", () => {
 });
 
 describe("InsightsScreen pins: sparkline geometry and gating", () => {
-  it("bars follow the day's sign: a zero day is a minimal up bar, never a down bar", async () => {
+  it("centers a neutral day and draws positive and negative bars on opposite sides", async () => {
     await recordMood(dataKey, "user-1", localDateISO(new Date(Date.now() - 2 * 86_400_000)), 0);
     await recordMood(dataKey, "user-1", localDateISO(new Date(Date.now() - 1 * 86_400_000)), 0.5);
     await recordMood(dataKey, "user-1", localDateISO(), -0.5);
@@ -344,10 +344,10 @@ describe("InsightsScreen pins: sparkline geometry and gating", () => {
     expect(textOf(root)).toContain("Your mood, this month (stays on this device):");
 
     // Exactly one bar per day, sign-colored, with exact heights:
-    // 0 → max(3, 0·20) = 3 up; 0.5 → 10 up; −0.5 → 10 down.
+    // The 3px neutral marker straddles zero at 22px. Both half-scale values extend 10px.
     const bars = allStyles(root).filter((s) => s.backgroundColor === "#93c7a6" || s.backgroundColor === "#d98a80");
-    expect(bars).toHaveLength(3);
-    expect(bars).toContainEqual({ backgroundColor: "#93c7a6", height: 3 });
+    expect(bars).toHaveLength(2);
+    expect(allStyles(root)).toContainEqual(expect.objectContaining({ backgroundColor: "#a29a8c", height: 3, top: 20.5 }));
     expect(bars).toContainEqual({ backgroundColor: "#93c7a6", height: 10 });
     expect(bars).toContainEqual({ backgroundColor: "#d98a80", height: 10 });
 

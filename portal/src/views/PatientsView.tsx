@@ -4,7 +4,7 @@
  * changes require verifier-gated routes; recovery also supports interrupted
  * legacy password changes.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, auth, setSession, ApiError, type AccessLogRow, type Patient } from "../api";
 import {
   decryptCaseloadSummary,
@@ -31,7 +31,7 @@ import { displayError } from "../errors";
 import { Button, Card, Disclosure, ErrorBanner, Field, Note, SectionJump } from "../ui";
 import { normalizeBaseUrl, passwordPolicyError } from "./LoginView";
 import { verifyInsightsGeneration, localDateISO, type PortalSession } from "./PatientView";
-const TotpQr = lazy(() => import("../TotpQr").then(module => ({default:module.TotpQr})));
+import { AuthenticatorQr } from "../AuthenticatorQr";
 
 const dayOf = (iso: string): string => iso.slice(0, 10);
 
@@ -249,6 +249,30 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
   };
   /** Honest feedback for the copy affordances ("copied" / why not). */
   const [totpCopyNote, setTotpCopyNote] = useState("");
+  const copyRequest = useRef(0);
+  const clearCopyFeedback = () => {
+    copyRequest.current += 1;
+    setTotpCopyNote("");
+  };
+
+  function closeSecurityPanel() {
+    setSecurityOpen(false);
+    setPwCurrent("");
+    setPwNew("");
+    setPwConfirm("");
+    setRecCurrent("");
+    setRecIntended("");
+    setCompCurrent("");
+    setCompConfirmed(false);
+    setTotpPw("");
+    setTotpCode("");
+    setTotpPending(null);
+    setTotpSecretVisible(false);
+    clearTotpRecoveryCodes();
+    clearCopyFeedback();
+    setSecError("");
+    setSecNotice("");
+  }
 
   /** Derive the same subkeys as sign-in. Wipe the salt and master before returning. */
   const deriveFor = async (password: string, saltB64: string): Promise<PortalKeySet> => {
@@ -673,7 +697,10 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
    * honestly.
    */
   const copyTotpText = async (text: string, what: string): Promise<void> => {
+    const request = ++copyRequest.current;
+    const current = securityCurrent();
     const copied = await copyToClipboard(text);
+    if (!current() || request !== copyRequest.current) return;
     setTotpCopyNote(
       copied
         ? `${what} copied to clipboard.`
@@ -1415,7 +1442,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                         : totpPending.secretBase32.replace(/\S/g, "•")}
                     </p>
                     {totpSecretVisible && (
-                      <Suspense fallback={<Note role="status">Generating the authenticator QR code on this device…</Note>}><TotpQr uri={totpPending.otpauthUri} /></Suspense>
+                      <AuthenticatorQr uri={totpPending.otpauthUri} />
                     )}
                     {totpSecretVisible && (
                       <p
@@ -1477,7 +1504,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                         const next = event.relatedTarget as Node | null;
                         if (next && event.currentTarget.contains(next)) return;
                         clearTotpRecoveryCodes();
-                        setTotpCopyNote("");
+                        clearCopyFeedback();
                       }}
                     >
                       <Note tone="warn">
@@ -1543,18 +1570,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
               label="Hide account security"
               small
               variant="ghost"
-              onPress={() => {
-                setSecurityOpen(false);
-                // The pending secret AND the one-time recovery codes are
-                // shown-once material: closing the panel discards them (a
-                // fresh setup mints a fresh secret; the codes have no
-                // re-display, ever).
-                setTotpPending(null);
-                clearTotpRecoveryCodes();
-                setTotpCopyNote("");
-                setTotpPw("");
-                setTotpCode("");
-              }}
+              onPress={closeSecurityPanel}
               disabled={secBusy}
             />
           </>

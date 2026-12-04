@@ -21,7 +21,7 @@ export function viewPresentation(name: string, make: () => ReactElement): void {
     vault.unlock({ authKey: key(), dataKey: key() }, "presentation-owner");
     stubFetch(url => {
       const path = new URL(url).pathname;
-      if (path.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v3" });
+      if (path.endsWith("/meta")) return jsonResponse({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, sharing_available: true, sharing_disclosure_version: "v4" });
       if (path.endsWith("/llm-consent")) return jsonResponse({ enabled: false });
       if (path.endsWith("/entries")) return jsonResponse([], { headers: { "X-Entries-Revision": "1" } });
       if (path.endsWith("/measures")) return jsonResponse([], { headers: { "X-Measures-Revision": "1" } });

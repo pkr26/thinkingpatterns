@@ -130,6 +130,17 @@ export async function observeBuiltStartup(browser, component, dist) {
       require(!!print, "browser loads the print stylesheet");
       require(!print || (print.media === "print" && !print.active), "print stylesheet is designated for print media", "document-contract");
     }
+    // Navigate again with scripting disabled so the browser parses and renders
+    // the noscript content exactly as it does under this user preference.
+    await page.send("Emulation.setScriptExecutionDisabled", { value: true });
+    await page.navigate(origin + "/?scripts=off");
+    const instructions = await page.evaluate("document.querySelector('noscript main')?.innerText ?? ''");
+    require(instructions.includes("enable JavaScript") && instructions.includes("reload"),
+      "startup explains how to open the application with scripting disabled");
+    if (component === "web") {
+      require(instructions.includes("active JavaScript") && instructions.includes("vuelva a cargar"),
+        "patient startup also provides the recovery instructions in Spanish");
+    }
     return { component, version: browser.version.product, prepaint, dom, requests, failed };
   } finally {
     releaseModules();
