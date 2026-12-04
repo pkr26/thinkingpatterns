@@ -1,8 +1,4 @@
-"""Regression tests for the 2026-09-21 audit Phase 2, therapist lifecycle
-(C-2 / F-4): credential rotation opened to therapist tokens, plus the
-verifier-gated wrap-key rotation route with patient re-wrap via the
-EXISTING consent rewrap endpoint (no re-pairing).
-"""
+"""Therapist credential, sharing identity, and session lifecycle contracts."""
 
 from __future__ import annotations
 
@@ -94,9 +90,13 @@ async def test_therapist_credential_rotation_rejects_wrong_verifier(client):
 # --- wrap-key rotation (audit C-2) ---------------------------------------------------
 
 
-async def test_wrap_key_rotation_revokes_old_grants_then_patient_repairs(client, app):
+async def test_wrap_key_rotation_retires_old_sessions_and_grants_then_patient_repairs(client, app):
     therapist = TherapistEmulator("ther-wrap", "deep-password")
     await therapist.register(client)
+    sibling_headers = therapist.headers
+    await therapist.login(client)
+    initiating_headers = therapist.headers
+    assert sibling_headers != initiating_headers
     patient = ClientEmulator("ther-wrap-pat", "deep-password")
     await patient.register(client)
     consent_id = await _grant(client, patient, therapist)
@@ -105,6 +105,8 @@ async def test_wrap_key_rotation_revokes_old_grants_then_patient_repairs(client,
     # A genuinely fresh keypair: same username (the blob's AAD binds it),
     # new P-256 material, blob wrapped under the CURRENT password KEK.
     successor = TherapistEmulator("ther-wrap", "deep-password")
+    successor.wrap_kek = therapist.wrap_kek
+    notes_keyring = base64.b64encode(os.urandom(60)).decode()
     custody = await client.put(
         "/api/therapist/custody",
         headers=therapist.headers,
@@ -113,13 +115,34 @@ async def test_wrap_key_rotation_revokes_old_grants_then_patient_repairs(client,
             "operation_id": str(uuid.uuid4()),
             "expected_custody_version": 0,
             "custody_version": 1,
-            "notes_keyring_blob": base64.b64encode(os.urandom(60)).decode(),
+            "notes_keyring_blob": notes_keyring,
         },
     )
     assert custody.status_code == 204, custody.text
+    rotation_headers = {**initiating_headers, "X-Account-Verifier": therapist.auth_key_b64}
+
+    repaired_blob = therapist.wrap_key_blob_b64()
+    repair = await client.put(
+        "/api/v1/therapist/wrap-key",
+        headers=rotation_headers,
+        json={
+            "wrap_pub_key": therapist.wrap_pub_key,
+            "wrap_key_blob": repaired_blob,
+            "expected_custody_version": 1,
+        },
+    )
+    assert repair.status_code == 204, repair.text
+    for headers in (initiating_headers, sibling_headers):
+        me = await client.get("/api/v1/therapist/me", headers=headers)
+        assert me.status_code == 200, me.text
+        assert me.json()["wrap_key_blob"] == repaired_blob
+    active = await client.get("/api/v1/consents", headers=patient.headers)
+    assert active.status_code == 200, active.text
+    assert active.json()[0]["status"] == "active"
+
     rotation = await client.put(
         "/api/therapist/wrap-key",
-        headers={**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64},
+        headers=rotation_headers,
         json={
             "wrap_pub_key": successor.wrap_pub_key,
             "wrap_key_blob": successor.wrap_key_blob_b64(),
@@ -128,12 +151,19 @@ async def test_wrap_key_rotation_revokes_old_grants_then_patient_repairs(client,
     )
     assert rotation.status_code == 204, rotation.text
 
-    # /me serves the new material — the portal's unlock path uses it next.
-    me = await client.get("/api/therapist/me", headers=therapist.headers)
-    assert me.json()["wrap_pub_key"] == successor.wrap_pub_key
+    for prefix, headers in (("/api", initiating_headers), ("/api/v1", sibling_headers)):
+        retired = await client.get(f"{prefix}/therapist/me", headers=headers)
+        assert retired.status_code == 401, retired.text
 
-    # The patient sees the NEW public half on their grant list and re-wraps
-    # through the EXISTING endpoint — no pairing round-trip.
+    # A new session uses the same credential and receives the new identity.
+    await therapist.login(client)
+    me = await client.get("/api/therapist/me", headers=therapist.headers)
+    assert me.status_code == 200, me.text
+    assert me.json()["wrap_pub_key"] == successor.wrap_pub_key
+    assert me.json()["notes_keyring_blob"] == notes_keyring
+    successor.stored_key_blob_b64 = me.json()["wrap_key_blob"]
+
+    # The patient sees the replacement public key and must share again.
     consents = await client.get("/api/consents", headers=patient.headers)
     assert consents.status_code == 200
     out = consents.json()[0]
@@ -167,7 +197,7 @@ async def test_wrap_key_rotation_revokes_old_grants_then_patient_repairs(client,
                 AccessLog.action == "wrap_key_rotate",
             )
         )
-        assert audit_seen.scalars().first() is not None, "rotation must be audit-logged"
+        assert len(audit_seen.scalars().all()) == 2, "both changes must be audit-logged"
     # The successor emulator carries the SAME account identity (the
     # unwrap's AAD binds therapist_id) with the NEW key material.
     successor.user_id = therapist.user_id

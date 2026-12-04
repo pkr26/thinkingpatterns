@@ -2175,7 +2175,21 @@ async def recompute(
                 "v": 2,
                 "phase": state.phase.value,
                 "state_seq": state_seq,
-                "stats": {**result.stats, "patterns": [p.to_dict() for p in surfaced]},
+                "stats": {
+                    **result.stats,
+                    # Include false so clients can distinguish a confirmed
+                    # unmute from a legacy payload without mute state.
+                    "patterns": [
+                        {
+                            **pattern.to_dict(),
+                            "detail": {
+                                **pattern.detail,
+                                "muted": pattern.detail.get("muted") is True,
+                            },
+                        }
+                        for pattern in surfaced
+                    ],
+                },
             }
             blob = crypto.encrypt(
                 data_key,

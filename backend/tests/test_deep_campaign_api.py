@@ -531,6 +531,11 @@ async def test_sharing_identity_change_retires_all_grant_material(client, app):
             consent.summary_eph_pub,
             consent.summary_updated_at,
         ) == (None,) * 5
+    retired = await client.get(
+        f"/api/therapist/patients/{patient.user_id}/entries", headers=clinician.headers
+    )
+    assert retired.status_code == 401
+    await clinician.login(client)
     refused = await client.get(
         f"/api/therapist/patients/{patient.user_id}/entries", headers=clinician.headers
     )

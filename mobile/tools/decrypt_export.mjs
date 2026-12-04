@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Local, bounded v1/v2 export opening. No network or build step is required. */
+/** Local, bounded opening of export versions 1–3. No network or build step is required. */
 import { readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createDecipheriv, hkdfSync, pbkdf2Sync } from 'node:crypto';
@@ -108,7 +108,8 @@ async function main() {
   const source = readFileSync(options.bundle, 'utf8');
   const bundle = JSON.parse(source);
   rejectDuplicateKeys(source);
-  if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle) || ![1, 2].includes(bundle.version ?? 1) || typeof bundle.user_id !== 'string' || !bundle.user_id.length || bundle.user_id.length > 64) throw new Error('invalid export identity/version');
+  const bundleVersion = bundle?.version ?? 1;
+  if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle) || ![1, 2, 3].includes(bundleVersion) || typeof bundle.user_id !== 'string' || !bundle.user_id.length || bundle.user_id.length > 64) throw new Error('invalid export identity/version');
   const scheme = bundle.key_scheme ?? 'v1';
   if (!['v1', 'v2'].includes(scheme)) throw new Error('unsupported key scheme');
   if (scheme === 'v2' && (typeof bundle.username !== 'string' || !bundle.username.length || bundle.username.length > 64 || !bundle.kdf_params || !bundle.wrapped_data_key)) throw new Error('v2 export requires canonical username, kdf_params and wrapped_data_key; re-export from the app');
@@ -168,7 +169,7 @@ async function main() {
     const measures = (bundle.measures ?? []).map(row => payload(row, [aad('measure', bundle.user_id, identifier(row.client_measure_id))]));
     const extensions = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/m4a': 'm4a', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/aac': 'aac' };
     const audio = (bundle.audio ?? []).map((row, index) => {
-      const version = row.content_version ?? (bundle.version === 2 ? null : 1);
+      const version = row.content_version ?? (bundleVersion === 1 ? 1 : null);
       if (!Number.isSafeInteger(version) || version < 1) throw new Error('missing audio content_version');
       const blob = decode(row.blob, 'audio');
       if (row.size_bytes != null && row.size_bytes !== blob.length) throw new Error('audio ciphertext size mismatch');

@@ -38,6 +38,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import delete, distinct, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from ..cache import check_keyed_limit_without_count, make_rate_limiter, record_keyed_failure
 from ..db import rowcount as db_rowcount
@@ -523,14 +524,14 @@ async def rotate_wrap_key(
     Verifier-gated like every key-material swap: a stolen bearer must not
     be able to publish its OWN public half and receive every future
     patient re-wrap. Installed notes custody and its current version are
-    required. Same-public-key private-wrap repair preserves active grants;
-    password changes use the atomic /therapist/password transaction.
+    required. Same-public-key private-wrap repair preserves grants and sessions.
+    Password changes use the atomic /therapist/password transaction.
 
     A different public key replaces the sharing identity and atomically
-    revokes every old active grant. Patients must verify and pair with the
-    replacement identity again. Notes custody remains intact. Replacement
-    waits until each active patient's pending corpus rotation is finished,
-    so an exact resumable operation cannot lose its public-key CAS target.
+    revokes every old active grant and retires existing sessions. Patients must
+    verify and pair with the replacement identity again. Notes custody remains
+    intact. Replacement waits for each active patient's pending corpus rotation
+    to finish so it retains its public-key CAS target.
     """
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
     if verifier is None:
@@ -677,6 +678,7 @@ async def rotate_wrap_key(
                     patient_ids=changed_patients,
                     therapist_ids=[fresh.id],
                 )
+            fresh.token_epoch += 1
         fresh.wrap_pub_key = body.wrap_pub_key
         fresh.wrap_key_blob = key_blob
         await _audit(session, fresh, fresh.id, "wrap_key_rotate")
@@ -988,7 +990,9 @@ async def _therapist_sharing_guard(session: AsyncSession, therapist: User):
         yield fresh
 
 
-async def _active_consent(session: AsyncSession, therapist: User, user_id: str) -> Consent:
+async def _active_consent(
+    session: AsyncSession, therapist: User, user_id: str, *, status_only: bool = False
+) -> Consent:
     """The ACTIVE consent for this pair, or a flat 404. Unknown patient,
     non-patient account, no consent, revoked consent — and, since the
     2026-09-26 audit item 20, a DEACTIVATED patient account — are
@@ -998,21 +1002,18 @@ async def _active_consent(session: AsyncSession, therapist: User, user_id: str) 
     auth-side path already enforces."""
     if len(user_id) > 32:
         raise ApiError(status_code=404, detail="patient not found", code="not_found")
-    consent = (
-        (
-            await session.execute(
-                select(Consent)
-                .join(User, Consent.user_id == User.id)
-                .where(
-                    Consent.therapist_id == therapist.id,
-                    Consent.user_id == user_id,
-                    User.is_active.is_(True),
-                )
-            )
+    query = (
+        select(Consent)
+        .join(User, Consent.user_id == User.id)
+        .where(
+            Consent.therapist_id == therapist.id,
+            Consent.user_id == user_id,
+            User.is_active.is_(True),
         )
-        .scalars()
-        .first()
     )
+    if status_only:
+        query = query.options(load_only(Consent.status, raiseload=True))
+    consent = (await session.execute(query)).scalars().first()
     if consent is None or consent.status != "active":
         raise ApiError(status_code=404, detail="patient not found", code="not_found")
     await ensure_no_rekey(session, user_id)
@@ -1285,6 +1286,28 @@ async def list_patients(
             offset=offset,
         )
     return out
+
+
+@router.head(
+    "/patients/{user_id}/insights",
+    status_code=204,
+    dependencies=[
+        Depends(require_sharing_enabled),
+        Depends(make_rate_limiter("therapist-insights", "read_rate_limit", "read_rate_window")),
+    ],
+)
+async def check_patient_sharing(
+    user_id: str,
+    user: User = Depends(require_therapist),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Revalidate chart access without reading or auditing patient content."""
+    if len(user_id) > 32:
+        raise ApiError(status_code=404, detail="patient not found", code="not_found")
+    async with _therapist_sharing_guard(session, user) as user:
+        async with sharing_locks.hold(sharing_patient_lock_key(user_id)):
+            await _active_consent(session, user, user_id, status_only=True)
+    return Response(status_code=204)
 
 
 @router.get(

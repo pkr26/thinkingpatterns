@@ -224,11 +224,10 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
         try {
           const fresh = createPrivateKey({ key: plain, format: "der", type: "pkcs8" });
           if (createPublicKey(fresh).export({ format: "der", type: "spki" }).toString("base64") !== body.wrap_pub_key) throw setup("independent rotated identity does not match public key");
-          // Match the real route: wrap replacement does not bump token_epoch.
-          // A different identity revokes grants; App teardown retires its bearer.
+          // A different identity retires grants and existing session bearers.
           if (producerBoundary === "319" || producerBoundary === "403") { wrapArrived.resolve(); await allowWrapCommit.promise; }
           serverPublicKey = String(body.wrap_pub_key); envelope = String(body.wrap_key_blob); rotationCommits += 1;
-          if (!recovery) activeGrant = false;
+          if (!recovery) { activeGrant = false; tokens.clear(); }
           if (producerBoundary === "319" || producerBoundary === "403") { heldWrapResponse = response; wrapCommitted.resolve(); if (finishing) send(response, null, 204); return; }
           return send(response, null, 204);
         } finally { plain.fill(0); }
@@ -433,7 +432,8 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       } else {
         expect(serverPublicKey).not.toBe(publicKey);
         expect(logoutRequests, "acknowledged sharing identity replacement must retire the obsolete active App private key after actual chart navigation").toBe(1);
-        expect(hasSession()).toBe(false); expect(rendered()).toContain("Sign in");
+        expect(hasSession()).toBe(false);
+        expect(rendered()).toContain("Sharing identity rotated. Every session has ended. Sign in with your current password.");
       }
     } else if (scenario === "live completion") {
       await complete("authenticated live security action", () => recovery ? rotationCommits === 1 && hasSession() && rendered().includes("Sharing key recovered") : action === "rotation" ? rotationCommits === 1 && !hasSession() && rendered().includes("Every session") : disableCommits === 1 && hasSession() && rendered().includes("Set up authenticator")); await drain();

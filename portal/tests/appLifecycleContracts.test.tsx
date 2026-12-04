@@ -307,8 +307,11 @@ it("clears explicit caseload sign-out anchors from both host stores",async()=>{
  const root=await login();for(const store of [window.localStorage,window.sessionStorage])store.setItem("mindpattern.lastVisit.therapist-1.patient","2026-09-30");await press(root,"Sign out");await flush();for(const store of [window.localStorage,window.sessionStorage])expect(store.getItem("mindpattern.lastVisit.therapist-1.patient")).toBeNull();expect(hasSession()).toBe(false);
 });
 
-it("honors the child account-custody session-end event and renders the new-password sign-in notice",async()=>{
- const root=await login();const {PatientsView}=await import("../src/views/PatientsView");await act(async()=>root.root.findByType(PatientsView).props.onSessionsEnded());await flush();expect(hasSession()).toBe(false);expect(textOf(root)).toContain("Password changed. Every session — including this one — has ended; sign in with your new password.");expect(textOf(root)).toContain("Sign in");
+it("locks the authenticated shell and preserves the acknowledged security action's notice",async()=>{
+ const root=await login();const {PatientsView}=await import("../src/views/PatientsView");
+ const message="Sharing identity rotated. Every session has ended. Sign in with your current password.";
+ await act(async()=>root.root.findByType(PatientsView).props.onSessionsEnded(message));
+ await flush();expect(hasSession()).toBe(false);expect(textOf(root)).toContain(message);expect(textOf(root)).toContain("Sign in");
 });
 
 it.each(["missing","failure"])("returns safely to the caseload for a history chart %s",async mode=>{

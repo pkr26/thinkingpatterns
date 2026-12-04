@@ -7317,6 +7317,56 @@
         "tags": [
           "therapist"
         ]
+      },
+      "head": {
+        "description": "Revalidate chart access without reading or auditing patient content.",
+        "operationId": "check_patient_sharing_api_therapist_patients__user_id__insights_head",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Patient Sharing",
+        "tags": [
+          "therapist"
+        ]
       }
     },
     "/api/therapist/patients/{user_id}/measures": {
@@ -7688,7 +7738,7 @@
     },
     "/api/therapist/wrap-key": {
       "put": {
-        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves active grants;\npassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant. Patients must verify and pair with the\nreplacement identity again. Notes custody remains intact. Replacement\nwaits until each active patient's pending corpus rotation is finished,\nso an exact resumable operation cannot lose its public-key CAS target.",
+        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves grants and sessions.\nPassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant and retires existing sessions. Patients must\nverify and pair with the replacement identity again. Notes custody remains\nintact. Replacement waits for each active patient's pending corpus rotation\nto finish so it retains its public-key CAS target.",
         "operationId": "rotate_wrap_key_api_therapist_wrap_key_put",
         "parameters": [
           {
@@ -12177,6 +12227,56 @@
         "tags": [
           "therapist"
         ]
+      },
+      "head": {
+        "description": "Revalidate chart access without reading or auditing patient content.",
+        "operationId": "check_patient_sharing_api_v1_therapist_patients__user_id__insights_head",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Patient Sharing",
+        "tags": [
+          "therapist"
+        ]
       }
     },
     "/api/v1/therapist/patients/{user_id}/measures": {
@@ -12548,7 +12648,7 @@
     },
     "/api/v1/therapist/wrap-key": {
       "put": {
-        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves active grants;\npassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant. Patients must verify and pair with the\nreplacement identity again. Notes custody remains intact. Replacement\nwaits until each active patient's pending corpus rotation is finished,\nso an exact resumable operation cannot lose its public-key CAS target.",
+        "description": "Rotate the therapist's sharing (wrap) keypair (2026-09-21, audit\nC-2: wrap keys were write-once at registration — a compromised wrap\nprivate key was unrecoverable without deleting the account).\n\nVerifier-gated like every key-material swap: a stolen bearer must not\nbe able to publish its OWN public half and receive every future\npatient re-wrap. Installed notes custody and its current version are\nrequired. Same-public-key private-wrap repair preserves grants and sessions.\nPassword changes use the atomic /therapist/password transaction.\n\nA different public key replaces the sharing identity and atomically\nrevokes every old active grant and retires existing sessions. Patients must\nverify and pair with the replacement identity again. Notes custody remains\nintact. Replacement waits for each active patient's pending corpus rotation\nto finish so it retains its public-key CAS target.",
         "operationId": "rotate_wrap_key_api_v1_therapist_wrap_key_put",
         "parameters": [
           {

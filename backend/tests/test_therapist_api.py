@@ -1165,6 +1165,28 @@ class TestNotes:
 
 
 class TestAuditAndCascades:
+    async def test_chart_access_check_tracks_consent_without_reading_patient_data(self, client):
+        patient = ClientEmulator("chart-access-patient", "pw")
+        therapist = TherapistEmulator("chart-access-clinician", "pw")
+        await patient.register(client)
+        await therapist.register(client)
+        path = f"/api/v1/therapist/patients/{patient.user_id}/insights"
+        assert (await client.head(path, headers=therapist.headers)).status_code == 404
+
+        grant = await _grant(client, patient, therapist)
+        assert grant["status"] == 201
+        consent_id = grant["body"]["id"]
+        audit_ids = [row.id for row in await _audit(client)]
+        active = await client.head(path, headers=therapist.headers)
+        assert active.status_code == 204
+        assert active.content == b""
+        assert [row.id for row in await _audit(client)] == audit_ids
+
+        assert await patient.revoke_consent(client, consent_id) == 204
+        revoked = await client.head(path, headers=therapist.headers)
+        assert revoked.status_code == 404
+        assert revoked.content == b""
+
     async def test_audit_rows_for_full_flow(self, client):
         patient = ClientEmulator("auditp", "pw")
         await patient.register(client)

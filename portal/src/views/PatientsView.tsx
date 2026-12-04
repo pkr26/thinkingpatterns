@@ -106,11 +106,8 @@ type TotpState =
 type PatientsViewProps = {
   onOpen: (patient: Patient) => void;
   onSignOut: () => void;
-  /** NEW-3 / F.4 (2026-09-22): fired after a successful password change —
-   *  the credential rotation killed every bearer (including this one), so
-   *  App locks the whole session down with the "all sessions ended"
-   *  notice. Falls back to the plain sign-out path when not supplied. */
-  onSessionsEnded?: () => void;
+  /** Locks the local session after the server retires its bearer epoch. */
+  onSessionsEnded?: (message: string) => void;
   displayName: string;
   session?: PortalSession;
 };
@@ -409,8 +406,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       // Success: the server bumped the token epoch — every bearer,
       // including this session's, is dead. Lock down through the same
       // path as sign-out so no key material outlives the credential.
-      setSecNotice("Password changed. Every session — including this one — has ended; sign in with your new password.");
-      if (props.onSessionsEnded) props.onSessionsEnded();
+      const message = "Password changed. Every session — including this one — has ended; sign in with your new password.";
+      setSecNotice(message);
+      if (props.onSessionsEnded) props.onSessionsEnded(message);
       else props.onSignOut();
     } catch (err) {
       if (current()) setSecError(displayError(err, "could not change the password"));
@@ -553,9 +551,11 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
         const pair = await generateTherapistKeyPair(currentKeys.wrapKek, username);
         requireSecurityCurrent(current);
         await api.rotateWrapKey(verifierB64, pair.publicKeySpkiB64, pair.wrapKeyBlobB64, version);
-        // Acknowledged identity replacement retires this App's keys even after navigation.
-        setSecNotice("Sharing identity rotated. Existing patient grants were revoked. Sign in again. Each patient must verify the new pairing fingerprint and share again; historical notes remain readable through independent encrypted custody.");
-        if (props.onSessionsEnded) props.onSessionsEnded(); else props.onSignOut();
+        // Identity replacement retires the bearer epoch, even if the form has since closed.
+        const message = "Sharing identity rotated. Every session has ended. Sign in with your current password. Patients need to verify your new pairing fingerprint and share again. Your existing notes remain available.";
+        setSecNotice(message);
+        if (props.onSessionsEnded) props.onSessionsEnded(message);
+        else props.onSignOut();
       } finally { privateBytes.fill(0); identityKey?.fill(0); wipeNotesKeyring(ring); }
     } catch (err) {
       if (current()) setSecError(displayError(err, "could not rotate the sharing key"));
@@ -1374,7 +1374,7 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
                   onChange={(e) => setCompConfirmed(e.target.checked)}
                   aria-label="Confirm sharing-key rotation"
                 />
-                I understand that existing grants will be revoked and patients must share again.
+                I understand that every session will end, existing grants will be revoked, and patients must share again.
               </label>
               <Button
                 label={secBusy ? "Rotating…" : "Rotate sharing key"}

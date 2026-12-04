@@ -16,7 +16,7 @@ import { authenticatedFixture, OWNER, PASSWORD, USERNAME } from "./helpers/prosp
 
 // jsdom is an installed provider. The explicit Node host keeps WebCrypto and
 // BufferSource objects in their actual Node realm while supplying genuine DOM.
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string, options: { url: string }) => { window: Window & typeof globalThis } };
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string, options: { url: string; pretendToBeVisual: boolean }) => { window: Window & typeof globalThis } };
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
 async function finite<T>(promise: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -51,6 +51,7 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
         const url = new URL(request.url ?? "/", "http://127.0.0.1"), path = url.pathname;
         if (request.headers.authorization !== "Bearer native-audio-handoff") throw new Error("SetupError: native audio route lacks its current authenticated owner");
         let value: unknown, status = 200;
+        if (path.endsWith("/insights") && request.method === "HEAD") { response.writeHead(204); response.end(); return; }
         if (path.endsWith("/insights")) { insightCalls++; if (keyless && holdReplacementInsights) { insightHeld = true; await insightCompletion; } value = account.insights; }
         else if (path.endsWith("/notes")) { const offset = Number(url.searchParams.get("offset") ?? "0"); value = rows.slice(offset, offset + 100); response.setHeader("X-Notes-Revision", "7"); if (offset + 100 < rows.length) response.setHeader("X-Next-Offset", String(offset + 100)); }
         else if (path.endsWith("/measures")) value = [];
@@ -63,7 +64,7 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
   });
   await finite(new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); }), "owned native listener");
   const address = server.address(); if (!address || typeof address === "string") throw new Error("SetupError: native audio listener has no address");
-  const origin = `http://127.0.0.1:${address.port}`, dom = new JSDOM("<!doctype html><html><body></body></html>", { url: origin });
+  const origin = `http://127.0.0.1:${address.port}`, dom = new JSDOM("<!doctype html><html><body></body></html>", { url: origin, pretendToBeVisual: true });
   const own = (label: string, promise: Promise<unknown>) => { producers.push({ label, promise }); void promise.catch(() => undefined); return promise; };
   const databases: IDBDatabase[] = [], factory = new IDBFactory(), open = factory.open;
   factory.open = (...args: Parameters<IDBFactory["open"]>) => { const request = open.apply(factory, args); request.addEventListener("success", () => databases.push(request.result)); return request; };
@@ -104,8 +105,8 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
           if (keyless && !replacementInsightStarted && button && !button.disabled) { timer = setTimeout(inputTask, 0); return; }
           phase = { separateNativeTask: layoutFinished, committedNotesOnly: (container.textContent ?? "").includes("sharing ended"), currentInputControl: button !== undefined && !button.disabled, ...(keyless ? { currentRefreshStarted: replacementInsightStarted } : {}) };
           admissionAttempts.push(phase);
-          const admitted = phase.separateNativeTask && phase.currentInputControl && phase.committedNotesOnly === notesOnly && (!keyless || replacementInsightStarted);
-          if (admitted) button!.click();
+          const admitted = phase.separateNativeTask && phase.currentInputControl === !notesOnly && phase.committedNotesOnly === notesOnly && (!keyless || replacementInsightStarted);
+          if (admitted && button) button.click();
           resolve(admitted);
         } catch (error) { reject(error); }
       };
@@ -163,7 +164,8 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
       releaseInsight();
     }
     await drain();
-    expect(phase).toEqual({ separateNativeTask: true, committedNotesOnly: notesOnly, currentInputControl: true, ...(keyless ? { currentRefreshStarted: true } : {}) });
+    expect(phase).toEqual({ separateNativeTask: true, committedNotesOnly: notesOnly, currentInputControl: !notesOnly, ...(keyless ? { currentRefreshStarted: true } : {}) });
+    if (notesOnly) expect([...container.querySelectorAll("button")].some(node => node.textContent === input)).toBe(false);
     expect(reads, "A notes-only consent refuses an audited audio read; an active consent admits its genuine authenticated recording").toHaveLength(notesOnly || keyless ? 0 : 1);
     expect(faults).toEqual([]);
   } finally {

@@ -327,7 +327,8 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
           value = { sas: "123456", wrap_key_fingerprint: sasFingerprint, expires_in: 900 };
         }
         else if (path.endsWith(`/patients/${account.patient.user_id}/insights`)) {
-          if (options.retiredEditConflict && !initialEditInsightsFailed) { initialEditInsightsFailed = true; status = 503; value = { detail: "initial chart read temporarily unavailable" }; }
+          if (request.method === "HEAD") { status = 204; value = undefined; }
+          else if (options.retiredEditConflict && !initialEditInsightsFailed) { initialEditInsightsFailed = true; status = 503; value = { detail: "initial chart read temporarily unavailable" }; }
           else if ((options.retiredNotesPagination || options.retiredMeasures || options.retiredInitialNotesDecrypt || options.retiredSinglePageNotes) && !firstInsightFailed) { firstInsightFailed = true; status = 503; value = { detail: "temporary native insight read unavailable" }; }
           else value = account.insights;
         }

@@ -116,7 +116,7 @@ export function App(): React.JSX.Element {
       }
     }
     // 2026-09-26 audit M-P1: revoke the bearer SERVER-SIDE before the local
-    // teardown. POST /auth/logout bumps the account's token epoch, so a
+    // teardown. POST /auth/logout revokes this session's bearer, so a
     // bearer copied off this shared clinic machine (default TTL: 24h) dies
     // with this lock instead of outliving it. Best-effort by contract:
     // api.logout() deliberately does not ride the session's abort
@@ -364,12 +364,7 @@ export function App(): React.JSX.Element {
             // Same explicit-sign-out anchor carve-out as the chart's button.
             lockDown("Signed out. Your in-memory keys were cleared.", { clearAnchors: true });
           }}
-          // NEW-3 / F.4 (2026-09-22): a successful password change killed every
-          // bearer (the server bumps the token epoch), so the lock-down notice
-          // says why the user is suddenly back at the sign-in screen.
-          onSessionsEnded={() => {
-            lockDown("Password changed. Every session — including this one — has ended; sign in with your new password.");
-          }}
+          onSessionsEnded={lockDown}
         />
       </ViewBoundary>
     </>

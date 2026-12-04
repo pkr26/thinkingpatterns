@@ -219,6 +219,7 @@ const MAX_NOTES_PER_LOAD = 1_000;
 // probe, like entries and notes. The page size itself lives in the api
 // layer (THERAPIST_MEASURE_PAGE_SIZE), which now always sends it.
 const MAX_MEASURE_PAGES = 20;
+const SHARING_CHECK_INTERVAL_MS = 30_000;
 /** Rendering window per instrument: the trend row shows the newest 60
  *  readings and says so when older ones exist — an honest display slice,
  *  never a silent data truncation (everything fetched is decrypted and
@@ -656,7 +657,10 @@ export function PatientView(props: {
    *  promises "Your notes about this patient stay".  In this mode the
    *  insights and measures loads are skipped entirely (they would only
    *  403/404) and the pattern chrome is hidden. */
-  const notesOnly = patient.status !== "active";
+  const [sharingAccess, setSharingAccess] = useState<"available" | "checking" | "unverified" | "ended">("available");
+  const sharingEnded = useRef(false);
+  const notesOnly = patient.status !== "active" || sharingAccess === "ended";
+  const showSharedData = !notesOnly && sharingAccess === "available";
   const [patterns, setPatterns] = useState<PatternPayload[] | null>(null);
   const [phaseNote, setPhaseNote] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -664,7 +668,8 @@ export function PatientView(props: {
    *  offers an in-page retry; drill-down and note-action failures still
    *  render the banner alone. */
   const [loadFailed, setLoadFailed] = useState(false);
-  const [selected, setSelected] = useState<PatternPayload | null>(null);
+  const [activeSelection, setSelected] = useState<PatternPayload | null>(null);
+  const selected = showSharedData ? activeSelection : null;
   const [entries, setEntries] = useState<EntryRow[] | null>(null);
   // VOICE_PLAN (2026-09-29): per-row "show original" toggles for
   // translated entries, and on-demand audio playback. The data key is
@@ -675,7 +680,7 @@ export function PatientView(props: {
     useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
       // wrapped_key/ephemeral_pub are NULL on a revoked consent — there is
       // nothing to unwrap with (the notes-only guard is the same wall).
-      if (notesOnly || patient.wrapped_key == null || patient.ephemeral_pub == null) {
+      if (!showSharedData || patient.wrapped_key == null || patient.ephemeral_pub == null) {
         return null;
       }
       try {
@@ -690,8 +695,9 @@ export function PatientView(props: {
       } catch {
         return null;
       }
-    }, [notesOnly, patient.ephemeral_pub, patient.wrapped_key, patient.user_id, session.privateKey, session.publicKeyB64, session.userId]),
+    }, [showSharedData, patient.ephemeral_pub, patient.wrapped_key, patient.user_id, session.privateKey, session.publicKeyB64, session.userId]),
   );
+  const releaseVoicePlayback = voicePlayback.release;
   const [notes, setNotes] = useState<OpenNote[]>([]);
   // F-6 (2026-09-21): the note draft is CONTEXT-SCOPED — one buffer for the
   // general composer, one for the pattern-anchored composer. A single
@@ -750,24 +756,41 @@ export function PatientView(props: {
   };
   const loadGeneration = useRef(0);
   const drilldownGeneration = useRef(0);
+  const clearSharedData = useCallback(() => {
+    releaseVoicePlayback();
+    setSelected(null);
+    setEntries(null);
+    setOriginals(new Map());
+    setPatterns(null);
+    setPhaseNote(null);
+    setStats(null);
+    setNewCount(0);
+    setLastReviewed(null);
+    setMeasures(null);
+    setMeasuresError(null);
+  }, [releaseVoicePlayback]);
+
+  const endSharing = useCallback(() => {
+    if (sharingEnded.current) return;
+    sharingEnded.current = true;
+    drilldownGeneration.current += 1;
+    clearSharedData();
+    setSharingAccess("ended");
+  }, [clearSharedData]);
   /** 2026-09-26 audit round (L): the per-context idempotency key for note
    *  creation — minted on a draft's first save attempt, reused across its
    *  byte-identical retries, cleared on success or either 409 code
    *  ("conflict" / "version_conflict" — see saveNote). */
   const load = useCallback(async () => {
     const operation = ++loadGeneration.current;
+    const sharedLoadCurrent = () => !sharingEnded.current && operation === loadGeneration.current;
+    const canReadSharedData = patient.status === "active" && !sharingEnded.current;
     setError("");
     setLoadFailed(false);
-    setPatterns(null);
-    setPhaseNote(null);
-    setStats(null);
+    clearSharedData();
     setNotes([]);
-    setSelected(null);
-    setEntries(null);
     setNoteQuery("");
     setConfirmDeleteId(null);
-    setMeasures(null);
-    setMeasuresError(null);
 
     // Measures (MBC): loaded independently of insights so a baseline-phase
     // patient's recorded questionnaires still surface.  Skipped entirely
@@ -781,7 +804,7 @@ export function PatientView(props: {
     // refuse — now it surfaces as an honest measures-load failure instead.
     const measuresLoad = (async (): Promise<void> => {
       try {
-        if (notesOnly || !patient.ephemeral_pub || !patient.wrapped_key) return;
+        if (!canReadSharedData || !patient.ephemeral_pub || !patient.wrapped_key) return;
         // Page through EVERYTHING the server will share (audit L-76): the
         // traversal below once sliced to the newest 60 rows and silently
         // dropped the rest while the write quota kept charging them.
@@ -794,6 +817,7 @@ export function PatientView(props: {
           // exactly twenty complete pages must be allowed to prove there is
           // no twenty-first (which is also the backend's 2_000-row quota).
           for (let page = 0; page <= MAX_MEASURE_PAGES; page += 1) {
+            if (!sharedLoadCurrent()) return [];
             const currentPage = await api.patientMeasures(
               patient.user_id,
               revision === undefined ? { offset } : { offset, expectedRevision: revision },
@@ -823,7 +847,7 @@ export function PatientView(props: {
           }
           return snapshotRows;
         });
-        if (operation !== loadGeneration.current || rows.length === 0) return;
+        if (!sharedLoadCurrent() || rows.length === 0) return;
         const dataKey = await unwrapPatientDataKey(
           session.privateKey,
           patient.ephemeral_pub,
@@ -835,6 +859,7 @@ export function PatientView(props: {
         const readings: MeasureReading[] = [];
         try {
           for (const row of rows) {
+            if (!sharedLoadCurrent()) return;
             const reading = await decryptMeasure(dataKey, patient.user_id, row);
             if (reading) readings.push(reading);
           }
@@ -843,13 +868,14 @@ export function PatientView(props: {
         }
         // Oldest first for the trend row.
         readings.sort((a, b) => a.measureDate.localeCompare(b.measureDate));
-        if (operation === loadGeneration.current) setMeasures(readings);
+        if (sharedLoadCurrent()) setMeasures(readings);
       } catch (err) {
         // Measures still never block the chart — but the failure is no
         // longer silent (2026-09-26 audit L): an honest inline line says
         // the questionnaire trail could not be loaded and why.
-        if (operation === loadGeneration.current) {
-          setMeasuresError(displayError(err, "could not load this patient's recorded measures"));
+        if (sharedLoadCurrent()) {
+          if (err instanceof ApiError && err.status === 404) endSharing();
+          else setMeasuresError(displayError(err, "could not load this patient's recorded measures"));
         }
       }
     })();
@@ -877,7 +903,7 @@ export function PatientView(props: {
       }
     });
 
-    if (notesOnly) {
+    if (!canReadSharedData) {
       // Stopped consent (M-22): entries/patterns/measures are gone; the
       // insights read would only fail.  Notes remain (loaded above) and
       // the header carries the honest "sharing ended" line.
@@ -887,8 +913,8 @@ export function PatientView(props: {
 
     try {
       const summary = await api.patientInsights(patient.user_id);
+      if (!sharedLoadCurrent()) return;
       if (!summary.blob || summary.phase !== "insight") {
-        if (operation !== loadGeneration.current) return;
         setPhaseNote(
           summary.phase === "baseline"
             ? `Still in the baseline phase — ${summary.days_remaining} active day(s) until patterns surface. Your private clinician notes remain available below.`
@@ -919,8 +945,8 @@ export function PatientView(props: {
         // verifyInsightsGeneration above). A mismatch throws and lands in
         // this load's honest error path: banner + in-page retry, exactly
         // like any other failed chart load.
+        if (!sharedLoadCurrent()) return;
         verifyInsightsGeneration(patient.user_id, payload.state_seq, summary.state_seq);
-        if (operation !== loadGeneration.current) return;
         const surfaced = sortForReview(payload.stats.patterns ?? []);
         // The pre-session delta (2026-09-17 fix): the stamp moves ONLY on the
         // explicit "Mark reviewed" action — a 30-second glance no longer
@@ -937,15 +963,18 @@ export function PatientView(props: {
         setPatterns(surfaced);
       }
     } catch (err) {
-      if (operation === loadGeneration.current) {
-        setError(displayError(err, "could not load this patient"));
-        setLoadFailed(true);
+      if (sharedLoadCurrent()) {
+        if (err instanceof ApiError && err.status === 404) endSharing();
+        else {
+          setError(displayError(err, "could not load this patient"));
+          setLoadFailed(true);
+        }
       }
     } finally {
       await notesLoad;
       await measuresLoad;
     }
-  }, [patient, session]);
+  }, [patient, session, clearSharedData, endSharing]);
 
   useEffect(() => {
     void load();
@@ -954,6 +983,68 @@ export function PatientView(props: {
       drilldownGeneration.current += 1;
     };
   }, [load]);
+
+  useEffect(() => {
+    if (notesOnly || typeof document === "undefined" || typeof window === "undefined") return;
+    let closed = false;
+    let checking = false;
+    let visibilityGeneration = 0;
+    let lastCheck = 0;
+
+    // This status-only request uses the same active-grant check as the
+    // content reads, without downloading data or adding access history.
+    const checkSharing = async (): Promise<void> => {
+      if (closed || sharingEnded.current || checking || document.hidden) return;
+      const generation = visibilityGeneration;
+      checking = true;
+      lastCheck = Date.now();
+      try {
+        await api.checkPatientSharing(patient.user_id);
+        if (!closed && !sharingEnded.current && generation === visibilityGeneration && !document.hidden) {
+          setSharingAccess("available");
+        }
+      } catch (err) {
+        if (closed || sharingEnded.current || generation !== visibilityGeneration) return;
+        if (err instanceof ApiError && err.status === 404) endSharing();
+        else {
+          releaseVoicePlayback();
+          setSharingAccess("unverified");
+        }
+      } finally {
+        checking = false;
+        if (generation !== visibilityGeneration && !document.hidden) void checkSharing();
+      }
+    };
+
+    const onVisibility = (): void => {
+      if (closed || sharingEnded.current) return;
+      if (document.hidden) {
+        visibilityGeneration += 1;
+        releaseVoicePlayback();
+        setSharingAccess("checking");
+      } else {
+        void checkSharing();
+      }
+    };
+    const onFocus = (): void => {
+      // A visibility return also fires focus in many browsers.
+      if (checking || sharingEnded.current || document.hidden || Date.now() - lastCheck <= 1_000) return;
+      releaseVoicePlayback();
+      setSharingAccess("checking");
+      void checkSharing();
+    };
+
+    const timer = setInterval(() => void checkSharing(), SHARING_CHECK_INTERVAL_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    if (document.hidden) onVisibility();
+    return () => {
+      closed = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [notesOnly, patient.user_id, session, endSharing, releaseVoicePlayback]);
 
   const selectedPid = selected?.detail.pattern_pid ?? null;
   const loadHistory = useCallback(
@@ -1006,8 +1097,8 @@ export function PatientView(props: {
    *  anchor survives the pattern it once pointed at (the same coarse topic
    *  id the server already holds in plaintext). */
   const chartNotes = useMemo(
-    () => (selected ? patternNotes : notesOnly ? notes : generalNotes),
-    [selected, patternNotes, notesOnly, notes, generalNotes],
+    () => (selected ? patternNotes : showSharedData ? generalNotes : notes),
+    [selected, patternNotes, showSharedData, notes, generalNotes],
   );
   /** Measures grouped per instrument, newest-active instrument first
    *  (audit L-76, 2026-09-20).  The decrypted instrument name is part of
@@ -1052,6 +1143,7 @@ export function PatientView(props: {
   const hiddenMeasureCount = measureGroups.reduce((sum, group) => sum + group.hidden, 0);
 
   const openDrilldown = async (pattern: PatternPayload) => {
+    if (!showSharedData || sharingEnded.current) return;
     const operation = ++drilldownGeneration.current;
     setSelected(pattern);
     setEntries(null);
@@ -1074,6 +1166,7 @@ export function PatientView(props: {
         // Permit one empty probe after the retained-page cap, but never retain
         // its contents: an actual extra entry still fails closed below.
         for (let page = 0; page <= MAX_ENTRY_PAGES; page += 1) {
+          if (operation !== drilldownGeneration.current) return [];
           const pageParams = {
             since: orderedDates[0],
             until: orderedDates[orderedDates.length - 1]!,
@@ -1106,6 +1199,7 @@ export function PatientView(props: {
         }
         return snapshotRows;
       });
+      if (operation !== drilldownGeneration.current) return;
       const dataKey = await unwrapPatientDataKey(
         session.privateKey,
         patient.ephemeral_pub,
@@ -1119,6 +1213,7 @@ export function PatientView(props: {
       const seen = new Set<string>();
       try {
         for (const row of rows) {
+          if (operation !== drilldownGeneration.current) return;
           if (!keep.has(row.entry_date) || seen.has(row.id)) continue;
           seen.add(row.id);
           // Per-item degradation (audit L-78, 2026-09-20): one
@@ -1160,7 +1255,8 @@ export function PatientView(props: {
       if (operation === drilldownGeneration.current) setEntries(decrypted);
     } catch (err) {
       if (operation === drilldownGeneration.current) {
-        setError(displayError(err, "could not load the evidence entries"));
+        if (err instanceof ApiError && err.status === 404) endSharing();
+        else setError(displayError(err, "could not load the evidence entries"));
       }
     }
   };
@@ -1295,8 +1391,10 @@ export function PatientView(props: {
           <NoteText>
             {notesOnly
               ? `sharing ended ${patient.revoked_at ? dayOf(patient.revoked_at) : "recently"} — their entries and patterns are no longer reachable; your private notes below remain`
-              : `sharing since ${dayOf(patient.granted_at)} · read-only — you cannot change their data`}
-            {!notesOnly && newCount > 0 && ` · ${newCount} pattern${newCount === 1 ? "" : "s"} new${lastReviewed ? ` since you marked reviewed ${lastReviewed}` : " for you to review"}`}
+              : showSharedData
+                ? `sharing since ${dayOf(patient.granted_at)} · read-only — you cannot change their data`
+                : "sharing status unconfirmed · private notes remain available"}
+            {showSharedData && newCount > 0 && ` · ${newCount} pattern${newCount === 1 ? "" : "s"} new${lastReviewed ? ` since you marked reviewed ${lastReviewed}` : " for you to review"}`}
           </NoteText>
         </div>
         <div className="no-print row row--wrap">
@@ -1306,7 +1404,7 @@ export function PatientView(props: {
         </div>
       </header>
 
-      {!notesOnly && (
+      {showSharedData && (
         <div className="no-print row row--wrap mb-14">
           <Button
             label={lastReviewed ? "Mark reviewed (update the delta anchor)" : "Mark reviewed (start the delta anchor)"}
@@ -1351,9 +1449,17 @@ export function PatientView(props: {
         </Card>
       )}
 
-      {phaseNote && <Card title="Baseline phase"><NoteText>{phaseNote}</NoteText></Card>}
+      {!notesOnly && !showSharedData && (
+        <NoteText role="status">
+          {sharingAccess === "checking"
+            ? "Checking whether this patient is still sharing."
+            : "Could not confirm sharing. Shared data is hidden while the portal retries. Your private notes remain available."}
+        </NoteText>
+      )}
 
-      {measureGroups.length > 0 && (
+      {showSharedData && phaseNote && <Card title="Baseline phase"><NoteText>{phaseNote}</NoteText></Card>}
+
+      {showSharedData && measureGroups.length > 0 && (
         <Card title={`Recorded measures (${measures?.length ?? 0})`}>
           {measureGroups.map((group) => (
             <div key={group.instrument}>
@@ -1389,7 +1495,7 @@ export function PatientView(props: {
         </Card>
       )}
 
-      {measuresError && !measureGroups.length && (
+      {showSharedData && measuresError && !measureGroups.length && (
         // 2026-09-26 audit L: a failed measures traversal is stated
         // honestly instead of rendering as "the patient recorded nothing"
         // — the difference matters clinically (no questionnaire vs. an
@@ -1405,7 +1511,7 @@ export function PatientView(props: {
         </Card>
       )}
 
-      {stats && patterns !== null && patterns.length > 0 && (
+      {showSharedData && stats && patterns !== null && patterns.length > 0 && (
         <Card title="Account summary">
           <NoteText>
             {stats.total_entries ?? "?"} entries · {stats.active_days ?? "?"} active days
@@ -1418,15 +1524,15 @@ export function PatientView(props: {
       {/* L-77 (2026-09-20): gate on !error — a failed insights load used to
           leave this line on screen forever beside the error banner, reading
           as an endless decrypt.  notesOnly never fetches patterns at all. */}
-      {!notesOnly && patterns === null && !phaseNote && !error && (
+      {showSharedData && patterns === null && !phaseNote && !error && (
         <NoteText>Loading decrypted patterns… (keys never leave this page)</NoteText>
       )}
 
-      {patterns !== null && patterns.length === 0 && !phaseNote && (
+      {showSharedData && patterns !== null && patterns.length === 0 && !phaseNote && (
         <Card title="Patterns"><NoteText>No recurring pattern has enough evidence yet.</NoteText></Card>
       )}
 
-      {selected ? (
+      {showSharedData && (selected ? (
         <Card title={selected.detail.sensitive ? "A difficult thought has been returning" : `${selected.kind} — ${selected.label}`}>
           <NoteText>{describePattern(selected)}</NoteText>
           <dl className="evidence-grid">
@@ -1466,7 +1572,7 @@ export function PatientView(props: {
             <Button label="See the evidence" small onPress={() => void openDrilldown(pattern)} />
           </Card>
         ))
-      )}
+      ))}
 
       {selected && (
         // Audit fix 15 (2026-09-21): this card carries the patient's full
@@ -1570,7 +1676,7 @@ export function PatientView(props: {
         title={
           selected
             ? "Notes on this pattern"
-            : notesOnly
+            : !showSharedData
               ? "My notes about this patient"
               : "General notes about this patient"
         }
@@ -1619,7 +1725,7 @@ export function PatientView(props: {
                   2026-09-28 audit F8: the pid is rendered in human terms
                   (patternAnchorLabel) — the raw "phrase:a4adc4d084fc" was
                   opaque to every reader. */}
-              {notesOnly && note.pattern_pid && (
+              {!showSharedData && note.pattern_pid && (
                 <span className="note-anchor">on {patternAnchorLabel(note.pattern_pid)}</span>
               )}
               <Button label="Edit" small onPress={() => { setEditing({ id: note.id, text: note.text }); setConfirmDeleteId(null); }} disabled={busy || !draftReady || note.unreadable} />
@@ -1783,12 +1889,12 @@ ${tpl}` : tpl);
         <p className="print-meta">
           {notesOnly
             ? `Sharing ended ${patient.revoked_at ? dayOf(patient.revoked_at) : "recently"} — notes-only record`
-            : `Sharing since ${dayOf(patient.granted_at)}`}{" "}
+            : showSharedData ? `Sharing since ${dayOf(patient.granted_at)}` : "Sharing unconfirmed — notes-only record"}{" "}
           · summary generated {localDateISO(new Date())}
-          {lastReviewed && ` · delta anchored ${lastReviewed} (clinic-local date)`}
-          {newCount > 0 && ` · ${newCount} new pattern${newCount === 1 ? "" : "s"}`}
+          {showSharedData && lastReviewed && ` · delta anchored ${lastReviewed} (clinic-local date)`}
+          {showSharedData && newCount > 0 && ` · ${newCount} new pattern${newCount === 1 ? "" : "s"}`}
         </p>
-        {stats && (
+        {showSharedData && stats && (
           <p className="print-meta">
             {stats.total_entries ?? "?"} entries · {stats.active_days ?? "?"} active days
             {` · ${averageReading(stats)}`}
@@ -1798,7 +1904,7 @@ ${tpl}` : tpl);
             summary (same per-instrument display slice as the interactive
             card, hidden remainder disclosed) — the paper record keeps the
             measurement-based-care trail. */}
-        {measureGroups.length > 0 && (
+        {showSharedData && measureGroups.length > 0 && (
           <>
             <h2 className="print-h2">Recorded measures</h2>
             {measureGroups.map((group) => (
@@ -1819,7 +1925,7 @@ ${tpl}` : tpl);
             ))}
           </>
         )}
-        {(patterns ?? []).map((pattern, index) => (
+        {showSharedData && (patterns ?? []).map((pattern, index) => (
           <div key={patternKey(pattern, index)} className="print-item">
             <strong>{pattern.detail.sensitive ? "A difficult thought (non-quoting)" : `${pattern.kind} — ${pattern.label}`}</strong>
             <p className="print-line">{describePattern(pattern)}</p>
@@ -1831,7 +1937,7 @@ ${tpl}` : tpl);
         {chartNotes.length > 0 && (
           <>
             <h2 className="print-h2">
-              Therapist notes ({selected ? "this pattern" : notesOnly ? "all" : "general"})
+              Therapist notes ({selected ? "this pattern" : showSharedData ? "general" : "all"})
             </h2>
             {chartNotes.map((note) => {
               const edited = noteWasEdited(note);
@@ -1843,7 +1949,7 @@ ${tpl}` : tpl);
                     {/* F1 (GUI drill 2026-09-28): the paper record carries the
                         same surviving anchor the notes-only screen shows
                         (2026-09-28 audit F8: human terms, not the raw pid). */}
-                    {notesOnly && note.pattern_pid && (
+                    {!showSharedData && note.pattern_pid && (
                       <span className="print-edited"> · on {patternAnchorLabel(note.pattern_pid)}</span>
                     )}
                     {/* Final-verification 2026-09-22: this summary is paper —

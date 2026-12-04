@@ -76,6 +76,12 @@ def test_registered_routes_resolve_rate_limits_and_share_quotas(monkeypatch):
         ),
         frozenset(("GET /api/v1/meta", "GET /healthz", "GET /metrics", "GET /readyz")),
         frozenset(("PUT /api/v1/therapist/custody", "PUT /api/v1/therapist/password")),
+        frozenset(
+            (
+                "GET /api/v1/therapist/patients/{user_id}/insights",
+                "HEAD /api/v1/therapist/patients/{user_id}/insights",
+            )
+        ),
     }
 
 

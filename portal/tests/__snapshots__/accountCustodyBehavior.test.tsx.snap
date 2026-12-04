@@ -108,7 +108,7 @@ exports[`clears suspected-compromise confirmation after a failed rotation > rota
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -242,7 +242,7 @@ exports[`preserves current, identity and historical note ciphertext through an a
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotating…"
     <div className="stack">
@@ -374,7 +374,7 @@ exports[`preserves current, identity and historical note ciphertext through an a
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -508,7 +508,7 @@ exports[`refuses to change a credential if a historical note cannot be authentic
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -642,7 +642,7 @@ exports[`refuses to change a credential if a historical revision cannot be authe
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -776,7 +776,7 @@ exports[`renders a repairable interrupted change and drops both entered password
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -910,7 +910,7 @@ exports[`repairs legacy interrupted custody without losing notes from either pas
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1044,7 +1044,7 @@ exports[`reports an ordinary failed password unlock before any sharing-identity 
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1178,7 +1178,7 @@ exports[`reports exhausted lost-response retries and preserves a bounded attempt
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1312,7 +1312,7 @@ exports[`requires a confirmed blob before rotating the sharing identity > unconf
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1446,7 +1446,7 @@ exports[`requires a confirmed version before rotating the sharing identity > unc
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1580,7 +1580,7 @@ exports[`rotates confirmed custody, retires all provider-held secrets and issues
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1598,7 +1598,7 @@ exports[`rotates confirmed custody, retires all provider-held secrets and issues
     <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Hide account security"
     <p className="note note--ok" role="status">
-      "Sharing identity rotated. Existing patient grants were revoked. Sign in again. Each patient must verify the new pairing fingerprint and share again; historical notes remain readable through independent encrypted custody."
+      "Sharing identity rotated. Every session has ended. Sign in with your current password. Patients need to verify your new pairing fingerprint and share again. Your existing notes remain available."
   <section className="card card--deep">
     <h2 className="card__title">
       "Clinician data rights"
@@ -1714,7 +1714,7 @@ exports[`rotates confirmed custody, retires all provider-held secrets and issues
         <input autoComplete="current-password" className="input" id="field-association-6" type="password" value="">
       <label className="confirm-label">
         <input aria-label="Confirm sharing-key rotation" checked=false type="checkbox">
-        "I understand that existing grants will be revoked and patients must share again."
+        "I understand that every session will end, existing grants will be revoked, and patients must share again."
       <button className="btn btn--danger btn--small" disabled=true type="button">
         "Rotate sharing key"
     <div className="stack">
@@ -1732,7 +1732,7 @@ exports[`rotates confirmed custody, retires all provider-held secrets and issues
     <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Hide account security"
     <p className="note note--ok" role="status">
-      "Sharing identity rotated. Existing patient grants were revoked. Sign in again. Each patient must verify the new pairing fingerprint and share again; historical notes remain readable through independent encrypted custody."
+      "Sharing identity rotated. Every session has ended. Sign in with your current password. Patients need to verify your new pairing fingerprint and share again. Your existing notes remain available."
   <section className="card card--deep">
     <h2 className="card__title">
       "Clinician data rights"

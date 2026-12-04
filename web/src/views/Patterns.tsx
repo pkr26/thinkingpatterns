@@ -6,11 +6,12 @@
  * updates travel only with an explicit recompute.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sessionAbortSignal } from "../api/client";
 import { matchesCrisisSuppress } from "../crisisDetect";
 import { displayError } from "../errors";
 import { usePatientOperation, type PatientOperation } from "../patientOperation";
 import { recentMoods } from "../moodLog";
-import { recordPatternMute } from "../questionFeedback";
+import { readPendingPatternMutes, recordPatternMute } from "../questionFeedback";
 import { adoptLegacyPlaintextMutes, writeMutedPids } from "../patternMutes";
 import { reconcile, type ReconcileOutcome } from "../sync";
 import { recordThresholdNotice, thresholdNoticeShown } from "../thresholdNotice";
@@ -28,6 +29,7 @@ export interface PatternPayload {
   detail: {
     pattern_pid?: string;
     pattern_state?: string;
+    muted?: boolean;
     strength?: number;
     first_seen?: string;
     last_seen?: string;
@@ -135,6 +137,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
   const [progress, setProgress] = useState<{ activeDays: number; remaining: number } | null>(null);
   const [patterns, setPatterns] = useState<PatternPayload[] | null>(null);
   const [muted, setMuted] = useState<Set<string>>(new Set());
+  const [pendingMutes, setPendingMutes] = useState<Map<string, boolean>>(new Map());
   const [localTrend, setLocalTrend] = useState<{ date: string; value: number }[]>([]);
   const [notice, setNotice] = useState<{ text: string; operation: PatientOperation; run: number } | null>(null);
   const [error, setError] = useState("");
@@ -150,6 +153,12 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
       return;
     }
     setError("");
+    // Load the encrypted local preferences and pending changes before rendering
+    // the verified patterns, so a muted card never flashes into the main list.
+    const muteState = Promise.all([
+      adoptLegacyPlaintextMutes(operation.keys.dataKey, owner).catch(() => new Set<string>()),
+      readPendingPatternMutes(operation.keys.dataKey, owner).catch(() => new Map<string, boolean>()),
+    ]);
     const outcome: ReconcileOutcome = await reconcile().catch((err: unknown) => ({
       kind: "error",
       message: displayError(err, t("errors.generic")),
@@ -197,6 +206,10 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
         const payload = outcome.payload;
         if (!payload) throw new Error("Missing verified insights payload");
         const stats = payload.stats as { patterns?: PatternPayload[] } | undefined;
+        const [localMutes, pending] = await muteState;
+        if (generation.current !== run || !operation.current()) return;
+        setMuted(localMutes);
+        setPendingMutes(pending);
         setPatterns(Array.isArray(stats?.patterns) ? stats!.patterns! : []);
         // The one-time threshold-crossing notice (P6.5).
         if (summary.phase !== "baseline") {
@@ -230,45 +243,43 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
   }, [notice]);
 
   useEffect(() => {
-    const owner = vault.ownerUserId();
-    // M-W4 (audit 2026-09-26): the mute set loads through the ENCRYPTED kv
-    // seam (adopting any pre-fix plaintext list once, then removing it).
-    if (owner && vault.isUnlocked()) {
-      void adoptLegacyPlaintextMutes(vault.get().dataKey, owner).then(setMuted).catch(() => undefined);
-    }
     void load();
   }, [load]);
 
-  const toggleMute = useCallback(async (pid: string | undefined): Promise<void> => {
-    const owner = vault.ownerUserId();
-    if (!pid || !owner || !vault.isUnlocked()) return;
-    // independent audit 2026-09-27 (P2): fetch the keys ONCE, before any
-    // await — the second vault.get() used to sit AFTER the local-persist
-    // await, so a lock mid-write threw inside this void callback as an
-    // unhandled rejection.
-    const keys = vault.get();
+  const changeMute = useCallback(async (pid: string | undefined, muting: boolean): Promise<void> => {
+    const operation = beginOperation();
+    if (!pid || !operation) return;
+    const { owner, keys } = operation;
+    const signal = sessionAbortSignal();
     const next = new Set(muted);
-    const muting = !next.has(pid);
     if (muting) next.add(pid);
     else next.delete(pid);
     setMuted(next);
+    setPendingMutes((pending) => new Map(pending).set(pid, muting));
     // M-W4: the local set persists as ONE data-key-encrypted blob — never
     // plaintext localStorage (the pids are content-derived theme words).
     await writeMutedPids(keys.dataKey, owner, next).catch(() => undefined);
-    // A lock during that write: the UI state above stays, the server-side
-    // sync is quietly skipped (the mute re-rides on the next toggle) —
-    // never a throw, never a write under the zeroized shared buffer.
-    if (!vault.isUnlocked()) return;
+    // A deliberate mute can finish after navigation. A retiring login or
+    // unlocked key still fences the encrypted feedback write.
+    if (signal?.aborted || !vault.isUnlocked() || vault.ownerUserId() !== owner || vault.get().dataKey !== keys.dataKey) return;
     // The mute also rides the next recompute (server-side suppression):
     await recordPatternMute(keys.dataKey, owner, pid, muting).catch(() => undefined);
-  }, [muted]);
+  }, [beginOperation, muted]);
 
-  const visible = useMemo(() => {
-    if (!patterns) return null;
-    return patterns.filter((pattern) => !pattern.detail.pattern_pid || !muted.has(pattern.detail.pattern_pid));
-  }, [patterns, muted]);
-
-  const mutedCount = (patterns?.length ?? 0) - (visible?.length ?? 0);
+  const { visible, hidden } = useMemo(() => {
+    if (!patterns) return { visible: null, hidden: [] };
+    const visible: PatternPayload[] = [];
+    const hidden: PatternPayload[] = [];
+    for (const pattern of patterns) {
+      const { pattern_pid: pid, muted: serverMuted } = pattern.detail;
+      // A queued local choice is optimistic; a current server flag beats
+      // the browser-only fallback used by older pattern payloads.
+      const isMuted = pid ? pendingMutes.get(pid) ?? serverMuted ?? muted.has(pid) : serverMuted === true;
+      (isMuted ? hidden : visible).push(pattern);
+    }
+    return { visible, hidden };
+  }, [patterns, muted, pendingMutes]);
+  const mutedCount = hidden.length;
 
   return (
     <>
@@ -293,13 +304,13 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
         {mutedCount > 0 && (
           <>
             <Note tone="muted">{t(mutedCount === 1 ? "insights.mutedCountOne" : "insights.mutedCountMany", { count: mutedCount })}</Note>
-            {patterns
-              ?.filter((pattern) => pattern.detail.pattern_pid && muted.has(pattern.detail.pattern_pid))
+            {hidden
+              .filter((pattern) => pattern.detail.pattern_pid)
               .map((pattern) => (
                 <Button
                   key={pattern.detail.pattern_pid}
                   label={t("insights.unmuteLabel", { label: isSensitivePattern(pattern) ? t("insights.privatePattern") : pattern.label })}
-                  onPress={() => void toggleMute(pattern.detail.pattern_pid)}
+                  onPress={() => void changeMute(pattern.detail.pattern_pid, false)}
                   small
                   variant="ghost"
                 />
@@ -344,7 +355,7 @@ export function PatternsView(props: { onCrisis: () => void }): React.JSX.Element
             <div className="row">
               <Button
                 label={t("insights.muteVerbWeb")}
-                onPress={() => void toggleMute(pattern.detail.pattern_pid)}
+                onPress={() => void changeMute(pattern.detail.pattern_pid, true)}
                 disabled={!pattern.detail.pattern_pid}
                 small
                 variant="ghost"

@@ -66,6 +66,20 @@ async function readPending(dataKey: Bytes, userId: string): Promise<PendingEvent
   }
 }
 
+/** Local mute decisions that still await the next explicit recompute. */
+export async function readPendingPatternMutes(dataKey: Bytes, userId: string): Promise<Map<string, boolean>> {
+  const keyCopy = new Uint8Array(dataKey);
+  try {
+    const mutes = new Map<string, boolean>();
+    for (const event of await readPending(keyCopy, userId)) {
+      if (!isTap(event)) mutes.set(event.pid, event.mute);
+    }
+    return mutes;
+  } finally {
+    zeroize(keyCopy);
+  }
+}
+
 /** Record one tap (fire-and-forget friendly). */
 export async function recordFeedbackTap(dataKey: Bytes, userId: string, pid: string, resonated: boolean): Promise<void> {
   await appendEvent(dataKey, userId, { pid, resonated });

@@ -70,6 +70,27 @@ it("uses the clinical insights endpoint and preserves its validated generation",
   expect(init!.method).toBe("GET");
 });
 
+it("checks active sharing with an authenticated bodyless HEAD and reports denial", async () => {
+  const send = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", send);
+  await expect(api.checkPatientSharing("patient /1")).resolves.toBeNull();
+  await expect(api.checkPatientSharing("patient /1")).rejects.toMatchObject({ status: 404 });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenNthCalledWith(
+    1,
+    base + "/api/v1/therapist/patients/patient%20%2F1/insights",
+    expect.objectContaining({
+      method: "HEAD",
+      body: undefined,
+      headers: expect.objectContaining({ Authorization: "Bearer protected-bearer" }),
+      credentials: "omit",
+      cache: "no-store",
+    }),
+  );
+});
+
 it.each([null, {}, Array(101).fill({ client_measure_id: "measure" })])("refuses malformed or oversized measure page %j", async payload => {
   vi.stubGlobal("fetch", vi.fn(async () => json(payload)));
   await expect(api.patientMeasures("patient")).rejects.toMatchObject({ message: "server returned an invalid measures page" });

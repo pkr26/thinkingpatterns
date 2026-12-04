@@ -236,7 +236,7 @@ exports.export = {
       }
       const broken = [
         [{ user_id: 'u'.repeat(65) }, /identity/],
-        [{ version: 3 }, /identity/],
+        [{ version: 4 }, /identity/],
         [{ key_scheme: 'v3' }, /key scheme/],
         [{ salt: Buffer.alloc(7).toString('base64') }, /salt size/],
         [{ salt: Buffer.alloc(65).toString('base64') }, /salt size/],

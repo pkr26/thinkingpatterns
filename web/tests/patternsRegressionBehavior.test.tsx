@@ -10,7 +10,7 @@ import { recordMood } from "../src/moodLog";
 import * as moodService from "../src/moodLog";
 import { writeMutedPids, readMutedPids } from "../src/patternMutes";
 import * as muteService from "../src/patternMutes";
-import { buildFeedbackBlob, recordFeedbackTap } from "../src/questionFeedback";
+import { buildFeedbackBlob, clearFeedback, recordFeedbackTap, recordPatternMute } from "../src/questionFeedback";
 import { decrypt, fromBase64 } from "../src/crypto/core";
 import { clearThresholdNotice, recordThresholdNotice } from "../src/thresholdNotice";
 import * as thresholdService from "../src/thresholdNotice";
@@ -28,10 +28,10 @@ const pattern = (kind: string, detail: PatternPayload["detail"] = {}): PatternPa
   kind, label: `A repeated ${kind} observation`, occurrences: 1, confidence: .73,
   detail: { pattern_pid: `pid:${kind}`, ...detail },
 });
-async function response(patterns: unknown[], phase = "insight", stats = true): Promise<Response> {
-  const payload = { v: 2, state_seq: 8, ...(stats ? { stats: { patterns } } : {}) };
+async function response(patterns: unknown[], phase = "insight", stats = true, stateSeq = 8): Promise<Response> {
+  const payload = { v: 2, state_seq: stateSeq, ...(stats ? { stats: { patterns } } : {}) };
   const blob = await encrypt(key(), new TextEncoder().encode(JSON.stringify(payload)), buildAad("insights", OWNER, "patterns"));
-  return jsonResponse({ phase, active_days: 8, days_remaining: 22, streak: 2, state_seq: 8, blob: toBase64(blob) });
+  return jsonResponse({ phase, active_days: 8, days_remaining: 22, streak: 2, state_seq: stateSeq, blob: toBase64(blob) });
 }
 function server(insights: () => Response | Promise<Response>): void {
   stubFetch(url => new URL(url).pathname.endsWith("/insights") ? insights() : jsonResponse([], { headers: { "X-Entries-Revision": "1" } }));
@@ -109,6 +109,63 @@ it.each([1, 2])("shows %i muted patterns and restores one through its authored c
   expect((await readMutedPids(key(), OWNER)).size).toBe(count - 1);
   expect(await buildFeedbackBlob(key(), OWNER)).not.toBeNull();
   expect(textOf(root)).toContain(t("insights.seenOne", { count: 1 }));
+});
+
+it("honors backend mutes and preserves a queued unmute across a fresh view", async () => {
+  const remote = pattern("topic", { muted: true });
+  const sensitive = pattern("link", { muted: true, sensitive: true });
+  server(() => response([remote, sensitive, pattern("temporal")]));
+  const root = await ready();
+  const restore = t("insights.unmuteLabel", { label: remote.label });
+  expect(root.root.findAllByType("details")).toHaveLength(1);
+  expect(textOf(root)).toContain("2 patterns muted");
+  expect(textOf(root)).toContain(restore);
+  expect(textOf(root)).toContain(t("insights.unmuteLabel", { label: t("insights.privatePattern") }));
+  expect(textOf(root)).not.toContain(sensitive.label);
+
+  await press(root, restore);
+  await vi.waitFor(async () => {
+    const blob = await buildFeedbackBlob(key(), OWNER);
+    expect(blob).not.toBeNull();
+    const opened = await decrypt(key(), fromBase64(blob!), buildAad("feedback", OWNER, "2026-10-05"));
+    expect(JSON.parse(new TextDecoder().decode(opened))).toMatchObject({ unmuted: [remote.detail.pattern_pid] });
+  });
+  expect(root.root.findAllByType("details")).toHaveLength(2);
+  expect(textOf(root)).toContain("1 pattern muted");
+  await act(async () => root.unmount());
+
+  const reopened = await ready();
+  expect(reopened.root.findAllByType("details")).toHaveLength(2);
+  expect(textOf(reopened)).not.toContain(restore);
+  expect(textOf(reopened)).not.toContain(sensitive.label);
+});
+
+it("uses a confirmed remote unmute over an old browser mute while preserving a pending choice", async () => {
+  const row = pattern("topic", { muted: true });
+  const pid = row.detail.pattern_pid!;
+  await writeMutedPids(key(), OWNER, [pid]);
+  server(() => response([row]));
+  const first = await ready();
+  expect(first.root.findAllByType("details")).toHaveLength(0);
+  await act(async () => first.unmount());
+
+  const unmuted = { ...row, detail: { ...row.detail, muted: false } };
+  server(() => response([unmuted], "insight", true, 9));
+  const remotelyChanged = await ready();
+  expect(remotelyChanged.root.findAllByType("details")).toHaveLength(1);
+  expect(textOf(remotelyChanged)).not.toContain("1 pattern muted");
+  expect(await readMutedPids(key(), OWNER)).toEqual(new Set([pid]));
+  await act(async () => remotelyChanged.unmount());
+
+  await recordPatternMute(key(), OWNER, pid, true);
+  const pending = await ready();
+  expect(pending.root.findAllByType("details")).toHaveLength(0);
+  expect(textOf(pending)).toContain("1 pattern muted");
+  await act(async () => pending.unmount());
+
+  await clearFeedback(OWNER);
+  const reopened = await ready();
+  expect(reopened.root.findAllByType("details")).toHaveLength(1);
 });
 
 it("renders a verified minimal analysis without inventing a pattern card or repeating the threshold notice", async () => {

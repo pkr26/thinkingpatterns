@@ -336,7 +336,7 @@ class TestMuteAcrossRecomputeJourney:
         ]
         assert work_cards, "the planted Sunday-work pattern must surface"
         work_card = work_cards[0]
-        assert work_card["detail"].get("muted") is not True
+        assert work_card["detail"]["muted"] is False
         pid = work_card["detail"]["pattern_pid"]
 
         # Mute through the feedback blob (the mobile app's path). The blob

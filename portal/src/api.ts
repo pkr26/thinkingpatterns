@@ -263,10 +263,9 @@ async function fetchWithTimeout(
         throw new ApiError(0, "server returned an invalid response origin");
       }
     }
-    // 204 is already complete. Some proxy/alternate fetch responses expose
-    // an empty stream here; Response forbids constructing a body with 204.
-    // Never turn an acknowledged atomic commit into a transport failure.
-    if (response.status === 204) {
+    // HEAD and 204 responses finish at the headers. Never try to consume
+    // a body or turn an acknowledged atomic commit into a transport error.
+    if (init.method === "HEAD" || response.status === 204) {
       void response.body?.cancel().catch(() => undefined);
       cleanup();
       return response;
@@ -400,6 +399,11 @@ async function requestWithResponse<T>(
   if (response.status === 401 && !unauthorizedFired) {
     unauthorizedFired = true;
     unauthorizedHandler?.();
+  }
+  if (method === "HEAD") {
+    if (session !== activeSession) throw new ApiError(0, "session ended");
+    if (!response.ok) throw new ApiError(response.status, message(undefined, response.status));
+    return { data: null as T, headers: response.headers };
   }
   if (response.status === 204)
     return { data: null as T, headers: response.headers };
@@ -1060,6 +1064,8 @@ export const api = {
     }
     throw new ApiError(0, "could not obtain a stable patient snapshot");
   },
+  checkPatientSharing: (userId: string) =>
+    request<null>("HEAD", `/therapist/patients/${encodeURIComponent(userId)}/insights`),
   patientInsights: async (userId: string): Promise<InsightsSummary> => {
     const summary = await request<InsightsSummary>(
       "GET",

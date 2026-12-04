@@ -28,6 +28,7 @@ vi.mock("../src/api", async (importOriginal) => {
         wrap_key_blob: "KQ==",
       })),
       patients: vi.fn(async () => []),
+      checkPatientSharing: vi.fn(async () => null),
       patientInsights: vi.fn(async () => ({
         phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "BLOB==",
         // 2026-09-26 audit L: the echoed generation now travels with every
@@ -1633,6 +1634,110 @@ describe("audit fixes 2026-09-20", () => {
     expect(buttonByLabel(root, "Open patterns")).toBe(false);
     await press(root, "Open my notes");
     expect(onOpen).toHaveBeenCalledWith(stopped);
+  });
+
+  it("removes already-open shared measures and evidence after revocation, including from print", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    mockedApi.patientMeasures.mockResolvedValueOnce({
+      measures: [{ id: "score", client_measure_id: "m-1", blob: "BLOB", measure_date: "2026-09-11", received_at: "x" }],
+      nextOffset: null,
+    });
+    mockedCrypto.decryptMeasure.mockResolvedValueOnce({
+      measure: "phq2", score: 3, item9: null, completedAt: "2026-09-11", measureDate: "2026-09-11",
+    });
+    mockedApi.patientEntries.mockResolvedValueOnce({
+      entries: [{ id: "row", client_entry_id: "e-evidence", blob: "BLOB", entry_date: "2026-09-02", received_at: "x" }],
+      nextOffset: null,
+    });
+    mockedApi.notes.mockResolvedValueOnce({
+      notes: [{ id: "n1", client_note_id: "c1", pattern_pid: null, blob: "b", created_at: "2026-09-16", updated_at: "2026-09-16" }],
+      nextOffset: null,
+    });
+    const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
+    await flush();
+    await press(root, "See the evidence");
+    await flush();
+    expect(textOf(root)).toContain("PHQ-2 (brief): 2026-09-11: 3");
+    expect(textOf(root)).toContain("decrypted e-evidence");
+
+    mockedApi.checkPatientSharing.mockRejectedValueOnce(new ApiError(404, "patient not found"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(textOf(root)).toContain("Sharing ended");
+    expect(textOf(root)).toContain("existing note text");
+    expect(textOf(root)).not.toContain("PHQ-2");
+    expect(textOf(root)).not.toContain("decrypted e-evidence");
+    expect(textOf(root)).not.toContain("Mark reviewed");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(mockedApi.checkPatientSharing).toHaveBeenCalledExactlyOnceWith(patient.user_id);
+    expect(mockedApi.patientInsights).toHaveBeenCalledTimes(1);
+    expect(mockedApi.notes).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps shared data hidden after tab return until a current check confirms sharing", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const page = document as { hidden: boolean };
+    const originalHidden = page.hidden;
+    try {
+      mockedApi.notes.mockResolvedValueOnce({
+        notes: [{ id: "n1", client_note_id: "c1", pattern_pid: null, blob: "b", created_at: "2026-09-16", updated_at: "2026-09-16" }],
+        nextOffset: null,
+      });
+      const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
+      await flush();
+      expect(buttonByLabel(root, "See the evidence")).toBe(true);
+      let finishCheck!: (value: null) => void;
+      mockedApi.checkPatientSharing
+        .mockImplementationOnce(() => new Promise(resolve => { finishCheck = resolve; }))
+        .mockRejectedValueOnce(new ApiError(0, "server unreachable"));
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(mockedApi.checkPatientSharing).toHaveBeenCalledTimes(1);
+
+      page.hidden = true;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(mockedApi.checkPatientSharing).toHaveBeenCalledTimes(1);
+      page.hidden = false;
+      await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(buttonByLabel(root, "See the evidence")).toBe(false);
+      expect(textOf(root)).toContain("existing note text");
+
+      await act(async () => { finishCheck(null); });
+      expect(mockedApi.checkPatientSharing).toHaveBeenCalledTimes(2);
+      expect(buttonByLabel(root, "See the evidence")).toBe(false);
+      expect(textOf(root)).toContain("Could not confirm sharing");
+      expect(textOf(root)).not.toContain("Sharing ended");
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(buttonByLabel(root, "See the evidence")).toBe(true);
+      expect(textOf(root)).toContain("existing note text");
+    } finally {
+      page.hidden = originalHidden;
+    }
+  });
+
+  it("opens a stale active chart as notes-only if the load discovers that sharing ended", async () => {
+    let finishMeasures!: (page: Awaited<ReturnType<typeof api.patientMeasures>>) => void;
+    mockedApi.patientMeasures.mockImplementationOnce(() => new Promise(resolve => { finishMeasures = resolve; }));
+    mockedApi.patientInsights.mockRejectedValueOnce(new ApiError(404, "patient not found"));
+    mockedApi.notes.mockResolvedValueOnce({
+      notes: [{ id: "n1", client_note_id: "c1", pattern_pid: null, blob: "b", created_at: "2026-09-16", updated_at: "2026-09-16" }],
+      nextOffset: null,
+    });
+    const root = await render(<PatientView patient={patient} session={session} onBack={vi.fn()} />);
+    await flush();
+    expect(textOf(root)).toContain("Sharing ended");
+    expect(textOf(root)).toContain("existing note text");
+    await act(async () => {
+      finishMeasures({
+        measures: [{ id: "score", client_measure_id: "m-1", blob: "BLOB", measure_date: "2026-09-11", received_at: "x" }],
+        nextOffset: null,
+      });
+    });
+    expect(mockedCrypto.decryptMeasure).not.toHaveBeenCalled();
+    expect(textOf(root)).not.toContain("Recorded measures");
   });
 
   // F1 (GUI drill 2026-09-28): a revoke removes the pattern selector but
