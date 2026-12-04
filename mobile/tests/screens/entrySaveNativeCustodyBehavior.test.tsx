@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 /** Exported EntryScreen + real HTTP/encrypted Native custody contracts.
  * Static session metadata is not an end-to-end Root account publisher. */
 import "react";
@@ -136,23 +137,23 @@ it("a replaced Native credential keeps its reviewed take after an older save's d
 });
 
 it("an explicitly disposed Entry view cannot publish a delayed Native crisis system window",async()=>{
- const device=installedNativeAlert();vi.spyOn(Alert,"alert").mockImplementation(device.alert);await mount();await type("I want to kill myself");const receipt=hold(),write=storage.setItem.bind(storage),slot=accountStorageKey.crisisJournal(USER);let first=true;
+ const device=installedNativeAlert();vi.spyOn(Alert,"alert").mockImplementation(device.alert);await mount();await type("I want to kill myself");const receipt=hold(),write=storage.setItem.bind(storage),slot=accountStorageKey.uiState(USER);let first=true;
  vi.spyOn(storage,"setItem").mockImplementation(async(key,value)=>{await write(key,value);if(first&&key===slot){first=false;await receipt.run();}});
  await press("Save entry",false);await vi.waitFor(()=>expect(receipt.entered()).toBe(true));await press(tr("nav.getHelpA11y"));expect(nativeRoute.routes[nativeRoute.index]!.name).toBe("Crisis");
  // Route selection is real; explicit exported-view disposal is this module
  // boundary. NativeStack push alone does not promise an Entry unmount.
  await act(async()=>root!.unmount());root=undefined;receipt.release();await flush();
- expect(await secureStore.getItem(slot)).toBe(localDateISO());let window:ReturnType<typeof ReactTestRenderer.create>;await act(async()=>{window=ReactTestRenderer.create(<device.Window/>);});expect(window!.toJSON()).toBeNull();await act(async()=>window!.unmount());
+ expect(JSON.parse((await secureStore.getItem(slot))!).journal).toBe(localDateISO());let window:ReturnType<typeof ReactTestRenderer.create>;await act(async()=>{window=ReactTestRenderer.create(<device.Window/>);});expect(window!.toJSON()).toBeNull();await act(async()=>window!.unmount());
 });
 
 it("a departed crisis view cannot stamp an undisplayed dialog and suppress its successor's support window",async()=>{
- const device=installedNativeAlert();vi.spyOn(Alert,"alert").mockImplementation(device.alert);await mount();await type("I want to kill myself");const receipt=hold(),read=storage.getItem.bind(storage),slot=accountStorageKey.crisisJournal(USER);let first=true;
+ const device=installedNativeAlert();vi.spyOn(Alert,"alert").mockImplementation(device.alert);await mount();await type("I want to kill myself");const receipt=hold(),read=storage.getItem.bind(storage),slot=accountStorageKey.uiState(USER);let first=true;
  vi.spyOn(storage,"getItem").mockImplementation(async key=>{const value=await read(key);if(first&&key===slot){first=false;await receipt.run();}return value;});
  await press("Save entry",false);await vi.waitFor(()=>expect(receipt.entered()).toBe(true));await press(tr("nav.getHelpA11y"));expect(nativeRoute.routes[nativeRoute.index]!.name).toBe("Crisis");
  // Route selection is real; explicit exported-view disposal is this module
  // boundary. NativeStack push alone does not promise an Entry unmount.
  await act(async()=>root!.unmount());root=undefined;receipt.release();await flush();
- expect(await secureStore.getItem(slot)).toBeNull();await mount();await type("I want to kill myself. These are new words for the current support moment.");await press("Save entry");await flush();
+ expect(JSON.parse((await secureStore.getItem(slot))!).journal).toBe("0000-00-00");await mount();await type("I want to kill myself. These are new words for the current support moment.");await press("Save entry");await flush();
  let window:ReturnType<typeof ReactTestRenderer.create>;await act(async()=>{window=ReactTestRenderer.create(<device.Window/>);});expect(window!.root.findAllByType(Text).map(node=>node.props.children).join(" ")).toContain(tr("entry.crisisAlertTitle"));await act(async()=>window!.unmount());
 });
 
@@ -360,13 +361,13 @@ it("a held Native streak receipt cannot replace the current credential view's st
 
 it("a disposed Entry's retained Android system-window action leaves the physical credential worker available",async()=>{
  const device=installedNativeAlert("android");vi.spyOn(Alert,"alert").mockImplementation(device.alert);await mount();await type("I want to kill myself");status=422;await press("Save entry");let window:ReturnType<typeof ReactTestRenderer.create>;await act(async()=>{window=ReactTestRenderer.create(<device.Window/>);});expect(window!.root.findAllByType(Text).map(node=>node.props.children).join(" ")).toContain(tr("entry.notAcceptedTitle"));await act(async()=>root!.unmount());root=undefined;
- const read=storage.getItem.bind(storage),write=storage.setItem.bind(storage),remove=storage.removeItem.bind(storage),list=storage.getAllKeys.bind(storage),held=hold(),slot=accountStorageKey.crisisJournal(USER);let worker:Promise<unknown>=Promise.resolve(),replacement:Promise<void>|undefined,timer:ReturnType<typeof setTimeout>|undefined,finished=false;
+ const read=storage.getItem.bind(storage),write=storage.setItem.bind(storage),remove=storage.removeItem.bind(storage),list=storage.getAllKeys.bind(storage),held=hold(),slot=accountStorageKey.uiState(USER);let worker:Promise<unknown>=Promise.resolve(),replacement:Promise<void>|undefined,timer:ReturnType<typeof setTimeout>|undefined,finished=false;
  const nativeJob=<T,>(operation:()=>Promise<T>):Promise<T>=>{const job=worker.then(operation,operation);worker=job.catch(()=>{});return job;};
  // This is the installed Android AsyncStorage SerialExecutor boundary,
  // which holds its FIFO worker until the Native body exits. Its physical
  // read is unavailable; a delivered JS receipt would already free it.
  vi.spyOn(storage,"getItem").mockImplementation(key=>nativeJob(async()=>{if(key===slot){timer??=setTimeout(held.release,800);await held.run();}return read(key);}));vi.spyOn(storage,"setItem").mockImplementation((key,value)=>nativeJob(()=>write(key,value)));vi.spyOn(storage,"removeItem").mockImplementation(key=>nativeJob(()=>remove(key)));vi.spyOn(storage,"getAllKeys").mockImplementation(()=>nativeJob(list));
- try{const okay=window!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel===tr("common.ok"));expect(okay).toBeDefined();await act(async()=>{okay!.props.onPress();replacement=api.setSession("new Android Native credential worker bearer",USER,"alice");void replacement.then(()=>{finished=true;});});await vi.waitFor(()=>expect(finished).toBe(true),{timeout:250,interval:5});expect(await secureStore.getItem("@mindpattern/token")).toBe("new Android Native credential worker bearer");}
+ try{const okay=window!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel===tr("common.ok"));expect(okay).toBeDefined();await act(async()=>{okay!.props.onPress();replacement=api.setSession("new Android Native credential worker bearer",USER,"alice");void replacement.then(()=>{finished=true;});});await vi.waitFor(()=>expect(finished).toBe(true),{timeout:250,interval:5});expect(await storedBearer()).toBe("new Android Native credential worker bearer");}
  finally{held.release();if(timer)clearTimeout(timer);await replacement;await worker;await act(async()=>window!.unmount());}
 });
 

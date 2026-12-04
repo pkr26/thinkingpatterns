@@ -94,6 +94,7 @@ def issue_token(
     purpose: str = PURPOSE_PATIENT,
     ksv: int = 1,
     jti: str | None = None,
+    mfa_verified: bool = False,
 ) -> str:
     if ttl_seconds <= 0:
         raise ValueError("ttl_seconds must be positive")
@@ -112,6 +113,10 @@ def issue_token(
         "purpose": purpose,
         "ksv": ksv,
     }
+    if mfa_verified:
+        if purpose != PURPOSE_THERAPIST:
+            raise ValueError("MFA session requires therapist purpose")
+        payload["mfa"] = True
     body = _b64url_encode(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     )

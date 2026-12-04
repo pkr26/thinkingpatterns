@@ -65,6 +65,9 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     from .api._audit import flush_audit_journal
 
     async with request.app.state.sessionmaker() as session:
+        session.info["mindpattern_audit_journal_enabled"] = bool(
+            getattr(request.app.state.settings, "audit_journal_path", "")
+        )
         # Keep committed evidence separate from the current transaction.
         # Savepoint rollback must discard only its own staged tail; a later
         # retry/commit still publishes. Conversely, savepoint COMMIT is not
@@ -127,25 +130,30 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
                         await drain_audio_deletions(
                             cleanup_session, request.app.state.settings, identifiers=committed_audio
                         )
-                except Exception:
+                except Exception as exc:
                     import logging
 
-                    logging.getLogger(__name__).exception("post-commit audio cleanup deferred")
-            if committed_audit:
-                # Discard any uncommitted tail, including the implicit
-                # rollback performed when the session context closes.
-                session.info[audit_pending] = committed_audit
-                try:
-                    await flush_audit_journal(
-                        session,
-                        request.app.state.settings.audit_journal_path,
-                        failure_observer=request.app.state.metrics.observe_audit_journal_failure,
+                    logging.getLogger(__name__).warning(
+                        "post-commit audio cleanup deferred (%s)", type(exc).__name__
                     )
-                except Exception:  # noqa: BLE001 — action already committed
+            if committed_audit:
+                # Release any later uncommitted request transaction before reading
+                # the outbox through its independent cleanup session.
+                await session.rollback()
+                try:
+                    async with request.app.state.sessionmaker() as cleanup_session:
+                        cleanup_session.info[audit_pending] = committed_audit
+                        await flush_audit_journal(
+                            cleanup_session,
+                            request.app.state.settings.audit_journal_path,
+                            failure_observer=request.app.state.metrics.observe_audit_journal_failure,
+                            durable=True,
+                        )
+                except Exception as exc:
                     import logging
 
-                    logging.getLogger(__name__).exception(
-                        "post-commit audit journal flush failed; readiness remains unhealthy"
+                    logging.getLogger(__name__).warning(
+                        "post-commit audit journal flush deferred (%s)", type(exc).__name__
                     )
 
 
@@ -251,6 +259,7 @@ async def _authenticate_user(
     if request_state is not None:
         request_state.mindpattern_token_jti = jti if isinstance(jti, str) else None
         request_state.mindpattern_token_epoch = token_epoch
+        request_state.mindpattern_mfa_verified = payload.get("mfa") is True
     # A crashed batch rotation is a durable write fence. No other writer
     # may publish ciphertext or replace a credential between resume attempts.
     # Key delivery is allowed so the exact operation can resume; deletion is
@@ -297,6 +306,13 @@ async def _authenticate_user(
         await session.rollback()
         user = await session.get(User, payload["uid"]) or user
     return user
+
+
+async def ensure_session_not_revoked(request: Request, session: AsyncSession) -> None:
+    """Revalidate a bearer after acquiring the same lifecycle lock as logout."""
+    jti = getattr(getattr(request, "state", None), "mindpattern_token_jti", None)
+    if jti and await request.app.state.token_revocations.is_revoked_checked(session, jti):
+        raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
 
 
 async def ensure_no_rekey(session: AsyncSession, user_id: str) -> None:
@@ -368,10 +384,13 @@ async def require_therapist_account(
 
 
 async def require_therapist(
+    request: Request,
     user: User = Depends(require_therapist_account),
 ) -> User:
     """Patient-data gate: therapist accounts must complete MFA enrollment."""
-    if user.totp_enabled is not True:
+    if user.totp_enabled is not True or not getattr(
+        request.state, "mindpattern_mfa_verified", False
+    ):
         raise ApiError(
             status_code=403,
             detail="multi-factor enrollment is required before accessing patient data",

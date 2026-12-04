@@ -250,7 +250,7 @@ def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM alembic_version"
                 ).scalar_one()
-                == "b8f2c4a6d9e1"
+                == "d4b36f7c28a1"
             )
         command.downgrade(configuration, "base")
         assert inspect(migrated).get_table_names() == ["alembic_version"]
@@ -260,6 +260,58 @@ def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
         event.remove(Engine, "before_cursor_execute", bounded_empty_backfill)
         migrated.dispose()
         reference.dispose()
+
+
+def test_clinical_downgrade_preserves_existing_migration_evidence(
+    tmp_path, monkeypatch
+):
+    import pytest
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    from app.models import TherapistNote, User
+
+    database = tmp_path / "evidence.sqlite"
+    monkeypatch.setenv("MINDPATTERN_DB_URL", f"sqlite+aiosqlite:///{database}")
+    config = Config(str(BACKEND / "alembic.ini"))
+    command.upgrade(config, "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        with Session(engine) as session:
+            users = [
+                User(
+                    id=name,
+                    username=name,
+                    salt="salt",
+                    verifier=b"v" * 32,
+                    scrypt_salt=b"s" * 16,
+                )
+                for name in ("patient", "clinician")
+            ]
+            session.add_all(users)
+            session.flush()
+            session.add(
+                TherapistNote(
+                    user_id="patient",
+                    therapist_id="clinician",
+                    client_note_id="fixture",
+                    blob=b"new",
+                    migration_source_blob=b"old",
+                    migration_key_id="fixture-key",
+                )
+            )
+            session.commit()
+        with pytest.raises(RuntimeError, match="discard clinical migration evidence"):
+            command.downgrade(config, "c9e2a74b6d13")
+        with Session(engine) as session:
+            assert session.execute(
+                select(TherapistNote.migration_source_blob, TherapistNote.blob)
+            ).one() == (b"old", b"new")
+    finally:
+        engine.dispose()
 
 
 def test_offline_audit_snapshot_requires_an_exclusive_owner_only_file(monkeypatch):
@@ -1076,10 +1128,10 @@ def test_deployment_revision_graph_exposes_one_unlabelled_chain(monkeypatch):
 
     monkeypatch.syspath_prepend(str(BACKEND))
     scripts = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert scripts.get_heads() == ["b8f2c4a6d9e1"]
+    assert scripts.get_heads() == ["d4b36f7c28a1"]
     assert scripts.get_bases() == ["73031d06d71b"]
     revisions = list(scripts.walk_revisions())
-    assert len(revisions) == 34
+    assert len(revisions) == 36
     # These are the public graph records consumed by Alembic's history and
     # branch commands. The deployment chain publishes no branch label,
     # including the empty label that can silently propagate to descendants.
@@ -1247,6 +1299,7 @@ def test_postgres_engine_defaults_and_revision_are_wired_offline(monkeypatch):
     assert db.build_engine(endpoint) is constructor.return_value
     constructor.assert_called_once_with(
         endpoint,
+        hide_parameters=True,
         echo=False,
         pool_pre_ping=True,
         pool_size=5,

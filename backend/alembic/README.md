@@ -2,7 +2,7 @@
 
 Alembic is the schema-change path for real databases. `app.db.init_models`
 still does `create_all`, but only with `MINDPATTERN_ENV=development` (dev/test
-convenience; the deployed container migrates via its entrypoint instead), and
+convenience; the deployed Compose migration job applies schema changes), and
 even then it only ever helps a *fresh* database — it silently ignores every
 later change to `app/models.py`. Any column/table change MUST ship as a
 revision here.
@@ -20,8 +20,9 @@ command on an operator machine, and migrations do not need a token secret.
 MINDPATTERN_DB_URL=postgresql+asyncpg://user:pass@host/db ../.venv/bin/alembic upgrade head
 ```
 
-Run this at deploy time, before starting the new app version (the Docker
-image's entrypoint does it automatically before uvicorn starts). SQLite dev
+Run this with the schema owner for a custom deployment. In the stock Compose
+deployment the one-shot `migrate` service applies the changes and grants
+access before the API starts under its separate runtime login. SQLite dev
 databases work the same way with `sqlite+aiosqlite:///./mindpattern.db`.
 
 ## Credential work-factor upgrade (b8f2c4a6d9e1)

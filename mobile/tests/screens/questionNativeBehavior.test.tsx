@@ -449,9 +449,46 @@ it.each(Array.from({length:32},(_,i)=>i+1))("a Native consumed feedback receipt 
  try{await mount();expect(words()).toContain(nativeQuestionText);}finally{blocked.release();await flush();}
 });
 
-it("an old Native consent computation cannot clear the new credential lifetime's computation indicator",async()=>{
- questionStatus=404;await mount();await press("Show today's question");const consent=vi.mocked(Alert.alert).mock.calls.at(-1)?.[2]?.find(button=>button.text==="Continue")!,button=root!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel==="Show today's question")!,gesture=nativeGrantedPress(button.props),old=hold(),fresh=hold(),get=secureStore.getItem.bind(secureStore),write=storage.setItem.bind(storage);let ordinal=0,first=true;
- vi.spyOn(storage,"setItem").mockImplementation(async(name,value)=>{if(first&&name===accountStorageKey.keyShipmentConsent(USER)){first=false;throw new Error("The Native consent write is temporarily full");}return write(name,value);});vi.spyOn(secureStore,"getItem").mockImplementation(async slot=>{const raw=await get(slot);if(slot==="@mindpattern/user_id"){if(++ordinal===1)await old.run();else if(ordinal===6)await fresh.run();}return raw;});let renewed:Promise<void>=Promise.resolve();try{await act(async()=>{consent.onPress?.();renewed=api.setSession("Native renewed overlapping computation",USER,"alice");gesture.release();});await renewed;await vi.waitFor(()=>expect(old.entered()).toBe(true));await flush();expect(vi.mocked(Alert.alert).mock.calls.filter(call=>call[0]===tr("question.keyShipTitle"))).toHaveLength(2);await alertButton("Continue");await vi.waitFor(()=>expect(fresh.entered()).toBe(true));old.release();await flush();expect(root!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel==="Show today's question")!.props.disabled).toBe(true);}finally{old.release();fresh.release();gesture.dispose();await flush();}
+it("an old Native consent computation cannot clear the new credential lifetime's computation indicator", async () => {
+  questionStatus = 404;
+  await mount();
+  await press("Show today's question");
+  const visible = root!.root.findAllByType(TouchableOpacity).find(n => n.props.accessibilityLabel === "Show today's question")!;
+  const gesture = nativeGrantedPress(visible.props);
+  const old = hold(), fresh = hold();
+  const get = secureStore.getItem.bind(secureStore), write = storage.setItem.bind(storage);
+  let next: ReturnType<typeof hold> | undefined = old, first = true;
+  vi.spyOn(storage, "setItem").mockImplementation(async (name, value) => {
+    if (first && name === accountStorageKey.keyShipmentConsent(USER)) {
+      first = false;
+      throw new Error("The Native consent write is temporarily full");
+    }
+    return write(name, value);
+  });
+  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => {
+    const value = await get(slot);
+    if (slot === "@mindpattern/user_id" && next) {
+      const gate = next;
+      next = undefined;
+      await gate.run();
+    }
+    return value;
+  });
+  try {
+    await alertButton("Continue");
+    await vi.waitFor(() => expect(old.entered()).toBe(true));
+    await act(() => api.setSession("Native renewed overlapping computation", USER, "alice"));
+    await act(() => gesture.release());
+    await flush();
+    expect(vi.mocked(Alert.alert).mock.calls.filter(call => call[0] === tr("question.keyShipTitle"))).toHaveLength(2);
+    next = fresh;
+    await alertButton("Continue");
+    await vi.waitFor(() => expect(fresh.entered()).toBe(true));
+    old.release();
+    await flush();
+    const button = root!.root.findAllByType(TouchableOpacity).find(n => n.props.accessibilityLabel === "Show today's question")!;
+    expect(button.props.disabled).toBe(true);
+  } finally { old.release(); fresh.release(); gesture.dispose(); await flush(); }
 });
 
 it("a processing receipt arriving during Native key preparation cannot reserve the feedback read needed by the rotation checkpoint",async()=>{

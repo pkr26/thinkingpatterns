@@ -35,7 +35,7 @@ from .models import Base
 
 # Keep readiness independent of Alembic's CLI/runtime import path. Update
 # this with the newest single Alembic head whenever a revision is added.
-SCHEMA_HEAD = "b8f2c4a6d9e1"
+SCHEMA_HEAD = "d4b36f7c28a1"
 
 
 def rowcount(result: Any) -> int:
@@ -86,6 +86,7 @@ def build_engine(
             database_url,
             poolclass=StaticPool if in_memory else NullPool,
             connect_args={"check_same_thread": False},
+            hide_parameters=True,
             echo=False,
         )
 
@@ -116,6 +117,7 @@ def build_engine(
     # noticed. asyncpg takes these as STRING milliseconds.
     return create_async_engine(
         database_url,
+        hide_parameters=True,
         echo=False,
         pool_pre_ping=True,
         pool_size=pool_size,

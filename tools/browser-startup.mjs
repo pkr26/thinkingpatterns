@@ -90,6 +90,12 @@ export async function observeBuiltStartup(browser, component, dist) {
     require(dom.coarsePointer && dom.passwordFontSize >= 16, "touch password fields keep the font large enough to avoid iOS focus zoom");
     require(!dom.inlineApplied && dom.violations.some(v => v.blocked === "inline" && v.directive.startsWith("style-src")), "browser enforces the fallback stylesheet policy");
     require(requests.some(r => r.path === "/startup-referrer-check" && r.referrer === null), "same-origin navigation context withholds the referrer");
+    const spellcheck = await page.evaluate(`(() => {
+      const editor = document.createElement("textarea");
+      document.body.append(editor);
+      try { return editor.spellcheck; } finally { editor.remove(); }
+    })()`);
+    require(spellcheck === false, "text editors inherit disabled spellcheck on the built page");
     const stylesheet = name => dom.styles.find(s => s.path === name && s.rules > 0);
     require(stylesheet(component === "web" ? "/app.css" : "/portal.css")?.active, "primary stylesheet loads and applies on screen");
     if (component === "web") {

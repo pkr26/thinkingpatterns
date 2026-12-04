@@ -30,7 +30,7 @@ it("keeps a successful authenticator enrollment usable when its accepted respons
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer native-totp-response");
     expect(body.verifier).toBe(verifier);
     if (path === "/api/v1/account/totp/setup") return Response.json({ secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:native?secret=JBSWY3DPEHPK3PXP" });
-    if (path === "/api/v1/account/totp/enable") { expect(body.code).toBe("123456"); enabled = true; return Response.json({}); }
+    if (path === "/api/v1/account/totp/enable") { expect(body.code).toBe("123456"); enabled = true; return Response.json({ session: { user_id: owner, token: "elevated-native", role: "therapist", expires_in: 900 } }); }
     throw new Error(`Unexpected authenticated request: ${path}`);
   });
   setSession("native-totp-response", "http://localhost:5173");

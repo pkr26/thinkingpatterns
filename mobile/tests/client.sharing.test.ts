@@ -40,6 +40,7 @@ afterEach(() => {
 });
 
 describe("sharing client methods", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("pairingLookup posts the code (never in the URL path)", async () => {
     await api.pairingLookup("ab2c4d6f");
     const [url, init] = (globalThis.fetch as ReturnType<typeof vi.fn>).mock

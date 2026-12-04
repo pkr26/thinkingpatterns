@@ -807,6 +807,7 @@ async def seed_pairing(db, *, code=None, expires=None, consumed=None):
 
     code = code or db.code
     row = PairingCode(
+        recipient_key=db.other.wrap_pub_key,
         therapist_id=OTHER,
         code_hash=sharing.pairing_code_digest(code, db.settings.pairing_secret),
         created_at=NOW,
@@ -3438,6 +3439,7 @@ async def note_rekey_db(sharing_db, monkeypatch):
     db.other.notes_revision = 7
     await db.session.commit()
     db.rekey_body = NoteRekeyRequest(
+        expected_wrap_pub_key=db.other.wrap_pub_key,
         items=[
             NoteRekeyItem(
                 note_id=db.note.id,
@@ -3463,7 +3465,9 @@ async def test_note_rekey_preserves_identity_history_and_versions_fence_snapshot
         and db.note.pattern_pid == "temporal:work"
         and db.note.client_note_id == "rekeyed-note"
     )
-    assert db.revision.blob == b"r" * len(BLOB) and db.revision.note_id == db.note.id
+    assert db.revision.blob == BLOB and db.revision.note_id == db.note.id
+    await db.session.refresh(db.revision, attribute_names=["migrated_blob"])
+    assert db.revision.migrated_blob == b"r" * len(BLOB)
     assert len(list((await db.session.scalars(select(TherapistNoteRevision))).all())) == 1
     assert db.other.notes_revision == 8
     assert db.audit == [

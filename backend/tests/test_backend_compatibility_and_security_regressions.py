@@ -3085,7 +3085,7 @@ async def test_pairing_code_creation_only_retries_unique_violations():
             )
         )
     )
-    user = SimpleNamespace(id="therapist-r10")
+    user = SimpleNamespace(id="therapist-r10", wrap_pub_key=base64.b64encode(bytes(32)).decode())
 
     with pytest.raises(IntegrityError):
         await therapist_api.create_pairing_code(

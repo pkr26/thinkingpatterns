@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 /** Root + Native scene-lifecycle module boundary. The device supplies the
  * already committed host's Help gesture and AppState event before passive
  * effects. This does not claim execution of Android/Fabric commit scheduling. */
@@ -47,6 +48,6 @@ it("the first committed Native Settings frame retired before passive effects lea
  vi.spyOn(storage,"setItem").mockImplementation((slot,value)=>nativeJob(()=>write(slot,value)));
  vi.spyOn(storage,"removeItem").mockImplementation(slot=>nativeJob(()=>remove(slot)));
  device.beforePassive=()=>{device.beforePassive=undefined;const help=root!.root.findAllByType(TouchableOpacity).find(node=>node.props.accessibilityLabel==="Need help now? Crisis resources")!,tap=nativeGrantedPress(help.props);try{tap.release();}finally{tap.dispose();}retired=true;emitAppState("inactive");};
- try{await act(async()=>{root=ReactTestRenderer.create(<ThemeProvider><SessionProvider><AppNavigator/></SessionProvider></ThemeProvider>);});await vi.waitFor(()=>expect(started).toBe(true),{timeout:1500});expect(root!.root.findAllByType(SettingsScreen)).toHaveLength(0);expect(root!.root.findAllByType(CrisisScreen)).toHaveLength(1);await vi.waitFor(()=>expect(ready).toBe(true),{timeout:1100,interval:5});expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement Native initial-settings bearer");}
+ try{await act(async()=>{root=ReactTestRenderer.create(<ThemeProvider><SessionProvider><AppNavigator/></SessionProvider></ThemeProvider>);});await vi.waitFor(()=>expect(started).toBe(true),{timeout:1500});expect(root!.root.findAllByType(SettingsScreen)).toHaveLength(0);expect(root!.root.findAllByType(CrisisScreen)).toHaveLength(1);await vi.waitFor(()=>expect(ready).toBe(true),{timeout:1100,interval:5});expect(await storedBearer()).toBe("replacement Native initial-settings bearer");}
  finally{await replacement;await worker;}
 });

@@ -821,6 +821,55 @@
     ],
     "indexes": []
   },
+  "audit_journal_pending": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "postgresql_type": "VARCHAR(32)",
+        "primary_key": true,
+        "server_default": null,
+        "sqlite_type": "VARCHAR(32)"
+      },
+      {
+        "default": null,
+        "name": "chain_seq",
+        "nullable": false,
+        "postgresql_type": "BIGINT",
+        "primary_key": true,
+        "server_default": null,
+        "sqlite_type": "BIGINT"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id",
+          "chain_seq"
+        ],
+        "deferrable": null,
+        "initially": null,
+        "kind": "ForeignKeyConstraint",
+        "name": null,
+        "ondelete": "RESTRICT",
+        "onupdate": null,
+        "targets": [
+          "access_log.user_id",
+          "access_log.chain_seq"
+        ]
+      },
+      {
+        "columns": [
+          "user_id",
+          "chain_seq"
+        ],
+        "kind": "PrimaryKeyConstraint",
+        "name": null
+      }
+    ],
+    "indexes": []
+  },
   "audit_sweep_cursor": {
     "columns": [
       {
@@ -1764,6 +1813,15 @@
         "sqlite_type": "VARCHAR(128)"
       },
       {
+        "default": null,
+        "name": "recipient_key",
+        "nullable": true,
+        "postgresql_type": "TEXT",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "TEXT"
+      },
+      {
         "default": {
           "generated": "current UTC time"
         },
@@ -2055,6 +2113,15 @@
         "sqlite_type": "BLOB"
       },
       {
+        "default": null,
+        "name": "migrated_blob",
+        "nullable": true,
+        "postgresql_type": "BYTEA",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "BLOB"
+      },
+      {
         "default": {
           "generated": "current UTC time"
         },
@@ -2168,6 +2235,24 @@
         "primary_key": false,
         "server_default": null,
         "sqlite_type": "VARCHAR(64)"
+      },
+      {
+        "default": null,
+        "name": "migration_key_id",
+        "nullable": true,
+        "postgresql_type": "VARCHAR(128)",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "VARCHAR(128)"
+      },
+      {
+        "default": null,
+        "name": "migration_source_blob",
+        "nullable": true,
+        "postgresql_type": "BYTEA",
+        "primary_key": false,
+        "server_default": null,
+        "sqlite_type": "BLOB"
       },
       {
         "default": null,

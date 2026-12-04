@@ -23,6 +23,14 @@ export const writeAsStringAsync = vi.fn(async (uri: string, content: string) => 
   files.set(uri, content);
 });
 
+export const getInfoAsync = vi.fn(async (uri: string) => ({
+  exists: files.has(uri) || [...files.keys()].some(file => file.startsWith(uri.endsWith("/") ? uri : uri + "/")),
+}));
+export const readDirectoryAsync = vi.fn(async (uri: string) => {
+  const prefix = uri.endsWith("/") ? uri : uri + "/";
+  return [...new Set([...files.keys()].filter(file => file.startsWith(prefix)).map(file => file.slice(prefix.length).split("/")[0]!))];
+});
+
 export const deleteAsync = vi.fn(async (uri: string, options?: { idempotent?: boolean }) => {
   const exists = [...files.keys()].some(file => file === uri || (uri.endsWith("/") && file.startsWith(uri)));
   if (!exists && !options?.idempotent) throw new Error("file not found");

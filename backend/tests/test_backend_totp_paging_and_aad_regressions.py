@@ -112,6 +112,7 @@ async def test_totp_enable_consumes_its_timestep(client, monkeypatch):
         headers=th.headers,
     )
     assert enable.status_code == 200, enable.text
+    th.token = enable.json()["session"]["token"]
 
     replay = await client.post(
         "/api/auth/login",
@@ -144,6 +145,7 @@ async def test_totp_disable_refuses_the_code_that_just_logged_in(client, monkeyp
         headers=th.headers,
     )
     assert enable.status_code == 200, enable.text
+    th.token = enable.json()["session"]["token"]
 
     next_counter = _freeze_totp_clock(monkeypatch, 1_800_100_000.0 + totp.STEP_SECONDS + 1)
     login_code = totp._code_for_counter(secret, next_counter)

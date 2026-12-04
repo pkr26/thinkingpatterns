@@ -60,10 +60,10 @@ class RotationScope {
     return this.run(() => commitLocalTransitionWrite(this.userId, this.epoch, operation));
   }
   lock(): void { this.assert(); vault.lock(); this.checkVault = false; }
-  async adoptSession(session: { token: unknown; user_id: unknown }, username: string): Promise<void> {
+  async adoptSession(session: { token: unknown; user_id: unknown; issuedAtOrigin?: string }, username: string): Promise<void> {
     this.assert();
     if (session.user_id !== this.userId) throw new ApiError(0, "The password-change login returned a different account", "stale_operation");
-    const pending = api.setSession(String(session.token), this.userId, username);
+    const pending = api.setSession(String(session.token), this.userId, username, { issuedAtOrigin: session.issuedAtOrigin });
     // setSession retires prior work synchronously at admission.
     this.epoch = localWriteScopeEpoch();
     await pending; this.assert();

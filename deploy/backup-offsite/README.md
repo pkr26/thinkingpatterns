@@ -30,6 +30,7 @@ explicitly.
 
 ## Enable
 
+Confirm that the host supports the [read-only rclone image mount](#digest-pinning).
 Create the credential-bearing rclone INI as a private file. There is
 no environment fallback because that would expose provider credentials through
 `docker inspect`:
@@ -76,11 +77,15 @@ docker compose \
 
 A copy runs immediately. The replica becomes healthy after a successful
 copy, a successful remote listing, and detection of a recent backup with
-both ciphertext and a complete-sized HMAC sidecar. The check uses the UTC
+both nonempty ciphertext and a sidecar of the expected size. The remote
+listing accepts 44–45 bytes for a historical bare tag and 82–93 bytes for
+v2 with a 1–11 digit epoch, salt and tag. These ranges allow an optional
+final newline. The check uses the UTC
 generation stamp in the file name, so uploading an old dump today does not
 make it fresh. The default acceptable age is 26 hours
 (`BACKUP_OFFSITE_MAX_AGE_SECONDS=93600`). The listing checks remote inventory.
-The authenticated restore rehearsal checks the contents. Layer this overlay
+An object of the expected size can still contain invalid data. The
+authenticated restore rehearsal checks the contents. Layer this overlay
 with the main file so it uses the same Compose backup volume.
 
 **Restart policy (audit round 2 F-10).** The service defaults to
@@ -95,17 +100,22 @@ prefer that shape for recovery.
 
 ## Digest pinning
 
-The image is pinned at `rclone/rclone:beta@sha256:72b04b2794ce…d406`. This
-digest packages rclone `v1.77.0-beta.10869.2884f218a` on Alpine 3.25.0 with
-Go 1.27.4. Both Linux variants passed the high and critical vulnerability
-scan. Copy, freshness, and one-shot fetch passed against a disposable
-S3-compatible store on native arm64 and emulated amd64. The drift check
-tracks changes to the upstream tag. Review and retest each replacement
+The worker runs the Debian shell and awk from the signed API release image.
+Compose mounts only `/usr/local/bin/rclone` from the pinned upstream image.
+This optional overlay requires Docker Engine 28 or later with the containerd
+image store and Docker Compose 2.35 or later. On an existing host, inspect
+`docker info --format '{{json .DriverStatus}}'` for
+`io.containerd.snapshotter.v1` before enabling the overlay. Compose retrieves
+the donor for the worker's architecture. [Docker image mount requirements](https://docs.docker.com/engine/storage/image-mounts/)
+
+The donor digest `rclone/rclone:beta@sha256:72b04b2794ce…d406` provides
+the static rclone `v1.77.0-beta.10869.2884f218a` binary built with Go 1.27.4.
+The drift check tracks changes to the upstream tag. Review and retest each replacement
 before updating the tag and digest together.
 
 ```bash
 docker buildx imagetools inspect rclone/rclone:<new-tag>
-# then edit this file:  image: rclone/rclone:<new-tag>@sha256:<64-hex>
+# Update the image mount source in deploy/backup-offsite/docker-compose.yml.
 bash ../monitoring/verify.sh --production
 ```
 

@@ -267,6 +267,7 @@ jobs:
       - name: Verify generated Expo native project contracts
         working-directory: mobile/ios
         run: |
+          bundle exec ruby ../tools/test_ios_dependency_integrity.rb
           bundle exec ruby ../tools/test_expo_xcconfig_backport.rb
           bundle exec ruby ../tools/verify_expo_autolinking.rb .
       - name: Compile the iOS app without signing
@@ -539,6 +540,9 @@ jobs:
           } > .env
           mkdir -p deploy/secrets
           printf '%s\n' "$pg_password" > deploy/secrets/postgres_password
+          for purpose in api migration backup recovery; do
+            openssl rand -hex 32 > "deploy/secrets/postgres_${purpose}_password"
+          done
           openssl rand -hex 32 > deploy/secrets/token_secret
           for name in auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret; do
             openssl rand -hex 32 > "deploy/secrets/$name"
@@ -567,11 +571,11 @@ jobs:
         # contract is the NEGATIVE of the old assertion: the RENDERED
         # compose (what containers actually receive) must contain neither
         # the URL nor the password anywhere in the api service, and the
-        # api must mount the SAME postgres_password secret the db reads
+        # api must mount only the password for its restricted workload
         # (docker-entrypoint.sh assembles the URL from it in-process).
         run: |
           set -euo pipefail
-          secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password backup_key)
+          secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password postgres_{api,migration,backup,recovery}_password backup_key)
           for name in "${secret_files[@]}"; do
             test -s "deploy/secrets/$name" \
               || { echo "::error::deploy/secrets/$name is missing or empty" >&2; exit 1; }
@@ -579,7 +583,17 @@ jobs:
           test -f deploy/secrets/audit_mac_previous_secrets \
             || { echo "::error::required audit history file is missing" >&2; exit 1; }
           rendered_json=$(mktemp)
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml config --format json > "$rendered_json"
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups --profile recovery config --format json > "$rendered_json"
+          jq -e '
+            def dbfiles: [.secrets[].source | select(startswith("postgres_"))] | sort;
+            (.services.api | dbfiles) == ["postgres_api_password"] and
+            (.services.backup | dbfiles) == ["postgres_backup_password"] and
+            (.services.migrate | dbfiles) == ["postgres_migration_password"] and
+            (.services.recovery | dbfiles) == ["postgres_recovery_password"] and
+            (.services.db | dbfiles) == ["postgres_password"] and
+            .services.api.depends_on.migrate.condition == "service_completed_successfully" and
+            .services.backup.depends_on.migrate.condition == "service_completed_successfully"
+          ' "$rendered_json" >/dev/null
           if jq -e '.services.api.environment | has("MINDPATTERN_DB_URL")' "$rendered_json" >/dev/null; then
             echo "::error::rendered compose still carries MINDPATTERN_DB_URL — the api environment must never contain it (MED-1 regression)" >&2
             exit 1
@@ -712,6 +726,17 @@ jobs:
                   assert client.head_object(Bucket=store.bucket, Key=key)["ServerSideEncryption"] == "AES256"
               finally:
                   await store.delete(key)
+              client.put_bucket_versioning(Bucket=store.bucket, VersioningConfiguration={"Status": "Enabled"})
+              await store.put(key, payload)
+              await store.put(key, payload + b" second version")
+              client.delete_object(Bucket=store.bucket, Key=key)
+              history = client.list_object_versions(Bucket=store.bucket, Prefix=key)
+              assert len(history["Versions"]) == 2 and history["DeleteMarkers"]
+              inventory, _ = await store.inventory_page(after_key=None, limit=10)
+              assert key in dict(inventory)
+              await store.delete(key)
+              history = client.list_object_versions(Bucket=store.bucket, Prefix=key)
+              assert not history.get("Versions") and not history.get("DeleteMarkers")
 
           asyncio.run(verify())
           PY
@@ -743,26 +768,28 @@ jobs:
             attempt=$((attempt + 1))
           done
           test "$found" = 1
-          restore_name="mindpattern-restore-${GITHUB_RUN_ID:-local}-${RANDOM}"
           db_image=$(docker compose -f docker-compose.yml -f docker-compose.dev.yml config --images db)
-          docker run --rm -d --name "$restore_name" -e POSTGRES_PASSWORD=restore \
-            "$db_image" >/dev/null
-          cleanup_restore() { docker rm -f "$restore_name" >/dev/null 2>&1 || true; }
+          restore_id=$(docker run --rm -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust \
+            "$db_image" -c listen_addresses=)
+          cleanup_restore() { docker rm --force --volumes "$restore_id" >/dev/null || exit 1; }
           trap cleanup_restore EXIT
+          restore_ready() {
+            docker exec "$restore_id" sh -ceu 'test "$(cat /proc/1/comm)" = postgres && exec pg_isready -h /var/run/postgresql -U postgres'
+          }
           for attempt in $(seq 1 20); do
-            docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+            restore_ready >/dev/null 2>&1 && break
             sleep 1
           done
-          docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null
+          restore_ready >/dev/null
           # HMAC verification MUST precede decryption. pipefail ensures a
           # failed verifier/decryptor cannot be masked by pg_restore.
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile backups exec -T backup sh -ceu '
             set -- /backups/mindpattern-*.dump.enc
             mindpattern-backup-mac decrypt "$1"
-          ' | docker exec -i "$restore_name" pg_restore --no-owner -U postgres -d postgres
-          docker exec "$restore_name" psql -U postgres -d postgres -tAc \
+          ' | docker exec -i "$restore_id" pg_restore --no-owner --no-privileges --exit-on-error -U postgres -d postgres
+          docker exec "$restore_id" psql -U postgres -d postgres -tAc \
             "SELECT count(*) FROM users WHERE username = 'backup-restore-probe'" | grep -qx '1'
-          docker exec "$restore_name" psql -U postgres -d postgres -tAc \
+          docker exec "$restore_id" psql -U postgres -d postgres -tAc \
             "SELECT to_regclass('public.alembic_version')" | grep -qx 'alembic_version'
       - name: Tear down
         if: always()
@@ -948,29 +975,6 @@ jobs:
           pip-audit -r requirements.lock.txt
 
   secrets:
-    # Secret-scanning gate (audit F-4, 2026-09-26): gitleaks over the full
-    # git history AND the working tree. The binary is version- and
-    # sha256-pinned like every other external tool in this pipeline, and
-    # every allowlist entry in .gitleaks.toml carries a written defense.
-    # Clean as of 2026-09-26 (gitleaks 8.30.1).
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Full history: a secret committed and later removed stays a leak.
-          fetch-depth: 0
-      - name: Install gitleaks (version + sha256 pinned)
-        run: |
-          curl -sSfL -o gitleaks.tgz \
-            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
-          tar xzf gitleaks.tgz gitleaks
-          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
-          gitleaks version
-      - name: Prove exact public exceptions preserve all three scan modes
-        run: python3 tools/verify_secret_scan.py
-      - name: Scan full git history
-        run: gitleaks detect --source . --config .gitleaks.toml --redact --exit-code 1
-      - name: Scan working tree (untracked files included)
-        run: gitleaks detect --source . --no-git --config .gitleaks.toml --redact --exit-code 1
+    uses: ./.github/workflows/secret-scan.yml
+    permissions:
+      contents: read

@@ -97,16 +97,17 @@ async function loadDeviceKey(): Promise<Buffer> {
   // ciphertext. Do not remove the legacy bytes until Keychain durably takes
   // them; a Keychain failure then fails closed without destroying an active
   // user's still-recoverable session.
-  if (raw === null && backend === keychainBackend) {
+  if (backend === keychainBackend) {
     const legacy = await AsyncStorage.getItem(LEGACY_DEVICE_KEY_STORAGE);
-    const legacyKey = legacy ? Buffer.from(legacy, "base64") : null;
-    if (legacy && legacyKey?.length === 32) {
-      await backend.writeDeviceKey(legacy);
-      await AsyncStorage.removeItem(LEGACY_DEVICE_KEY_STORAGE);
-      raw = legacy;
-    } else if (legacy) {
-      // It cannot decrypt a valid envelope, so retaining even malformed
-      // key-like bytes in a plaintext store only creates a future leak.
+    if (legacy !== null) {
+      const protectedKeyValid = raw !== null && Buffer.from(raw, "base64").length === 32;
+      if (!protectedKeyValid && Buffer.from(legacy, "base64").length === 32) {
+        await backend.writeDeviceKey(legacy);
+        if (await backend.readDeviceKey() !== legacy) throw new Error("device key migration did not persist");
+        raw = legacy;
+      }
+      // Even a process death after Keychain committed must leave cleanup
+      // retryable. An existing valid protected key is always authoritative.
       await AsyncStorage.removeItem(LEGACY_DEVICE_KEY_STORAGE);
     }
   }
@@ -137,6 +138,12 @@ function deviceKey(): Promise<Buffer> {
     throw err;
   });
   return keyPromise;
+}
+
+/** Run even on startup without a bearer or other encrypted values. */
+export async function retireLegacyDeviceKey(): Promise<void> {
+  if (backend === keychainBackend && await AsyncStorage.getItem(LEGACY_DEVICE_KEY_STORAGE) !== null)
+    await deviceKey();
 }
 
 async function setEncryptedNow(key: string, value: string): Promise<void> {

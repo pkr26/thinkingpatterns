@@ -279,12 +279,12 @@ async def test_translation_requires_a_recognized_non_english_source(
             return {"text": "Synthetic transcript"}
         return {"text": "Synthetic transcript", "language": reported_language}
 
-    def fake_translate(self, payload):
+    async def fake_translate(self, payload):
         calls.append(payload)
         return {"choices": [{"finish_reason": "stop", "message": {"content": "Translated text"}}]}
 
     monkeypatch.setattr(SpeechToText, "_post_audio", fake_transcribe)
-    monkeypatch.setattr(llm_service.LLMAnalyzer, "_post", fake_translate)
+    monkeypatch.setattr(llm_service.LLMAnalyzer, "_post_async", fake_translate)
 
     transcription = await client.post(
         "/api/v1/audio/transcriptions", headers=emu.headers, json=_transcription_body()
@@ -530,6 +530,9 @@ class _FakeS3Client:
             raise KeyError(key)
         return {"Body": _FakeBody(self.objects[key])}
 
+    def get_bucket_versioning(self, **kwargs):
+        return {}
+
     def delete_object(self, **kwargs):
         self.objects.pop(kwargs["Key"], None)
 
@@ -737,3 +740,72 @@ async def test_revoke_and_regrant_never_reactivate_prior_voice_scope(client, app
     assert withdrawn.share_voice is True, "withdrawal preserves the scope that was revoked"
     assert events[-1].action == "granted"
     assert events[-1].share_voice is False
+
+
+async def test_cancelled_translation_closes_provider_before_withdrawal(
+    client, settings, monkeypatch
+):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from app.locks import lifecycle_locks
+
+    from app.services.llm import LLMAnalyzer
+
+    settings.llm_url = "https://translation.example.test/v1"
+    account = await _voice_ready(client, settings, "translation-cancel")
+    await _grant_llm_consent(client, account)
+    entered, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def provider(self, payload):
+        entered.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cleaning.set()
+            await release.wait()
+
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", provider)
+    translation = asyncio.create_task(
+        client.post(
+            "/api/v1/audio/translations",
+            headers=account.headers,
+            json={"text": "Un día tranquilo.", "source_lang": "es"},
+        )
+    )
+    async with asyncio.timeout(5):
+        await entered.wait()
+        translation.cancel()
+        await cleaning.wait()
+        attempting, acquired = asyncio.Event(), asyncio.Event()
+        hold = lifecycle_locks.hold
+
+        @asynccontextmanager
+        async def observe_withdrawal(key):
+            consent_lock = key == f"llm-lifecycle:{account.user_id}"
+            if consent_lock:
+                attempting.set()
+            async with hold(key):
+                if consent_lock:
+                    acquired.set()
+                yield
+
+        monkeypatch.setattr(lifecycle_locks, "hold", observe_withdrawal)
+        withdrawal = asyncio.create_task(
+            client.put(
+                "/api/account/llm-consent",
+                headers=account.headers,
+                json={"enabled": False, "verifier": account.auth_key_b64},
+            )
+        )
+        try:
+            await attempting.wait()
+            assert not acquired.is_set()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await translation
+        response = await withdrawal
+        assert acquired.is_set()
+    assert response.status_code == 200, response.text
+    assert response.json()["active_for_current_policy"] is False

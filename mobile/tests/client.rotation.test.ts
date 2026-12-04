@@ -69,6 +69,7 @@ describe("M-3: first-origin pin", () => {
 });
 
 describe("M-5: single-entry fetch", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("GETs the exact path and forwards the origin pin", async () => {
     const fetchMock = vi.mocked(fetch);
     await api.getEntry("e_abc-1", "http://127.0.0.1:8000");
@@ -82,6 +83,7 @@ describe("M-5: single-entry fetch", () => {
 });
 
 describe("H-1: rotation endpoint request shapes", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("rekey sends both tokens, verifier and exact atomic credential payload", async () => {
     const fetchMock = vi.mocked(fetch);
     const body = { operation_id: "00000000-0000-4000-8000-000000000001", new_salt: "c2FsdA==", new_verifier: "dmVyaWZpZXI=", consent_wraps: [] };

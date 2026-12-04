@@ -4409,7 +4409,7 @@ exports[`shows disable administration progress and preserves host-held key hygie
     <button className="btn btn--ghost btn--small" disabled=false type="button">
       "Hide account security"
     <p className="note note--ok" role="status">
-      "Two-factor authentication is off. Sign-in is password-only again (the recovery-code set was destroyed with it)."
+      "Two-factor authentication is off. Sign in again to enroll a new factor."
   <section className="card card--deep">
     <h2 className="card__title">
       "Clinician data rights"

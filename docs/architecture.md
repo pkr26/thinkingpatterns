@@ -101,6 +101,7 @@ interpretation; the application does not provide a diagnosis or severity verdict
 
 Therapist notes are independent encrypted records, accessible only to the
 therapist. Edits require the base version and retain immutable revisions.
+A one-time note migration checks the confirmed destination public key, records its fingerprint, and keeps the original ciphertext. Revision reads label a migrated representation, and `?original=true` selects the preserved source. The server records the migration in every affected patient's audit history.
 Patient or therapist account deletion removes the associated live records.
 
 Therapists must enroll TOTP before accessing patient data. Enrollment and

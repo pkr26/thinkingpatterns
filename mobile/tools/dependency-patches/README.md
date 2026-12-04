@@ -56,10 +56,18 @@ Xcode references whose visible name is derived from their path. Reconfiguring
 a saved Xcode target keeps one Expo Debug or Release compilation condition
 and preserves the target’s other Swift compiler arguments.
 
-The `react-native-quick-crypto@1.1.7` iOS patch uses CocoaPods' target source
-root in compiler and header settings. The app keeps the renamed OpenSSL symbol
-prefix and pinned binary, and CocoaPods can reproduce the same spec checksum
-across checkout directories.
+QuickCrypto uses the official OpenSSL 3.6.5 source archive on both mobile
+platforms. The Android CMake build verifies its SHA-256, builds static
+libraries for each selected NDK ABI, and localizes their symbols. It requires
+Perl, Make, and the Android NDK. The iOS Podfile builds the iPhone and
+simulator slices using Margelo's SHA-256-pinned symbol-prefix recipe and
+Xcode. Both platforms need network access on a clean build. Keep the source
+version and digest in the Android CMake file and iOS build script aligned.
+
+The iOS React Native and Hermes pins in `ios/react-native-artifacts.json`
+cover the six Maven Central archives and the device and simulator binaries
+inside them. On upgrade, compare the downloaded archives with the publisher's
+SHA-256 values and derive the framework hashes from those verified archives.
 
 With the iOS Gemfile dependencies installed, run
 `npm run verify:dependency-patches:ios`. Its real Xcodeproj regression checks

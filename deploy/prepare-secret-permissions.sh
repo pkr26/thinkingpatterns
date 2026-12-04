@@ -9,7 +9,7 @@ fi
 # Local Compose bind mounts preserve numeric host IDs. For a rootless daemon
 # the operator can supply the offset from its uid/gid namespace mapping.
 offset=${MINDPATTERN_HOST_SECRET_GID_OFFSET:-0}
-if [[ ! $offset =~ ^(0|[1-9][0-9]{0,9})$ ]] || ((offset > 4294921287)); then
+if [[ ! $offset =~ ^(0|[1-9][0-9]{0,9})$ ]] || ((offset > 4294921286)); then
   echo 'MINDPATTERN_HOST_SECRET_GID_OFFSET must fit a Linux GID after adding the reader group' >&2
   exit 2
 fi
@@ -38,17 +38,19 @@ case $1 in
       printf 'expected a private credential directory: %s\n' "$secret_path" >&2
       exit 1
     fi
-    api_files=("$secret_path"/{token_secret,auth_token_secret,totp_wrap_secret,pairing_secret,decoy_secret,audit_mac_secret,audit_mac_previous_secrets,metrics_token})
+    api_files=("$secret_path"/{token_secret,auth_token_secret,totp_wrap_secret,pairing_secret,decoy_secret,audit_mac_secret,audit_mac_previous_secrets,metrics_token,postgres_api_password})
     previous_totp_file=$secret_path/totp_wrap_previous_secret
     if [[ -e $previous_totp_file || -L $previous_totp_file ]]; then
       api_files+=("$previous_totp_file")
     fi
-    for file in "${api_files[@]}" "$secret_path/backup_key" "$secret_path/postgres_password"; do
+    for file in "${api_files[@]}" "$secret_path"/{backup_key,postgres_password,postgres_backup_password,postgres_migration_password,postgres_recovery_password}; do
       require_file "$file"
     done
     chmod -- 0700 "$secret_path"
     grant_read 46001 "${api_files[@]}"
-    grant_read 46002 "$secret_path/backup_key"
+    grant_read 46002 "$secret_path"/{backup_key,postgres_backup_password}
+    grant_read 46008 "$secret_path/postgres_migration_password"
+    grant_read 46009 "$secret_path/postgres_recovery_password"
     grant_read 46003 "$secret_path/postgres_password"
     ;;
   prometheus|alertmanager|grafana|offsite)

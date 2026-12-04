@@ -7,8 +7,8 @@
  * It also assumes the delivered HTML and its integrity attributes are trusted.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 
 const dist = join(import.meta.dirname, "..", "dist");
 const assetBase = new URL("https://build.invalid");
@@ -46,6 +46,7 @@ function sriFor(publicPath) {
   return `sha384-${digest}`;
 }
 
+const entryScripts = new Set();
 let stamped = 0;
 // Every <script src=…>, stylesheet/modulepreload/preload link pointing at
 // a LOCAL asset gets an integrity attribute (idempotent: existing ones are
@@ -59,6 +60,7 @@ html = html.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g, (tag, src) => {
     return tag;
   }
   const integrity = sriFor(src);
+  entryScripts.add(decodeURIComponent(new URL(src, assetBase).pathname));
   stamped += 1;
   const withoutIntegrity = tag.replace(/\s+integrity="[^"]*"/, "");
   return withoutIntegrity.replace(/<script\b/, `<script integrity="${integrity}"`);
@@ -86,5 +88,13 @@ if (stamped === 0) {
   process.exit(1);
 }
 
+// Fail if Vite or a plugin reintroduces an executable chunk outside the
+// authenticated entries. A file name digest alone is not a browser check.
+for (const file of readdirSync(dist, { recursive: true })) {
+  const pathname = "/" + file.split(sep).join("/");
+  if (/\.(?:m?js|cjs)$/i.test(file) && !entryScripts.has(pathname)) {
+    throw new Error(`add-sri: executable asset has no integrity-checked script entry: ${file}`);
+  }
+}
 writeFileSync(indexPath, html);
 console.log(`add-sri: stamped ${stamped} subresource integrity attribute(s) into dist/index.html`);

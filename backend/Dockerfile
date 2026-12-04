@@ -44,12 +44,10 @@ RUN pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
     && rm -rf /wheels requirements.lock.txt
 
 COPY app ./app
-# Migrations ship in the image: the entrypoint runs `alembic upgrade head`
-# before starting uvicorn (see alembic/README.md); MINDPATTERN_DB_URL
-# supplies the URL at runtime.
+# The migration job uses the same image and applies the bundled Alembic revisions.
 COPY alembic.ini ./
 COPY alembic ./alembic
-COPY docker-entrypoint.sh ./
+COPY docker-entrypoint.sh provision_db_roles.py ./
 COPY bootstrap_entry_guards.py ./
 
 # Run as an unprivileged user; the API never needs root.
@@ -84,6 +82,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 # MINDPATTERN_TRUST_PROXY_HEADERS=1 plus that exact direct-peer allowlist
 # only for a controlled reverse-proxy topology; never use Uvicorn's
 # --proxy-headers as a substitute.
-# The entrypoint migrates first (`alembic upgrade head`) so the app never
-# create_all-pre-creates an unstamped schema outside development.
+# The Compose API checks the migration job's schema head before it accepts traffic.
 CMD ["./docker-entrypoint.sh"]

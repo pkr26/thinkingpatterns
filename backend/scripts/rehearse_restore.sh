@@ -42,6 +42,7 @@ REMOTE_MODE=0
 QUARANTINE=0
 DEV_MODE=0
 FETCH_VOLUME=""
+ENV_FILES=()
 
 usage() {
   cat >&2 <<'EOF'
@@ -73,6 +74,7 @@ while [ "$#" -gt 0 ]; do
         echo "compose env file does not exist: $env_file" >&2
         exit 66
       }
+      ENV_FILES+=("$env_file")
       COMPOSE+=(--env-file "$env_file")
       shift 2
       ;;
@@ -99,14 +101,34 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+if [ "$DEV_MODE" = 0 ]; then
+  if [ "${#ENV_FILES[@]}" -ne 2 ]; then
+    echo 'production recovery requires the operator env and the signed release env' >&2
+    exit 64
+  fi
+  release_env=${ENV_FILES[1]}
+  release_file=${release_env##*/}
+  if ! [[ "$release_file" =~ ^mindpattern-release-(v[0-9][a-zA-Z0-9._-]*)\.env$ ]]; then
+    echo 'invalid release environment filename' >&2
+    exit 65
+  fi
+  tag=${BASH_REMATCH[1]}
+  # Use the installer verification and Compose precedence, including helper services.
+  "$REPO_ROOT/deploy/release.sh" compose "${FATHOM_RELEASE_REPOSITORY:-pkr26/thinkingpatterns}" "$tag" "$(dirname "$release_env")" "${ENV_FILES[0]}" config --quiet
+  unset MINDPATTERN_API_IMAGE MINDPATTERN_BACKUP_IMAGE MINDPATTERN_DB_IMAGE
+fi
+
 # Clean up only the container and volume IDs returned by Docker for this run.
 cleanup() {
+  local status=$?
   if [ -n "${RESTORE_CONTAINER:-}" ]; then
-    docker rm -f "$RESTORE_CONTAINER" >/dev/null 2>&1 || true
+    # The PostgreSQL image stores the restored plaintext in an anonymous volume.
+    docker rm --force --volumes "$RESTORE_CONTAINER" >/dev/null || status=1
   fi
   if [ -n "${FETCH_VOLUME:-}" ]; then
-    docker volume rm "$FETCH_VOLUME" >/dev/null 2>&1 || true
+    docker volume rm "$FETCH_VOLUME" >/dev/null || status=1
   fi
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -177,29 +199,34 @@ if [ "$QUARANTINE" = 1 ]; then
     echo 'stop the API and backup worker before placing the replacement database in quarantine' >&2
     exit 1
   fi
-  archive_sha256=$("${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
+  archive_identity=$("${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
     -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" --entrypoint sh backup -ceu \
-    'sha256sum "$SRC_DIR/$FILE" | cut -d " " -f 1')
-  if ! [[ "$archive_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+    'mindpattern-backup-mac identify "$SRC_DIR/$FILE"')
+  if ! [[ "$archive_identity" =~ ^([a-f0-9]{64})[[:space:]]([0-9]{1,11})$ ]]; then
     echo 'could not obtain the recovery archive identity' >&2
     exit 1
   fi
+  archive_sha256=${BASH_REMATCH[1]}
+  snapshot_started=${BASH_REMATCH[2]}
+  # Install restricted logins before the quarantine table grants access.
+  "${COMPOSE[@]}" run --rm -T --no-deps db-roles
   target_sql() {
     "${COMPOSE[@]}" exec -T db sh -ceu \
       'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
   }
-  target_sql -v "archive_name=$FILE" -v "archive_sha256=$archive_sha256" \
+  target_sql -v "snapshot_started=$snapshot_started" -v "archive_name=$FILE" -v "archive_sha256=$archive_sha256" \
     < "$REPO_ROOT/backup/recovery_stage.sql"
   "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
     -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" -e BACKUP_EXPECTED_SHA256="$archive_sha256" \
     --entrypoint sh backup -ceu 'mindpattern-backup-mac decrypt "$SRC_DIR/$FILE"' \
     | "${COMPOSE[@]}" exec -T db sh -ceu \
-      'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --single-transaction --exit-on-error'
+      'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --role=mindpattern_migrator --no-owner --no-privileges --single-transaction --exit-on-error'
   target_sql <<'SQL'
 UPDATE mindpattern_recovery.quarantine SET restored_at = clock_timestamp() WHERE id = 1
 RETURNING archive_name, archive_sha256, quarantined_at, restored_at;
 SQL
-  echo 'Restore staged in quarantine. Reconcile and verify the recovery evidence before starting the API.'
+  echo 'Restore staged in quarantine. Apply the offline migration and workload grants, then reconcile and approve the recovery evidence before starting the API.'
+  echo '  compose run --rm --no-deps migrate python provision_db_roles.py migrate-recovery'
   exit 0
 fi
 
@@ -225,14 +252,14 @@ echo "==> proving the authentication tag rejects ciphertext tampering"
 
 # Throwaway restore target: same image as the Compose server, no
 # published port, removed by the EXIT trap above.
-RESTORE_CONTAINER=$(docker run --rm -d \
-  -e POSTGRES_PASSWORD=rehearse \
-  "$POSTGRES_IMAGE")
+RESTORE_CONTAINER=$(docker run --rm -d --network none \
+  -e POSTGRES_HOST_AUTH_METHOD=trust \
+  "$POSTGRES_IMAGE" -c "listen_addresses=")
 [ -n "$RESTORE_CONTAINER" ] || { echo 'Docker did not report a scratch container ID' >&2; exit 1; }
 ready=0
 attempt=1
 while [ "$attempt" -le 60 ]; do
-  if docker exec "$RESTORE_CONTAINER" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+  if docker exec "$RESTORE_CONTAINER" sh -ceu 'test "$(cat /proc/1/comm)" = postgres && pg_isready -h /var/run/postgresql -U postgres' >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -253,7 +280,7 @@ fi
 "${COMPOSE[@]}" --profile backups run --rm -T "${BACKUP_RUN_ARGS[@]}" \
   -e FILE="$FILE" -e SRC_DIR="$SRC_DIR" --entrypoint sh backup -ceu '
     mindpattern-backup-mac decrypt "$SRC_DIR/$FILE"
-  ' | docker exec -i "$RESTORE_CONTAINER" pg_restore -U postgres -d postgres --no-owner --exit-on-error >/dev/null
+  ' | docker exec -i "$RESTORE_CONTAINER" pg_restore -U postgres -d postgres --no-owner --no-privileges --exit-on-error >/dev/null
 
 echo "==> asserting the restored schema and reporting snapshot row counts"
 # A count of arbitrary public tables is not a useful schema proof: extensions
@@ -295,5 +322,5 @@ done
 if [ "$REMOTE_MODE" = 1 ]; then
   echo "==> REMOTE RESTORE REHEARSAL PASSED (off-site ciphertext fetched into a private volume, authenticated, and restored into a stamped, usable schema)"
 else
-  echo "==> RESTORE REHEARSAL PASSED (authenticated archive restored into a stamped, usable schema; throwaway DB torn down)"
+  echo "==> RESTORE REHEARSAL PASSED (authenticated archive restored into a stamped, usable schema)"
 fi

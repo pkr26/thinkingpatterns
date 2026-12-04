@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 import crypto from "node:crypto";
 import ReactTestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -139,7 +140,7 @@ it("a theme receipt delivered after Native navigation leaves the current Root va
   receipt.release();
   await act(async () => { for (let i = 0; i < 16; i++) await new Promise(resolve => setTimeout(resolve, 0)); });
   expect(vault.isUnlocked()).toBe(true);
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("current Native bearer");
+  expect(await storedBearer()).toBe("current Native bearer");
   expect(vault.get().dataKey).toEqual(DATA);
 });
 
@@ -166,7 +167,7 @@ it("a granted Native rotation release while Share owns busy keeps the password a
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1500)); });
     expect(passwordBody).toBeUndefined();
     expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("current Native bearer");
+    expect(await storedBearer()).toBe("current Native bearer");
     expect(await storage.getItem(slot)).toBe(raw);
     expect(decryptAudio({ dataKey: DATA }, USER, id, await files.readAsStringAsync(descriptor.uri))).toEqual(plain);
     expect(button("Change password and sign in again").props.disabled).toBe(true);
@@ -185,7 +186,7 @@ afterEach(async () => {
 it.each(["v1", "v2"] as const)("completes actual Native Settings %s rotation with the matching public recovery disclosure", async target => {
   if (target === "v2") v2(); await mount(); await rotation(); await vi.waitFor(() => expect(vi.mocked(Alert.alert).mock.calls[0]?.[0]).toBe("Password changed"), { timeout: 4000 });
   expect(vi.mocked(Alert.alert).mock.calls).toHaveLength(1); expect(vi.mocked(Alert.alert).mock.calls[0]![1]!.includes("recovery kit")).toBe(target === "v1");
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("rotated Native bearer");
+  expect(await storedBearer()).toBe("rotated Native bearer");
   const transaction = target === "v1" ? rekeyBody : passwordBody, fresh = crypto.pbkdf2Sync(NEW, Buffer.from(transaction.new_salt, "base64"), 600000, 32, "sha256");
   expect(transaction.new_verifier).toBe(Buffer.from(crypto.hkdfSync("sha256", fresh, Buffer.alloc(32), "mindpattern/auth/v1", 32)).toString("base64"));
   expect(processingKeys[0]).toBe((target === "v1" ? derivedData : DATA).toString("base64"));
@@ -197,7 +198,7 @@ it.each(["v1", "v2"] as const)("single-shot Native Settings %s rotation acknowle
   const choice = vi.mocked(Alert.alert).mock.calls[0]![2]![0]!; expect(choice.text).toBe("OK");
   await api.setSession("replacement Native bearer", OTHER, "bob"); vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 8), dataKey: Buffer.alloc(32, 9) }, OTHER);
   await act(async () => choice.onPress!());
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement Native bearer"); expect(vault.ownerUserId()).toBe(OTHER); expect(vault.get().dataKey).toEqual(Buffer.alloc(32, 9));
+  expect(await storedBearer()).toBe("replacement Native bearer"); expect(vault.ownerUserId()).toBe(OTHER); expect(vault.get().dataKey).toEqual(Buffer.alloc(32, 9));
 });
 
 it.each(["v1", "v2"] as const)("reports actual Native Settings %s transaction refusal without a success disclosure", async target => {
@@ -210,7 +211,7 @@ it.each(["v1", "v2"] as const)("reports actual Native Settings %s transaction re
     await vi.waitFor(() => expect(vi.mocked(Alert.alert).mock.calls).toHaveLength(1), { timeout: 4000 });
     expect(vi.mocked(Alert.alert).mock.calls[0]![0]).toBe("Could not change password"); expect(vi.mocked(Alert.alert).mock.calls[0]![1]).not.toContain("Untrusted");
   }
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("current Native bearer");
+  expect(await storedBearer()).toBe("current Native bearer");
 });
 
 it.each(["tiny", "alllowercasepassword"])("rejects the Native Settings password policy before key shipment: %s", async next => {
@@ -260,7 +261,7 @@ it.each(["v1", "v2"] as const)("keeps a late actual Native Settings %s rotation 
   await mount(); await rotation(); await vi.waitFor(() => expect(held.entered()).toBe(true), { timeout: 4000 });
   await api.setSession("replacement Native bearer", OTHER, "bob"); await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 8), dataKey: Buffer.alloc(32, 9) }, OTHER)); held.release();
   for (let i = 0; i < 128; i++) await act(async () => { await Promise.resolve(); });
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement Native bearer"); expect(vault.ownerUserId()).toBe(OTHER); expect(vault.get().dataKey).toEqual(Buffer.alloc(32, 9)); expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
+  expect(await storedBearer()).toBe("replacement Native bearer"); expect(vault.ownerUserId()).toBe(OTHER); expect(vault.get().dataKey).toEqual(Buffer.alloc(32, 9)); expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
 });
 
 it("two installed Native rotation releases before commit keep one v2 password transaction and its public result", async () => {
@@ -278,7 +279,7 @@ it("two installed Native rotation releases before commit keep one v2 password tr
   await vi.waitFor(() => expect(vi.mocked(Alert.alert).mock.calls.some(call => call[0] === "Password changed")).toBe(true), { timeout: 4000 });
   expect(vi.mocked(Alert.alert).mock.calls).toHaveLength(1); expect(vi.mocked(Alert.alert).mock.calls[0]![0]).toBe("Password changed"); expect(vault.get().dataKey).toEqual(DATA);
   const fresh = crypto.pbkdf2Sync(NEW, serverSalt, 600000, 32, "sha256"); expect(verifier).toBe(Buffer.from(crypto.hkdfSync("sha256", fresh, Buffer.alloc(32), "mindpattern/auth/v1", 32)).toString("base64"));
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("rotated Native bearer");
+  expect(await storedBearer()).toBe("rotated Native bearer");
 });
 
 it.each((["unlock-first", "rotation-first"] as const).flatMap(order => Array.from({ length: 13 }, (_, index) => [order, index] as const)))("preserves actual Root Native rotation and unlock handoff at %s body phase %s", async (order, phase) => {
@@ -295,7 +296,7 @@ it.each((["unlock-first", "rotation-first"] as const).flatMap(order => Array.fro
     first.release(); let remaining = phase; const next = () => { if (--remaining > 0) queueMicrotask(next); else second.release(); }; if (phase === 0) second.release(); else queueMicrotask(next);
     await pending; for (let i = 0; i < 256; i++) await Promise.resolve();
   });
-  expect(await secureStore.getItem("@mindpattern/token")).toMatch(/^handoff Native bearer [12]$/); expect(await api.getUserId()).toBe(USER);
+  expect(await storedBearer()).toMatch(/^handoff Native bearer [12]$/); expect(await api.getUserId()).toBe(USER);
   if (vault.canReauthenticate()) {
     const fresh = crypto.pbkdf2Sync(NEW, serverSalt, 600000, 32, "sha256");
     expect(vault.get().dataKey).toEqual(Buffer.from(crypto.hkdfSync("sha256", fresh, Buffer.alloc(32), "mindpattern/data/v1", 32)));
@@ -321,14 +322,14 @@ it.each(Array.from({ length: 33 }, (_, phase) => phase))("preserves the actual R
   await mount(); await rotation();
   await vi.waitFor(() => expect(cleanup.entered()).toBe(true), { timeout: 4000 });
   expect(root!.root.findAllByType(UnlockScreen)).toHaveLength(1);
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("rotated Native bearer");
+  expect(await storedBearer()).toBe("rotated Native bearer");
   await act(async () => field("Password").props.onChangeText(NEW));
   let pending!: Promise<void>;
   await act(async () => { pending = field("Password").props.onSubmitEditing(); });
   await vi.waitFor(() => expect(unlocking.entered()).toBe(true), { timeout: 4000 });
   await act(async () => { cleanup.release(); await pending; for (let i = 0; i < 128; i++) await Promise.resolve(); });
   expect(await api.getUserId()).toBe(USER);
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("rotated Native bearer");
+  expect(await storedBearer()).toBe("rotated Native bearer");
   const fresh = crypto.pbkdf2Sync(NEW, serverSalt, 600000, 32, "sha256");
   expect(vault.get().dataKey).toEqual(Buffer.from(crypto.hkdfSync("sha256", fresh, Buffer.alloc(32), "mindpattern/data/v1", 32)));
 });

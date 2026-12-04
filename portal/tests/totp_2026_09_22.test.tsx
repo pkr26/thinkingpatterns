@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /**
  * Therapist TOTP portal surface (2026-09-21 audit C-2/F-4, delivered
  * 2026-09-22): the LoginView second-factor step (totp_required → code
@@ -43,7 +44,7 @@ vi.mock("../src/api", async (importOriginal) => {
         secret_base32: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
         otpauth_uri: "otpauth://totp/Fathom:drportal?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Fathom&algorithm=SHA1&digits=6&period=30",
       })),
-      totpEnable: vi.fn(async () => ({ backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3", "M4N5P6Q7R8", "S2T3U4V5W6", "X7Y8Z9A2B3", "C4D5E6F7G8", "H9J2K3M4N5", "P6Q7R8S2T3"] })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3", "M4N5P6Q7R8", "S2T3U4V5W6", "X7Y8Z9A2B3", "C4D5E6F7G8", "H9J2K3M4N5", "P6Q7R8S2T3"] })),
       totpDisable: vi.fn(async () => null),
     },
   };

@@ -30,7 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..cache import make_rate_limiter
 from ..db import rowcount as db_rowcount
-from ..deps import ApiError, ensure_no_rekey, get_session, require_regular_user
+from ..deps import (
+    ApiError,
+    ensure_no_rekey,
+    ensure_session_not_revoked,
+    get_session,
+    require_regular_user,
+)
 from ..locks import UserLocks, lifecycle_locks
 from ..models import AudioAttachment, Entry, User, utcnow
 from ..schemas import (
@@ -327,6 +333,7 @@ async def create_entry(
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         async with _user_locks.hold(f"entries:{user.id}"):
             fresh_user = await _fresh_active_entry_user(session, user.id, expected_epoch)
+            await ensure_session_not_revoked(request, session)
             _validate_entry_date(body.entry_date, fresh_user)
 
             # Duplicate BEFORE quota (2026-09-20 audit fix L-6): an
@@ -426,6 +433,7 @@ async def replace_entry(
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         async with _user_locks.hold(f"entries:{user.id}"):
             fresh_user = await _fresh_active_entry_user(session, user.id, expected_epoch)
+            await ensure_session_not_revoked(request, session)
             _validate_entry_date(body.entry_date, fresh_user)
             row = (
                 (
@@ -677,6 +685,7 @@ async def delete_entry(
     async with lifecycle_locks.hold(f"llm-lifecycle:{user.id}"):
         async with _user_locks.hold(f"entries:{user.id}"):
             fresh_user = await _fresh_active_entry_user(session, user.id, expected_epoch)
+            await ensure_session_not_revoked(request, session)
             # Wave 4: the counter decrement needs the row's byte size — one
             # indexed read before the delete (the blob itself is never
             # materialized).

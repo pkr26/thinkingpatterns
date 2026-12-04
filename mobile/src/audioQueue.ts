@@ -2,6 +2,8 @@
  * Acknowledgements compare revisions; clearing beats every outstanding request.
  * No automatic eviction/rejection deletes the user's only recording copy. */
 import { captureOpaqueLocalWritePermit, captureLocalWritePermit, assertLocalWritePermit, commitLocalWrite, localWriteScopeEpoch, type LocalWritePermit } from "./localWriteGuard";
+import { Platform } from "react-native";
+import { createShareScratch, expireShareScratch, recordingShareDirectory, shareScratchDirectory } from "./audio/shareScratch";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { api, ApiError, canonicalOrigin, getBaseUrl, OriginPinnedError } from "./api/client";
@@ -267,6 +269,7 @@ export async function removeSavedAudio(userId: string, id: string, expectedRevis
     // credential replacement. The queue mutex keeps its descriptor stable.
     await commitLocalWrite(permit, async () => {
       await removeFile(row); await AsyncStorage.removeItem(key);
+      await FileSystem.deleteAsync(recordingShareDirectory(fileScope(origin, userId), id), { idempotent: true });
       await FileSystem.deleteAsync(`${directoryFor(origin, userId)}exports/${Buffer.from(id).toString("base64url")}.json`, { idempotent: true });
     });
   });
@@ -304,21 +307,26 @@ export async function exportSavedAudio(userId: string, id: string): Promise<void
   check();
   if (!await Sharing.isAvailableAsync()) throw new Error("File sharing is unavailable on this device");
   check();
-  const dir = `${directoryFor(origin, userId)}exports/`;
-  const uri = `${dir}${Buffer.from(id).toString("base64url")}.json`;
-  await serialized(async () => {
-    check();
-    await commitLocalWrite(permit, async () => {
-      await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  let uri = "";
+  let handedToAndroid = false;
+  try {
+    await serialized(async () => {
       check();
-      await FileSystem.writeAsStringAsync(uri, JSON.stringify(bundle), { encoding: FileSystem.EncodingType.UTF8 });
+      await commitLocalWrite(permit, async () => {
+        uri = await createShareScratch(fileScope(origin, userId), id);
+        check();
+        await FileSystem.writeAsStringAsync(uri, JSON.stringify(bundle), { encoding: FileSystem.EncodingType.UTF8 });
+      });
     });
-  });
-  // Retain encrypted scratch until scoped account cleanup; Android share
-  // consumers can read after shareAsync resolves. A canceled sheet must
-  // never delete the outbox or its only recording copy.
-  check();
-  await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json" });
+    check();
+    await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json" });
+    if (Platform.OS === "android") {
+      handedToAndroid = true;
+      expireShareScratch(uri);
+    }
+  } finally {
+    if (uri && !handedToAndroid) await FileSystem.deleteAsync(uri, { idempotent: true });
+  }
 }
 export async function clearAudioQueue(userId?: string): Promise<void> {
   generation++;
@@ -329,6 +337,7 @@ export async function clearAudioQueue(userId?: string): Promise<void> {
     // Scope directories include unindexed files left by a process death.
     // This removes precisely this account/origin, including prepared rekeys.
     await FileSystem.deleteAsync(directoryFor(origin, owner), { idempotent: true });
+    await FileSystem.deleteAsync(shareScratchDirectory(fileScope(origin, owner)), { idempotent: true });
     await AsyncStorage.multiRemove(await scopeKeys(origin, owner));
   });
 }

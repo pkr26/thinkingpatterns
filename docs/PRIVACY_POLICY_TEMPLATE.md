@@ -127,17 +127,26 @@ machinery.` Do not publish this policy with that decision unresolved.
 
 - **Your journal and measures: until you delete them.** There is no
   automatic expiry. Edit or delete any entry; delete your account and
-  everything goes.
+  your journal and measures are removed from the live service.
 - **Encrypted backups: up to [`OPERATOR-FILL: BACKUP_RETENTION_DAYS`,
   default 35] days.** Backups taken before a deletion still contain
   your encrypted data until they age out — that window is part of this
   promise.
-- **Access log: [`OPERATOR-FILL: MINDPATTERN_ACCESS_LOG_RETENTION_DAYS`,
-  default 730] days after account deletion.** When an account is
-  deleted, the record of who accessed its data deliberately survives
-  (actor, action, date — never content), so that access to a deleted
-  account's data remains auditable. `LEGAL-REVIEW: confirm/adjust this
-  window for your jurisdictions and disclose it here.`
+- **Access records** are retained for
+  [`OPERATOR-FILL: MINDPATTERN_ACCESS_LOG_RETENTION_DAYS`, default 730] days
+  from each recorded event, including after you delete your account. They
+  record who accessed data, what action they took, and when. If independent
+  audit storage is unavailable, a record awaiting publication is retained
+  until publication succeeds.
+- **Audit checkpoints** let us detect removal or alteration of access records.
+  The database keeps a pseudonymous account identifier, sequence positions,
+  timestamps and cryptographic seals for the lifetime of the audit system,
+  including after account deletion. A separate journal keeps the latest seal
+  per account for that same period. Its older seals normally expire seven
+  days after the access-record window, and conflicting evidence is preserved
+  for investigation. These checkpoints contain no journal text or recordings.
+  `OPERATOR-FILL + LEGAL-REVIEW: confirm this lifetime and the backup retention
+  of both stores before publication.`
 - **Daily questions: 90 days**, then removed by the scheduled retention sweep
   (recompute also enforces the boundary).
 - **Voice recordings you choose to keep:** `OPERATOR-FILL:
@@ -146,7 +155,8 @@ machinery.` Do not publish this policy with that decision unresolved.
   configure an independent object-store/host lifecycle ceiling and disclose
   the deployed value.
 - **Speech/translation provider copies (only after consent):** per the named
-  provider terms completed below. Journal-pattern LLM dispatch is disabled.
+  provider terms completed below. Cancellation stops further local processing. A provider
+  may already have received submitted data and applies its own retention policy. Journal-pattern LLM dispatch is disabled.
 - **Pairing codes: 15 minutes, single use.** Processing keys: memory
   only, destroyed at use or ≤5 minutes.
 
@@ -161,7 +171,7 @@ machinery.` Do not publish this policy with that decision unresolved.
 - **Delete**: delete single entries yourself; account deletion
   (password confirmation) removes the account and its full data set
   from the live database — entries, patterns, questionnaires, sharing
-  links — subject only to the backup and access-log windows above.
+  links — subject to the backup, access-record and audit-checkpoint rules above.
 - **Who accessed your data**: the app shows you the full access trail
   for your account, any time.
 - **Contact**: `OPERATOR-FILL: privacy contact + supervisory authority

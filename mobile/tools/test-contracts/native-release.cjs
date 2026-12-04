@@ -54,6 +54,7 @@ const sourceFiles = [
   main,
   manifest,
   'android/app/src/main/res/xml/network_security_config.xml',
+  'android/app/src/main/res/xml/data_extraction_rules.xml',
   'android/gradle/wrapper/gradle-wrapper.properties',
   'android/app/gradle.lockfile',
   'android/settings-gradle.lockfile',

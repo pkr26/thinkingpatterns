@@ -1,3 +1,4 @@
+import { storedBearer } from "./helpers/storedBearer";
 import { runTestControl } from "./helpers/testControl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
@@ -75,7 +76,7 @@ it("a cold restart after the final native token write sees a complete replacemen
 it("an owner-changing token refresh with no username clears the previous account's username", async () => {
   await api.setSession("replacement-account-token", OTHER);
   expect(await api.getUserId()).toBe(OTHER); expect(await api.getUsername()).toBeNull();
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement-account-token");
+  expect(await storedBearer()).toBe("replacement-account-token");
 });
 
 it("a same-owner token refresh with no username retains that owner's username", async () => {

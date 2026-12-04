@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /**
  * View behavior with mocked api/crypto layers (the crypto itself is
  * pinned by tests/crypto.test.ts against the real WebCrypto): login and
@@ -43,7 +44,7 @@ vi.mock("../src/api", async (importOriginal) => {
       pairingSas: vi.fn(async () => ({ sas: "482 913", wrap_key_fingerprint: "a1b2c3d4e5f60718", expires_in: 900 })),
       patientMeasures: vi.fn(async () => ({ measures: [], nextOffset: null })),
       totpSetup: vi.fn(async () => ({ secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:test" })),
-      totpEnable: vi.fn(async () => ({ backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
     },
   };
 });
@@ -117,7 +118,7 @@ beforeEach(()=>{
  provider.deriveMasterKey.mockReset().mockImplementation(async()=>new Uint8Array(32).fill(12));
  provider.derivePortalKeys.mockReset().mockImplementation(async()=>({authKey:new Uint8Array(32).fill(13),noteKey:new Uint8Array(32).fill(14),wrapKek:new Uint8Array(32).fill(15)}));
  vi.mocked(api.totpSetup).mockReset().mockResolvedValue({secret_base32:"JBSWY3DPEHPK3PXP",otpauth_uri:"otpauth://totp/Fathom:test"});
- vi.mocked(api.totpEnable).mockReset().mockResolvedValue({backup_codes:["ABCDE12345","FGHIJ67890"]});
+ vi.mocked(api.totpEnable).mockReset().mockResolvedValue({session: enrolledSession, backup_codes: ["ABCDE12345","FGHIJ67890"]});
 });
 afterEach(()=>{clearSession();vi.unstubAllGlobals();});
 async function credentials(root:Awaited<ReturnType<typeof render>>) {await typeInto(root,"Username","drportal");await typeInto(root,"Password","Strong!pass123");}
@@ -149,7 +150,7 @@ it("clears a cancelled mandatory MFA code before a new enrollment starts",async(
 
 it("does not send another bearer revocation after a failed MFA handoff has already retired it",async()=>{
  vi.mocked(auth.login).mockResolvedValueOnce({...token,mfa_enrollment_required:true});const revocations:string[]=[];vi.mocked(auth.logoutBearer).mockImplementation(async(_base,bearer)=>{revocations.push(bearer);return null;});
- const root=await render(<LoginView onReady={async()=>{throw new Error("shell unavailable");}}/>);await credentials(root);await press(root,"Sign in");await flush();await typeInto(root,"Authenticator code","123456");await press(root,"Enable two-factor authentication");await flush();await press(root,"I saved the codes — continue");await flush();expect(revocations).toEqual([token.token]);await press(root,"I saved the codes — return to sign in");await flush();expect(revocations).toEqual([token.token]);
+ const root=await render(<LoginView onReady={async()=>{throw new Error("shell unavailable");}}/>);await credentials(root);await press(root,"Sign in");await flush();await typeInto(root,"Authenticator code","123456");await press(root,"Enable two-factor authentication");await flush();await press(root,"I saved the codes — continue");await flush();expect(revocations).toEqual([enrolledSession.token]);await press(root,"I saved the codes — return to sign in");await flush();expect(revocations).toEqual([enrolledSession.token]);
 });
 it("renders empty login, registration and all missing-field gates",async()=>{
  const root=await rootView();output(root,"empty login");await press(root,"Create a therapist account instead");await flush();expect(root.root.findAllByType("input").find(node=>node.props.type==="checkbox")!.props.checked).toBe(false);output(root,"empty registration");
@@ -285,8 +286,8 @@ it.each(["signin", "register"])("enables mandatory MFA for %s and hands off comp
  vi.mocked(mode==="signin"?auth.login:auth.registerTherapist).mockResolvedValueOnce({...token,mfa_enrollment_required:true});let release!:()=>void;
  const adopted:unknown[]=[];const root=await render(<LoginView onReady={async(...args)=>{adopted.push(args);await new Promise<void>(resolve=>{release=resolve;});}}/>);
  if(mode==="signin"){await credentials(root);await press(root,"Sign in");}else{await registration(root);await press(root,"Create account");}await flush();expect(keys.authKey.every(byte=>byte===0)).toBe(true);expect(keys.wrapKek.every(byte=>byte===3)).toBe(true);expect(keys.noteKey.every(byte=>byte===4)).toBe(true);
- await typeInto(root,"Authenticator code","123456");let enabled!:(value:{backup_codes:string[]})=>void;vi.mocked(api.totpEnable).mockImplementationOnce(()=>new Promise(resolve=>{enabled=resolve;}));await press(root,"Enable two-factor authentication");await flush();output(root,"enrollment confirmation pending");enabled({backup_codes:["ABCDEF1234","GHIJKL5678"]});await flush();output(root,"backup codes await acknowledgement");await press(root,"I saved the codes — continue");await flush();
- try{output(root,"portal handoff pending");expect(adopted).toHaveLength(1);const [receivedKeys,receivedToken,base]=(adopted[0] as [import("../src/views/LoginView").PortalKeys,typeof token&{mfa_enrollment_required:boolean},string]);expect(receivedKeys.userId).toBe(token.user_id);expect(receivedKeys.noteKey).toBe(keys.noteKey);expect(receivedKeys.wrapKek).toBe(keys.wrapKek);expect(receivedToken).toMatchObject({...token,mfa_enrollment_required:false});expect(base).toBe("http://localhost:5173");}finally{release();await flush();}
+ await typeInto(root,"Authenticator code","123456");let enabled!:(value:{session: typeof enrolledSession; backup_codes: string[]})=>void;vi.mocked(api.totpEnable).mockImplementationOnce(()=>new Promise(resolve=>{enabled=resolve;}));await press(root,"Enable two-factor authentication");await flush();output(root,"enrollment confirmation pending");enabled({session: enrolledSession, backup_codes: ["ABCDEF1234","GHIJKL5678"]});await flush();output(root,"backup codes await acknowledgement");await press(root,"I saved the codes — continue");await flush();
+ try{output(root,"portal handoff pending");expect(adopted).toHaveLength(1);const [receivedKeys,receivedToken,base]=(adopted[0] as [import("../src/views/LoginView").PortalKeys,typeof token&{mfa_enrollment_required:boolean},string]);expect(receivedKeys.userId).toBe(token.user_id);expect(receivedKeys.noteKey).toBe(keys.noteKey);expect(receivedKeys.wrapKek).toBe(keys.wrapKek);expect(receivedToken).toMatchObject(enrolledSession);expect(base).toBe("http://localhost:5173");}finally{release();await flush();}
  output(root,"completed enrollment clears setup surface");
 });
 
@@ -312,7 +313,7 @@ it.each(["cancel setup", "failed handoff", "cancel after failure"])("retires cal
  if(mode!=="cancel setup"){await typeInto(root,"Authenticator code","123456");await press(root,"Enable two-factor authentication");await flush();await press(root,"I saved the codes — continue");await flush();output(root,"failed handoff preserves only recovery codes");}
  if(mode!=="failed handoff"){await press(root,mode==="cancel setup"?"Cancel and sign out":"I saved the codes — return to sign in");await flush();output(root,"cancelled enrollment returns to clean sign-in");}
  expect(auth.logoutBearer).toHaveBeenCalledTimes(1);
- expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), token.token);
+ expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), mode === "cancel setup" ? token.token : enrolledSession.token);
  expect(hasSession()).toBe(false);for(const key of Object.values(keys))expect(key.every(byte=>byte===0)).toBe(true);
 });
 
@@ -365,6 +366,6 @@ it("acknowledges an enabled mandatory MFA continuation with complete keys and to
   expect(supplied.userId).toBe(token.user_id);
   expect(supplied.wrapKek).toBe(keys.wrapKek);
   expect(supplied.noteKey).toBe(keys.noteKey);
-  expect(receivedToken).toEqual({ ...token, mfa_enrollment_required: false });
+  expect(receivedToken).toEqual(enrolledSession);
   expect(baseUrl).toBe("http://localhost:5173");
 });

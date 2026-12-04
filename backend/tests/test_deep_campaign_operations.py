@@ -449,7 +449,7 @@ def test_decrypt_consumes_exact_authenticated_snapshot_despite_in_place_rewrite(
     ciphertext = tmp_path / "cipher.enc"
     ciphertext.write_bytes(b"authenticated-original")
     sidecar = tmp_path / "cipher.enc.hmac"
-    sidecar.write_bytes(backup._tag(ciphertext))
+    assert backup.main(["backup_mac", "write", str(ciphertext), str(sidecar)]) == 0
     compare = backup.hmac.compare_digest
     observed = []
 

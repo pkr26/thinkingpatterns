@@ -63,9 +63,12 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("found 0", result.stderr)
 
-    def test_both_workflow_paths_use_the_same_extractor(self):
+    def test_release_extracts_notes_before_signing_and_publishes_that_exact_file(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
-        self.assertEqual(workflow.count("python3 tools/extract_release_notes.py"), 2)
+        verify, signing = workflow.split("  sign:\n", 1)
+        self.assertIn('python3 tools/extract_release_notes.py "$version" CHANGELOG.md > release-notes.md', verify)
+        self.assertNotIn("tools/extract_release_notes.py", signing)
+        self.assertIn("body_path: release-assets/release-notes.md", signing)
         self.assertNotIn("awk -v ver=", workflow)
 
 

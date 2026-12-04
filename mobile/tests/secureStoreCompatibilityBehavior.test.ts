@@ -32,6 +32,7 @@ it("keeps an installed native key authoritative when a stale legacy file key als
   await Keychain.setGenericPassword("mindpattern-device-key", key.toString("base64"), { service: "com.mindpattern.session-device-key.v1" });
   await storage.setItem("@mindpattern/device_k", Buffer.alloc(32, 9).toString("base64")); await storage.setItem("@mindpattern/token", JSON.stringify({ v: 1, c: blob }));
   expect(await secureStore.getItem("@mindpattern/token")).toBe(value);
+  expect(await storage.getItem("@mindpattern/device_k")).toBeNull();
 });
 
 it("rejects a future envelope version and non-string ciphertext even when its embedded bytes authenticate", async () => {

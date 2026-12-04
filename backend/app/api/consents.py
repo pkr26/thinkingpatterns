@@ -167,6 +167,7 @@ async def _therapist_for_code(session: AsyncSession, code_row: PairingCode) -> U
         or not therapist.is_active
         or therapist.role != ROLE_THERAPIST
         or not therapist.wrap_pub_key
+        or code_row.recipient_key != therapist.wrap_pub_key
     ):
         return None
     return therapist
@@ -597,6 +598,7 @@ async def grant_consent(
                 update(PairingCode)
                 .where(
                     PairingCode.id == code_row.id,
+                    PairingCode.recipient_key == therapist.wrap_pub_key,
                     PairingCode.consumed_at.is_(None),
                     PairingCode.expires_at > now,
                 )

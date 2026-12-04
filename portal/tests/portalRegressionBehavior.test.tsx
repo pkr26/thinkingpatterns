@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /** API, key handling, platform, and therapist workflows. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -159,7 +160,7 @@ beforeEach(() => {
   mockedApi.changePasswordAtomic.mockReset().mockResolvedValue(null);
   mockedApi.rotateWrapKey.mockReset().mockResolvedValue(null);
   mockedApi.totpSetup.mockReset().mockResolvedValue({ secret_base32: "SECRET", otpauth_uri: "otpauth://x" });
-  mockedApi.totpEnable.mockReset().mockResolvedValue({ backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3", "M4N5P6Q7R8", "S2T3U4V5W6", "X7Y8Z9A2B3", "C4D5E6F7G8", "H9J2K3M4N5", "P6Q7R8S2T3"] });
+  mockedApi.totpEnable.mockReset().mockResolvedValue({ session: enrolledSession, backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3", "M4N5P6Q7R8", "S2T3U4V5W6", "X7Y8Z9A2B3", "C4D5E6F7G8", "H9J2K3M4N5", "P6Q7R8S2T3"] });
   mockedApi.totpDisable.mockReset().mockResolvedValue(null);
   mockedCrypto.deriveMasterKey.mockReset().mockResolvedValue(new Uint8Array(32));
   mockedCrypto.derivePortalKeys.mockReset().mockResolvedValue({ authKey: new Uint8Array(32), wrapKek: new Uint8Array(32), noteKey: new Uint8Array(32) });

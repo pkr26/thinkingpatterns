@@ -64,19 +64,28 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 import anyio
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import ApiError
 from ..locks import UserLocks
-from ..models import AccessLog, AuditChainState, AuditSweepCursor, new_id, utcnow
+from ..models import (
+    AccessLog,
+    AuditChainState,
+    AuditJournalPending,
+    AuditSweepCursor,
+    new_id,
+    utcnow,
+)
 
 logger = logging.getLogger(__name__)
 
 # Per-patient serialization for chain-head reads + insert (see module docs).
 # Bounded like every registry (idle entries recycle under the cap).
 _audit_chain_locks = UserLocks()
+_journal_drain_locks = UserLocks(max_keys=1)
+JOURNAL_DRAIN_BATCH = 200
 
 # SHA-256 hex digest length, pinned once so column sizes and checks agree.
 CHAIN_HASH_HEX = 64
@@ -554,15 +563,11 @@ def _upsert_journal_evidence(
 
 
 def _stage_journal_entry(session: AsyncSession, row: AccessLog) -> None:
-    """Queue one committed-to-be row for the post-commit journal append.
-
-    Staged on the session (not the row) so the journal write can happen
-    strictly AFTER the caller's commit — writing before commit would let a
-    rollback leave phantom journal lines AHEAD of the database, which is
-    exactly the signal the journal exists to catch. Sessions without an
-    ``info`` bag (narrow test doubles) skip staging: the journal is
-    best-effort by contract.
-    """
+    """Stage a post-commit wakeup and keep the configured file's work in the transaction."""
+    if isinstance(session, AsyncSession) and session.info.get(
+        "mindpattern_audit_journal_enabled", bool(_configured_journal_path)
+    ):
+        session.add(AuditJournalPending(user_id=row.user_id, chain_seq=row.chain_seq))
     info = getattr(session, "info", None)
     if info is None:
         return
@@ -570,22 +575,65 @@ def _stage_journal_entry(session: AsyncSession, row: AccessLog) -> None:
     pending.append((row.user_id, row.chain_seq, row.entry_hash or "", row.entry_mac or "-", row.at))
 
 
+async def journal_work_pending(session: AsyncSession) -> bool:
+    return await session.scalar(select(AuditJournalPending.user_id).limit(1)) is not None
+
+
 async def flush_audit_journal(
     session: AsyncSession,
     journal_path: str,
     *,
     failure_observer: Callable[[], None] | None = None,
+    durable: bool = False,
 ) -> int:
-    """Append staged rows to the out-of-DB journal; call AFTER commit.
-
-    A post-commit failure cannot roll back the audited action, so it leaves
-    the journal behind the database head (never a false tampering signal),
-    returns zero, and latches readiness unhealthy until a later fsynced
-    journal operation succeeds. Returns the number of lines actually written.
-    """
+    """Publish committed work, using the outbox in the application and recovery worker."""
     info = getattr(session, "info", None)
-    pending = info.pop("mindpattern_audit_journal_pending", []) if info is not None else []
-    if not pending or not journal_path:
+    staged = info.pop("mindpattern_audit_journal_pending", []) if info is not None else []
+    if not journal_path:
+        return 0
+    if not durable:
+        # Explicit diagnostic callers can still append their supplied sealed evidence.
+        return await _append_journal_entries(journal_path, staged, failure_observer)
+    async with _journal_drain_locks.hold("journal"):
+        rows = list(
+            (
+                await session.scalars(
+                    select(AccessLog)
+                    .select_from(AuditJournalPending)
+                    .join(AccessLog)
+                    .order_by(AuditJournalPending.user_id, AuditJournalPending.chain_seq)
+                    .limit(JOURNAL_DRAIN_BATCH)
+                )
+            ).all()
+        )
+        if not rows:
+            return 0
+        if any(_audit_row_integrity_error(row, _configured_mac_keys) for row in rows):
+            _set_journal_health(False, "invalid_queued_seal")
+            if failure_observer:
+                failure_observer()
+            raise RuntimeError("queued audit evidence failed authentication")
+        pending = [
+            (row.user_id, row.chain_seq, row.entry_hash, row.entry_mac or "-", row.at)
+            for row in rows
+        ]
+        published = await _append_journal_entries(
+            journal_path, pending, failure_observer, check_existing=True
+        )
+        if published:
+            await session.execute(
+                delete(AuditJournalPending).where(
+                    tuple_(AuditJournalPending.user_id, AuditJournalPending.chain_seq).in_(
+                        [(row.user_id, row.chain_seq) for row in rows]
+                    )
+                )
+            )
+            await session.commit()
+        return published
+
+
+async def _append_journal_entries(journal_path, pending, failure_observer, *, check_existing=False):
+    if not pending:
         return 0
     lines = []
     for user_id, seq, entry_hash, entry_mac, at in pending:
@@ -609,10 +657,43 @@ async def flush_audit_journal(
             )
             if _journal_index_cache is not None and not cache_matches:
                 _close_reusable_journal_evidence_index_unlocked()
+            output = lines
+            if check_existing and before is not None:
+                index = reusable_journal_evidence_index(journal_path)
+                if index.corrupt:
+                    raise OSError("independent audit evidence is unreadable")
+                # A process can stop after fsync but before the queue commit.
+                # Replays authenticate the already-present seal and avoid duplicates.
+                output = []
+                with closing(sqlite3.connect(index.path)) as connection:
+                    for entry, line in zip(pending, lines, strict=True):
+                        owner, seq, digest, mac, at = entry
+                        prior = connection.execute(
+                            "SELECT entry_hash, entry_mac, occurred_at FROM seals "
+                            "WHERE owner = ? AND seq = ?",
+                            (owner, seq),
+                        ).fetchone()
+                        if prior is None:
+                            output.append(line)
+                        elif prior != (digest, mac, canonical_occurred_at(at)):
+                            raise OSError("independent audit evidence conflicts with queued seal")
+                cache_matches = True
+            if check_existing and output and before is not None and before[2]:
+                with open(journal_path, "rb") as source_file:
+                    source_file.seek(-1, os.SEEK_END)
+                    if source_file.read(1) != b"\n":
+                        # The strict index already validated this last seal.
+                        output = ["\n", *output]
             with open(journal_path, "a", encoding="utf-8") as handle:
-                handle.writelines(lines)
+                handle.writelines(output)
                 handle.flush()
                 os.fsync(handle.fileno())
+            if check_existing:
+                directory = os.open(os.path.dirname(source), os.O_RDONLY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
             if cache_matches and _journal_index_cache is not None:
                 try:
                     _journal_index_cache.apply_entries(pending)
@@ -632,8 +713,7 @@ async def flush_audit_journal(
         if failure_observer is not None:
             failure_observer()
         logger.error("audit journal append failed; readiness is now unhealthy")
-        # The staged entries are consumed either way: retrying on the next
-        # request would write them out of chain order.
+        # The database outbox is acknowledged only after a successful fsync.
         return 0
     _set_journal_health(True)
     return len(lines)

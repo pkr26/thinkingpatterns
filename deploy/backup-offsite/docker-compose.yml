@@ -28,18 +28,19 @@
 #   docker compose -f docker-compose.yml -f deploy/backup-offsite/docker-compose.yml \
 #     --profile backups --profile backups-offsite up -d backup backup-offsite
 #
-# The digest pins upstream rclone v1.77.0-beta.10869.2884f218a on Alpine
-# 3.25.0 with the Go 1.27.4 security fixes. The production copy, freshness,
-# and fetch scripts passed against a disposable S3 store with this digest.
+# Run the backup scripts with the release API image's Debian shell and awk.
+# A read-only image mount selects only the statically linked rclone program
+# for this host architecture. The donor image's Alpine utilities stay outside
+# the worker filesystem.
 # Upgrades require a deliberate re-pin of the tag and digest together:
 #   docker buildx imagetools inspect rclone/rclone:<new-tag>
-#   image: rclone/rclone:<new-tag>@sha256:<64-hex>
+#   source: rclone/rclone:<new-tag>@sha256:<64-hex>
 # `bash ../monitoring/verify.sh --production` asserts the @sha256 half, and
 # CI (ci.yml, monitoring-verify job) runs that same assertion on every push.
 services:
   backup-offsite:
     profiles: ["backups-offsite"]
-    image: rclone/rclone:beta@sha256:72b04b2794ceb267d5beec937a3a804cdfa526cc9ce155933075a0950dc3d406
+    image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
     # Match the backup worker's postgres UID/GID on the pinned Alpine image
     # to read its owner-only ciphertext. Only this service mounts the INI.
     user: "70:70"
@@ -63,6 +64,12 @@ services:
     secrets:
       - rclone_config
     volumes:
+      - type: image
+        source: rclone/rclone:beta@sha256:72b04b2794ceb267d5beec937a3a804cdfa526cc9ce155933075a0950dc3d406
+        target: /usr/local/bin/rclone
+        read_only: true
+        image:
+          subpath: usr/local/bin/rclone
       # Same named volume the `backup` service writes, mounted READ-ONLY:
       # replication must never be able to alter or delete local dumps, and
       # a leaked rclone config cannot rewrite backup history.

@@ -1,28 +1,18 @@
 #!/bin/sh
-# Container entrypoint: migrate, then serve.
-#
-# The app only runs create_all in development (see app/main.py lifespan), so
-# the schema MUST come from migrations here. `alembic upgrade head` is
-# idempotent and reads MINDPATTERN_DB_URL directly (alembic/env.py); a
-# database created by an old create_all-based deploy must first be compared
-# with the historical migrations and stamped at its verified matching
-# revision, never blindly at head (see alembic/README.md). Concurrent replicas are
-# serialized by a Postgres advisory lock inside alembic/env.py.
+# Stock Compose checks the schema installed by its migration job before serving.
+# Standalone custom deployments retain the historical migrate-before-serve mode.
 set -eu
 
-# Database URL assembly (pentest 2026-09-29, MED-1): the db password is the
-# one secret that cannot ride the app's `<VAR>_FILE` chain — alembic below
-# and the app both want a complete MINDPATTERN_DB_URL, and compose cannot
-# interpolate a secret FILE into an environment value, so it used to be
-# interpolated raw from .env into the api's env where `docker inspect` (or
-# /proc/<pid>/environ) could read it back. The api container now mounts the
-# same postgres_password secret the db service reads, and the URL is built
-# here, in-process: the password enters only this process's runtime
-# environment, never the container's static configuration. An operator-set
-# MINDPATTERN_DB_URL (dev overlay, custom deployments) always wins — this
-# block never rewrites a value it was given.
-if [ -z "${MINDPATTERN_DB_URL:-}" ] && [ -s /run/secrets/postgres_password ]; then
-  db_password=$(cat /run/secrets/postgres_password)
+# The stock Compose API and offline recovery job each receive only their own login.
+role_mode=${MINDPATTERN_DB_WORKLOAD:-custom}
+case "$role_mode" in
+  api) role_secret=postgres_api_password; db_role=mindpattern_api ;;
+  recovery) role_secret=postgres_recovery_password; db_role=mindpattern_recovery_operator ;;
+  custom) role_secret=postgres_password; db_role=${POSTGRES_USER:-mindpattern} ;;
+  *) echo "unknown database workload" >&2; exit 78 ;;
+esac
+if [ -z "${MINDPATTERN_DB_URL:-}" ] && [ -s "/run/secrets/$role_secret" ]; then
+  db_password=$(cat "/run/secrets/$role_secret")
   # Command substitution already strips trailing newlines; trim any other
   # trailing whitespace (a space, tab, or CR an editor or CRLF conversion
   # left behind) the same way — anything else would silently corrupt the
@@ -44,9 +34,15 @@ if [ -z "${MINDPATTERN_DB_URL:-}" ] && [ -s /run/secrets/postgres_password ]; th
       echo "ERROR: postgres_password must be hex only (openssl rand -hex 16) — URL-reserved characters would corrupt MINDPATTERN_DB_URL" >&2
       exit 78 ;;
   esac
-  export MINDPATTERN_DB_URL="postgresql+asyncpg://${POSTGRES_USER:-mindpattern}:${db_password}@db:5432/${POSTGRES_DB:-mindpattern}"
+  export MINDPATTERN_DB_URL="postgresql+asyncpg://${db_role}:${db_password}@db:5432/${POSTGRES_DB:-mindpattern}"
 fi
 
+if [ "$role_mode" = recovery ]; then
+  case "${1:-}" in
+    --reconcile-recovery|--approve-recovery) ;;
+    *) echo "choose --reconcile-recovery or --approve-recovery" >&2; exit 64 ;;
+  esac
+fi
 case "${1:-}" in
   --migrate-recovery|--reconcile-recovery|--approve-recovery)
     recovery_action=${1#--}
@@ -59,7 +55,20 @@ upgrade_database() {
   case "${MINDPATTERN_DB_URL:-}" in
     postgresql+asyncpg://*) python -m app.recovery check || return 1 ;;
   esac
-  alembic upgrade head
+  if [ "$role_mode" = api ]; then
+    python -c 'import asyncio, os; from sqlalchemy import text; from app.db import SCHEMA_HEAD, build_engine
+async def check():
+    engine = build_engine(os.environ["MINDPATTERN_DB_URL"])
+    try:
+        async with engine.connect() as cx:
+            if await cx.scalar(text("SELECT version_num FROM public.alembic_version")) != SCHEMA_HEAD:
+                raise SystemExit("run the migration job before serving")
+    finally:
+        await engine.dispose()
+asyncio.run(check())'
+  else
+    alembic upgrade head
+  fi
 }
 
 # Retry the migration: under compose/k8s a fresh Postgres can accept TCP

@@ -234,7 +234,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
       }
       if (path === "/api/v1/account/totp/disable") {
         if (!totpEnabled || body.verifier !== verifier || body.code !== "654321") throw setup("fresh authenticator/verifier proof mismatch");
-        totpEnabled = false; disableCommits += 1; return send(response, null, 204);
+        totpEnabled = false; tokens.clear(); disableCommits += 1; return send(response, null, 204);
       }
       throw setup(`unexpected owned route ${path}`);
     })();
@@ -436,7 +436,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
         expect(rendered()).toContain("Sharing identity rotated. Every session has ended. Sign in with your current password.");
       }
     } else if (scenario === "live completion") {
-      await complete("authenticated live security action", () => recovery ? rotationCommits === 1 && hasSession() && rendered().includes("Sharing key recovered") : action === "rotation" ? rotationCommits === 1 && !hasSession() && rendered().includes("Every session") : disableCommits === 1 && hasSession() && rendered().includes("Set up authenticator")); await drain();
+      await complete("authenticated live security action", () => recovery ? rotationCommits === 1 && hasSession() && rendered().includes("Sharing key recovered") : action === "rotation" ? rotationCommits === 1 && !hasSession() && rendered().includes("Every session") : disableCommits === 1 && !hasSession() && rendered().includes("Two-factor authentication is off")); await drain();
       await settleSecurityOriginals();
       expect(passwordAdmissions.filter(row => row.phase === "security action").map(row => row.salt)).toEqual(recovery ? [SALT, intendedSalt] : [SALT]);
       expect(successfulLogins).toBe(1);
@@ -448,7 +448,7 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
         expect(rotationCommits).toBe(1); expect(custodyVersion).toBe(1); expect(serverPublicKey).not.toBe(publicKey); expect(hasSession()).toBe(false);
         expect(secretArrays.length).toBeGreaterThanOrEqual(7); expect(saltArrays.length).toBe(1);
       } else {
-        expect(disableCommits).toBe(1); expect(totpEnabled).toBe(false); expect(tokens.has("owned-retirement-bearer-1")).toBe(true); expect(hasSession()).toBe(true);
+        expect(disableCommits).toBe(1); expect(totpEnabled).toBe(false); expect(tokens.has("owned-retirement-bearer-1")).toBe(false); expect(hasSession()).toBe(false);
         expect(secretArrays.length).toBe(4); expect(saltArrays.length).toBe(0);
       }
     } else if (producerBoundary) {

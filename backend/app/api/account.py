@@ -34,6 +34,7 @@ from ..db import rowcount as db_rowcount
 from ..deps import (
     ApiError,
     ensure_no_rekey,
+    ensure_session_not_revoked,
     get_session,
     require_regular_user,
     require_therapist_account,
@@ -114,6 +115,7 @@ from .auth import (
     AUTH_KEY_SIZE,
     SALT_BYTES,
     _auth_limiter,
+    _issue,
     auth_work_slot,
     hash_verifier_off_loop,
     verifier_scrypt_cost,
@@ -2586,6 +2588,7 @@ async def delete_account(
                 raise ApiError(status_code=404, detail="account not found", code="not_found")
             if _epoch_fence_failed(fresh, expected_epoch):
                 raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
+            await ensure_session_not_revoked(request, session)
             request.app.state.key_store.destroy_all_for_owner(user.id)
             # 2026-09-26 audit item 17: a terminal audit row INSIDE the
             # deletion transaction. actor_id/user_id are deliberately
@@ -2708,11 +2711,20 @@ async def totp_setup(
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
         # One transaction: pending secret recorded, enrollment disarmed
         # until confirm, replay fence reset, audit row persisted.
-        await session.execute(
+        await ensure_session_not_revoked(request, session)
+        pending = await session.execute(
             update(User)
-            .where(User.id == user.id)
+            .where(
+                User.id == user.id,
+                User.token_epoch == expected_epoch,
+                User.totp_enabled.is_not(True),
+            )
             .values(totp_secret=wrapped, totp_enabled=None, totp_last_counter=None)
         )
+        if db_rowcount(pending) != 1:
+            raise ApiError(
+                status_code=409, detail="factor enrollment changed", code="version_conflict"
+            )
         await append_access_log(
             session,
             actor_id=user.id,
@@ -2795,10 +2807,17 @@ async def totp_enable(
         # rowcounts (the Result stubs carry no rowcount; see app/db.py);
         # this was the one remaining raw .rowcount read and it tripped the
         # mypy gate.
+        await ensure_session_not_revoked(request, session)
         result = await session.execute(
             update(User)
-            .where(User.id == user.id, User.totp_secret == verified_wrapped_secret)
-            .values(totp_enabled=True, totp_last_counter=matched)
+            .where(
+                User.id == user.id,
+                User.token_epoch == expected_epoch,
+                User.totp_enabled.is_not(True),
+                User.totp_secret == verified_wrapped_secret,
+                or_(User.totp_last_counter.is_(None), User.totp_last_counter < matched),
+            )
+            .values(totp_enabled=True, totp_last_counter=matched, token_epoch=User.token_epoch + 1)
         )
         if db_rowcount(result) != 1:
             raise ApiError(
@@ -2828,7 +2847,9 @@ async def totp_enable(
             action="totp_enable",
         )
         await session.commit()
-    return TotpEnableResponse(backup_codes=backup_codes)
+    return TotpEnableResponse(
+        backup_codes=backup_codes, session=_issue(request, fresh, mfa_verified=True)
+    )
 
 
 @router.post(
@@ -2898,15 +2919,29 @@ async def totp_disable(
             raise ApiError(status_code=404, detail="account not found", code="not_found")
         if _epoch_fence_failed(fresh, expected_epoch):
             raise ApiError(status_code=401, detail="invalid token", code="unauthorized")
-        await session.execute(
+        await ensure_session_not_revoked(request, session)
+        result = await session.execute(
             update(User)
             # 2026-09-28 deep audit: only strips the factor the code was
             # verified against — a concurrent re-setup between proof and
             # strip survives for its own fresh confirm, instead of being
             # silently wiped by this request.
-            .where(User.id == user.id, User.totp_secret == verified_wrapped_secret)
-            .values(totp_secret=None, totp_enabled=None, totp_last_counter=None)
+            .where(
+                User.id == user.id,
+                User.token_epoch == expected_epoch,
+                User.totp_enabled.is_(True),
+                User.totp_secret == verified_wrapped_secret,
+                or_(User.totp_last_counter.is_(None), User.totp_last_counter < matched),
+            )
+            .values(
+                totp_secret=None,
+                totp_enabled=None,
+                totp_last_counter=None,
+                token_epoch=User.token_epoch + 1,
+            )
         )
+        if db_rowcount(result) != 1:
+            raise ApiError(status_code=409, detail="factor state changed", code="version_conflict")
         # The recovery-code set dies with the factor (2026-09-26 pentest
         # S-3): leaving live single-use codes behind a disabled factor
         # would make re-enrollment's fresh set ambiguous. Same transaction.

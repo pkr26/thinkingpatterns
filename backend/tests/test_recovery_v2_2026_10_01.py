@@ -93,6 +93,14 @@ class TestRecoveryV2:
         body = response.json()
         assert body["recovery_wrapped_data_key"] == b64(sealed)
         assert body["recovery_scheme"] == "v2"
+        history = await client.get(
+            "/api/account/access-log", headers={"Authorization": f"Bearer {body['token']}"}
+        )
+        assert history.status_code == 200
+        assert any(
+            row["action"] == "recovery_login" and row["actor"] == "self" for row in history.json()
+        )
+        assert b64(sealed) not in history.text and body["token"] not in history.text
 
     async def test_status_reports_the_scheme(self, client, recovery_key):
         emu = ClientEmulator("rec2-status", "correct horse battery staple")

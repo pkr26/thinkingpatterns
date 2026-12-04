@@ -461,3 +461,58 @@ def test_packaged_entrypoint_requires_explicit_trusted_bootstrap_flag(tmp_path, 
     else:
         assert calls[1].startswith("uvicorn app.main:app ")
         assert "--no-proxy-headers" in calls[1]
+
+
+async def test_audit_outbox_replays_two_owners_and_readiness_waits_for_both(
+    app, client, settings, monkeypatch
+):
+    from app.models import AuditJournalPending
+
+    accounts = [
+        ClientEmulator("pending-a", "synthetic password"),
+        ClientEmulator("pending-b", "synthetic password"),
+    ]
+    for account in accounts:
+        await account.register(client)
+    owners = sorted(account.user_id for account in accounts)
+    evidence = Path(settings.audit_journal_path)
+    with monkeypatch.context() as fault:
+
+        def unavailable(*args, **kwargs):
+            raise OSError("synthetic journal unavailable")
+
+        fault.setattr(_audit, "open", unavailable, raising=False)
+        for owner in reversed(owners):
+            async for session in get_session(SimpleNamespace(app=app)):
+                await _append(session, owner, "synthetic_outbox_event")
+                await session.commit()
+
+    async def drain():
+        async with app.state.sessionmaker() as session:
+            return await _audit.flush_audit_journal(session, str(evidence), durable=True)
+
+    async with app.state.sessionmaker() as session:
+        assert (
+            list(
+                await session.scalars(
+                    select(AuditJournalPending.user_id).order_by(AuditJournalPending.user_id)
+                )
+            )
+            == owners
+        )
+    # Replay through fresh sessions, including loss of the post-commit signal.
+    monkeypatch.setattr(_audit, "JOURNAL_DRAIN_BATCH", 1)
+    assert await drain() == 1
+    assert _audit.audit_journal_health() == (True, None)
+    assert (await client.get("/readyz")).status_code == 503
+    assert await drain() == 1
+    assert (await client.get("/readyz")).status_code == 200
+    # Model loss of the database acknowledgment after a successful file fsync.
+    before = evidence.read_bytes()
+    async with app.state.sessionmaker() as session:
+        head = _audit.read_journal_head(str(evidence), owners[0])
+        session.add(AuditJournalPending(user_id=owners[0], chain_seq=head[0]))
+        await session.commit()
+    assert await drain() == 1
+    assert evidence.read_bytes() == before
+    assert await drain() == 0

@@ -457,6 +457,7 @@ class TotpEnableResponse(BaseModel):
     every code AND the authenticator is the documented operator path."""
 
     backup_codes: list[str]
+    session: TokenResponse
 
 
 class _ProviderConsentRequest(StrictRequestModel):
@@ -1047,6 +1048,7 @@ class NoteRekeyRequest(StrictRequestModel):
     preserves content, it is not an edit) or advancing versions.
     """
 
+    expected_wrap_pub_key: str | None = Field(default=None, min_length=1, max_length=MAX_SPKI_B64)
     items: list[NoteRekeyItem] = Field(min_length=1, max_length=50)
 
     custody_version: int | None = Field(default=None, ge=0, le=2**63 - 1)
@@ -1117,6 +1119,7 @@ class NoteRevisionOut(BaseModel):
     blob (same AAD as the live note — client_note_id is stable) and the
     moment it was superseded."""
 
+    representation: Literal["original", "migrated"] = "original"
     id: str
     blob: str
     created_at: datetime

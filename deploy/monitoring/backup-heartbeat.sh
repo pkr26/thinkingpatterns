@@ -28,6 +28,7 @@
 # Exit codes: 0 written, 1 no complete dump found / mtime unreadable.
 set -eu
 
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
 textfile_dir=${BACKUP_TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}
 target=${1:-}
 
@@ -65,8 +66,8 @@ if [ -z "${dump:-}" ]; then
   echo "backup-heartbeat: no mindpattern-*.dump.enc found to report" >&2
   exit 1
 fi
-if [ ! -s "$dump" ] || [ ! -f "$dump.hmac" ] || [ ! -s "$dump.hmac" ]; then
-  echo "backup-heartbeat: cannot report a missing or empty dump or .hmac integrity sidecar for $dump" >&2
+if ! sh "$script_dir/check-backup-pair.sh" "$dump"; then
+  echo "backup-heartbeat: $dump requires nonempty ciphertext and a well-formed .hmac sidecar" >&2
   exit 1
 fi
 epoch=$(dump_epoch "$dump") || {

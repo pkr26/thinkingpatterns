@@ -1,3 +1,4 @@
+import { storedBearer } from "./helpers/storedBearer";
 import crypto from "node:crypto";
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { api,DEFAULT_BASE_URL } from "../src/api/client";
@@ -354,7 +355,7 @@ it("refuses a retired native checkpoint preparation failure before returning que
 });
 it("refuses replacement native credentials even when the old vault allocations are still intact",async()=>{
  const transport=fetch;vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{const response=await transport(url,init);if(new URL(url).pathname.endsWith("/auth/key-envelope"))await api.setSession("replacement-bearer",USER,"alice");return response;});
- expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement-bearer");expect(vault.get().dataKey).toEqual(OLD_KEYS.dataKey);expect(passwordBody).toBeNull();expect(rekeyBody).toBeNull();
+ expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(await storedBearer()).toBe("replacement-bearer");expect(vault.get().dataKey).toEqual(OLD_KEYS.dataKey);expect(passwordBody).toBeNull();expect(rekeyBody).toBeNull();
 });
 it("retires native final cleanup before publishing a previously captured successful rotation receipt",async()=>{
  await enableBiometricUnlock(USER,vault.get().dataKey);const remove=storage.removeItem;let removals=0,release!:()=>void,ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});
@@ -369,11 +370,11 @@ it.each(Array.from({length:12},(_,i)=>i+1))("retires a native initial-checkpoint
  let settled=false;const pending=rotatePassword(input).then(result=>{settled=true;return result;});await Promise.race([retirement,pending]);try{for(let i=0;i<256;i++)await Promise.resolve();expect(retired).toBe(true);expect(settled).toBe(true);expect(await pending).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));}finally{release();await pending;}
 });
 it.each(["v1","v2"] as const)("preserves a replacement %s login when a native relogin response retires before session adoption",async scheme=>{
- if(scheme==="v2")v2();const json=Response.prototype.json;vi.spyOn(Response.prototype,"json").mockImplementation(async function(this:Response){const value=await json.call(this);if(this.url.endsWith("/auth/login")){await api.setSession("replacement-bearer",USER,"alice");vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}return value;});expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement-bearer");expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));
+ if(scheme==="v2")v2();const json=Response.prototype.json;vi.spyOn(Response.prototype,"json").mockImplementation(async function(this:Response){const value=await json.call(this);if(this.url.endsWith("/auth/login")){await api.setSession("replacement-bearer",USER,"alice");vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}return value;});expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(await storedBearer()).toBe("replacement-bearer");expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));
 });
 it.each((["v1","v2"] as const).flatMap(scheme=>Array.from({length:4},(_,index)=>[scheme,index+1] as const)))("preserves native vault custody at %s relogin delivery microtask %s",async(scheme,turns)=>{
  if(scheme==="v2")v2();let retired=false;const json=Response.prototype.json;vi.spyOn(Response.prototype,"json").mockImplementation(async function(this:Response){const value=await json.call(this);if(this.url.endsWith("/auth/login")){let remaining=turns;const next=()=>{if(--remaining>0)queueMicrotask(next);else{retired=true;vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}};queueMicrotask(next);}return value;});
- expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(retired).toBe(true);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));expect(await secureStore.getItem("@mindpattern/token")).toBe("old-bearer");
+ expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(retired).toBe(true);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));expect(await storedBearer()).toBe("old-bearer");
 });
 it.each(Array.from({length:4},(_,i)=>i+1))("refuses native envelope admission after checkpoint retirement at completion microtask %s",async turns=>{
  let reads=0,retired=false,ready!:()=>void,release:()=>void=()=>{};const retirement=new Promise<void>(resolve=>{ready=resolve;});const read=storage.getItem,transport=fetch;

@@ -223,7 +223,7 @@ def recovery_failure_key(username: str, secret: str) -> str:
     return f"recovery-fail:{digest}"
 
 
-def _issue(request: Request, user: User) -> TokenResponse:
+def _issue(request: Request, user: User, *, mfa_verified: bool = False) -> TokenResponse:
     """Mint a bearer for an authenticated account.
 
     Signed under the AUTH-token secret (Settings.auth_token_secret — the
@@ -245,6 +245,7 @@ def _issue(request: Request, user: User) -> TokenResponse:
             if user.role == ROLE_THERAPIST
             else tokens.PURPOSE_PATIENT,
             ksv=settings.auth_secret_version,
+            mfa_verified=mfa_verified,
         ),
         user_id=user.id,
         expires_in=settings.token_ttl_seconds,
@@ -563,6 +564,13 @@ async def recover_login(
                     status_code=401, detail="invalid credentials", code="invalid_credentials"
                 )
             fresh.token_epoch += 1
+            await append_access_log(
+                session,
+                actor_id=fresh.id,
+                actor_role=fresh.role,
+                user_id=fresh.id,
+                action="recovery_login",
+            )
             await session.commit()
             request.app.state.key_store.destroy_all_for_owner(fresh.id)
             user = fresh
@@ -632,6 +640,7 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
         # the wrong half. A missing code is a distinct, machine-readable
         # answer (totp_required) so the portal can render the code field
         # without knowing the account type up front.
+        mfa_verified = False
         if user.totp_enabled:
             code = (body.totp_code or "").strip()
             if not code:
@@ -745,7 +754,8 @@ async def login(body: LoginRequest, request: Request, session: AsyncSession = De
                         detail="invalid totp code",
                         code="totp_code_invalid",
                     )
-        return _issue(request, user)
+            mfa_verified = user.role == ROLE_THERAPIST
+        return _issue(request, user, mfa_verified=mfa_verified)
 
 
 @router.post(

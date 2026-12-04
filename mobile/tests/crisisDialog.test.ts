@@ -13,7 +13,7 @@ const {
 } = await import("../src/crisisDialog");
 const storage = (await import("./helpers/storageMock")).default;
 
-const STAMP_KEY = "@mindpattern/crisis_dialog_user-1";
+const STAMP_KEY = "@mindpattern/ui_state_user-1";
 const ITEM9_STAMP_KEY = "@mindpattern/crisis_dialog_phq9_item9_user-1";
 
 beforeEach(() => {
@@ -50,7 +50,7 @@ describe("crisisDialog throttle", () => {
 
     await recordCrisisDialogShown("user-1", "2026-09-14", "phq9-item9");
     expect(await crisisDialogShownOn("user-1", "2026-09-14", "phq9-item9")).toBe(true);
-    expect(await storage.getItem(ITEM9_STAMP_KEY)).not.toBeNull();
+    expect(await storage.getItem(ITEM9_STAMP_KEY)).toBeNull();
 
     await clearCrisisDialogStamp("user-1");
     expect(await storage.getItem(STAMP_KEY)).toBeNull();

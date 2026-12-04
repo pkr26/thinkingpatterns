@@ -45,16 +45,16 @@ afterEach(() => {
 });
 
 describe("installed-client session compatibility", () => {
-  it("restores an existing native credential tuple and uses its bearer for the next request", async () => {
+  it("requires fresh sign-in for an existing native credential tuple without an issuer", async () => {
     // Historical installed-client slots are inputs, consumed through the real public API.
     await secureStore.setItem("@mindpattern/token", "installed-client-token");
     await secureStore.setItem("@mindpattern/user_id", "abababababababababababababababab");
     await secureStore.setItem("@mindpattern/username", "kim");
-    expect(await api.isLoggedIn()).toBe(true);
-    expect(await api.getUserId()).toBe("abababababababababababababababab");
-    expect(await api.getUsername()).toBe("kim");
+    expect(await api.isLoggedIn()).toBe(false);
+    expect(await api.getUserId()).toBeNull();
+    expect(await api.getUsername()).toBeNull();
     await api.meta();
-    expect((vi.mocked(fetch).mock.calls[0]![1]?.headers as Record<string, string>).Authorization).toBe("Bearer installed-client-token");
+    expect((vi.mocked(fetch).mock.calls[0]![1]?.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 });
 

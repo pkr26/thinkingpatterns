@@ -18,6 +18,7 @@ CREATE SCHEMA mindpattern_recovery;
 CREATE TABLE mindpattern_recovery.quarantine (
   id smallint PRIMARY KEY CHECK (id = 1),
   archive_name text NOT NULL,
+  snapshot_started_at timestamptz NOT NULL,
   archive_sha256 text NOT NULL CHECK (archive_sha256 ~ '^[0-9a-f]{64}$'),
   quarantined_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   restored_at timestamptz,
@@ -26,6 +27,12 @@ CREATE TABLE mindpattern_recovery.quarantine (
   CHECK ((approved_at IS NULL) = (evidence_sha256 IS NULL)),
   CHECK (approved_at IS NULL OR restored_at IS NOT NULL)
 );
-INSERT INTO mindpattern_recovery.quarantine (id, archive_name, archive_sha256)
-VALUES (1, :'archive_name', :'archive_sha256');
+INSERT INTO mindpattern_recovery.quarantine (id, archive_name, archive_sha256, snapshot_started_at)
+VALUES (1, :'archive_name', :'archive_sha256', to_timestamp(:'snapshot_started'::bigint));
+GRANT USAGE ON SCHEMA mindpattern_recovery
+    TO mindpattern_api, mindpattern_backup, mindpattern_migrator, mindpattern_recovery_operator;
+GRANT SELECT ON mindpattern_recovery.quarantine
+    TO mindpattern_api, mindpattern_backup, mindpattern_migrator, mindpattern_recovery_operator;
+GRANT UPDATE (approved_at, evidence_sha256) ON mindpattern_recovery.quarantine
+    TO mindpattern_recovery_operator;
 COMMIT;

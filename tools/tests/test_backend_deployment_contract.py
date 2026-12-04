@@ -33,10 +33,13 @@ def test_linux_compose_secret_provisioning_matches_mounted_readers(
     offsite = yaml.safe_load(
         (ROOT / "deploy/backup-offsite/docker-compose.yml").read_text()
     )
-    assert services["api"]["group_add"] == ["46001", "46003"]
-    assert services["backup"]["group_add"] == ["46002", "46003"]
+    assert services["api"]["group_add"] == ["46001"]
+    assert services["backup"]["group_add"] == ["46002"]
     assert services["db"]["secrets"] == ["postgres_password"]
-    assert services["backup"]["secrets"] == ["backup_key", "postgres_password"]
+    assert services["backup"]["secrets"] == ["backup_key", "postgres_backup_password"]
+    assert services["migrate"]["secrets"] == ["postgres_migration_password"]
+    assert "postgres_password" not in services["api"]["secrets"]
+    assert "postgres_password" not in services["recovery"]["secrets"]
     assert monitoring["services"]["prometheus"]["group_add"] == ["46004"]
     assert monitoring["services"]["alertmanager"]["group_add"] == ["46006"]
     grafana = monitoring["services"]["grafana"]
@@ -64,7 +67,8 @@ def test_linux_compose_secret_provisioning_matches_mounted_readers(
         if name != "postgres_password"
     }
     groups.update(
-        totp_wrap_previous_secret=46001, backup_key=46002, postgres_password=46003
+        totp_wrap_previous_secret=46001, backup_key=46002, postgres_password=46003,
+        postgres_backup_password=46002, postgres_migration_password=46008, postgres_recovery_password=46009
     )
     for name in groups:
         (directory / name).write_text("synthetic fixture\n")

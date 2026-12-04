@@ -853,7 +853,7 @@ async def test_note_reseal_requires_the_complete_current_revision_set(client):
     }
     headers = {**clinician.headers, "X-Account-Verifier": clinician.auth_key_b64}
     rejected = await client.put(
-        "/api/therapist/notes/rekey", headers=headers, json={"items": [item]}
+        "/api/therapist/notes/rekey", headers=headers, json={"items": [item], "expected_wrap_pub_key": clinician.wrap_pub_key}
     )
     assert rejected.status_code == 409 and rejected.json()["code"] == "version_conflict", (
         rejected.text
@@ -865,7 +865,7 @@ async def test_note_reseal_requires_the_complete_current_revision_set(client):
     assert unchanged.headers["X-Notes-Revision"] == before.headers["X-Notes-Revision"]
     item["revision_blobs"] = replacements
     complete = await client.put(
-        "/api/therapist/notes/rekey", headers=headers, json={"items": [item]}
+        "/api/therapist/notes/rekey", headers=headers, json={"items": [item], "expected_wrap_pub_key": clinician.wrap_pub_key}
     )
     assert complete.status_code == 204, complete.text
     after = await client.get(notes_url, headers=clinician.headers)

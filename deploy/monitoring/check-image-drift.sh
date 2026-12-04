@@ -181,7 +181,7 @@ collect_pins() {
                       "$REPO_ROOT/deploy/backup-offsite/docker-compose.yml"; do
     [ -f "$compose_file" ] || continue
     while IFS= read -r image_line; do
-      image_ref="${image_line#*image: }"
+      image_ref="${image_line#*: }"
       image_ref="${image_ref%%#*}"
       image_ref="${image_ref//[[:space:]]/}"
       # Skip required-env placeholders and unpinned refs (--production in
@@ -194,7 +194,7 @@ collect_pins() {
         *'$'*) continue ;;
       esac
       printf '%s\n' "$image_ref" >> "$out"
-    done < <(grep -E '^[[:space:]]*image:' "$compose_file" || true)
+    done < <(grep -E '^[[:space:]]*(image|source):[[:space:]]+[^[:space:]]' "$compose_file" || true)
   done
 
   # Workflow-side pins (re-audit 2026-09-27): every repo:tag@sha256:<64hex>
@@ -296,6 +296,13 @@ services:
     image: stale:1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   fresh:
     image: fresh:1@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    volumes:
+      - type: image
+        source: donor:1@sha256:8888888888888888888888888888888888888888888888888888888888888888
+        target: /usr/local/bin/program
+        read_only: true
+        image:
+          subpath: usr/local/bin/program
   unknown:
     image: unknown:1@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 EOF
@@ -372,6 +379,10 @@ EOF
   collect_pins "$pins_file"
   if ! grep -q '^gone:1@' "$pins_file"; then
     printf 'drift: SELFTEST FAILED — Dockerfile/shell scan collected nothing\n' >&2
+    exit 1
+  fi
+  if ! grep -q '^donor:1@' "$pins_file"; then
+    printf 'drift: SELFTEST FAILED — Compose image mount source omitted\n' >&2
     exit 1
   fi
   rm -f "$pins_file"

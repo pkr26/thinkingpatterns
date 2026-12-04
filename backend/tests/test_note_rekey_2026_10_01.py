@@ -81,6 +81,7 @@ class TestNoteRekey:
             "/api/therapist/notes/rekey",
             headers={**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64},
             json={
+                "expected_wrap_pub_key": therapist.wrap_pub_key,
                 "items": [
                     {
                         "note_id": note["id"],
@@ -88,7 +89,7 @@ class TestNoteRekey:
                         "base_version": note["version"],
                         "revision_blobs": [],
                     }
-                ]
+                ],
             },
         )
         assert response.status_code == 204, response.text
@@ -120,13 +121,14 @@ class TestNoteRekey:
             "/api/therapist/notes/rekey",
             headers={**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64},
             json={
+                "expected_wrap_pub_key": therapist.wrap_pub_key,
                 "items": [
                     {
                         "note_id": note["id"],
                         "blob": b64(b"y" * 61),  # different length: not a rekey
                         "base_version": note["version"],
                     }
-                ]
+                ],
             },
         )
         assert response.status_code == 422, response.text
@@ -140,19 +142,22 @@ class TestNoteRekey:
             "/api/therapist/notes/rekey",
             headers={**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64},
             json={
+                "expected_wrap_pub_key": therapist.wrap_pub_key,
                 "items": [
                     {
                         "note_id": note["id"],
                         "blob": b64(os.urandom(len(blob))),
                         "base_version": note["version"] + 5,
                     }
-                ]
+                ],
             },
         )
         assert response.status_code == 409, response.text
         assert response.json()["code"] == "version_conflict"
 
-    async def test_rekey_swaps_revision_rows(self, client, therapist):
+    async def test_rekey_preserves_source_and_returns_migrated_representation(
+        self, client, therapist
+    ):
         await therapist.register(client)
         patient = await _paired(client, therapist, "note-rekey-pat")
         note = await _create_note(client, therapist, patient.user_id, os.urandom(60))
@@ -188,6 +193,7 @@ class TestNoteRekey:
             "/api/therapist/notes/rekey",
             headers={**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64},
             json={
+                "expected_wrap_pub_key": therapist.wrap_pub_key,
                 "items": [
                     {
                         "note_id": note["id"],
@@ -197,7 +203,7 @@ class TestNoteRekey:
                             {"revision_id": revs[0]["id"], "blob": b64(resealed_rev)}
                         ],
                     }
-                ]
+                ],
             },
         )
         assert response.status_code == 204, response.text
@@ -206,7 +212,46 @@ class TestNoteRekey:
                 f"/api/therapist/notes/{note['id']}/revisions", headers=therapist.headers
             )
         ).json()
+        assert revs_after[0]["representation"] == "migrated"
         assert base64.b64decode(revs_after[0]["blob"]) == resealed_rev
+        source = (
+            await client.get(
+                f"/api/therapist/notes/{note['id']}/revisions?original=true",
+                headers=therapist.headers,
+            )
+        ).json()[0]
+        assert source["id"] == revs_after[0]["id"] and source["representation"] == "original"
+        assert base64.b64decode(source["blob"]) == original
+
+    async def test_migration_binds_destination_once_and_audits_every_chart(self, client, therapist):
+        await therapist.register(client)
+        patients = [await _paired(client, therapist, f"two-chart-{n}") for n in range(2)]
+        notes = [
+            await _create_note(client, therapist, patient.user_id, os.urandom(60))
+            for patient in patients
+        ]
+        items = [
+            {"note_id": n["id"], "base_version": n["version"], "blob": b64(os.urandom(60))}
+            for n in notes
+        ]
+        headers = {**therapist.headers, "X-Account-Verifier": therapist.auth_key_b64}
+
+        async def migrate(target):
+            return await client.put(
+                "/api/therapist/notes/rekey",
+                headers=headers,
+                json={"items": items, "expected_wrap_pub_key": target},
+            )
+
+        assert (await migrate("another-key")).status_code == 409
+        assert (await migrate(therapist.wrap_pub_key)).status_code == 204
+        for patient in patients:
+            history = await client.get("/api/account/access-log", headers=patient.headers)
+            assert history.status_code == 200
+            assert sum(row["action"] == "rekey_notes" for row in history.json()) == 1
+        for item in items:
+            item["base_version"] += 1
+        assert (await migrate(therapist.wrap_pub_key)).status_code == 409
 
     async def test_rekey_cannot_touch_another_therapists_note(self, client, therapist):
         await therapist.register(client)
@@ -219,13 +264,14 @@ class TestNoteRekey:
             "/api/therapist/notes/rekey",
             headers={**other.headers, "X-Account-Verifier": other.auth_key_b64},
             json={
+                "expected_wrap_pub_key": therapist.wrap_pub_key,
                 "items": [
                     {
                         "note_id": note["id"],
                         "blob": b64(os.urandom(len(blob))),
                         "base_version": note["version"],
                     }
-                ]
+                ],
             },
         )
         assert response.status_code == 404, response.text

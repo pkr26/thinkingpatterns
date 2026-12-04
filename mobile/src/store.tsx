@@ -14,13 +14,16 @@ import { clearUnlockProof } from "./unlockProof";
 import { clearRecomputeStamp } from "./brainSync";
 import { abortInFlightFlush, flushQueueOnReconnect } from "./offlineQueue";
 import { abortInFlightAudioFlush, flushAudioQueue } from "./audioQueue";
-import { clearCrisisDialogStamp } from "./crisisDialog";
+import { retireLegacyAndroidBiometrics } from "./biometricUnlock";
+import { scrubAudioShares } from "./audio/shareScratch";
+import { clearCrisisDialogStamp, migrateLegacyDialogStates } from "./crisisDialog";
 import { syncReminderSchedule, syncMeasureReminderSchedule } from "./reminderSync";
 import { clearLastMeasureDate, clearMeasureReminderPrefs } from "./measureReminders";
 import { disableBiometricUnlock } from "./biometricUnlock";
 import { cancelDailyReminder, cancelMeasureReminder } from "./nativeFeatures";
 import { loadHapticsSetting } from "./haptics";
 import type { JournalDraft } from "./journalDraft";
+import { retireLegacyDeviceKey } from "./secureStore";
 import { scrubAllVoiceScratchFiles } from "./audio/voiceScratch";
 
 /** A 401-forced lock unmounts the Entry screen mid-draft; the plaintext
@@ -214,7 +217,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     // hydration, unlock navigation, reminders, and authenticated metadata
     // cannot observe the retained tuple until retry has first retired it.
     void (async () => {
-      try { await scrubAllVoiceScratchFiles(); }
+      try { await Promise.all([scrubAllVoiceScratchFiles(), retireLegacyDeviceKey()]); }
       catch {
         if (ownsBootGeneration()) {
           setErasureIncomplete(true);
@@ -237,6 +240,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setAuthStatus("loggedOut");
         return;
       }
+      await Promise.all([migrateLegacyDialogStates(), scrubAudioShares(), retireLegacyAndroidBiometrics()]).catch(() => {});
       const logged = await api.isLoggedIn().catch(() => false);
       // isLoggedIn restores the process-local owner after a cold restart;
       // fence all following hydration work to that newly established scope.

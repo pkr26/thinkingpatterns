@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 import { runTestControl } from "./helpers/testControl";
 import {setKvBackendForTests} from "../src/kvstore";
 import {savePortalDraft} from "../src/noteDrafts";
@@ -48,7 +49,7 @@ vi.mock("../src/api", async (importOriginal) => {
       pairingSas: vi.fn(async () => ({ sas: "482 913", wrap_key_fingerprint: "a1b2c3d4e5f60718", expires_in: 900 })),
       patientMeasures: vi.fn(async () => ({ measures: [], nextOffset: null })),
       totpSetup: vi.fn(async () => ({ secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:test" })),
-      totpEnable: vi.fn(async () => ({ backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
     },
   };
 });

@@ -36,7 +36,7 @@ export async function recoverAccountWithKey(username: string, recoveryKeyText: s
     if (!dataKey) throw new Error("the recovery key did not open this account's sealed key — check the kit and username");
     sessionAttempted = true;
     assertCurrent();
-    const pending = api.setSession(result.token, result.user_id, canonicalUsername, { stillCurrent: ownsAttempt });
+    const pending = api.setSession(result.token, result.user_id, canonicalUsername, { stillCurrent: ownsAttempt, issuedAtOrigin: result.issuedAtOrigin });
     epoch = localWriteScopeEpoch(); await pending; assertCurrent();
     const { session_token: processingToken } = await wait(() => api.openProcessingSession(dataKey!.toString("base64")));
     if (typeof processingToken !== "string" || !processingToken) throw new Error("Invalid processing-session response");

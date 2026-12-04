@@ -350,13 +350,16 @@ describe("saved recording custody controls", () => {
     const fs = await import("../helpers/expoFsMock");
     const sharing = await import("../helpers/expoSharingMock");
     sharing.shareAsync.mockClear();
+    let shared = "";
+    sharing.shareAsync.mockImplementationOnce(async uri => { shared = await fs.readAsStringAsync(uri); });
     await seedRecording();
     const root = await render(<SettingsScreen navigation={nav as never} />);
     await flush();
     expect(textOf(root)).toContain("1 encrypted recordings saved");
     await pressLabel(root, "Export encrypted recording 1");
     const uri = sharing.shareAsync.mock.calls.at(-1)![0];
-    const exported = await fs.readAsStringAsync(uri);
+    expect(fs.__hasFile(uri)).toBe(false);
+    const exported = shared;
     expect(exported).not.toContain("private voice");
     expect(JSON.parse(exported)).toMatchObject({ version: 2, username: "alice", audio: [expect.objectContaining({ client_entry_id: "recording:one" })] });
     expect(textOf(root)).toContain("1 encrypted recordings saved");

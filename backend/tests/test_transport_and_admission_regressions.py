@@ -141,7 +141,7 @@ async def test_translation_token_budget_formula(monkeypatch, text_len, expected)
         def __init__(self, *a, **k):
             pass
 
-        def _post(self, payload):
+        async def _post_async(self, payload):
             captured.update(payload)
             return {
                 "choices": [

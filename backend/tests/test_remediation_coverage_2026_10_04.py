@@ -804,6 +804,9 @@ async def test_s3_inventory_is_bounded_ordered_and_requires_timestamps():
                 "IsTruncated": False,
             }
 
+        def get_bucket_versioning(self, **kwargs):
+            return {}
+
         def list_objects_v2(self, **kwargs):
             self.kwargs = kwargs
             return self.response

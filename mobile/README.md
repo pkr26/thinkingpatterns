@@ -129,7 +129,7 @@ Keep these platform contracts intact when updating generated project files:
   Release network configuration trusts system CAs and limits cleartext to
   loopback. Debug builds additionally support user CAs for local development.
 - Android release signing reads private `android/keystore.properties`; use
-  [the example](android/keystore.properties.example). Missing release credentials
+  [the example](android/keystore.properties.example). Set `MINDPATTERN_ANDROID_SIGNER_SHA256` independently to the approved APK or Play upload certificate fingerprint. Release assembly verifies the packaged signer. Missing release credentials
   fail the build. Release keys and passwords must remain outside version control.
 - iOS uses native snapshot and recording shields in
   [AppDelegate.swift](ios/MindPattern/AppDelegate.swift), with the JavaScript

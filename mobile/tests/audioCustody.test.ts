@@ -33,9 +33,11 @@ it("exports one self-contained encrypted recording through native file sharing a
   const plain = Buffer.from("private recording");
   await enqueueAudio({ userId: user, clientEntryId: "recording", ...encryptAudio({ dataKey: key }, user, "recording", plain), mime: "audio/m4a", durationSeconds: 5 });
   vi.mocked(api.getCachedSalt).mockResolvedValue(SALT_B64);
+  let json = "";
+  Sharing.shareAsync.mockImplementationOnce(async uri => { json = await fs.readAsStringAsync(uri); });
   await exportSavedAudio(user, "recording");
   const uri = Sharing.shareAsync.mock.calls[0]![0];
-  const json = await fs.readAsStringAsync(uri);
+  expect(fs.__hasFile(uri)).toBe(false);
   expect(json).not.toContain("private recording");
   expect(json).not.toContain(key.toString("base64"));
   const bundle = JSON.parse(json);

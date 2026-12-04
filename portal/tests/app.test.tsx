@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /**
  * App shell state machine: login -> unlock -> patients -> patient, and the
  * honest failure paths (role rejection at login is in views.test; here the
@@ -40,7 +41,7 @@ vi.mock("../src/api", async (importOriginal) => {
       deleteNote: vi.fn(async () => null),
       newPairingCode: vi.fn(async () => ({ code: "7X2KQM4N", expires_in: 900 })),
       totpSetup: vi.fn(async () => ({ secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:test" })),
-      totpEnable: vi.fn(async () => ({ backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
     },
   };
 });

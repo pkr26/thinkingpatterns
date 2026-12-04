@@ -1317,6 +1317,9 @@ async def rekey(
                     final_user.rekey_operation_digest = digest
                     final_user.rekey_operation_epoch = final_user.token_epoch
                     final_user.rekey_operation_result = result.model_dump_json()
+                    session.info["mindpattern_audit_journal_enabled"] = bool(
+                        settings.audit_journal_path
+                    )
                     await append_access_log(
                         session,
                         actor_id=final_user.id,
@@ -1346,6 +1349,7 @@ async def rekey(
                         session,
                         settings.audit_journal_path,
                         failure_observer=request.app.state.metrics.observe_audit_journal_failure,
+                        durable=True,
                     )
         return result
     except _RekeyMismatch:

@@ -759,6 +759,7 @@ class TherapistEmulator:
                 json={"verifier": self.auth_key_b64, "code": code},
             )
             assert enabled.status_code == 200, enabled.text
+            self.token = enabled.json()["session"]["token"]
             self.totp_secret = secret
             self.totp_backup_codes = enabled.json()["backup_codes"]
         return body

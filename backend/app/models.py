@@ -11,6 +11,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
@@ -557,6 +558,7 @@ class PairingCode(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     therapist_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     code_hash: Mapped[str] = mapped_column(String(128))
+    recipient_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     # Set when a patient redeems the code in a successful grant; a code with
@@ -596,6 +598,10 @@ class TherapistNote(Base):
     # Client-generated id (the entries' client_entry_id pattern): the blob's
     # AAD binds to it, and it makes POST idempotent-retryable.
     client_note_id: Mapped[str] = mapped_column(String(64))
+    migration_key_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    migration_source_blob: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
     # Pattern pid ("temporal:work", "mood_shift:", …) or NULL for a general
     # patient note. Pids survive recomputes; a semantic fork (~2) retires the
     # old pid and the note stays attached to the retired one.
@@ -716,6 +722,7 @@ class TherapistNoteRevision(Base):
     note_id: Mapped[str] = mapped_column(ForeignKey("therapist_notes.id", ondelete="CASCADE"))
     therapist_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     blob: Mapped[bytes] = mapped_column(LargeBinary)
+    migrated_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -805,6 +812,22 @@ class AccessLog(Base):
     record_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=2, server_default=text("2")
     )
+
+
+class AuditJournalPending(Base):
+    """Committed chain positions awaiting a durable independent journal append."""
+
+    __tablename__ = "audit_journal_pending"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "chain_seq"],
+            ["access_log.user_id", "access_log.chain_seq"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    user_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    chain_seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
 
 
 class AuditChainState(Base):

@@ -1279,13 +1279,14 @@ export const api = {
       base_version: number;
       revision_blobs: Array<{ revision_id: string; blob: string }>;
     }>,
+    expectedWrapPubKey: string,
     custodyVersion?: number,
   ) =>
     request<null>(
       "PUT",
       "/therapist/notes/rekey",
       {
-        items,
+        items, expected_wrap_pub_key: expectedWrapPubKey,
         ...(custodyVersion === undefined
           ? {}
           : { custody_version: custodyVersion }),
@@ -1391,7 +1392,7 @@ export const api = {
    *  Each is a single-use 10-char code redeemable at sign-in in place of
    *  the 6-digit authenticator code. */
   totpEnable: (verifierB64: string, code: string) =>
-    request<{ backup_codes: string[] }>("POST", "/account/totp/enable", {
+    request<{ backup_codes: string[]; session: TokenResponse }>("POST", "/account/totp/enable", {
       verifier: verifierB64,
       code,
     }),

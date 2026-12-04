@@ -1,3 +1,4 @@
+import { enrolledSession } from "./enrolledSession";
 /** Prospective Node/RTR fixture only. Synthetic authenticated account/ciphertexts,
  * genuine owned Node HTTP/native fetch/WebCrypto/Blob URLs, installed fake-IDB
  * native request/transaction API. No provider or typing qualification is implied. */
@@ -298,7 +299,7 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
           mfaEnableBodies.push({ verifier: parsed.verifier, code: parsed.code });
           if (mfaEnableBodies.length === 1) {
             if (parsed.verifier !== account.verifier || parsed.code !== "123456") throw setup("first native enrollment proof differs");
-            value = { backup_codes: null };
+            value = { session: { ...enrolledSession, user_id: OWNER, token: TOKEN }, backup_codes: null };
           } else { status = 403; value = { detail: "proof required" }; }
         } else if (path === "/api/v1/therapist/me") value = { username: USERNAME, display_name: "Dr. Native Public", wrap_pub_key: account.publicKey, wrap_key_blob: account.envelope, totp_enabled: true };
         else if (path === "/api/v1/therapist/patients") {

@@ -22,7 +22,7 @@ it("adopts a still-current authentication attempt and publishes its usable ident
 });
 
 it("retires a session when an installed base setting cannot be parsed as an origin", async () => {
-  await storage.setItem("@mindpattern/base_url", "::::corrupt-installed-origin"); await api.setSession("old-token", USER, "alice");
+  await api.setSession("old-token", USER, "alice"); await storage.setItem("@mindpattern/base_url", "::::corrupt-installed-origin");
   await expect(setBaseUrl("https://new-trusted.example")).resolves.toBeNull();
   expect(await api.isLoggedIn()).toBe(false); expect(await api.getUserId()).toBeNull(); expect(await api.getUsername()).toBeNull();
 });
@@ -456,10 +456,10 @@ it("retires a queued origin confirmation before accessing unavailable native ser
   const replacement = api.setSession("replacement-token", OTHER, "bob");
   try {
     expect(await confirmation).toMatchObject({ status: 0, code: "stale_operation" });
-    await replacement;
-    expect(await api.getUserId()).toBe(OTHER);
+    await expect(replacement).rejects.toBe(unavailable);
+    expect(await api.getUserId()).toBeNull();
   } finally {
     await confirmation;
-    await replacement;
+    await replacement.catch(() => {});
   }
 });

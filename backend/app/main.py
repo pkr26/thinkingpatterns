@@ -287,6 +287,28 @@ async def _prune_auxiliary_retention_once(app: FastAPI, session, *, now) -> dict
     }
 
 
+async def _retry_audit_journal(app: FastAPI) -> None:
+    """Recover committed writes even if the affected patient never sends another request."""
+    from .api._audit import JOURNAL_DRAIN_BATCH, flush_audit_journal
+
+    delay = 30
+    while True:
+        await asyncio.sleep(delay)
+        try:
+            async with app.state.sessionmaker() as session:
+                published = await flush_audit_journal(
+                    session,
+                    app.state.settings.audit_journal_path,
+                    failure_observer=app.state.metrics.observe_audit_journal_failure,
+                    durable=True,
+                )
+            delay = 1 if published == JOURNAL_DRAIN_BATCH else 30
+        except Exception as exc:
+            app.state.metrics.observe_audit_journal_failure()
+            logger.warning("audit journal retry deferred (%s)", type(exc).__name__)
+            delay = 30
+
+
 async def _prune_access_log_once(app: FastAPI) -> bool:
     """Run one authenticated maintenance pass with one shared journal index."""
     from .api._audit import reusable_journal_evidence_index
@@ -307,6 +329,15 @@ async def _prune_access_log_once(app: FastAPI) -> bool:
     journal_evidence = None
     try:
         if settings.audit_journal_path:
+            from .api._audit import flush_audit_journal
+
+            async with app.state.sessionmaker() as session:
+                await flush_audit_journal(
+                    session,
+                    settings.audit_journal_path,
+                    failure_observer=app.state.metrics.observe_audit_journal_failure,
+                    durable=True,
+                )
             journal_evidence = await anyio.to_thread.run_sync(
                 reusable_journal_evidence_index, settings.audit_journal_path
             )
@@ -942,6 +973,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             key_sweep_task: asyncio.Task | None = None
             audio_sweep_task: asyncio.Task | None = None
             account_deletion_task: asyncio.Task | None = None
+            journal_retry_task: asyncio.Task | None = None
             try:
                 if boot_guard_conn is not None:
                     from .recovery import require_recovery_approval
@@ -995,6 +1027,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                 # Wake once at every boot: a crash can leave durable purge
                 # jobs even though no live request remains to signal them.
                 app.state.account_deletion_wakeup.set()
+                if settings.audit_journal_path:
+                    journal_retry_task = asyncio.create_task(_retry_audit_journal(app))
                 account_deletion_task = asyncio.create_task(_account_deletion_sweep(app))
                 app.state.account_deletion_sweep_task = account_deletion_task
                 yield
@@ -1011,6 +1045,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                 if audio_sweep_task is not None:
                     audio_sweep_task.cancel()
                     await asyncio.gather(audio_sweep_task, return_exceptions=True)
+                if journal_retry_task is not None:
+                    journal_retry_task.cancel()
+                    await asyncio.gather(journal_retry_task, return_exceptions=True)
                 if account_deletion_task is not None:
                     account_deletion_task.cancel()
                     await asyncio.gather(account_deletion_task, return_exceptions=True)
@@ -1285,6 +1322,14 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         try:
             async with request.app.state.sessionmaker() as session:
                 await session.execute(text("SELECT 1"))
+                if request.app.state.settings.audit_journal_path:
+                    from .api._audit import journal_work_pending
+
+                    if await journal_work_pending(session):
+                        return JSONResponse(
+                            status_code=503,
+                            content=_error_envelope(503, "audit journal publication pending"),
+                        )
                 # Development's create_all convenience deliberately does not
                 # create alembic_version. Every deployed/non-development app
                 # must prove it is at the exact migration head before a load

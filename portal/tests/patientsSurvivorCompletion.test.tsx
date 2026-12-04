@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
 import { act } from "react";
@@ -236,7 +237,7 @@ it.each(["setup", "enable", "disable"] as const)(
       otpauth_uri: "otpauth://totp/Fathom:test?secret=JBSWY3DPEHPK3PXP",
     };
     const setup = pending<typeof enrollment>();
-    const enable = pending<{ backup_codes: string[] }>();
+    const enable = pending<{ session: typeof enrolledSession; backup_codes: string[] }>();
     const disable = pending<null>();
     vi.spyOn(api, "patients").mockResolvedValue([]);
     vi.spyOn(api, "me")
@@ -293,7 +294,7 @@ it.each(["setup", "enable", "disable"] as const)(
     ).toBe(true);
     await act(async () => {
       setup.resolve(enrollment);
-      enable.resolve({ backup_codes: ["FIRST-ACCOUNT-CODE"] });
+      enable.resolve({ session: enrolledSession, backup_codes: ["FIRST-ACCOUNT-CODE"] });
       disable.resolve(null);
     });
     expect(host.textContent, "a retired operation cannot alter the new clinician’s panel").toBe(

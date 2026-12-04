@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 /** Settings actions through the actual credential, HTTP, crypto, Keychain
  * and storage providers. Held completions exercise a replacement vault. */
 import React from "react";
@@ -224,7 +225,7 @@ it("a refused old-owner recording action leaves the physical credential worker a
     replacement = api.setSession("settings new credential worker bearer", USER, "alice");
     void replacement.then(() => { replacementFinished = true; });
     await vi.waitFor(() => expect(replacementFinished).toBe(true), { timeout: 250, interval: 5 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("settings new credential worker bearer");
+    expect(await storedBearer()).toBe("settings new credential worker bearer");
     expect(sharing.shareAsync).not.toHaveBeenCalled();
   } finally { held.release(); if (timer) clearTimeout(timer); await replacement; await worker; }
 });
@@ -301,7 +302,7 @@ it("a retired initial theme receipt leaves the physical credential worker availa
     replacement = api.setSession("settings new initial receipt bearer", USER, "alice");
     void replacement.then(() => { replacementFinished = true; });
     await vi.waitFor(() => expect(replacementFinished).toBe(true), { timeout: 250, interval: 5 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("settings new initial receipt bearer");
+    expect(await storedBearer()).toBe("settings new initial receipt bearer");
   } finally { theme.release(); language.release(); if (timer) clearTimeout(timer); await replacement; await worker; }
 });
 

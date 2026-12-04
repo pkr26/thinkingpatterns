@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /** Synthetic native HTTP/WebCrypto retirement control; the mutant may send a synthetic verifier to the owned local receiver. */
 import { hkdfSync, pbkdf2Sync } from "node:crypto";
 import { createServer } from "node:http";
@@ -30,7 +31,7 @@ async function checkRetiredDispatch(action: "TOTP setup" | "TOTP enable" | "TOTP
           if (url.pathname === "/api/v1/therapist/patients") value = [patient];
           else if (url.pathname === "/api/v1/therapist/me") value = { username, display_name: "Native clinician", wrap_pub_key: generated.publicKeySpkiB64, wrap_key_blob: generated.wrapKeyBlobB64, totp_enabled: action === "TOTP disable" };
           else if (url.pathname === "/api/v1/account/totp/setup") { if (body.verifier !== expectedAuth.toString("base64")) throw new Error("setup verifier mismatch"); setupRequests++; value = { secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:native?secret=JBSWY3DPEHPK3PXP" }; }
-          else if (url.pathname === "/api/v1/account/totp/enable") { if (setupRequests !== 1 || body.verifier !== expectedAuth.toString("base64") || body.code !== "123456") throw new Error("enable proof mismatch"); enableRequests++; value = { backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3"] }; }
+          else if (url.pathname === "/api/v1/account/totp/enable") { if (setupRequests !== 1 || body.verifier !== expectedAuth.toString("base64") || body.code !== "123456") throw new Error("enable proof mismatch"); enableRequests++; value = { session: enrolledSession, backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3"] }; }
           else if (url.pathname === "/api/v1/account/totp/disable") { if (body.verifier !== expectedAuth.toString("base64") || body.code !== "123456") throw new Error("disable proof mismatch"); disableRequests++; value = {}; }
           else throw new Error(`unexpected native route ${url.pathname}`);
         }

@@ -101,6 +101,14 @@ describe("RecoveryScreen", () => {
     vi.restoreAllMocks();
   });
 
+  it("protects the recovery kit in a single-line system secure input that accepts paste", async () => {
+    const root = await screen();
+    const field = root.root.findAllByType(TextInput).find(n => n.props.accessibilityLabel === "Recovery key")!;
+    expect(field.props.secureTextEntry).toBe(true);
+    expect(field.props.multiline).not.toBe(true);
+    expect(field.props.contextMenuHidden).not.toBe(true);
+  });
+
   it("renders the calm recovery copy", async () => {
     const root = await screen();
     const text = allText(root).join(" ");

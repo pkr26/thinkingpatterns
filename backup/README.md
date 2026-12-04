@@ -44,12 +44,23 @@ bash backend/scripts/rehearse_restore.sh \
   --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV"
 ```
 
+New sidecars use a salted PBKDF2-SHA256 authentication key with 600,000 iterations, separate from the encryption key. The tag authenticates the ciphertext digest and dump start time captured before pg_dump. New writes require at least 16 bytes of key material. Generate 32 random bytes during provisioning. The `identify` command verifies both values before staging. It reports a start of zero for a legacy tag or a retrospective `write`. Those archives remain readable with their original keys. To approve their restoration, erasure evidence must cover the full history from the Unix epoch through quarantine. Renaming an archive has no effect on that boundary.
+
 Older pre-authentication dumps have no sidecar and must be treated as legacy
 material: keep them isolated, validate their provenance separately, and
 expire them on the existing retention schedule rather than silently accepting
 them as equivalent to new backups. Dumps encrypted before 2026-09-19 used
 openssl's 10k default iteration count (the header does not record it); decrypt
 those without `-iter`, and let retention retire them.
+
+## Restore rehearsal storage
+
+The rehearsal temporarily holds the restored PostgreSQL data in a Docker
+volume. Its cleanup removes that volume with the scratch container. Earlier
+versions could leave anonymous volumes containing plaintext database files.
+On hosts that ran an earlier rehearsal, review historical run records and
+volume creation times to identify any remaining scratch data. Apply the
+deployment's data-retention and disposal procedures to confirmed volumes.
 
 ## Quarantined recovery
 
@@ -67,13 +78,16 @@ The command installs a durable quarantine before the restore. Both ordinary
 container startup and the application lifespan check it. A fresh database
 without a quarantine keeps the normal boot path. For an interrupted restore,
 keep the failed staging target for diagnosis and use a fresh replacement
-target for the retry. For an older compatible archive, use the current
-recovery-enabled image and rehearse the migration on a disposable target
-first. This offline command upgrades only an unapproved staged database and
-leaves it quarantined:
+target for the retry.
+
+Run the offline migration job after every staged restore. It installs the
+workload grants on the restored tables and sequences, including when the
+archive already has the current schema. For older compatible archives,
+rehearse the schema upgrade on a disposable target first. The migration job
+keeps the staged database in quarantine.
 
 ```bash
-compose run --rm --no-deps api ./docker-entrypoint.sh --migrate-recovery
+compose run --rm --no-deps migrate python provision_db_roles.py migrate-recovery
 ```
 
 Prepare these three owner-controlled files in one evidence directory. Make
@@ -103,9 +117,9 @@ With `compose` pointing at the replacement project and `$EVIDENCE_DIR` an
 absolute host path, run:
 
 ```bash
-compose run --rm --no-deps --volume "$EVIDENCE_DIR:/recovery:ro" api \
+compose run --rm --no-deps --volume "$EVIDENCE_DIR:/recovery:ro" recovery \
   ./docker-entrypoint.sh --reconcile-recovery --evidence /recovery
-compose run --rm --no-deps --volume "$EVIDENCE_DIR:/recovery:ro" api \
+compose run --rm --no-deps --volume "$EVIDENCE_DIR:/recovery:ro" recovery \
   ./docker-entrypoint.sh --approve-recovery --evidence /recovery
 ```
 

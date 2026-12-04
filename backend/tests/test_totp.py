@@ -194,6 +194,7 @@ async def test_totp_full_lifecycle(client, app, totp_clock):
         headers=await _ther_headers(th),
     )
     assert good.status_code == 200, good.text
+    th.token = good.json()["session"]["token"]
     codes = good.json()["backup_codes"]
     assert len(codes) == 8 and len(set(codes)) == 8
     assert all(len(c) == 10 for c in codes)
@@ -332,6 +333,7 @@ async def test_totp_setup_refuses_while_enabled_and_replaces_pending(client, tot
         headers=await _ther_headers(th),
     )
     assert enable.status_code == 200
+    th.token = enable.json()["session"]["token"]
     assert len(enable.json()["backup_codes"]) == 8
 
     # While ENABLED, setup refuses (409): an attacker holding only the

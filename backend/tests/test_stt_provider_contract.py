@@ -212,7 +212,7 @@ async def test_translation_posts_bounded_text_with_language_context(
     settings.llm_model = "test-translator"
     text = " Un día tranquilo. " * 80 + "Sí."
 
-    def post(self, payload):
+    async def post(self, payload):
         assert payload["model"] == "test-translator"
         assert payload["max_tokens"] == len(text) // 2 + 256
         assert payload["temperature"] == 0.0
@@ -230,7 +230,7 @@ async def test_translation_posts_bounded_text_with_language_context(
         assert json.loads(user["content"]) == {"source_language": language, "text": text}
         return {"choices": [{"finish_reason": "stop", "message": {"content": " A quiet day. "}}]}
 
-    monkeypatch.setattr(LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", post)
     assert await stt.translate_to_english(settings, text, language) == "A quiet day."
 
 
@@ -245,21 +245,21 @@ async def test_translation_applies_output_limit_before_whitespace_cleanup(
     # Both replies clean to the same text. Only their raw lengths differ.
     translation = "a" * 99_999
 
-    def post(self, payload):
+    async def post(self, payload):
         return {
             "choices": [{"finish_reason": "stop", "message": {"content": translation + padding}}]
         }
 
-    monkeypatch.setattr(LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", post)
     result = await stt.translate_to_english(settings, "Un día tranquilo.", "es")
     assert result == (translation if accepted else None)
 
 
 async def test_translation_skips_ineligible_and_unconfigured_input(settings, monkeypatch):
-    def post(self, payload):
+    async def post(self, payload):
         pytest.fail("translation must skip the provider")
 
-    monkeypatch.setattr(LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", post)
     assert await stt.translate_to_english(settings, "Un día tranquilo.", "es") is None
     settings.llm_url = "https://translation.example.test/v1"
     assert await stt.translate_to_english(settings, " \n ", "es") is None
@@ -283,11 +283,11 @@ async def test_translation_reports_failures_without_logging_transcript(
 ):
     settings.llm_url = "https://translation.example.test/v1"
 
-    def post(self, payload):
+    async def post(self, payload):
         if failure is not None:
             raise failure
         return {"choices": [{"finish_reason": "length"}]}
 
-    monkeypatch.setattr(LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", post)
     assert await stt.translate_to_english(settings, "private text", "es") is None
     assert caplog.record_tuples == [("mindpattern.stt", 30, warning)]

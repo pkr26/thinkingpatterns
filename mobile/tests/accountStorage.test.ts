@@ -25,6 +25,7 @@ function everyFamily(): string[] {
     accountStorageKey.recompute(USER),
     accountStorageKey.feedback(USER),
     accountStorageKey.moodLog(USER),
+    accountStorageKey.uiState(USER),
     accountStorageKey.crisisJournal(USER),
     accountStorageKey.crisisItem9(USER),
     accountStorageKey.pendingMeasure(USER),

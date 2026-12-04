@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /**
  * View behavior with mocked api/crypto layers (the crypto itself is
  * pinned by tests/crypto.test.ts against the real WebCrypto): login and
@@ -43,7 +44,7 @@ vi.mock("../src/api", async (importOriginal) => {
       pairingSas: vi.fn(async () => ({ sas: "482 913", wrap_key_fingerprint: "a1b2c3d4e5f60718", expires_in: 900 })),
       patientMeasures: vi.fn(async () => ({ measures: [], nextOffset: null })),
       totpSetup: vi.fn(async () => ({ secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:test" })),
-      totpEnable: vi.fn(async () => ({ backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: ["ABCDE12345", "FGHIJ67890"] })),
     },
   };
 });

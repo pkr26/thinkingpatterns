@@ -286,7 +286,7 @@ def test_translation_dispatched_payload_bounds_and_actual_return(
     llm = importlib.import_module("app.services.llm")
     captured = []
 
-    def post(analyzer, payload):
+    async def post(analyzer, payload):
         assert analyzer.url == "https://translation.invalid/v1"
         assert (
             analyzer.api_key == "translation-key"
@@ -302,7 +302,7 @@ def test_translation_dispatched_payload_bounds_and_actual_return(
             ]
         }
 
-    monkeypatch.setattr(llm.LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(llm.LLMAnalyzer, "_post_async", post)
     text = "x" * length
     assert (
         asyncio.run(stt.translate_to_english(_settings(), text, "es"))
@@ -335,11 +335,11 @@ def test_translation_degraded_modes_and_operational_failure_logs(monkeypatch, ca
         {"choices": [{"finish_reason": "stop", "message": {"content": "y" * 100_000}}]}
     ]
 
-    def post(analyzer, payload):
+    async def post(analyzer, payload):
         calls.append(payload)
         return body[0]
 
-    monkeypatch.setattr(llm.LLMAnalyzer, "_post", post)
+    monkeypatch.setattr(llm.LLMAnalyzer, "_post_async", post)
     assert asyncio.run(stt.translate_to_english(settings, "x" * 100_001, "es")) is None
     assert asyncio.run(stt.translate_to_english(settings, " \n\t", "es")) is None
     settings.llm_url = " "

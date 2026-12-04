@@ -284,10 +284,10 @@ async def test_role_mfa_and_feature_gates_preserve_exact_admission_and_refusals(
     for enabled in (None, False, 1, True):
         user = SimpleNamespace(totp_enabled=enabled)
         if enabled is True:
-            assert await deps.require_therapist(user) is user
+            assert await deps.require_therapist(SimpleNamespace(state=SimpleNamespace(mindpattern_mfa_verified=True)), user) is user
         else:
             with pytest.raises(deps.ApiError) as rejected:
-                await deps.require_therapist(user)
+                await deps.require_therapist(SimpleNamespace(state=SimpleNamespace(mindpattern_mfa_verified=True)), user)
             assert (
                 rejected.value.status_code,
                 rejected.value.detail,
@@ -343,7 +343,8 @@ async def test_session_publishes_only_outer_committed_evidence_and_audio(
     engine = build_engine("sqlite+aiosqlite://")
     published, drained = [], []
 
-    async def flush(session, path, failure_observer):
+    async def flush(session, path, failure_observer, durable):
+        assert durable
         published.append(
             (list(session.info["mindpattern_audit_journal_pending"]), path)
         )
@@ -407,9 +408,12 @@ async def test_session_publishes_only_outer_committed_evidence_and_audio(
         else:
             assert published == [] and drained == []
         if action == "publication_fault":
+            assert "object store unavailable" not in caplog.text
+            assert "disk unavailable" not in caplog.text
+            assert all(r.exc_info is None for r in caplog.records)
             assert caplog.messages == [
-                "post-commit audio cleanup deferred",
-                "post-commit audit journal flush failed; readiness remains unhealthy",
+                "post-commit audio cleanup deferred (OSError)",
+                "post-commit audit journal flush deferred (OSError)",
             ]
     finally:
         await engine.dispose()
@@ -562,7 +566,8 @@ async def test_failed_savepoint_flush_preserves_the_outer_committed_prefix(
 
     published, deleted = [], []
 
-    async def flush(session, path, failure_observer):
+    async def flush(session, path, failure_observer, durable):
+        assert durable
         published.extend(session.info["mindpattern_audit_journal_pending"])
 
     monkeypatch.setattr(_audit, "flush_audit_journal", flush)
@@ -676,7 +681,8 @@ async def test_outer_rollback_then_new_commit_does_not_publish_the_discarded_tai
 
     published = []
 
-    async def flush(session, path, failure_observer):
+    async def flush(session, path, failure_observer, durable):
+        assert durable
         published.extend(session.info["mindpattern_audit_journal_pending"])
 
     monkeypatch.setattr(_audit, "flush_audit_journal", flush)

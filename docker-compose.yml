@@ -6,28 +6,10 @@
 # and 0640 permissions with deploy/prepare-secret-permissions.sh before
 # startup or after replacing a secret. See deploy/README.md for setup.
 #
-# The database password rode .env as the one documented EXCEPTION (compose
-# cannot interpolate a secret FILE into an environment value, so the api's
-# MINDPATTERN_DB_URL interpolated ${POSTGRES_PASSWORD} raw — docker-inspect
-# readable). Pentest 2026-09-29 MED-1 closed it the only way compose allows:
-# the api now mounts the SAME postgres_password secret file the db service
-# reads, and backend/docker-entrypoint.sh assembles MINDPATTERN_DB_URL from
-# the file plus the non-secret POSTGRES_USER/POSTGRES_DB values before
-# exec'ing uvicorn. The password enters only the api process's runtime
-# environment, never the container's static config, and POSTGRES_PASSWORD
-# no longer needs an .env copy at all. Two constraints carry over: the file
-# value must stay hex (openssl rand -hex 16 — the entrypoint interpolates it
-# into a URL verbatim, so URL-reserved characters would corrupt the
-# connection string; 2026-09-19 audit, L-86), and an operator who sets
-# MINDPATTERN_DB_URL directly (custom deployments) overrides the assembly —
-# the entrypoint never rewrites a value it was given.
+# The database bootstrap credential is available only to PostgreSQL and its
+# one-shot role provisioner. Schema migrations run under their own login.
 services:
   api:
-    # The image CMD (docker-entrypoint.sh) runs `alembic upgrade head`
-    # against MINDPATTERN_DB_URL before starting uvicorn, so this service is
-    # migrated on every deploy without a separate step. A database created by a
-    # pre-migrations (create_all-era) deploy must be adopted once with a
-    # `alembic stamp head` — see backend/alembic/README.md.
     # Production deliberately never builds from this checkout.  The release
     # asset supplies this variable as a fully-qualified manifest-list digest
     # (for example ghcr.io/owner/mindpattern@sha256:...).  Keeping `build`
@@ -55,7 +37,6 @@ services:
     read_only: true
     group_add:
       - "46001" # API purpose secrets
-      - "46003" # shared database password
     tmpfs:
       - /tmp:size=128m,mode=1777
     volumes:
@@ -79,25 +60,10 @@ services:
       # carries historical `version:64hex` entries until their rows expire.
       - audit_mac_previous_secrets
       - metrics_token
-      # Pentest 2026-09-29 MED-1: the same file the db service reads
-      # (native POSTGRES_PASSWORD_FILE there). docker-entrypoint.sh builds
-      # MINDPATTERN_DB_URL from it in-process — see the environment block
-      # below for why the URL itself is no longer interpolated here.
-      - postgres_password
-    environment:
+      - postgres_api_password
+    environment: &application_environment
       MINDPATTERN_ENV: production
-      # Pentest 2026-09-29 MED-1: MINDPATTERN_DB_URL is deliberately ABSENT.
-      # Compose interpolated the db password raw from .env into it — the
-      # last secret outside the file-mount posture, readable back via
-      # `docker inspect`. Compose cannot interpolate a secret file into an
-      # env value, so the URL is assembled inside the container by
-      # docker-entrypoint.sh from the mounted postgres_password secret plus
-      # these two NON-secret components (same values the db service itself
-      # gets; usernames and database names are visible in every container's
-      # env by design). A MINDPATTERN_DB_URL set here by an overlay, or in
-      # the image, still wins — the entrypoint only assembles when it is
-      # unset/empty.
-      POSTGRES_USER: ${POSTGRES_USER:-mindpattern}
+      MINDPATTERN_DB_WORKLOAD: api
       POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
       # Every credential is file-only. Do not add a plain-value companion:
       # app.config deliberately gives VAR precedence over VAR_FILE, and a
@@ -164,11 +130,64 @@ services:
       start_period: 10s
       retries: 3
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
         # Replacing the database invalidates the API's session-level
         # ownership lock. Restart the API after a Compose-managed update.
         restart: true
+
+  db-roles:
+    image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
+    command: ["python", "provision_db_roles.py", "provision"]
+    healthcheck: { disable: true }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    group_add: ["46001", "46002", "46003", "46008", "46009"]
+    secrets: [postgres_password, postgres_api_password, postgres_backup_password, postgres_migration_password, postgres_recovery_password]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mindpattern}
+      POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  migrate:
+    image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
+    command: ["python", "provision_db_roles.py", "migrate"]
+    healthcheck: { disable: true }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    group_add: ["46008"]
+    secrets: [postgres_migration_password]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
+    depends_on:
+      db-roles: { condition: service_completed_successfully }
+    restart: "no"
+
+  recovery:
+    profiles: ["recovery"]
+    image: ${MINDPATTERN_API_IMAGE:?set MINDPATTERN_API_IMAGE to the API @sha256 reference from the release env asset}
+    command: ["./docker-entrypoint.sh"]
+    healthcheck: { disable: true }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    group_add: ["46001", "46009"]
+    volumes:
+      - auditjournal:/var/lib/mindpattern/audit:ro
+    secrets: [postgres_recovery_password, token_secret, auth_token_secret, totp_wrap_secret, pairing_secret, decoy_secret, audit_mac_secret, audit_mac_previous_secrets, metrics_token]
+    environment:
+      <<: *application_environment
+      MINDPATTERN_DB_WORKLOAD: recovery
+    restart: "no"
 
   db:
     # Release CI scans and tests this PostgreSQL image before publishing the
@@ -186,9 +205,7 @@ services:
       - postgres_password
     environment:
       # From the mounted secret file (native POSTGRES_PASSWORD_FILE support)
-      # — the password never appears in this container's environment, and
-      # since pentest 2026-09-29 (MED-1) the api reads the SAME file via its
-      # entrypoint, so no .env POSTGRES_PASSWORD copy is needed anywhere.
+      # during initialization. Application and backup logins use separate files.
       POSTGRES_USER: ${POSTGRES_USER:-mindpattern}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: ${POSTGRES_DB:-mindpattern}
@@ -278,7 +295,6 @@ services:
     image: ${MINDPATTERN_BACKUP_IMAGE:?set MINDPATTERN_BACKUP_IMAGE to the backup @sha256 reference from the release env asset}
     group_add:
       - "46002" # backup key
-      - "46003" # shared database password
 
     # 2026-09-21 audit G-7: bounded log rotation (unbounded json-file
     # logs on a busy API can fill the host disk).
@@ -289,9 +305,9 @@ services:
         max-file: "3"
     secrets:
       - backup_key
-      - postgres_password
+      - postgres_backup_password
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-mindpattern}
+      POSTGRES_USER: mindpattern_backup
       # pg_dump reads the database password from a pgpass line the
       # entrypoint builds on the tmpfs from the mounted secret (see the
       # entrypoint) — no database credential in this container's
@@ -308,6 +324,8 @@ services:
     volumes:
       - pgbackups:/backups
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     restart: unless-stopped
@@ -361,14 +379,14 @@ services:
         # The helper resolves env/file secrets identically for encryption,
         # authentication and restore, and passes the key through an fd.
         # Database credential: build the pgpass line from the mounted
-        # postgres_password secret (raw password -> db:5432:db:user:pass)
+        # postgres_backup_password secret (raw password -> db:5432:db:user:pass)
         # on the tmpfs, mode 600 — pg_dump then authenticates without the
         # password ever living in this container's environment. The env
         # fallback (PGPASSWORD via the dev overlay) stays for local builds.
-        if [ -s /run/secrets/postgres_password ]; then
+        if [ -s /run/secrets/postgres_backup_password ]; then
           pgpass_file="$$PGPASSFILE"
           printf 'db:5432:%s:%s:%s\n' "$$POSTGRES_DB" "$$POSTGRES_USER" \
-            "$$(cat /run/secrets/postgres_password)" > "$$pgpass_file"
+            "$$(cat /run/secrets/postgres_backup_password)" > "$$pgpass_file"
           chmod 600 "$$pgpass_file"
         fi
         case "$$BACKUP_RETENTION_DAYS" in
@@ -410,6 +428,7 @@ services:
         while :; do
           sleep_seconds=86400
           cleanup_backup_artifacts
+          snapshot_started=$$(date -u +%s)
           stamp=$$(date -u +%Y%m%dT%H%M%SZ)
           out="/backups/mindpattern-$$stamp.dump.enc"
           tmp="$$out.tmp"
@@ -417,7 +436,7 @@ services:
           mac_tmp="$$mac.tmp"
           if recovery_allows_backup && \
               pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc --exclude-schema=mindpattern_recovery \
-              | mindpattern-backup-mac encrypt "$$tmp" "$$mac_tmp"; then
+              | BACKUP_SNAPSHOT_STARTED="$$snapshot_started" mindpattern-backup-mac encrypt "$$tmp" "$$mac_tmp"; then
             # Sidecar first, ciphertext last: a visible final .dump.enc is
             # therefore never left without its integrity tag if the process
             # is killed between publication steps. An orphan tag is harmless.
@@ -469,6 +488,14 @@ secrets:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/audit_mac_previous_secrets
   postgres_password:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_password
+  postgres_api_password:
+    file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_api_password
+  postgres_backup_password:
+    file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_backup_password
+  postgres_migration_password:
+    file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_migration_password
+  postgres_recovery_password:
+    file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/postgres_recovery_password
   backup_key:
     file: ${MINDPATTERN_SECRETS_DIR:-./deploy/secrets}/backup_key
   # Independent audit 2026-09-27: the api's metrics bearer token. The

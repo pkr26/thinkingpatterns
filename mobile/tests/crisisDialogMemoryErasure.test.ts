@@ -10,7 +10,7 @@ it("clearing an account retires its item-nine process stamp while native prefere
   const { recordCrisisDialogShown, crisisDialogShownOn, clearCrisisDialogStamp } = await import("../src/crisisDialog");
   const owner = randomUUID().replace(/-/g, "");
   const day = new Date().toISOString().slice(0, 10);
-  const slot = accountStorageKey.crisisItem9(owner);
+  const slot = accountStorageKey.uiState(owner);
   storage.__reset();
   keychain.__reset();
   await api.setSession("owned crisis stamp session", owner, "owned-stamp-account");
@@ -52,12 +52,14 @@ it("reads registered encrypted item-nine stamps and publishes the default journa
   await api.setSession("owned interoperable stamp session", owner, "owned-stamp-account");
   try {
     await secureStore.setItem(accountStorageKey.crisisItem9(owner), day);
+    await (await import("../src/crisisDialog")).migrateLegacyDialogStates();
     expect(await crisisDialogShownOn(owner, day, "phq9-item9")).toBe(true);
     expect(await crisisDialogShownOn(owner, day, "journal")).toBe(false);
     await clearCrisisDialogStamp(owner);
     await recordCrisisDialogShown(owner, day);
     expect(await crisisDialogShownOn(owner, day, "journal")).toBe(true);
-    expect(await secureStore.getItem(accountStorageKey.crisisJournal(owner))).toBe(day);
+    expect(await secureStore.getItem(accountStorageKey.crisisJournal(owner))).toBeNull();
+    expect(JSON.parse((await secureStore.getItem(accountStorageKey.uiState(owner)))!).journal).toBe(day);
     expect(await crisisDialogShownOn(owner, day, "phq9-item9")).toBe(false);
   } finally {
     vi.restoreAllMocks();

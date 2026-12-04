@@ -48,6 +48,7 @@ vi.mock("../src/reminderSync", () => ({
 // internals carry their own suites).
 const disableBiometricUnlock = vi.fn(async () => {});
 vi.mock("../src/biometricUnlock", () => ({
+  retireLegacyAndroidBiometrics: vi.fn(async () => {}),
   disableBiometricUnlock: (...args: unknown[]) => disableBiometricUnlock(...(args as [string])),
 }));
 const cancelDailyReminder = vi.fn(async () => true);

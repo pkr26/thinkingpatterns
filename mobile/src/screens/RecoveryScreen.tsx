@@ -160,8 +160,10 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
-            multiline
-            style={[styles.input, styles.keyInput, { backgroundColor: t.colors.card, color: t.colors.body, borderColor: t.colors.border }]}
+            secureTextEntry
+            autoComplete="off"
+            textContentType="none"
+            style={[styles.input, { backgroundColor: t.colors.card, color: t.colors.body, borderColor: t.colors.border }]}
             accessibilityLabel={tr("recovery.keyLabel")}
           />
           <Text style={{ color: t.colors.muted, fontSize: t.type.meta.fontSize }}>
@@ -224,5 +226,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     minHeight: 44,
   },
-  keyInput: { minHeight: 72, textAlignVertical: "top" },
 });

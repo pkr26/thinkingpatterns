@@ -1,7 +1,9 @@
 """Synthetic remote backup and quarantined recovery contracts."""
 
 import asyncio
+import base64
 import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -24,6 +26,8 @@ FRESHNESS = ROOT / "deploy/backup-offsite/check-freshness.sh"
 RECOVERY_TIME = datetime(2026, 10, 5, 12, 0, tzinfo=UTC)
 RECOVERY_HASH = "a" * 64
 RECOVERY_OWNER = "b" * 32
+BARE_TAG = base64.b64encode(hashlib.sha256(b"synthetic data").digest())
+TAG_SALT = b"12ab" * 8
 
 
 def _epoch_name(age):
@@ -41,7 +45,7 @@ def test_local_backup_heartbeat_requires_the_newest_dump_sidecar(tmp_path, monke
         dump.write_bytes(b"synthetic ciphertext")
         timestamp = int(datetime.now(UTC).timestamp()) - age
         os.utime(dump, (timestamp, timestamp))
-    older.with_suffix(".enc.hmac").write_text("synthetic tag")
+    older.with_suffix(".enc.hmac").write_bytes(BARE_TAG)
     (dumps / _epoch_name(0)).mkdir()
     monkeypatch.setenv("BACKUP_TEXTFILE_DIR", str(tmp_path))
     monkeypatch.setenv("BACKUP_MAX_AGE_HOURS", "1")
@@ -59,7 +63,7 @@ def test_local_backup_heartbeat_requires_the_newest_dump_sidecar(tmp_path, monke
         assert result.returncode == 1
         assert not heartbeat.exists()
 
-    newest.with_suffix(".enc.hmac").write_text("synthetic tag")
+    newest.with_suffix(".enc.hmac").write_bytes(BARE_TAG)
     subprocess.run(
         ["sh", str(monitoring / "check-backup-freshness.sh"), str(dumps)],
         check=True,
@@ -88,6 +92,117 @@ def _freshness(tmp_path, monkeypatch, *, listing, copy_ok="1", max_age="100", li
     return result.returncode, health.returncode, metrics
 
 
+def _check_local_and_listed_remote(tmp_path, monkeypatch, dump, *, local_ok, remote_ok):
+    monitoring = ROOT / "deploy/monitoring"
+    monkeypatch.setenv("BACKUP_TEXTFILE_DIR", str(tmp_path))
+    for script in ["backup-heartbeat.sh", "check-backup-freshness.sh"]:
+        result = subprocess.run(
+            ["sh", str(monitoring / script), str(dump.parent)],
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+        assert result.returncode == (0 if local_ok else 1), result.stderr
+    assert (tmp_path / "mindpattern_backup.prom").exists() == local_ok
+
+    listing = "\n".join(f"{p.stat().st_size}|{p.name}" for p in dump.parent.iterdir())
+    status, health, metrics = _freshness(tmp_path, monkeypatch, listing=listing)
+    assert status == health == (0 if remote_ok else 1)
+    assert metrics["mindpattern_offsite_backup_probe_ok"] == remote_ok
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_backup_probes_accept_authenticated_pairs(tmp_path, monkeypatch, version):
+    backups = tmp_path / "archives"
+    backups.mkdir()
+    dump = backups / _epoch_name(5)
+    tag = dump.with_suffix(".enc.hmac")
+    secret = "synthetic-recovery-test-key"
+    signer = [sys.executable, str(ROOT / "backup/backup_mac.py")]
+    env = {**os.environ, "BACKUP_KEY": secret}
+    if version == "v2":
+        env["BACKUP_SNAPSHOT_STARTED"] = str(int(datetime.now(UTC).timestamp()) - 5)
+        subprocess.run(
+            [*signer, "encrypt", str(dump), str(tag)],
+            env=env,
+            input=b"synthetic backup",
+            capture_output=True,
+            check=True,
+            timeout=15,
+        )
+    else:
+        dump.write_bytes(b"historical synthetic ciphertext")
+        key = hmac.digest(secret.encode(), b"mindpattern-backup-hmac-v1", "sha256")
+        tag.write_bytes(
+            base64.b64encode(hmac.digest(key, dump.read_bytes(), "sha256")) + b"\n"
+        )
+    subprocess.run(
+        [*signer, "verify", str(dump)],
+        env=env,
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    _check_local_and_listed_remote(
+        tmp_path, monkeypatch, dump, local_ok=True, remote_ok=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("ciphertext", "sidecar", "local_ok", "remote_ok"),
+    [
+        pytest.param(b"data", BARE_TAG, True, True, id="legacy-no-lf"),
+        pytest.param(
+            b"data", b"v2 0 " + TAG_SALT + b" " + BARE_TAG, True, True, id="v2-min-size"
+        ),
+        pytest.param(
+            b"data",
+            b"v2 10000000000 " + TAG_SALT + b" " + BARE_TAG + b"\n",
+            True,
+            True,
+            id="v2-max-size",
+        ),
+        pytest.param(b"data", None, False, False, id="missing-sidecar"),
+        pytest.param(None, BARE_TAG, False, False, id="missing-ciphertext"),
+        pytest.param(b"", BARE_TAG, False, False, id="empty-ciphertext"),
+        pytest.param(b"data", b"", False, False, id="empty-sidecar"),
+        pytest.param(b"data", BARE_TAG[:-1], False, False, id="legacy-too-short"),
+        pytest.param(b"data", BARE_TAG + b"\n\n", False, False, id="legacy-too-long"),
+        pytest.param(b"data", b"x" * 81, False, False, id="v2-too-short"),
+        pytest.param(b"data", b"x" * 94, False, False, id="v2-too-long"),
+        pytest.param(b"data", b"!" * 44, False, True, id="invalid-tag-plausible-size"),
+        pytest.param(b"data", BARE_TAG + b"\0", False, True, id="nul-in-place-of-newline"),
+        pytest.param(
+            b"data",
+            b"v2 x " + TAG_SALT + b" " + BARE_TAG,
+            False,
+            True,
+            id="invalid-epoch-plausible-size",
+        ),
+        pytest.param(
+            b"data",
+            b"v2 0 " + b"X" * 32 + b" " + BARE_TAG,
+            False,
+            True,
+            id="invalid-salt-plausible-size",
+        ),
+    ],
+)
+def test_backup_probes_check_pairs_and_sizes(
+    tmp_path, monkeypatch, ciphertext, sidecar, local_ok, remote_ok
+):
+    backups = tmp_path / "archives"
+    backups.mkdir()
+    dump = backups / _epoch_name(5)
+    if ciphertext is not None:
+        dump.write_bytes(ciphertext)
+    if sidecar is not None:
+        dump.with_suffix(".enc.hmac").write_bytes(sidecar)
+    _check_local_and_listed_remote(
+        tmp_path, monkeypatch, dump, local_ok=local_ok, remote_ok=remote_ok
+    )
+
+
 def test_offsite_freshness_uses_newest_complete_pair(tmp_path, monkeypatch):
     complete = _epoch_name(20)
     orphan = _epoch_name(10)
@@ -100,6 +215,7 @@ def test_offsite_freshness_uses_newest_complete_pair(tmp_path, monkeypatch):
 45|{empty}.hmac
 1000|{malformed_sidecar}
 3|{malformed_sidecar}.hmac
+45|{orphan}.hmac|unrelated
 """
     status, health, metrics = _freshness(tmp_path, monkeypatch, listing=listing)
     epoch = datetime.strptime(complete, "mindpattern-%Y%m%dT%H%M%SZ.dump.enc").replace(tzinfo=UTC)
@@ -223,13 +339,14 @@ elif args[0] == 'compose':
             sys.stdout.write('fake archive stream')
 elif args[0] == 'run':
     assert os.environ['FAKE_REMOTE_FETCH_FAILS'] == '0'
-    assert args == ['run', '--rm', '-d', '-e', 'POSTGRES_PASSWORD=rehearse', database_image]
+    assert args == ['run', '--rm', '-d', '--network', 'none', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', database_image, '-c', 'listen_addresses=']
     print(container_id)
 elif args[0] == 'rm':
-    assert args == ['rm', '-f', container_id]
+    assert args == ['rm', '--force', '--volumes', container_id]
 elif args[0] == 'exec':
     assert args[1 if args[1] != '-i' else 2] == container_id
     if 'pg_restore' in args:
+        assert '--no-owner' in args and '--no-privileges' in args and '--exit-on-error' in args
         sys.stdin.read()
     if 'psql' in args:
         query = args[-1]
@@ -248,7 +365,7 @@ else:
     monkeypatch.setenv("FAKE_REMOTE_FETCH_FAILS", "1" if fetch_fails else "0")
     monkeypatch.setenv("FAKE_RESTORE_DATABASE_IMAGE", database_image)
     result = subprocess.run(
-        ["bash", str(BACKEND / "scripts/rehearse_restore.sh"), "--remote"],
+        ["bash", str(BACKEND / "scripts/rehearse_restore.sh"), "--dev", "--remote"],
         check=False,
         capture_output=True,
         text=True,
@@ -453,13 +570,14 @@ def test_recovery_coverage_has_inclusive_snapshot_boundaries(recovery_module, mo
     monkeypatch.setattr(
         recovery,
         "datetime",
-        SimpleNamespace(strptime=datetime.strptime, now=lambda _tz: RECOVERY_TIME),
+        SimpleNamespace(strptime=datetime.strptime, fromtimestamp=datetime.fromtimestamp, now=lambda _tz: RECOVERY_TIME),
     )
     snapshot = RECOVERY_TIME - timedelta(hours=2)
     quarantined = RECOVERY_TIME - timedelta(hours=1)
     state = {
         "archive_name": f"mindpattern-{snapshot:%Y%m%dT%H%M%SZ}.dump.enc",
         "archive_sha256": RECOVERY_HASH,
+        "snapshot_started_at": snapshot,
         "quarantined_at": quarantined,
     }
     review = SimpleNamespace(archive_sha256=RECOVERY_HASH)
@@ -471,6 +589,18 @@ def test_recovery_coverage_has_inclusive_snapshot_boundaries(recovery_module, mo
         )
         is None
     )
+    later_label = f"mindpattern-{quarantined:%Y%m%dT%H%M%SZ}.dump.enc"
+    with pytest.raises(recovery.RecoveryRefusal, match="does not cover"):
+        recovery._validate_coverage(
+            {**state, "archive_name": later_label}, review,
+            SimpleNamespace(covered_from=quarantined, covered_through=quarantined),
+        )
+    legacy = {k: v for k, v in state.items() if k != "snapshot_started_at"}
+    with pytest.raises(recovery.RecoveryRefusal, match="does not cover"):
+        recovery._validate_coverage(legacy, review, erasures)
+    recovery._validate_coverage(legacy, review, SimpleNamespace(
+        covered_from=datetime.fromtimestamp(0, UTC), covered_through=quarantined
+    ))
     for changes in ({"archive_name": "unrecognized"}, {"archive_sha256": "c" * 64}):
         with pytest.raises(recovery.RecoveryRefusal) as refusal:
             recovery._validate_coverage({**state, **changes}, review, erasures)
@@ -1073,7 +1203,8 @@ async def test_recovery_dispatch_routes_only_to_mocked_adapters(
     else:
         start_migration.assert_not_awaited()
     if case in {"revision-mismatch", "reconcile", "review-record"}:
-        assert connection.scalar.await_count == 1
+        assert connection.scalar.await_count == 2
+        assert str(connection.scalar.await_args_list[0].args[0]) == "SELECT pg_try_advisory_xact_lock(727273)"
         assert (
             str(connection.scalar.await_args.args[0]) == "SELECT version_num FROM alembic_version"
         )
@@ -1150,7 +1281,24 @@ async def test_quarantine_blocks_until_verified_reconciliation(tmp_path, monkeyp
             await connection.execute(text("DROP SCHEMA public CASCADE"))
             await connection.execute(text("CREATE SCHEMA public"))
 
+    # The stage SQL grants quarantine visibility to the four Compose logins.
+    # This independent recovery test runs as its disposable DB administrator:
+    # use inert grant targets where the cluster has not provisioned those roles.
+    from provision_db_roles import CREDENTIALS
+
+    created_roles = []
     try:
+        async with engine.begin() as connection:
+            missing = [
+                role for role in CREDENTIALS
+                if not await connection.scalar(
+                    text("SELECT EXISTS (SELECT FROM pg_roles WHERE rolname=:role)"),
+                    {"role": role},
+                )
+            ]
+            for role in missing:
+                await connection.execute(text(f"CREATE ROLE {role} NOLOGIN"))
+        created_roles = missing
         async with engine.connect() as connection:
             await recovery.require_recovery_approval(connection)
         await init_models(engine)
@@ -1220,6 +1368,8 @@ async def test_quarantine_blocks_until_verified_reconciliation(tmp_path, monkeyp
                 f"archive_name={archive}",
                 "-v",
                 f"archive_sha256={archive_hash}",
+                "-v",
+                f"snapshot_started={int(datetime.strptime(archive.removeprefix('mindpattern-').removesuffix('.dump.enc'), '%Y%m%dT%H%M%SZ').replace(tzinfo=UTC).timestamp())}",
                 "-f",
                 str(ROOT / "backup/recovery_stage.sql"),
             ],
@@ -1310,4 +1460,7 @@ async def test_quarantine_blocks_until_verified_reconciliation(tmp_path, monkeyp
         async with engine.begin() as connection:
             await connection.execute(text("DROP SCHEMA IF EXISTS mindpattern_recovery CASCADE"))
         await clear_public()
+        async with engine.begin() as connection:
+            for role in created_roles:
+                await connection.execute(text(f"DROP ROLE {role}"))
         await engine.dispose()

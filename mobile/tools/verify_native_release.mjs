@@ -211,8 +211,10 @@ if (!androidExists) {
   );
 } else if (!existsSync(MANIFEST_PATH)) {
   fail("Android allowBackup", `no AndroidManifest.xml at ${MANIFEST_PATH}.`);
-} else if (readFileSync(MANIFEST_PATH, "utf8").includes('android:allowBackup="false"')) {
-  pass("Android allowBackup", 'android:allowBackup="false" is set on <application>');
+} else if (readFileSync(MANIFEST_PATH, "utf8").includes('android:allowBackup="false"') &&
+  readFileSync(MANIFEST_PATH, "utf8").includes('android:dataExtractionRules="@xml/data_extraction_rules"') &&
+  existsSync(join("android", "app", "src", "main", "res", "xml", "data_extraction_rules.xml"))) {
+  pass("Android allowBackup", "cloud backups are disabled and device-transfer rules are packaged");
 } else {
   fail(
     "Android allowBackup",
@@ -354,6 +356,9 @@ if (!androidExists) {
   const releaseBlockInBuildTypes = buildTypesBlock.match(/release\s*\{[\s\S]*?\n        \}/)?.[0] ?? "";
   const guardPresent =
     gradle.includes("keystore.properties") &&
+    gradle.includes("MINDPATTERN_ANDROID_SIGNER_SHA256") &&
+    gradle.includes("Release APK signer verification failed") &&
+    gradle.includes("App bundle entry has an unexpected signer") &&
     gradle.includes("taskGraph.whenReady") &&
     gradle.includes("GradleException") &&
     gradle.includes("signingConfig signingConfigs.release");
@@ -364,7 +369,7 @@ if (!androidExists) {
   ) {
     pass(
       "Android release signing",
-      "release signs from android/keystore.properties; the taskGraph guard refuses release demands without it",
+      "release requires the independently pinned certificate and checks APK or bundle signers",
     );
   } else {
     fail(

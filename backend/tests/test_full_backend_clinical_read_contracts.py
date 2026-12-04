@@ -101,7 +101,7 @@ async def test_clinical_pairing_uses_the_documented_lifetime_and_retry_budget(
             state=SimpleNamespace(settings=SimpleNamespace(pairing_secret=object()))
         )
     )
-    clinician = SimpleNamespace(id=OTHER)
+    clinician = SimpleNamespace(id=OTHER, wrap_pub_key=b64(bytes(range(32))))
 
     assert therapist.PAIRING_RETENTION == timedelta(days=1)
     if collision:
@@ -116,6 +116,7 @@ async def test_clinical_pairing_uses_the_documented_lifetime_and_retry_budget(
         output = await therapist.create_pairing_code(request, clinician, session)
         assert (output.code, output.expires_in) == ("FIXTURE1", 900)
         saved = session.add.call_args.args[0]
+        assert saved.recipient_key == clinician.wrap_pub_key
         assert (saved.created_at, saved.expires_at) == (NOW, NOW + timedelta(seconds=900))
         session.commit.assert_awaited_once_with()
         session.rollback.assert_not_awaited()

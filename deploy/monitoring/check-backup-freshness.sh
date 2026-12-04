@@ -26,7 +26,7 @@
 #                          textfile heartbeat via backup-heartbeat.sh
 #
 # Exit codes: 0 fresh pair, 1 stale or incomplete pair, 2 misconfiguration.
-# Full HMAC verification (not just sidecar presence) happens in the restore
+# Full HMAC verification happens in the restore
 # rehearsal: bash backend/scripts/rehearse_restore.sh.
 set -eu
 
@@ -72,8 +72,8 @@ fi
 
 # A newest dump without its HMAC sidecar is not a restorable backup
 # (backup/README.md: a missing or mismatched .hmac is a hard stop).
-if [ ! -s "$newest" ] || [ ! -f "$newest.hmac" ] || [ ! -s "$newest.hmac" ]; then
-  echo "check-backup-freshness: STALE — newest dump $(basename "$newest") or its .hmac integrity sidecar is missing or empty" >&2
+if ! sh "$SCRIPT_DIR/check-backup-pair.sh" "$newest"; then
+  echo "check-backup-freshness: STALE — newest dump $(basename "$newest") requires nonempty ciphertext and a well-formed .hmac sidecar" >&2
   exit 1
 fi
 

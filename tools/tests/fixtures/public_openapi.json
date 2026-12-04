@@ -1306,6 +1306,19 @@
             ],
             "title": "Custody Version"
           },
+          "expected_wrap_pub_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Wrap Pub Key"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/NoteRekeyItem"
@@ -1360,6 +1373,15 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "representation": {
+            "default": "original",
+            "enum": [
+              "original",
+              "migrated"
+            ],
+            "title": "Representation",
             "type": "string"
           }
         },
@@ -2660,10 +2682,14 @@
             },
             "title": "Backup Codes",
             "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/TokenResponse"
           }
         },
         "required": [
-          "backup_codes"
+          "backup_codes",
+          "session"
         ],
         "title": "TotpEnableResponse",
         "type": "object"
@@ -6461,7 +6487,7 @@
     },
     "/api/therapist/notes/rekey": {
       "put": {
-        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * every swapped blob must be the SAME LENGTH as the one it replaces\n    (GCM preserves plaintext length; an inequality means the client is\n    not re-sealing the same content — refuse rather than let the rekey\n    path smuggle edited text past the edit-history contract).",
+        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * ciphertext length must match. The server preserves the source bytes\n    because it cannot verify plaintext equivalence.",
         "operationId": "rekey_notes_api_therapist_notes_rekey_put",
         "parameters": [
           {
@@ -6715,6 +6741,16 @@
                 }
               ],
               "title": "Expected Revision"
+            }
+          },
+          {
+            "in": "query",
+            "name": "original",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Original",
+              "type": "boolean"
             }
           },
           {
@@ -11371,7 +11407,7 @@
     },
     "/api/v1/therapist/notes/rekey": {
       "put": {
-        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * every swapped blob must be the SAME LENGTH as the one it replaces\n    (GCM preserves plaintext length; an inequality means the client is\n    not re-sealing the same content — refuse rather than let the rekey\n    path smuggle edited text past the edit-history contract).",
+        "description": "Batch re-seal of the therapist's OWN notes (2026-10-01 audit C3).\n\nA one-time migration endpoint for the notes-v2 key scheme: the client\nre-encrypts each legacy blob (and its revision history) under the new\npassword-independent identity key while BOTH keys are available during\na password change, then swaps them here in one verifier-gated batch.\n\nSemantics (all fail-closed):\n  * verifier-gated (X-Account-Verifier) like every credential move;\n  * every note and revision row must belong to THIS therapist;\n  * ``base_version`` must match the live row (a concurrent edit means\n    the ciphertext is stale — 409, refetch and re-apply; the client\n    rekeys that note on its next password change or save);\n  * a rekey creates no plaintext edit revision, but advances note versions\n    and the collection revision so stale writers and snapshots are fenced;\n  * ciphertext length must match. The server preserves the source bytes\n    because it cannot verify plaintext equivalence.",
         "operationId": "rekey_notes_api_v1_therapist_notes_rekey_put",
         "parameters": [
           {
@@ -11625,6 +11661,16 @@
                 }
               ],
               "title": "Expected Revision"
+            }
+          },
+          {
+            "in": "query",
+            "name": "original",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Original",
+              "type": "boolean"
             }
           },
           {

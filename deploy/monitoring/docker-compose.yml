@@ -34,7 +34,7 @@ services:
   # S1/S2 pages land is an operator decision; the example routes by the
   # INCIDENT_RUNBOOK severities).
   alertmanager:
-    image: prom/alertmanager:main@sha256:9fecca9cb3fc02dc0a49bbfb6d42c63037e4fafbb48243254fc2c019828e2c13
+    image: prom/alertmanager:main-distroless@sha256:a15a75086a839e56871fb06fdd4fb975ed3df4a18ae985bd0048f929a2af4332
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
@@ -47,6 +47,9 @@ services:
         max-size: "10m"
         max-file: "3"
     profiles: ["monitoring"]
+    # The original image created its state directory with group 65534 and
+    # mode 0775. Retain access to that volume with the new nonroot UID.
+    user: "${ALERTMANAGER_RUNTIME_USER:-65532:65534}"
     group_add: ["46006"] # receiver configuration, which can contain credentials
     configs:
       - source: alertmanager_config
@@ -58,13 +61,10 @@ services:
     mem_limit: 192M
     cpus: 0.5
     pids_limit: 128
-    # 2026-09-28 audit: readiness surfaces in `docker compose ps` (HEALTHY)
-    # instead of a silently wedged process with restart: unless-stopped
-    # masking it. /-/ready is alertmanager's own readiness endpoint (it
-    # answers 200 only once the config loaded and the UI is servable);
-    # wget is the busybox binary the image ships.
+    # The upstream distroless amtool exits successfully only when it can
+    # read the local Alertmanager status API. It prints cluster state only.
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9093/-/ready || exit 1"]
+      test: ["CMD", "/bin/amtool", "--alertmanager.url=http://127.0.0.1:9093", "cluster", "show"]
       interval: 30s
       timeout: 5s
       retries: 3

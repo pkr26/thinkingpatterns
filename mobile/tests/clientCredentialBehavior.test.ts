@@ -14,7 +14,7 @@ const SALT_SLOT = "@mindpattern/salt_YWxpY2U", ENVELOPE_SLOT = "@mindpattern/key
 beforeEach(() => { vi.restoreAllMocks(); storage.__reset(); runTestControl(setSecureStoreBackend, null); });
 afterEach(() => vi.restoreAllMocks());
 
-it.each([1, 2, 4])("never publishes usable credentials after native adoption write %s fails", async failure => {
+it.each([1, 2, 4, 5])("never publishes usable credentials after native adoption write %s fails", async failure => {
   const original = secureStore.setItem; let count = 0;
   vi.spyOn(secureStore, "setItem").mockImplementation(async (key, value) => {
     if (++count === failure) throw new Error("native credential storage failed");
@@ -25,9 +25,9 @@ it.each([1, 2, 4])("never publishes usable credentials after native adoption wri
 });
 
 it("adopts usable credentials when only the optional first-origin pin cannot be stored", async () => {
-  const original = secureStore.setItem; let count = 0;
+  const original = secureStore.setItem;
   vi.spyOn(secureStore, "setItem").mockImplementation(async (key, value) => {
-    if (++count === 3) throw new Error("native origin pin unavailable");
+    if (key === "@mindpattern/pinned_origin") throw new Error("native origin pin unavailable");
     return original(key, value);
   });
   await expect(api.setSession("new-token", USER, "alice")).resolves.toBeUndefined();

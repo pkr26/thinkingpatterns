@@ -246,6 +246,9 @@ def test_s3_default_credentials_are_sdk_owned_and_exact_full_page_is_terminal(
     calls = []
 
     class Client:
+        def get_bucket_versioning(self, **kwargs):
+            return {}
+
         def list_objects_v2(self, **kwargs):
             return {
                 "Contents": [
@@ -775,6 +778,9 @@ def test_s3_put_get_delete_and_failures_use_real_threaded_request_contract(monke
             bodies.append(body)
             return {"Body": body}
 
+        def get_bucket_versioning(self, **kwargs):
+            return {}
+
         def delete_object(self, **kwargs):
             calls.append(("delete", kwargs))
 
@@ -842,7 +848,7 @@ def test_s3_inventory_bounds_sorts_continuation_and_requires_timestamps(monkeypa
         return replies[0]
 
     store = module.S3AudioStore("bucket")
-    store._client = SimpleNamespace(list_objects_v2=listing)
+    store._client = SimpleNamespace(get_bucket_versioning=lambda **kwargs: {}, list_objects_v2=listing)
     assert asyncio.run(store.inventory_page(after_key="audio/0", limit=2)) == (
         [("audio/a", stamp), ("audio/b", stamp)],
         "audio/b",

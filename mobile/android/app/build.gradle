@@ -113,6 +113,11 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    compileOptions {
+        // Expo's legacy file operations use java.nio.file through Commons IO on API 24–25.
+        coreLibraryDesugaringEnabled true
+    }
+
     namespace "com.mindpattern"
     defaultConfig {
         applicationId "com.mindpattern"
@@ -161,6 +166,18 @@ android {
 // silently produce an UNSIGNED apk (assembleRelease) or fall back to the
 // public debug key. Configuration-time throws would break every other
 // task, so the gate fires only when a release output is actually demanded.
+def certDigest = { certificate ->
+    java.security.MessageDigest.getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
+}
+def releaseCertificate = {
+    def expected = System.getenv("MINDPATTERN_ANDROID_SIGNER_SHA256")?.replace(":", "")?.toLowerCase(Locale.ROOT)
+    if (!(expected ==~ /[0-9a-f]{64}/)) throw new GradleException("Set MINDPATTERN_ANDROID_SIGNER_SHA256 to the trusted release or upload certificate SHA-256")
+    if (expected == "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c") {
+        throw new GradleException("The public debug certificate cannot sign a release")
+    }
+    return expected
+}
+
 gradle.taskGraph.whenReady { graph ->
     if (graph.allTasks.any { it.name.toLowerCase().contains("release") } && !System.getenv("MINDPATTERN_API_ORIGIN")) {
         throw new GradleException("Release builds require MINDPATTERN_API_ORIGIN for the deployed HTTPS server")
@@ -179,10 +196,75 @@ gradle.taskGraph.whenReady { graph ->
                 "${keystoreProperties.getProperty('storeFile')}"
             )
         }
+        def expected = releaseCertificate()
+        def keystore = java.security.KeyStore.getInstance(file(keystoreProperties.getProperty('storeFile')), keystoreProperties.getProperty('storePassword').toCharArray())
+        def certificate = keystore.getCertificate(keystoreProperties.getProperty('keyAlias'))
+        if (!certificate || certDigest(certificate) != expected) throw new GradleException("Configured release certificate does not match MINDPATTERN_ANDROID_SIGNER_SHA256")
+    }
+}
+
+// Check what AGP actually packaged, including all independently signed APK splits.
+tasks.matching { it.name in ["assembleRelease", "bundleRelease"] }.configureEach {
+    doLast {
+        def expected = releaseCertificate()
+        boolean bundle = name == "bundleRelease"
+        def products = fileTree(layout.buildDirectory.dir(bundle ? "outputs/bundle/release" : "outputs/apk/release")) {
+            include(bundle ? "**/*.aab" : "**/*.apk")
+        }.files
+        if (products.isEmpty()) throw new GradleException("No release product available to verify")
+        products.each { product ->
+            if (bundle) {
+                new java.util.jar.JarFile(product, true).withCloseable { archive ->
+                    def signedFiles = 0
+                    archive.entries().each { entry ->
+                        if (!entry.directory && !(entry.name ==~ /(?i)META-INF\/(MANIFEST\.MF|[^\/]+\.(SF|RSA|DSA|EC))/)) {
+                            archive.getInputStream(entry).withCloseable { it.transferTo(OutputStream.nullOutputStream()) }
+                            def signers = entry.codeSigners
+                            if (signers?.length != 1 || certDigest(signers[0].signerCertPath.certificates[0]) != expected)
+                                throw new GradleException("App bundle entry has an unexpected signer")
+                            signedFiles++
+                        }
+                    }
+                    if (!signedFiles) throw new GradleException("App bundle has no signed payload")
+                }
+            } else {
+                def signed = new com.android.apksig.ApkVerifier.Builder(product).build().verify()
+                def signers = signed.signerCertificates.collect { certDigest(it) }
+                if (!signed.verified || signers != [expected]) throw new GradleException("Release APK signer verification failed")
+            }
+        }
+    }
+}
+
+// These host-side tools run on the Gradle JVM. Keep Android variants on the
+// device classpaths and keep each tool's Netty and Bouncy Castle family aligned.
+configurations.configureEach { configuration ->
+    if (configuration.name == "androidLintTool" || configuration.name.startsWith("unified-test-platform-")) {
+        configuration.resolutionStrategy.eachDependency { dependency ->
+            def module = dependency.requested
+            if (module.group == "io.netty" && module.version?.startsWith("4.1.")) {
+                dependency.useVersion("4.1.141.Final")
+            } else if (module.group == "org.bouncycastle" && module.name.endsWith("-jdk18on")) {
+                dependency.useVersion("1.87")
+            } else if (module.group == "com.google.guava" && module.name == "guava") {
+                dependency.useVersion("33.7.2-jre")
+            } else if (module.group == "org.apache.commons" && module.name == "commons-lang3") {
+                dependency.useVersion("3.22.0")
+            } else if (module.group == "org.apache.httpcomponents" && module.name == "httpclient") {
+                dependency.useVersion("4.5.14")
+            }
+        }
     }
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    constraints {
+        implementation("com.google.code.gson:gson:2.13.2")
+        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("commons-io:commons-io:2.16.1")
+        implementation("com.squareup.okio:okio:3.16.0")
+    }
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

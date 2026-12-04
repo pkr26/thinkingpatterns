@@ -112,7 +112,20 @@
         {
           "path": "QuickCrypto.podspec",
           "before": "04dea2472864de9a5016a979842b84591b190ac926378ce20e8d3aca2018a4d1",
-          "after": "d88c0867ffedd27e4ff4b2987ac2324ed0e9400a57ed75c9fb80c8064e605512"
+          "after": "31a78fefca9039a4154a49b56ef9499453967c0c98cf655ccf852828b6462248",
+          "previous": [
+            "d88c0867ffedd27e4ff4b2987ac2324ed0e9400a57ed75c9fb80c8064e605512"
+          ]
+        },
+        {
+          "path": "android/build.gradle",
+          "before": "d8e2dbbac3ea3b3c17aad7a4d3e37115213b41b1c6bb5eb048f3912abb67298c",
+          "after": "a014897538967aa19ff8dbed80ea685092917667d943ac56c798cf1e77f13867"
+        },
+        {
+          "path": "android/CMakeLists.txt",
+          "before": "5871df19f452347b2f50b7b66ca7930bc7a0aab6176595f3fbf8971d54e2cb3e",
+          "after": "576b7d1f25d32645212d287421ccc4c4ae7fb547368cece05625608e9e4864a3"
         }
       ]
     }

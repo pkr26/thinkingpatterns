@@ -14,6 +14,8 @@ import base64
 import hashlib
 import hmac
 import os
+import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -95,14 +97,49 @@ def _openssl(secret: str, source, destination, *, decrypt: bool) -> int:
             os.close(write_fd)
 
 
+def _new_header(secret: str, started: int) -> bytes:
+    if len(secret.encode("utf-8")) < 16:
+        raise RuntimeError("new backups require a key of at least 16 bytes; generate 32 random bytes")
+    if not 0 <= started <= int(time.time()):
+        raise RuntimeError("invalid backup snapshot start time")
+    return f"v2 {started} {secrets.token_hex(16)}".encode("ascii")
+
+
+def _mac(secret: str, header: bytes):
+    if not header:
+        key = hmac.digest(secret.encode(), DOMAIN, "sha256")
+        return hmac.new(key, digestmod=hashlib.sha256)
+    salt = bytes.fromhex(header.rsplit(b" ", 1)[1].decode("ascii"))
+    key = hashlib.pbkdf2_hmac("sha256", secret.encode(), b"fathom-backup-mac-v2" + salt, 600000)
+    return hmac.new(key, header + b"\n", hashlib.sha256)
+
+
+def _read_tag(sidecar: Path) -> tuple[bytes, bytes, int]:
+    with sidecar.open("rb") as handle:
+        data = handle.read(257)
+    if len(data) > 256:
+        raise RuntimeError("backup authentication metadata is too large")
+    data = data.strip()
+    match = re.fullmatch(rb"(v2 ([0-9]{1,11}) [0-9a-f]{32}) ([A-Za-z0-9+/]{43}=)", data)
+    if match:
+        return match[1], match[3], int(match[2])
+    if re.fullmatch(rb"[A-Za-z0-9+/]{43}=", data):
+        return b"", data, 0
+    raise RuntimeError("invalid backup authentication metadata")
+
+
 def _crypt_file(action: str, ciphertext: Path, sidecar: Path, *, seal: bool = False) -> int:
     secret = _resolve_backup_key()
     if action == "encrypt":
+        timestamp = os.environ.get("BACKUP_SNAPSHOT_STARTED", "0")
+        if not re.fullmatch(r"[0-9]{1,11}", timestamp):
+            raise RuntimeError("invalid backup snapshot start time")
+        header = _new_header(secret, int(timestamp))
         fd = os.open(ciphertext, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as destination:
             result = _openssl(secret, sys.stdin.buffer, destination, decrypt=False)
         if result == 0 and seal:
-            _write_tag(ciphertext, sidecar, secret)
+            _write_tag(ciphertext, sidecar, secret, header)
         return result
     # Authenticate a private ciphertext snapshot, then decrypt that snapshot.
     # Holding the original fd defeats path replacement, but does not stop an
@@ -115,42 +152,48 @@ def _crypt_file(action: str, ciphertext: Path, sidecar: Path, *, seal: bool = Fa
         ciphertext.open("rb") as source,
         tempfile.TemporaryFile(dir=scratch) as snapshot,
     ):
-        mac_key = hmac.new(secret.encode("utf-8"), DOMAIN, hashlib.sha256).digest()
-        digest = hmac.new(mac_key, digestmod=hashlib.sha256)
-        identity = hashlib.sha256() if expected_sha256 is not None else None
+        # Read one stable private snapshot. Both formats authenticate those exact bytes.
+        legacy = _mac(secret, b"")
+        identity = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-            if identity is not None:
-                identity.update(chunk)
+            legacy.update(chunk)
+            identity.update(chunk)
             snapshot.write(chunk)
-        actual = base64.b64encode(digest.digest())
-        if not hmac.compare_digest(actual, sidecar.read_bytes().strip()):
+        header, expected_tag, _ = _read_tag(sidecar)
+        actual = _content_tag(secret, header, identity.digest(), legacy)
+        if not hmac.compare_digest(actual, expected_tag):
             raise RuntimeError("HMAC mismatch; refusing to decrypt")
-        if identity is not None and expected_sha256 != identity.hexdigest():
-            raise RuntimeError(
-                "ciphertext differs from the quarantined archive; refusing to decrypt"
-            )
+        if expected_sha256 is not None and expected_sha256 != identity.hexdigest():
+            raise RuntimeError("ciphertext differs from the quarantined archive; refusing to decrypt")
         snapshot.flush()
         snapshot.seek(0)
         return _openssl(secret, snapshot, sys.stdout.buffer, decrypt=True)
 
 
-def _tag(ciphertext: Path, secret: str | None = None) -> bytes:
-    if secret is None:
-        secret = _resolve_backup_key()
-    mac_key = hmac.new(secret.encode("utf-8"), DOMAIN, hashlib.sha256).digest()
-    digest = hmac.new(mac_key, digestmod=hashlib.sha256)
-    with ciphertext.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
+def _content_tag(secret: str, header: bytes, sha256: bytes, legacy) -> bytes:
+    if not header:
+        return base64.b64encode(legacy.digest())
+    digest = _mac(secret, header)
+    digest.update(sha256)
     return base64.b64encode(digest.digest())
 
 
-def _write_tag(ciphertext: Path, sidecar: Path, secret: str) -> None:
-    actual = _tag(ciphertext, secret)
+def _digest_file(ciphertext: Path, secret: str, header: bytes) -> tuple[bytes, str]:
+    legacy = _mac(secret, b"")
+    identity = hashlib.sha256()
+    with ciphertext.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            if not header:
+                legacy.update(chunk)
+            identity.update(chunk)
+    return _content_tag(secret, header, identity.digest(), legacy), identity.hexdigest()
+
+
+def _write_tag(ciphertext: Path, sidecar: Path, secret: str, header: bytes) -> None:
+    actual, _ = _digest_file(ciphertext, secret, header)
     fd = os.open(sidecar, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as handle:
-        handle.write(actual + b"\n")
+        handle.write(header + b" " + actual + b"\n")
 
 
 def _prune(directory: Path, days: str) -> int:
@@ -213,7 +256,7 @@ def main(argv: list[str]) -> int:
             return 1
         print(f"backup retention cleanup removed {removed} artifact(s)")
         return 0
-    if len(argv) not in (3, 4) or argv[1] not in {"write", "verify"}:
+    if len(argv) not in (3, 4) or argv[1] not in {"write", "verify", "identify"}:
         print(
             "usage: mindpattern-backup-mac {write CIPHERTEXT SIDECAR|verify CIPHERTEXT [SIDECAR]|prune DIRECTORY DAYS}",
             file=sys.stderr,
@@ -222,23 +265,20 @@ def main(argv: list[str]) -> int:
     ciphertext = Path(argv[2])
     sidecar = Path(argv[3]) if len(argv) == 4 else Path(f"{ciphertext}.hmac")
     try:
-        actual = _tag(ciphertext)
+        secret = _resolve_backup_key()
         if argv[1] == "write":
-            # Backup metadata is sensitive too.  Do not inherit a permissive
-            # process umask for a newly-created tag file (the compose worker
-            # writes a temporary sidecar and renames it atomically).
-            fd = os.open(sidecar, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(actual + b"\n")
+            # A pre-existing file has no independently known snapshot start.
+            _write_tag(ciphertext, sidecar, secret, _new_header(secret, 0))
             return 0
-        expected = sidecar.read_bytes().strip()
+        header, expected, started = _read_tag(sidecar)
+        actual, identity = _digest_file(ciphertext, secret, header)
     except (OSError, RuntimeError) as exc:
         print(f"backup integrity check failed: {exc}", file=sys.stderr)
         return 1
     if not hmac.compare_digest(actual, expected):
         print("backup integrity check failed: HMAC mismatch", file=sys.stderr)
         return 1
-    print("backup integrity verified")
+    print(f"{identity} {started}" if argv[1] == "identify" else "backup integrity verified")
     return 0
 
 

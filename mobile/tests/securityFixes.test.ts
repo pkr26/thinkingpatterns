@@ -145,6 +145,7 @@ describe("F2: the data key never rides plain HTTP", () => {
   });
 
   it("allows loopback http (local development servers)", async () => {
+    await api.setSession("test-session", "a".repeat(32), "alice");
     await AsyncStorage.setItem("@mindpattern/base_url", "http://localhost:8000");
     const spy = vi.fn(async () => ({
       ok: true,

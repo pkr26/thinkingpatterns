@@ -17,9 +17,8 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# Least privilege workflow-wide: every job can read the repo. The two
-# jobs that ship artifacts (image -> GHCR, release-notes -> GitHub
-# release) declare their own broader grants below.
+# Candidate image upload, isolated signing, and release publication each
+# declare only the credentials required for that job.
 concurrency:
   # 2026-09-28 audit L-6: the previous group (release-${{ github.ref }})
   # only ever deduped the SAME ref — two DIFFERENT near-simultaneous tags
@@ -35,12 +34,16 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    uses: ./.github/workflows/secret-scan.yml
+    permissions:
+      contents: read
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate release tag and changelog contract before any artifact can publish
@@ -59,7 +62,7 @@ jobs:
           version="${tag#v}"
           # Literal version comparison; bracketed/bare headings are accepted,
           # while missing, duplicate and empty sections all fail closed.
-          python3 tools/extract_release_notes.py "$version" CHANGELOG.md > /tmp/notes.md
+          python3 tools/extract_release_notes.py "$version" CHANGELOG.md > release-notes.md
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           # 2026-09-21 audit G-7: the coverage gate runs on the SAME
@@ -131,49 +134,8 @@ jobs:
           set -euo pipefail
           archive="mindpattern-portal-${GITHUB_REF_NAME:?missing Git ref name}.tar.gz"
           tar -C portal -czf "$archive" dist
-          sha256sum "$archive" > "$archive.sha256"
-          web_archive="mindpattern-web-${GITHUB_REF_NAME:?missing Git ref name}.tar.gz"
+          web_archive="mindpattern-web-${GITHUB_REF_NAME}.tar.gz"
           tar -C web -czf "$web_archive" dist
-          sha256sum "$web_archive" > "$web_archive.sha256"
-          subjects=$(for subject in "$archive" "$web_archive"; do
-            sha=$(sha256sum "$subject" | awk '{print $1}')
-            jq -n --arg name "$subject" --arg sha "$sha" '{name:$name,digest:{sha256:$sha}}'
-          done | jq -s '.')
-          jq -n \
-            --arg repository "https://github.com/${GITHUB_REPOSITORY}" \
-            --arg commit "$GITHUB_SHA" \
-            --arg ref "$GITHUB_REF" \
-            --arg workflow "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
-            --argjson subjects "$subjects" \
-            '{
-              _type:"https://in-toto.io/Statement/v1",
-              subject:$subjects,
-              predicateType:"https://slsa.dev/provenance/v1",
-              predicate:{
-                buildDefinition:{
-                  buildType:"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
-                  externalParameters:{gitRef:$ref},
-                  resolvedDependencies:[{uri:$repository,digest:{gitCommit:$commit}}]
-                },
-                runDetails:{builder:{id:$workflow}}
-              }
-            }' > "mindpattern-browser-${GITHUB_REF_NAME}.provenance.json"
-      - name: Install cosign for keyless browser-artifact signing
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: sigstore/cosign-installer@c56c2d3e59e4281cc41dea2217323ba5694b171e # v3.8.0
-      - name: Sign browser archives, checksums, and provenance
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          set -euo pipefail
-          for asset in \
-            "mindpattern-portal-${GITHUB_REF_NAME}.tar.gz" \
-            "mindpattern-portal-${GITHUB_REF_NAME}.tar.gz.sha256" \
-            "mindpattern-web-${GITHUB_REF_NAME}.tar.gz" \
-            "mindpattern-web-${GITHUB_REF_NAME}.tar.gz.sha256" \
-            "mindpattern-browser-${GITHUB_REF_NAME}.provenance.json"; do
-            cosign sign-blob --yes --bundle "${asset}.sigstore.json" "$asset"
-          done
       - name: Preserve the verified browser deployment artifacts for this release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -181,15 +143,8 @@ jobs:
           name: verified-portal-${{ github.sha }}
           path: |
             mindpattern-portal-${{ github.ref_name }}.tar.gz
-            mindpattern-portal-${{ github.ref_name }}.tar.gz.sha256
             mindpattern-web-${{ github.ref_name }}.tar.gz
-            mindpattern-web-${{ github.ref_name }}.tar.gz.sha256
-            mindpattern-portal-${{ github.ref_name }}.tar.gz.sigstore.json
-            mindpattern-portal-${{ github.ref_name }}.tar.gz.sha256.sigstore.json
-            mindpattern-web-${{ github.ref_name }}.tar.gz.sigstore.json
-            mindpattern-web-${{ github.ref_name }}.tar.gz.sha256.sigstore.json
-            mindpattern-browser-${{ github.ref_name }}.provenance.json
-            mindpattern-browser-${{ github.ref_name }}.provenance.json.sigstore.json
+            release-notes.md
           if-no-files-found: error
           # The GitHub Release below is the durable delivery artifact. This
           # workflow artifact only bridges verified build -> release job.
@@ -291,6 +246,9 @@ jobs:
           # never need a credential-bearing environment variable.
           : > deploy/secrets/audit_mac_previous_secrets
           printf '%s\n' "$pg_password" > deploy/secrets/postgres_password
+          for purpose in api migration backup recovery; do
+            openssl rand -hex 32 > "deploy/secrets/postgres_${purpose}_password"
+          done
           openssl rand -base64 32 > deploy/secrets/backup_key
           # Independent audit 2026-09-27: metrics token file (api
           # MINDPATTERN_METRICS_TOKEN_FILE), same no-plaintext-env chain.
@@ -313,14 +271,24 @@ jobs:
         # assembles the URL from.
         run: |
           set -euo pipefail
-          secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password backup_key)
+          secret_files=(token_secret auth_token_secret totp_wrap_secret pairing_secret decoy_secret audit_mac_secret metrics_token postgres_password postgres_{api,migration,backup,recovery}_password backup_key)
           for name in "${secret_files[@]}"; do
             test -s "deploy/secrets/$name" || { echo "::error::required secret $name is missing or empty" >&2; exit 1; }
           done
           test -f deploy/secrets/audit_mac_previous_secrets \
             || { echo "::error::required audit history file is missing" >&2; exit 1; }
           rendered_json=$(mktemp)
-          docker compose config --format json > "$rendered_json"
+          docker compose --profile backups --profile recovery config --format json > "$rendered_json"
+          jq -e '
+            def dbfiles: [.secrets[].source | select(startswith("postgres_"))] | sort;
+            (.services.api | dbfiles) == ["postgres_api_password"] and
+            (.services.backup | dbfiles) == ["postgres_backup_password"] and
+            (.services.migrate | dbfiles) == ["postgres_migration_password"] and
+            (.services.recovery | dbfiles) == ["postgres_recovery_password"] and
+            (.services.db | dbfiles) == ["postgres_password"] and
+            .services.api.depends_on.migrate.condition == "service_completed_successfully" and
+            .services.backup.depends_on.migrate.condition == "service_completed_successfully"
+          ' "$rendered_json" >/dev/null
           if jq -e '.services.api.environment | has("MINDPATTERN_DB_URL")' "$rendered_json" >/dev/null; then
             echo "::error::rendered compose still carries MINDPATTERN_DB_URL — the api environment must never contain it (MED-1 regression)" >&2
             exit 1
@@ -385,25 +353,27 @@ jobs:
             attempt=$((attempt + 1))
           done
           test "$found" = 1
-          restore_name="mindpattern-restore-${GITHUB_RUN_ID:-local}-${RANDOM}"
           db_image=$(docker compose config --images db)
-          docker run --rm -d --name "$restore_name" -e POSTGRES_PASSWORD=restore \
-            "$db_image" >/dev/null
-          cleanup_restore() { docker rm -f "$restore_name" >/dev/null 2>&1 || true; }
+          restore_id=$(docker run --rm -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust \
+            "$db_image" -c listen_addresses=)
+          cleanup_restore() { docker rm --force --volumes "$restore_id" >/dev/null || exit 1; }
           trap cleanup_restore EXIT
+          restore_ready() {
+            docker exec "$restore_id" sh -ceu 'test "$(cat /proc/1/comm)" = postgres && exec pg_isready -h /var/run/postgresql -U postgres'
+          }
           for attempt in $(seq 1 20); do
-            docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+            restore_ready >/dev/null 2>&1 && break
             sleep 1
           done
-          docker exec "$restore_name" pg_isready -h 127.0.0.1 -U postgres >/dev/null
+          restore_ready >/dev/null
           # Authenticate and decrypt the same immutable ciphertext snapshot.
           docker compose --profile backups exec -T backup sh -ceu '
             set -- /backups/mindpattern-*.dump.enc
             mindpattern-backup-mac decrypt "$1"
-          ' | docker exec -i "$restore_name" pg_restore --no-owner -U postgres -d postgres
-          docker exec "$restore_name" psql -U postgres -d postgres -tAc \
+          ' | docker exec -i "$restore_id" pg_restore --no-owner --no-privileges --exit-on-error -U postgres -d postgres
+          docker exec "$restore_id" psql -U postgres -d postgres -tAc \
             "SELECT count(*) FROM users WHERE username = 'backup-restore-probe'" | grep -qx '1'
-          docker exec "$restore_name" psql -U postgres -d postgres -tAc \
+          docker exec "$restore_id" psql -U postgres -d postgres -tAc \
             "SELECT to_regclass('public.alembic_version')" | grep -qx 'alembic_version'
       - name: Tear down
         if: always()
@@ -416,7 +386,7 @@ jobs:
     # the old comment described tag-push steps that do not exist) — the
     # deployment contract is digest-only: repo@sha256 references exposed in
     # the release env asset, consumed verbatim by deploy/README.md.
-    needs: verify
+    needs: [verify, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -434,8 +404,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      attestations: write
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
@@ -575,24 +543,6 @@ jobs:
               scan --image-src remote --platform "$platform" "${{ steps.candidate-tags.outputs.db_repository }}@${{ steps.db-image.outputs.digest }}"
             done
           fi
-      - name: Install cosign (keyless signing)
-        # 2026-09-26 infra audit: provenance/SBOM attestation was configured
-        # but nothing was ever SIGNED — an external auditor would find zero
-        # signature records. Cosign keyless signs with the runner's OIDC
-        # identity; deploy/README.md documents verification.
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: sigstore/cosign-installer@c56c2d3e59e4281cc41dea2217323ba5694b171e # v3.8.0
-      - name: Sign the pushed digests (cosign keyless)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          API_IMAGE: ${{ steps.candidate-tags.outputs.api_repository }}@${{ steps.api-image.outputs.digest }}
-          BACKUP_IMAGE: ${{ steps.candidate-tags.outputs.backup_repository }}@${{ steps.backup-image.outputs.digest }}
-          DB_IMAGE: ${{ steps.candidate-tags.outputs.db_repository }}@${{ steps.db-image.outputs.digest }}
-        run: |
-          set -euo pipefail
-          cosign sign --yes "$API_IMAGE"
-          cosign sign --yes "$BACKUP_IMAGE"
-          cosign sign --yes "$DB_IMAGE"
       - name: Expose immutable candidate deployment image references
         id: image-references
         if: startsWith(github.ref, 'refs/tags/v')
@@ -622,72 +572,107 @@ jobs:
             echo "db_image=$db_image"
           } >> "$GITHUB_OUTPUT"
 
-  release-notes:
-    # Tag pushes only: publish a GitHub release seeded with the matching
-    # CHANGELOG.md section (everything between the version heading and the
-    # next heading). Gated on the Postgres suite and the pull-run-restore
-    # integration check of the exact candidate digests: the release assets
-    # are the deployment contract and must never publish while those fail.
-    needs: [image, postgres, backend-native-postgres, production-integration]
+  sign:
+    needs: [verify, secrets, image, postgres, backend-native-postgres, production-integration]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
+      packages: write
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the portal artifact built and tested by verify
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: verified-portal-${{ github.sha }}
           path: release-assets
-      - name: Write the digest-pinned production Compose env asset
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@c56c2d3e59e4281cc41dea2217323ba5694b171e # v3.8.0
+      - name: Sign verified release subjects
+        working-directory: release-assets
         env:
-          MINDPATTERN_API_IMAGE: ${{ needs.image.outputs.api_image }}
-          MINDPATTERN_BACKUP_IMAGE: ${{ needs.image.outputs.backup_image }}
-          MINDPATTERN_DB_IMAGE: ${{ needs.image.outputs.db_image }}
+          API_DIGEST: ${{ needs.image.outputs.api_digest }}
+          BACKUP_DIGEST: ${{ needs.image.outputs.backup_digest }}
+          DB_DIGEST: ${{ needs.image.outputs.db_digest }}
         shell: bash
         run: |
           set -euo pipefail
-          release_env="release-assets/mindpattern-release-${GITHUB_REF_NAME:?missing Git ref name}.env"
-          {
-            echo "# Generated by the MindPattern release workflow."
-            echo "# Format: deploy/release.env.example. This public fragment carries"
-            echo "# only immutable image references; put deployment secrets in a"
-            echo "# separate owner-only env file."
-            printf 'MINDPATTERN_API_IMAGE=%s\n' "$MINDPATTERN_API_IMAGE"
-            printf 'MINDPATTERN_BACKUP_IMAGE=%s\n' "$MINDPATTERN_BACKUP_IMAGE"
-            printf 'MINDPATTERN_DB_IMAGE=%s\n' "$MINDPATTERN_DB_IMAGE"
-          } > "$release_env"
-          ./deploy/verify-release-env.sh "$release_env"
-          # Keep the checksum subject path-independent. Release assets are
-          # downloaded into an operator-selected directory, so recording the
-          # workflow-local `release-assets/` prefix would make `sha256sum -c`
-          # fail after download even when the bytes are authentic.
-          (
-            cd release-assets
-            sha256sum "$(basename "$release_env")" > "$(basename "$release_env").sha256"
-          )
-      - name: Install cosign for keyless release-env signing
-        uses: sigstore/cosign-installer@c56c2d3e59e4281cc41dea2217323ba5694b171e # v3.8.0
-      - name: Sign the release env and its checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          release_env="release-assets/mindpattern-release-${GITHUB_REF_NAME:?missing Git ref name}.env"
-          cosign sign-blob --yes --bundle "$release_env.sigstore.json" "$release_env"
-          cosign sign-blob --yes --bundle "$release_env.sha256.sigstore.json" "$release_env.sha256"
-      - name: Extract the CHANGELOG section for this tag
-        run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
-          python3 tools/extract_release_notes.py "$VERSION" CHANGELOG.md > /tmp/notes.md
+          tag="${GITHUB_REF_NAME:?missing tag}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]
+          archive="mindpattern-portal-${tag}.tar.gz"
+          web_archive="mindpattern-web-${tag}.tar.gz"
+          for subject in "$archive" "$web_archive"; do
+            test -s "$subject" && test ! -L "$subject" || exit 1
+            sha256sum "$subject" > "$subject.sha256"
+          done
+          subjects=$(for subject in "$archive" "$web_archive"; do
+            sha=$(sha256sum "$subject" | awk '{print $1}')
+            jq -n --arg name "$subject" --arg sha "$sha" '{name:$name,digest:{sha256:$sha}}'
+          done | jq -s '.')
+          jq -n \
+            --arg repository "https://github.com/${GITHUB_REPOSITORY}" \
+            --arg commit "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF" \
+            --arg workflow "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+            --argjson subjects "$subjects" \
+            '{
+              _type:"https://in-toto.io/Statement/v1",
+              subject:$subjects,
+              predicateType:"https://slsa.dev/provenance/v1",
+              predicate:{
+                buildDefinition:{
+                  buildType:"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                  externalParameters:{gitRef:$ref},
+                  resolvedDependencies:[{uri:$repository,digest:{gitCommit:$commit}}]
+                },
+                runDetails:{builder:{id:$workflow}}
+              }
+            }' > "mindpattern-browser-${GITHUB_REF_NAME}.provenance.json"
+          repository="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          release_env="mindpattern-release-${tag}.env"
+          for digest in "$API_DIGEST" "$BACKUP_DIGEST" "$DB_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
+          done
+          printf 'MINDPATTERN_API_IMAGE=%s\nMINDPATTERN_BACKUP_IMAGE=%s\nMINDPATTERN_DB_IMAGE=%s\n' \
+            "$repository@$API_DIGEST" "$repository-backup@$BACKUP_DIGEST" "$repository-db@$DB_DIGEST" > "$release_env"
+          sha256sum "$release_env" > "$release_env.sha256"
+          for subject in "$archive" "$archive.sha256" "$web_archive" "$web_archive.sha256" \
+            "mindpattern-browser-${tag}.provenance.json" "$release_env" "$release_env.sha256"; do
+            cosign sign-blob --yes --bundle "${subject}.sigstore.json" "$subject"
+          done
+          for image in "$repository@$API_DIGEST" "$repository-backup@$BACKUP_DIGEST" "$repository-db@$DB_DIGEST"; do
+            cosign sign --yes "$image"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signed-release-${{ github.sha }}
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 1
+
+  release-notes:
+    needs: sign
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-release-${{ github.sha }}
+          path: release-assets
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          body_path: /tmp/notes.md
+          body_path: release-assets/release-notes.md
+          fail_on_unmatched_files: true
           files: |
             release-assets/mindpattern-portal-${{ github.ref_name }}.tar.gz
             release-assets/mindpattern-portal-${{ github.ref_name }}.tar.gz.sha256

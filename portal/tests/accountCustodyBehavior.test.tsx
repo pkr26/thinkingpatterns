@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { publicSurface } from "./helpers/publicSurface";
 import { flush, press, render, textOf, typeInto } from "./helpers/rtr";
@@ -11,7 +12,7 @@ vi.mock("../src/api", async importOriginal => {
       patients: vi.fn(async () => []),
       me: vi.fn(async () => ({ username: "drportal", display_name: "Dr. Portal", totp_enabled: false, wrap_pub_key: "P".repeat(124), wrap_key_blob: "sealed" })),
       totpSetup: vi.fn(async () => ({ secret_base32: fixtures.secret, otpauth_uri: `otpauth://totp/Fathom:drportal?secret=${fixtures.secret}&issuer=Fathom` })),
-      totpEnable: vi.fn(async () => ({ backup_codes: fixtures.codes })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: fixtures.codes })),
       totpDisable: vi.fn(async () => null),
       newPairingCode: vi.fn(async () => ({ code: "7X2KQM4N", expires_in: 900 })),
       pairingSas: vi.fn(async () => ({ sas: "123456", wrap_key_fingerprint: "0123456789abcdef", expires_in: 900 })),

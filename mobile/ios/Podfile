@@ -1,3 +1,11 @@
+require_relative 'active_support_inflector_fix'
+
+# Upstream rewrites the verified framework tarballs when combining optional
+# debug symbols. The distributed app uses the immutable Maven archives.
+if ENV['RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS'] == '1'
+  raise 'Symbolication requires separately pinned symbol archives and verified combined frameworks'
+end
+
 # Resolve react_native_pods.rb with node to allow for hoisting
 require Pod::Executable.execute_command('node', ['-p',
   'require.resolve(
@@ -13,6 +21,8 @@ require File.join(File.dirname(`node --print "require.resolve('expo/package.json
 
 # Expo SDK 57 pods require iOS 16.4. Keeping React Native's older default here
 # makes `pod install` silently omit Expo modules and then fail resolution.
+require_relative 'react_native_artifacts'
+Pod::Specification.prepend(ReactNativeArtifacts::PodSources) unless Pod::Specification < ReactNativeArtifacts::PodSources
 platform :ios, '16.4'
 prepare_react_native_project!
 
@@ -38,6 +48,13 @@ target 'MindPattern' do
     inherit! :search_paths
   end
 
+  pre_install do |installer|
+    ReactNativeArtifacts.verify_sources!(installer.pod_targets)
+    ReactNativeArtifacts.verify!(installer.sandbox.root)
+    quickcrypto_ios = File.join(__dir__, '..', 'node_modules', 'react-native-quick-crypto', 'ios')
+    Pod::Executable.execute_command('bash', [File.join(__dir__, 'build-quickcrypto-openssl.sh'), quickcrypto_ios])
+  end
+
   post_install do |installer|
     react_native_post_install(
       installer,
@@ -45,5 +62,6 @@ target 'MindPattern' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+    ReactNativeArtifacts.protect_build_phases!(installer.pods_project)
   end
 end

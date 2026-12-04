@@ -1,3 +1,4 @@
+import { storedBearer } from "./helpers/storedBearer";
 /** Public notification migration/API credential handoff. Installed providers
  * are substituted only at physical storage/notification IO; JS replies settle real API/helpers.
  * This boundary does not claim a Root screen produces the credential lookup. */
@@ -53,7 +54,7 @@ it("a physical credential reply beside the final Native notification receipt can
   await migration; await renewal;
   expect(paired).toBe(true);
   expect(live.has("mindpattern-measure-reminder")).toBe(true);
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("renewed Native migration bearer");
+  expect(await storedBearer()).toBe("renewed Native migration bearer");
   expect(await storage.getItem(marker)).toBeNull();
 });
 
@@ -75,5 +76,5 @@ it("a Native migration marker receipt followed by credential renewal keeps its c
   expect(physicalReceipt).toBe(true); expect(result).toBeUndefined();
   expect(live.has("mindpattern-measure-reminder")).toBe(true);
   expect(await storage.getItem(marker)).toBe("1");
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("renewed Native completed-migration bearer");
+  expect(await storedBearer()).toBe("renewed Native completed-migration bearer");
 });

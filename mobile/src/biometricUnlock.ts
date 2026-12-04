@@ -1,5 +1,6 @@
 /** Protected credential reads prompt even without an accessControl option.
  * Presence checks use native metadata APIs; only an explicit unlock reads keys. */
+import { NativeModules, Platform } from "react-native";
 import * as Keychain from "react-native-keychain";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { captureLocalWritePermit, assertLocalWritePermit, commitLocalWrite, commitLocalErasureWrite, commitOriginErasureWrite, localWriteScopeEpoch } from "./localWriteGuard";
@@ -12,6 +13,27 @@ const authenticatedLegacyOwners = new Set<string>();
 let mutations: Promise<unknown> = Promise.resolve();
 function serialized<T>(run: () => Promise<T>): Promise<T> {
   const pending = mutations.then(run, run); mutations = pending.catch(() => {}); return pending;
+}
+interface AndroidBiometrics {
+  has(owner: string): Promise<boolean>;
+  clear(owner: string): Promise<void>;
+  enable(owner: string, key: string): Promise<void>;
+  open(owner: string): Promise<string | null>;
+}
+function androidCustody(): AndroidBiometrics {
+  const native = NativeModules.JournalBiometrics as AndroidBiometrics | undefined;
+  if (!native) throw new Error("Native biometric custody is unavailable");
+  return native;
+}
+/** Android v1 allows time-window and device-credential authentication. Never
+ * authenticate with that slot on upgrade, including the old shared service. */
+export async function retireLegacyAndroidBiometrics(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await serialized(async () => {
+    const slots = await Keychain.getAllGenericPasswordServices();
+    for (const slot of slots) if (slot === SERVICE || slot.startsWith(SERVICE + "."))
+      await Keychain.resetGenericPassword({ service: slot });
+  });
 }
 async function exists(service: string): Promise<boolean> {
   try { return await Keychain.hasGenericPassword({ service }); } catch { return false; }
@@ -33,6 +55,12 @@ export async function enableBiometricUnlock(userId: string, dataKey: Buffer): Pr
     // after Keychain accepts the wrap must never leave an unenumerable
     // per-owner service that a later origin retirement cannot discover.
     await AsyncStorage.setItem(ownerMarker(userId), "1");
+    if (Platform.OS === "android") {
+      await Keychain.resetGenericPassword({ service: serviceFor(userId) });
+      await Keychain.resetGenericPassword({ service: SERVICE });
+      await androidCustody().enable(userId, encoded);
+      return;
+    }
     const result = await Keychain.setGenericPassword(userId, encoded, {
       service: serviceFor(userId), accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
       accessible: Keychain.ACCESSIBLE.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY,
@@ -60,6 +88,7 @@ export async function disableBiometricUnlock(userId: string): Promise<void> {
   await commitLocalErasureWrite(userId, epoch, () => serialized(async () => {
     if (epoch !== localWriteScopeEpoch()) throw new Error("The biometric removal belongs to a retired session");
     await AsyncStorage.setItem(legacyDisabled(userId), "1");
+    if (Platform.OS === "android") await androidCustody().clear(userId);
     await Keychain.resetGenericPassword({ service: serviceFor(userId) });
     if (authenticatedLegacyOwners.has(userId)) {
       await Keychain.resetGenericPassword({ service: SERVICE });
@@ -78,6 +107,7 @@ export async function eraseBiometricUnlock(userId: string): Promise<void> {
   const epoch = localWriteScopeEpoch();
   await commitLocalErasureWrite(userId, epoch, () => serialized(async () => {
     if (epoch !== localWriteScopeEpoch()) throw new Error("The biometric erasure belongs to a retired session");
+    if (Platform.OS === "android") await androidCustody().clear(userId);
     await Keychain.resetGenericPassword({ service: serviceFor(userId) });
     await Keychain.resetGenericPassword({ service: SERVICE });
     authenticatedLegacyOwners.delete(userId);
@@ -94,6 +124,7 @@ export async function eraseOriginBiometricUnlocks(userIds: readonly string[]): P
   await commitOriginErasureWrite(epoch, () => serialized(async () => {
     if (epoch !== localWriteScopeEpoch()) throw new Error("The biometric erasure belongs to a retired origin");
     for (const owner of owners) {
+      if (Platform.OS === "android") await androidCustody().clear(owner);
       await Keychain.resetGenericPassword({ service: serviceFor(owner) });
     }
     await Keychain.resetGenericPassword({ service: SERVICE });
@@ -104,9 +135,19 @@ export async function eraseOriginBiometricUnlocks(userIds: readonly string[]): P
   }));
 }
 export async function hasBiometricUnlock(userId: string): Promise<boolean> {
+  if (Platform.OS === "android") {
+    try { await retireLegacyAndroidBiometrics(); return await androidCustody().has(userId); }
+    catch { return false; }
+  }
   return (await exists(serviceFor(userId))) || ((await legacyAllowed(userId)) && (await exists(SERVICE)));
 }
 export async function unwrapBiometricDataKey(userId: string): Promise<Buffer | null> {
+  if (Platform.OS === "android") {
+    try {
+      const encoded = await androidCustody().open(userId);
+      return encoded && /^[A-Za-z0-9+/]{43}=$/.test(encoded) ? Buffer.from(encoded, "base64") : null;
+    } catch { return null; }
+  }
   const service = (await exists(serviceFor(userId))) ? serviceFor(userId)
     : ((await legacyAllowed(userId)) && (await exists(SERVICE))) ? SERVICE : null;
   if (!service) return null;

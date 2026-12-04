@@ -68,8 +68,8 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
       assertCurrent(); const value = await work();
       if (!current()) { discard?.(value); assertCurrent(); } return value;
     };
-    const adoptSession = async (token: string, userId: string, name: string) => {
-      assertCurrent(); const pending = api.setSession(token,userId,name,{ stillCurrent: ownsAttempt });
+    const adoptSession = async (token: string, userId: string, name: string, issuedAtOrigin: string) => {
+      assertCurrent(); const pending = api.setSession(token,userId,name,{ stillCurrent: ownsAttempt, issuedAtOrigin });
       epoch = localWriteScopeEpoch(); await pending; assertCurrent();
     };
     const finish = () => { if (attempt.current === id) submitting.current = false; if (ownsAttempt()) setBusy(false); };
@@ -257,7 +257,7 @@ export function UnlockScreen({ navigation }: { navigation: any }): React.JSX.Ele
         try {
           const body = await wait(() => api.login(username!, keys.authKey.toString("base64")));
           if (body.user_id !== owner) throw new ApiError(0,"The account changed before unlock.","stale_operation");
-          await adoptSession(body.token, body.user_id, username);
+          await adoptSession(body.token, body.user_id, username, body.issuedAtOrigin);
           // KEY SCHEME: the fresh bearer fetches the envelope. Only a
           // definitive answer routes the session; a FAILED fetch falls back
           // to the cached envelope, and only a cached v2 ENVELOPE (which

@@ -228,8 +228,8 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
       if (!current()) { discard?.(value); assertCurrent(); }
       return value;
     };
-    const adoptSession = async (token: string, userId: string, name: string) => {
-      assertCurrent(); const pending = api.setSession(token,userId,name,{ stillCurrent: ownsAttempt });
+    const adoptSession = async (token: string, userId: string, name: string, issuedAtOrigin: string) => {
+      assertCurrent(); const pending = api.setSession(token,userId,name,{ stillCurrent: ownsAttempt, issuedAtOrigin });
       // setSession synchronously publishes the new local owner before its
       // Promise settles. Bind that owned transition before awaiting so a
       // retained edit does not mistake it for an external origin switch.
@@ -284,7 +284,7 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
           );
         });
         accountCreated = true;
-        await adoptSession(body.token, body.user_id, name);
+        await adoptSession(body.token, body.user_id, name, body.issuedAtOrigin);
         credentialsVerified = true;
         // The account was created on THIS device: seal the offline-unlock
         // proof under the RANDOM data key right away.
@@ -304,7 +304,7 @@ export function LoginScreen({ navigation }: { navigation: any }): React.JSX.Elem
         await wait(() => api.cacheSalt(name, saltB64));
         derived = await wait(() => deriveKeysAsync(password, Buffer.from(saltB64, "base64")), key => zeroize(key.masterKey,key.authKey,key.dataKey));
         const body = await wait(() => api.login(name, derived!.authKey.toString("base64")));
-        await adoptSession(body.token, body.user_id, name);
+        await adoptSession(body.token, body.user_id, name, body.issuedAtOrigin);
         credentialsVerified = true;
         // KEY SCHEME (2026-09-26): v2 accounts fetch the envelope and
         // unwrap LOCALLY (the username-bound AAD means this blob opens only

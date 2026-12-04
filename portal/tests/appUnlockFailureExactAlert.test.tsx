@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /** pristine regression draft. The real App, LoginView, API,
  * PBKDF2-600k, HKDF, WebCrypto and UI own every state transition. Only the
  * server transport and the project's existing Node storage/event seams are
@@ -123,11 +124,11 @@ it.each(["profile-503-after-MFA", "authenticated-wrap-tamper-after-MFA", "valid-
         }
         if (path === "/api/v1/account/totp/enable") {
           if (!enrollment || body.verifier !== fixture.verifier || body.code !== "123456") throw new Error("SetupError: invalid public MFA enrollment code");
-          return jsonResponse({ backup_codes: ["ABCDE12345", "FGHIJ67890"] });
+          return jsonResponse({ session: { ...enrolledSession, user_id: OWNER }, backup_codes: ["ABCDE12345", "FGHIJ67890"] });
         }
         if (path === "/api/v1/therapist/me") {
           profileRequests += 1;
-          const bearerMatched = headers.get("Authorization") === `Bearer ${TOKEN}`;
+          const bearerMatched = headers.get("Authorization") === `Bearer ${enrollment ? enrolledSession.token : TOKEN}`;
           witness.trace.push({ phase: "authenticated-profile", bearerMatched });
           if (!bearerMatched) throw new Error("SetupError: profile was not owned by the accepted therapist token");
           if (scenario.startsWith("profile-503")) return jsonResponse({ detail: "synthetic maintenance refusal", code: "service_unavailable" }, 503);

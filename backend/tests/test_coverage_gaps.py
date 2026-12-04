@@ -461,6 +461,7 @@ def test_build_engine_selects_pooling_by_database_kind(monkeypatch):
     # STRING milliseconds; statement_timeout bounds each query and
     # idle_in_transaction_session_timeout is the vacuum guard.
     assert calls[0][1] == {
+        "hide_parameters": True,
         "echo": False,
         "pool_pre_ping": True,
         "pool_size": 5,
@@ -492,6 +493,7 @@ def test_build_engine_selects_pooling_by_database_kind(monkeypatch):
     db_module.build_engine("sqlite+aiosqlite://")
     # SQLite: StaticPool, and NO pool sizing args (they'd break/mislead the
     # single shared in-memory connection).
+    assert all(options["hide_parameters"] is True for _, options in calls)
     assert "poolclass" in calls[2][1]
     assert "pool_size" not in calls[2][1] and "max_overflow" not in calls[2][1]
     assert calls[2][1]["connect_args"] == {"check_same_thread": False}

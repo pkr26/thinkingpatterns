@@ -46,6 +46,8 @@ limit_req_status 429;
 server {
     listen 80;
     listen [::]:80;
+    access_log off;
+    error_log /dev/null;
     server_name portal.example.com;
     return 301 https://portal.example.com$request_uri;
 }
@@ -92,6 +94,8 @@ server {
     # infrastructure health telemetry separately and only after its retention
     # policy has been reviewed; do not re-enable access logs by default.
     access_log off;
+    # Request-scoped error messages include client IPs and clinical paths.
+    error_log /dev/null;
 
     # Browser hardening belongs at the static host, not just in the API.
     # Keep this aligned with portal/public/_headers and portal/index.html's
@@ -146,6 +150,7 @@ server {
     location ~ ^/api/(v1/)?audio/ {
         limit_req zone=edge_api burst=20 nodelay;
         client_max_body_size 8m;
+        proxy_request_buffering off;
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host portal.example.com;
@@ -215,6 +220,8 @@ server {
 server {
     listen 80;
     listen [::]:80;
+    access_log off;
+    error_log /dev/null;
     server_name app.example.com;
     return 301 https://app.example.com$request_uri;
 }
@@ -244,6 +251,8 @@ server {
     client_body_timeout 30s;
     send_timeout 30s;
     access_log off;
+    # Request-scoped error messages include client IPs and clinical paths.
+    error_log /dev/null;
 
     # Keep this aligned with web/public/_headers: a stricter second CSP
     # would intersect and block the UI. Since 2026-09-26 there is no
@@ -293,6 +302,7 @@ server {
     location ~ ^/api/(v1/)?audio/ {
         limit_req zone=edge_api burst=20 nodelay;
         client_max_body_size 8m;
+        proxy_request_buffering off;
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host app.example.com;

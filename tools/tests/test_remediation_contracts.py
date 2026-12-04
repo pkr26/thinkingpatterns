@@ -145,6 +145,34 @@ class BackupRoundTripTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b"")
 
+    def test_timed_sidecar_is_portable_across_filenames_and_legacy_tags_still_open(self):
+        import base64
+        import hashlib
+        import hmac
+        started = "1700000000"
+        sidecar = Path(str(self.cipher) + ".hmac")
+        result = self.command("encrypt", self.cipher, sidecar, data=self.payload,
+                              env={**self.env, "BACKUP_SNAPSHOT_STARTED": started})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        renamed = self.path / "mindpattern-20990101T000000Z.dump.enc"
+        self.cipher.rename(renamed)
+        tag = Path(str(renamed) + ".hmac")
+        sidecar.rename(tag)
+        identity = hashlib.sha256(renamed.read_bytes()).hexdigest()
+        self.assertEqual(self.command("identify", renamed).stdout.decode().strip(), f"{identity} {started}")
+        original_tag = tag.read_bytes()
+        tag.write_bytes(original_tag.replace(started.encode(), b"1700000001"))
+        self.assertNotEqual(self.command("identify", renamed).returncode, 0)
+        legacy_key = hmac.digest(self.keyfile.read_text().strip().encode(), b"mindpattern-backup-hmac-v1", "sha256")
+        tag.write_bytes(base64.b64encode(hmac.digest(legacy_key, renamed.read_bytes(), "sha256")) + b"\n")
+        self.assertEqual(self.command("identify", renamed).stdout.decode().strip(), f"{identity} 0")
+        self.assertEqual(self.command("decrypt", renamed).stdout, self.payload)
+
+    def test_short_new_backup_key_is_rejected_before_publishing(self):
+        result = self.command("encrypt", self.cipher, data=self.payload, env={**self.env, "BACKUP_KEY": "tiny"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.cipher.exists())
+
     def test_multiline_keys_are_rejected_before_output(self):
         bad = {**self.env, "BACKUP_KEY": "first\nsecond"}
         result = self.command("encrypt", self.cipher, data=self.payload, env=bad)
@@ -201,7 +229,7 @@ class BackupRoundTripTests(unittest.TestCase):
         original = self.cipher.read_bytes()
         helper = module("backup_snapshot", ROOT / "backup/backup_mac.py")
         sidecar = Path(str(self.cipher) + ".hmac")
-        tag = sidecar.read_bytes()
+        tag = helper._read_tag(sidecar)
         captured = []
 
         def replace_after_snapshot(path):
@@ -216,7 +244,7 @@ class BackupRoundTripTests(unittest.TestCase):
 
         with (
             mock.patch.dict(os.environ, self.env, clear=True),
-            mock.patch.object(Path, "read_bytes", replace_after_snapshot),
+            mock.patch.object(helper, "_read_tag", replace_after_snapshot),
             mock.patch.object(helper, "_openssl", consume_snapshot),
         ):
             self.assertEqual(helper._crypt_file("decrypt", self.cipher, sidecar), 0)

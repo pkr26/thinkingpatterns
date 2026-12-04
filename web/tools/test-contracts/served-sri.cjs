@@ -66,6 +66,11 @@ exports.servedSri = {
         expected,
       );
       for (const [url] of inputs) assert.ok(html.includes('"' + url + '"'));
+      fs.writeFileSync(path.join(dir, 'dist/assets/lazy.mjs'), 'export default 7;');
+      const uncovered = spawnSync(process.execPath, [subject], { cwd: dir, encoding: 'utf8' });
+      assert.equal(uncovered.status, 1);
+      assert.match(uncovered.stderr, /executable asset has no integrity-checked script entry: assets[/\\]lazy.mjs/);
+      assert.equal(fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8'), html);
     } finally {
       if (server) {
         server.httpServer.closeAllConnections?.();

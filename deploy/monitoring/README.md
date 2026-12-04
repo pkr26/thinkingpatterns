@@ -184,6 +184,12 @@ compose + prometheus.yml snippets in its header comment): copy it to
 the `alertmanager` permission helper above. The config is readable by its
 dedicated GID 46006 and may contain receiver credentials.
 
+Alertmanager uses the upstream distroless image. The health check runs
+`amtool cluster show` against the local status API. The process runs as UID
+65532 and also retains GID 65534 for existing state volumes created by the
+previous image. If you changed the old volume to owner-only access, set
+`ALERTMANAGER_RUNTIME_USER=65534:65534` while using that volume.
+
 The audio alerts supervise the application's durable tombstone/retry path;
 they do not replace an independent object-store lifecycle rule. Production
 operators must set `MINDPATTERN_AUDIO_LIFECYCLE_CEILING_DAYS` greater than the
@@ -246,8 +252,10 @@ be modified. Two supported paths:
 
 1. **Cron + exit code (always works, no Prometheus).**
    `check-backup-freshness.sh` checks the newest `mindpattern-*.dump.enc`
-   (+ its `.hmac` sidecar) in the `pgbackups` volume and exits nonzero past
-   `BACKUP_MAX_AGE_HOURS` (default 26 = one daily dump + 2h slack). Any
+   in the `pgbackups` volume. It requires nonempty ciphertext and a
+   single-line `.hmac` in the historical bare-tag format or the current
+   v2 format with the snapshot start, salt and tag. It exits nonzero for
+   an incomplete pair or past `BACKUP_MAX_AGE_HOURS` (default 26 hours). Any
    cron-alerting wrapper can consume the exit code:
 
    ```bash
@@ -301,7 +309,10 @@ absolute host path when starting the monitoring Compose stack.
 `MindPatternOffsiteBackupUnavailable` is evaluated when the host publisher's
 series are present. It alerts after 15 minutes of a copy or listing failure,
 a missing complete pair, an over-age archive generation, or an expired probe
-report. Check that the series appear when first enabling this integration and
+report. The worker pairs remote objects by name and checks the listed
+sidecar size for the historical or v2 format. The restore rehearsal
+authenticates the contents with the backup key. Check that the series
+appear when first enabling this integration and
 exercise a synthetic failure through the configured alert receiver. The local
 backup heartbeat is independent of the remote probe.
 

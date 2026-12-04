@@ -10,6 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { eraseOriginBiometricUnlocks } from "../biometricUnlock";
 import { cancelOriginNotifications } from "../nativeFeatures";
 import { secureStore } from "../secureStore";
+import { initializeDialogState } from "../crisisDialog";
 import type { KdfParams } from "../crypto/keyEnvelope";
 import {
   changeLocalOrigin,
@@ -387,6 +388,7 @@ export function setOriginChangeHandler(
 // New admission invalidates older work immediately; checks between native
 // commits prevent an old transition continuing after a newer one is queued.
 let credentialTransitions: Promise<unknown> = Promise.resolve();
+let sessionPublication: { epoch: number; done: Promise<void> } | null = null;
 function serializedCredentials<T>(run: () => Promise<T>): Promise<T> {
   const pending = credentialTransitions.then(run, run);
   credentialTransitions = pending.catch(() => {});
@@ -755,6 +757,16 @@ export class OriginPinnedError extends Error {
   }
 }
 
+/** Read only credentials containing their authenticated issuing origin. */
+function parseSessionCredential(raw: string | null): { token: string; issuer: string } | null {
+  if (!raw || !raw.startsWith("{")) return null;
+  try {
+    const entry = JSON.parse(raw);
+    if (entry.v === 2 && typeof entry.token === "string" && entry.token.trim() && typeof entry.issuer === "string")
+      return { token: entry.token, issuer: entry.issuer };
+  } catch { /* An unbound or unreadable credential requires fresh authentication. */ }
+  return null;
+}
 async function request(
   method: string,
   path: string,
@@ -811,7 +823,29 @@ async function request(
   ) {
     throw new OriginPinnedError(opts.expectedOrigin, actualOrigin);
   }
-  const token = opts.noBearer ? null : await secureStore.getItem(TOKEN_KEY);
+  // A same-process login publishes its bearer last. A request admitted in
+  // the new generation must not observe a transiently empty or previous tuple.
+  if (!opts.noBearer && sessionPublication?.epoch === ownershipEpoch) {
+    await sessionPublication.done;
+    assertOwnership();
+  }
+  const raw = opts.noBearer ? null : await secureStore.getItem(TOKEN_KEY);
+  assertOwnership();
+  const credential = parseSessionCredential(raw);
+  const token = credential?.token ?? null;
+  if (raw !== null && raw.trim() && credential?.issuer !== canonicalOrigin(actualOrigin)) {
+    throw new OriginPinnedError(credential?.issuer ?? "a fresh sign-in", actualOrigin);
+  }
+  if (opts.noBearer) {
+    // Login also serves reauthentication. Check the protected trust decision
+    // again at dispatch, even if the selection changed after the form opened.
+    const trusted = await secureStore.getItemStrict(PINNED_ORIGIN_KEY);
+    assertOwnership();
+    if (trusted !== null && trusted !== canonicalOrigin(actualOrigin))
+      throw new OriginPinnedError(trusted, actualOrigin);
+  } else if (!token && opts.expectedUserId === undefined && path !== `${API_PREFIX}/meta` && path !== `${API_PREFIX}/auth/salt`) {
+    throw new ApiError(401, "Sign in again before sending protected data", "invalid_credentials");
+  }
   assertOwnership();
   const authenticatedUserId =
     token === null ? null : await secureStore.getItem(USER_ID_KEY);
@@ -820,6 +854,7 @@ async function request(
     token === null ? null : await secureStore.getItem(USERNAME_KEY);
   assertOwnership();
   if (opts.expectedUserId !== undefined) {
+    if (raw !== null && !raw.trim()) throw new ApiError(0, "No authenticated session owns the queued ciphertext; no request was sent.", "stale_operation");
     if (authenticatedUserId !== opts.expectedUserId)
       throw new ApiError(
         0,
@@ -1025,6 +1060,10 @@ async function request(
       retryAfter,
     );
   }
+  if (opts.noBearer && data && typeof data === "object" && typeof data.token === "string") {
+    // Local transport provenance, never a field supplied by the peer.
+    Object.defineProperty(data, "issuedAtOrigin", { value: canonicalOrigin(actualOrigin), enumerable: false });
+  }
   return opts.includeResponse ? { data, response } : data;
 }
 
@@ -1221,7 +1260,7 @@ export const api = {
     token: string,
     userId: string,
     username?: string,
-    options: { stillCurrent?: () => boolean } = {},
+    options: { stillCurrent?: () => boolean; issuedAtOrigin?: string } = {},
   ) => {
     // L-7 (2026-09-20): a server-controlled account id becomes the vault's
     // owner binding and the AAD owner part of every stored blob — only the
@@ -1251,7 +1290,7 @@ export const api = {
           "stale_operation",
         );
     };
-    return serializedCredentials(async () => {
+    const publishing = serializedCredentials(async () => {
       try {
         check();
         await waitLocalWriteCommits();
@@ -1259,6 +1298,8 @@ export const api = {
         // (see secureStore): a device backup must not contain a usable token.
         check();
         const previousOwner = await secureStore.getItem(USER_ID_KEY);
+        check();
+        const initialized = previousOwner === userId && parseSessionCredential(await secureStore.getItem(TOKEN_KEY)) !== null;
         check();
         // Retire the bearer before replacing its identity, and publish the
         // new bearer last. A process/storage interruption at any boundary
@@ -1272,19 +1313,19 @@ export const api = {
           await secureStore.setItem(USERNAME_KEY, username);
         else if (previousOwner !== userId)
           await secureStore.removeItem(USERNAME_KEY);
-        // M-3: pin the origin on first successful authentication. Later logins
-        // at a different origin render the warning (see originPinStatus).
-        try {
-          const pinned = await secureStore.getItem(PINNED_ORIGIN_KEY);
-          const origin = canonicalOrigin(await originOf(await getBaseUrl()));
-          check();
-          if (pinned === null)
-            await secureStore.setItem(PINNED_ORIGIN_KEY, origin);
-        } catch {
-          // best effort: the warning surface degrades to "unpinned" silently
-        }
+        const selected = canonicalOrigin(await originOf(await getBaseUrl()));
         check();
-        await secureStore.setItem(TOKEN_KEY, token);
+        const issuer = options.issuedAtOrigin ?? selected;
+        if (issuer !== selected) throw new OriginPinnedError(issuer, selected);
+        try {
+          const first = await secureStore.getItem(PINNED_ORIGIN_KEY);
+          check();
+          if (first === null) await secureStore.setItem(PINNED_ORIGIN_KEY, issuer);
+        } catch { /* The required session binding is independent of this first-login reminder. */ }
+        check();
+        if (!initialized) await initializeDialogState(userId);
+        check();
+        await secureStore.setItem(TOKEN_KEY, JSON.stringify({ v: 2, token, issuer }));
         check();
       } catch (err) {
         // Fail closed on our own publication failure. A newer transition
@@ -1304,6 +1345,9 @@ export const api = {
         throw err;
       }
     });
+    sessionPublication = { epoch, done: publishing };
+    try { await publishing; }
+    finally { if (sessionPublication?.done === publishing) sessionPublication = null; }
   },
   /** M-3: the first origin this device ever authenticated against (null
    *  before the first login, or if the pin could not be stored). */
@@ -1390,6 +1434,16 @@ export const api = {
       secureStore.getItem(USER_ID_KEY),
     ]);
     if (epoch !== localWriteScopeEpoch()) return false;
+    if (token !== null) {
+      const issuer = parseSessionCredential(token)?.issuer;
+      const selected = await getBaseUrl();
+      if (epoch !== localWriteScopeEpoch()) return false;
+      const destination = parseServerUrl(selected);
+      if (!destination || issuer !== canonicalOrigin(new URL(destination.url).origin)) {
+        await api.clearSession();
+        return false;
+      }
+    }
     const loggedIn = token !== null && owner !== null && USER_ID_PATTERN.test(owner);
     // A process restart loses the in-memory owner/generation contract even
     // though its encrypted credential tuple survives. Re-establish the
@@ -1435,7 +1489,7 @@ export const api = {
         ...(hasWrapped ? { wrapped_data_key: wrappedDataKeyB64 } : {}),
       },
       {},
-      { sensitive: true },
+      { sensitive: true, noBearer: true },
     );
   },
   // POST body, never a URL path: usernames must not land in proxy access logs.

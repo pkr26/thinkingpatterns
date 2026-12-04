@@ -47,7 +47,7 @@ public final class SecurityContractInstrumentation extends Instrumentation {
     status.putString("class", getClass().getName());
     status.putString("test", name);
     status.putString("id", "InstrumentationTestRunner");
-    status.putInt("numtests", 9);
+    status.putInt("numtests", 12);
     status.putInt("current", ++current);
     sendStatus(1, status);
     try {
@@ -135,7 +135,42 @@ public final class SecurityContractInstrumentation extends Instrumentation {
   @Override public void onStart() {
     ApplicationInfo app = getTargetContext().getApplicationInfo();
     NetworkSecurityPolicy network = NetworkSecurityPolicy.getInstance();
+    check("Expo file copying works on supported Android versions", () -> {
+      java.io.File source = java.io.File.createTempFile("commons-source", ".tmp", getTargetContext().getCacheDir());
+      java.io.File copy = java.io.File.createTempFile("commons-copy", ".tmp", getTargetContext().getCacheDir());
+      try {
+        byte[] fixture = {3, 17, 29};
+        org.apache.commons.io.FileUtils.writeByteArrayToFile(source, fixture);
+        org.apache.commons.io.FileUtils.copyFile(source, copy);
+        require(Arrays.equals(fixture, org.apache.commons.io.FileUtils.readFileToByteArray(copy)), "Copy bytes changed");
+      } finally {
+        source.delete();
+        copy.delete();
+      }
+    });
     check("private application backups are disabled", () -> require((app.flags & ApplicationInfo.FLAG_ALLOW_BACKUP) == 0, "A private journal must not enable Android app backup"));
+    check("platform transfer excludes all private storage domains", () -> {
+      int resource = getTargetContext().getResources().getIdentifier("data_extraction_rules", "xml", app.packageName);
+      try (android.content.res.XmlResourceParser parser = getTargetContext().getResources().getXml(resource)) {
+        java.util.Set<String> covered = new java.util.HashSet<>();
+        boolean transfer = false;
+        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+          if (parser.getEventType() == org.xmlpull.v1.XmlPullParser.START_TAG) {
+            if ("device-transfer".equals(parser.getName())) transfer = true;
+            if (transfer && "exclude".equals(parser.getName()) && ".".equals(parser.getAttributeValue(null, "path")))
+              covered.add(parser.getAttributeValue(null, "domain"));
+          } else if (parser.getEventType() == org.xmlpull.v1.XmlPullParser.END_TAG && "device-transfer".equals(parser.getName())) transfer = false;
+        }
+        require(covered.containsAll(Arrays.asList("root", "file", "database", "sharedpref", "external",
+          "device_root", "device_file", "device_database", "device_sharedpref")), "A private storage domain can be transferred");
+      }
+    });
+    check("journal keys require per-operation biometric authentication and invalidate on enrollment", () -> {
+      android.security.keystore.KeyGenParameterSpec spec = com.mindpattern.JournalBiometrics.keySpec("policy-fixture");
+      require(spec.isUserAuthenticationRequired() && spec.isInvalidatedByBiometricEnrollment(), "Journal biometric enrollment policy missing");
+      require(spec.getUserAuthenticationValidityDurationSeconds() <= 0, "A reusable authentication window was configured");
+      if (android.os.Build.VERSION.SDK_INT >= 30) require(spec.getUserAuthenticationType() == android.security.keystore.KeyProperties.AUTH_BIOMETRIC_STRONG, "Weak authentication type on journal key");
+    });
     check("cleartext is denied outside local development hosts", () -> {
       for (String host : new String[] {"api.example.org", "localhost.example.org", "child.localhost", "child.127.0.0.1", "child.10.0.2.2", "127.0.0.2", "10.0.2.3"})
         require(!network.isCleartextTrafficPermitted(host), "Unexpected cleartext permission for " + host);

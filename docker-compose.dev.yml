@@ -30,7 +30,8 @@ services:
       MINDPATTERN_STT_URL: ${MINDPATTERN_STT_URL:-}
       MINDPATTERN_STT_API_KEY: ${MINDPATTERN_STT_API_KEY:-}
     depends_on:
-      - audio-minio
+      audio-minio:
+        condition: service_started
 
   db:
     build:

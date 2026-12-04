@@ -5,7 +5,7 @@
  * legacy password changes.
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, auth, ApiError, type AccessLogRow, type Patient } from "../api";
+import { api, auth, setSession, ApiError, type AccessLogRow, type Patient } from "../api";
 import {
   decryptCaseloadSummary,
   decryptInsights,
@@ -623,8 +623,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
     try {
       const verifier = await totpVerifierFor(current);
       requireSecurityCurrent(current);
-      const { backup_codes: backupCodes } = await api.totpEnable(verifier, totpCode);
+      const { backup_codes: backupCodes, session } = await api.totpEnable(verifier, totpCode);
       requireSecurityCurrent(current);
+      setSession(session.token, currentOrigin());
       setTotpPending(null);
       setTotpState({ enabled: true, recoveryCodes: backupCodes?.length ? backupCodes : null });
       setSecNotice(
@@ -655,7 +656,9 @@ function PatientsSessionView(props: PatientsViewProps): React.JSX.Element {
       await api.totpDisable(verifier, totpCode);
       requireSecurityCurrent(current);
       setTotpState({ enabled: false, recoveryCodes: null });
-      setSecNotice("Two-factor authentication is off. Sign-in is password-only again (the recovery-code set was destroyed with it).");
+      const message = "Two-factor authentication is off. Sign in again to enroll a new factor.";
+      setSecNotice(message);
+      props.onSessionsEnded?.(message);
     } catch (err) {
       if (current()) setSecError(displayError(err, "could not disable two-factor"));
     } finally {

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import os
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -38,7 +39,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import delete, distinct, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import load_only, undefer
 
 from ..cache import check_keyed_limit_without_count, make_rate_limiter, record_keyed_failure
 from ..db import rowcount as db_rowcount
@@ -592,6 +593,11 @@ async def rotate_wrap_key(
                 status_code=409, detail="custody changed; reload account", code="conflict"
             )
         if body.wrap_pub_key != fresh.wrap_pub_key:
+            await session.execute(
+                update(PairingCode)
+                .where(PairingCode.therapist_id == fresh.id, PairingCode.consumed_at.is_(None))
+                .values(consumed_at=utcnow())
+            )
             # A compromised sharing identity is replaced, not archived. Its
             # existing wraps cannot be opened by the replacement identity.
             active_rows = (
@@ -868,6 +874,7 @@ async def create_pairing_code(
 ):
     now = utcnow()
     therapist_id = user.id
+    recipient_key = user.wrap_pub_key
     # Retention is intentionally NOT request-path housekeeping.  Pairing
     # issuance performs only its bounded insert/retry work; scheduled
     # maintenance owns deterministic cleanup batches.
@@ -875,6 +882,7 @@ async def create_pairing_code(
         code = sharing.generate_pairing_code()
         row = PairingCode(
             therapist_id=therapist_id,
+            recipient_key=recipient_key,
             # Purpose-split secret (2026-09-26): pairing-code digests key off
             # MINDPATTERN_PAIRING_SECRET (else the legacy token secret via
             # the documented identity derivation — existing live code rows
@@ -962,7 +970,12 @@ async def pairing_sas(
         .first()
     )
     now = utcnow()
-    if row is None or row.expires_at <= now or not user.wrap_pub_key:
+    if (
+        row is None
+        or row.expires_at <= now
+        or not user.wrap_pub_key
+        or row.recipient_key != user.wrap_pub_key
+    ):
         raise ApiError(status_code=404, detail="pairing code not found", code="not_found")
     try:
         wrap_pub_der = sharing.validate_public_key_b64(user.wrap_pub_key)
@@ -1874,13 +1887,30 @@ async def _assert_note_quota(
         TherapistNote.therapist_id == therapist_id,
         TherapistNote.user_id == patient_id,
     )
+    size = func.octet_length if session.bind.dialect.name == "postgresql" else func.length
     note_bytes_total = (
-        select(func.coalesce(func.sum(_note_blob_length(session)), 0))
+        select(
+            func.coalesce(
+                func.sum(
+                    _note_blob_length(session)
+                    + func.coalesce(size(TherapistNote.migration_source_blob), 0)
+                ),
+                0,
+            )
+        )
         .where(TherapistNote.id.in_(chart_note_ids))
         .scalar_subquery()
     )
     revision_bytes_total = (
-        select(func.coalesce(func.sum(_revision_blob_length(session)), 0))
+        select(
+            func.coalesce(
+                func.sum(
+                    _revision_blob_length(session)
+                    + func.coalesce(size(TherapistNoteRevision.migrated_blob), 0)
+                ),
+                0,
+            )
+        )
         .where(TherapistNoteRevision.note_id.in_(chart_note_ids))
         .scalar_subquery()
     )
@@ -2358,10 +2388,8 @@ async def rekey_notes(
         rekeys that note on its next password change or save);
       * a rekey creates no plaintext edit revision, but advances note versions
         and the collection revision so stale writers and snapshots are fenced;
-      * every swapped blob must be the SAME LENGTH as the one it replaces
-        (GCM preserves plaintext length; an inequality means the client is
-        not re-sealing the same content — refuse rather than let the rekey
-        path smuggle edited text past the edit-history contract).
+      * ciphertext length must match. The server preserves the source bytes
+        because it cannot verify plaintext equivalence.
     """
     verifier = x_account_verifier if isinstance(x_account_verifier, str) else None
     if verifier is None:
@@ -2448,7 +2476,7 @@ async def rekey_notes(
 
     async with _notes_guard(session, user):
         _assert_custody_write(user, body.custody_version)
-        for row, new_blob, rev_pairs in decoded:
+        for row, new_blob, rev_pairs in sorted(decoded, key=lambda record: record[0].id):
             fresh = (
                 (
                     await session.execute(
@@ -2501,18 +2529,42 @@ async def rekey_notes(
                 raise ApiError(
                     status_code=409, detail="note changed; refetch", code="version_conflict"
                 )
+            replacements = {rev.id: blob for rev, blob in rev_pairs}
+            if any(len(replacements[rev.id]) != len(bytes(rev.blob)) for rev in actual_revisions):
+                raise ApiError(
+                    status_code=409, detail="revision changed; refetch", code="version_conflict"
+                )
+            if not user.wrap_pub_key or body.expected_wrap_pub_key != user.wrap_pub_key:
+                raise ApiError(
+                    status_code=409,
+                    detail="confirm the current migration key",
+                    code="version_conflict",
+                )
+            if fresh.migration_key_id is not None:
+                raise ApiError(
+                    status_code=409,
+                    detail="note migration already recorded",
+                    code="version_conflict",
+                )
+            # Keep one immutable source representation for the legacy-to-identity transition.
+            await _assert_note_quota(
+                session,
+                user.id,
+                fresh.user_id,
+                len(new_blob) + sum(len(blob) for _, blob in rev_pairs),
+                is_new=False,
+            )
+            fresh.migration_source_blob = fresh.blob
+            fresh.migration_key_id = hashlib.sha256(
+                sharing.validate_public_key_b64(user.wrap_pub_key)
+            ).hexdigest()
             fresh.blob = new_blob
             fresh.version = current_version + 1
-            replacements = {rev.id: blob for rev, blob in rev_pairs}
             for revision in actual_revisions:
-                replacement = replacements[revision.id]
-                if len(replacement) != len(bytes(revision.blob)):
-                    raise ApiError(
-                        status_code=409, detail="revision changed; refetch", code="version_conflict"
-                    )
-                revision.blob = replacement
+                revision.migrated_blob = replacements[revision.id]
         await _increment_notes_revision(session, user)
-        await _audit(session, user, decoded[0][0].user_id, "rekey_notes")
+        for patient_id in sorted({note.user_id for note, _, _ in decoded}):
+            await _audit(session, user, patient_id, "rekey_notes")
         await session.commit()
     return None
 
@@ -2536,6 +2588,7 @@ async def read_note_revisions(
     limit: int = Query(default=50, ge=1, le=200),
     page_bytes: int | None = Query(default=None, ge=1, le=NOTES_PAGE_BLOB_BYTES),
     expected_revision: str | None = None,
+    original: bool = False,
 ):
     """The edit history of one of the therapist's OWN notes (P3,
     2026-09-21 — clinic readiness). Revisions are the superseded blobs,
@@ -2622,7 +2675,9 @@ async def read_note_revisions(
         fetched = (
             (
                 await session.execute(
-                    select(TherapistNoteRevision).where(
+                    select(TherapistNoteRevision)
+                    .options(undefer(TherapistNoteRevision.migrated_blob))
+                    .where(
                         TherapistNoteRevision.id.in_(selected_ids),
                         TherapistNoteRevision.therapist_id == user.id,
                     )
@@ -2648,7 +2703,12 @@ async def read_note_revisions(
         result = [
             NoteRevisionOut(
                 id=rev.id,
-                blob=base64.b64encode(bytes(rev.blob)).decode("ascii"),
+                representation="migrated"
+                if rev.migrated_blob is not None and not original
+                else "original",
+                blob=base64.b64encode(
+                    rev.blob if original else rev.migrated_blob or rev.blob
+                ).decode("ascii"),
                 created_at=rev.created_at,
             )
             for rev in revisions

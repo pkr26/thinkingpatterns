@@ -1,0 +1,56 @@
+[
+  {
+    "path": "ReactNativeCore-artifacts/reactnative-core-0.87.1-debug.tar.gz",
+    "maven_path": "com/facebook/react/react-native-artifacts/0.87.1/react-native-artifacts-0.87.1-reactnative-core-debug.tar.gz",
+    "sha256": "ac8ff0e90096acaae396dd513b76aad8efaac91a81656f2d8dbd82bf84588821",
+    "framework_binaries": {
+      "React-Core-prebuilt/React.xcframework/ios-arm64/React.framework/React": "b49d1a95dd3fbaaef47ab12286402d049e43c371aa3b1794397f3ee28cf357f7",
+      "React-Core-prebuilt/React.xcframework/ios-arm64_x86_64-simulator/React.framework/React": "48e3706d4d3142dc4d4f806fc43a5df7d58a4102387b010c87bee612623785d7"
+    }
+  },
+  {
+    "path": "ReactNativeCore-artifacts/reactnative-core-0.87.1-release.tar.gz",
+    "maven_path": "com/facebook/react/react-native-artifacts/0.87.1/react-native-artifacts-0.87.1-reactnative-core-release.tar.gz",
+    "sha256": "56c4a9a53a698a9c055262589015963ea521123bee41a4891b9914accd3f308b",
+    "framework_binaries": {
+      "React-Core-prebuilt/React.xcframework/ios-arm64/React.framework/React": "dae0c59584f2e03205aeca3d7bcc64541dda9124e5209c632a7ec8b75dd3f654",
+      "React-Core-prebuilt/React.xcframework/ios-arm64_x86_64-simulator/React.framework/React": "a0e2c58102ccd4ed9bebec6c4694123335535191c312acdc34ac736c97eb4cd8"
+    }
+  },
+  {
+    "path": "ReactNativeDependencies-artifacts/reactnative-dependencies-0.87.1-debug.tar.gz",
+    "maven_path": "com/facebook/react/react-native-artifacts/0.87.1/react-native-artifacts-0.87.1-reactnative-dependencies-debug.tar.gz",
+    "sha256": "88c71d88d135cac07288aadca0d8e0dead4841d7fbdc965116fcd8cd6767d05e",
+    "framework_binaries": {
+      "ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/ios-arm64/ReactNativeDependencies.framework/ReactNativeDependencies": "dd1a73961ebacaf7baf99aaddf086b2d9aa39494f790068e7cfdbe6211d4fe21",
+      "ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/ios-arm64_x86_64-simulator/ReactNativeDependencies.framework/ReactNativeDependencies": "53d156c9e465ec88fc549a7bef94bc4476a05552f2b319f7aed08bd3b529d42d"
+    }
+  },
+  {
+    "path": "ReactNativeDependencies-artifacts/reactnative-dependencies-0.87.1-release.tar.gz",
+    "maven_path": "com/facebook/react/react-native-artifacts/0.87.1/react-native-artifacts-0.87.1-reactnative-dependencies-release.tar.gz",
+    "sha256": "d5f4e5476c69bcbbd9ccf09166a047f798507fe957645fdfcaa81c804927406e",
+    "framework_binaries": {
+      "ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/ios-arm64/ReactNativeDependencies.framework/ReactNativeDependencies": "23f8e28b1ac6edecdc87709c45cd995f9604b1bc69be5875414720be5292742d",
+      "ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/ios-arm64_x86_64-simulator/ReactNativeDependencies.framework/ReactNativeDependencies": "8e58d70fc8f35d8d3ae5c11ec354ec1d2ba7cde624182e33953792ab77f0313f"
+    }
+  },
+  {
+    "path": "hermes-engine-artifacts/hermes-ios-250829098.0.17-debug.tar.gz",
+    "maven_path": "com/facebook/hermes/hermes-ios/250829098.0.17/hermes-ios-250829098.0.17-hermes-ios-debug.tar.gz",
+    "sha256": "01ff9328903b2d8e4184b6efd9003eb33959ba1c1913c13258fefc42e16c20c2",
+    "framework_binaries": {
+      "hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/ios-arm64/hermesvm.framework/hermesvm": "156d4f6133c0823af8eddc6f1cf1c343fdd5ed6114b39a2e13623e0aad401f8d",
+      "hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/ios-arm64_x86_64-simulator/hermesvm.framework/hermesvm": "d5cb228c573caef3d387f2e384828a6fd1166f0c7728d31c96cc088f878b9be4"
+    }
+  },
+  {
+    "path": "hermes-engine-artifacts/hermes-ios-250829098.0.17-release.tar.gz",
+    "maven_path": "com/facebook/hermes/hermes-ios/250829098.0.17/hermes-ios-250829098.0.17-hermes-ios-release.tar.gz",
+    "sha256": "2967ee51b41bd433b3027dda875e96194354e2b4d715f9f186fd0c04ccef309d",
+    "framework_binaries": {
+      "hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/ios-arm64/hermesvm.framework/hermesvm": "bebc621e2ffe13346307726780a2fd2dea603aa7815b42e4b7c455f66759daf1",
+      "hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/ios-arm64_x86_64-simulator/hermesvm.framework/hermesvm": "956af81e233d1ec4310a65d87c298d842093d18a053ffc6061ab1d32aa25a1a5"
+    }
+  }
+]

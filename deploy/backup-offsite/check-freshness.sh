@@ -13,10 +13,10 @@ positive_seconds() {
   [ "${#1}" -le 8 ]
 }
 
-positive_seconds "$max_age" && positive_seconds "$interval" || {
+if ! positive_seconds "$max_age" || ! positive_seconds "$interval"; then
   echo 'backup-offsite: maximum age and replication interval must be positive seconds' >&2
   exit 1
-}
+fi
 
 if [ "${1:-}" = --health ]; then
   [ -s "$report" ] || exit 1
@@ -41,9 +41,12 @@ if listing=$(rclone lsf "$BACKUP_OFFSITE_REMOTE" --files-only --max-depth 1 \
      --low-level-retries 1 2>/dev/null); then
   listing_ok=1
   newest=$(printf '%s\n' "$listing" | LC_ALL=C awk -F '|' '
-    $1 ~ /^[0-9]+$/ && $1 > 0 && $2 ~ /^mindpattern-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z\.dump\.enc(\.hmac)?$/ {
+    NF == 2 && $1 ~ /^[0-9]+$/ && $1 > 0 && $2 ~ /^mindpattern-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z\.dump\.enc(\.hmac)?$/ {
       if ($2 ~ /\.hmac$/) {
-        if ($1 == 44 || $1 == 45) tags[substr($2, 1, length($2)-5)] = 1
+        # A legacy tag is 44 bytes. v2 adds its version, 1-11 epoch digits,
+        # 32 hex digits of salt and three spaces. Either may end in one LF.
+        if ($1 == 44 || $1 == 45 || ($1 >= 82 && $1 <= 93))
+          tags[substr($2, 1, length($2)-5)] = 1
       } else {
         dumps[$2] = 1
       }

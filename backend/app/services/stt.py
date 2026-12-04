@@ -398,10 +398,8 @@ async def translate_to_english(
     """English translation of transcript text via the existing LLM client.
 
     Ineligible input or an unconfigured endpoint returns None.
-    Reuses LLMAnalyzer's bounded POST unchanged — the request is thread-
-    offloaded because that seam is synchronous by design (the analysis
-    worker contract); failures log and return None rather than failing
-    the transcription, which stands on its own.
+    Await the bounded HTTP exchange in the consent-lock task so cancellation
+    closes the local client before withdrawal can acquire that lock.
     """
     if not settings.llm_url.strip() or not translation_input_allowed(text, source_lang):
         return None
@@ -421,7 +419,7 @@ async def translate_to_english(
         ],
     }
     try:
-        body = await asyncio.to_thread(analyzer._post, payload)
+        body = await analyzer._post_async(payload)
         choice = body["choices"][0]
         if choice.get("finish_reason") != "stop":
             logger.warning("transcript translation was incomplete; returning untranslated")

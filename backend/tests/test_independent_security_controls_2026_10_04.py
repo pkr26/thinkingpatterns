@@ -309,6 +309,15 @@ async def test_therapist_must_enroll_mfa_before_patient_surfaces_and_backup_reco
     assert registered["mfa_enrollment_required"] is True
     assert (await client.get("/api/therapist/me", headers=therapist.headers)).status_code == 200
 
+    second = await client.post(
+        "/api/auth/login",
+        json={
+            "username": therapist.username,
+            "verifier": therapist.auth_key_b64,
+        },
+    )
+    assert second.status_code == 200
+    password_session = {"Authorization": "Bearer " + second.json()["token"]}
     blocked = await client.post("/api/therapist/pairing-codes", headers=therapist.headers)
     assert blocked.status_code == 403
     assert blocked.json()["code"] == "mfa_enrollment_required"
@@ -329,6 +338,19 @@ async def test_therapist_must_enroll_mfa_before_patient_surfaces_and_backup_reco
     )
     assert enabled.status_code == 200, enabled.text
     backup = enabled.json()["backup_codes"][0]
+    retired = await client.post("/api/therapist/pairing-codes", headers=therapist.headers)
+    assert retired.status_code == 401
+    therapist.token = enabled.json()["session"]["token"]
+    assert (
+        await client.post("/api/therapist/pairing-codes", headers=password_session)
+    ).status_code == 401
+    repeated = await client.post(
+        "/api/account/totp/enable",
+        headers=therapist.headers,
+        json={"verifier": therapist.auth_key_b64, "code": code},
+    )
+    assert repeated.status_code == 409
+
     assert (
         await client.post("/api/therapist/pairing-codes", headers=therapist.headers)
     ).status_code == 201
@@ -1443,6 +1465,9 @@ async def test_s3_provider_failures_are_normalized_to_fixed_allowlisted_messages
 
         def get_object(self, **_kwargs):
             raise RuntimeError(sensitive)
+
+        def get_bucket_versioning(self, **kwargs):
+            return {}
 
         def delete_object(self, **_kwargs):
             raise RuntimeError(sensitive)

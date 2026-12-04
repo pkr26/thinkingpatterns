@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { X509Certificate } from 'node:crypto';
 import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -76,9 +77,15 @@ try {
     '-validity', '2', '-storetype', 'PKCS12', '-dname', 'CN=Local release policy test', '-keystore', key,
     '-storepass', fixturePassword, '-keypass', fixturePassword], temporary, process.env);
   assert.equal(generated.code, 0, generated.output);
+  const exported = await execute(keytool, ['-exportcert', '-rfc', '-keystore', key, '-alias', 'fixture', '-storepass', fixturePassword], temporary, process.env);
+  assert.equal(exported.code, 0);
+  const signer = new X509Certificate(exported.output).fingerprint256;
   const fields = { storeFile: key, storePassword: fixturePassword, keyAlias: 'fixture', keyPassword: fixturePassword };
   const cases = [
     { name: 'valid release signing', properties: fields, required: ['Verified the local release signing challenge'] },
+    { name: 'missing signer pin', properties: fields, signer: '', required: ['Set MINDPATTERN_ANDROID_SIGNER_SHA256'] },
+    { name: 'different release certificate', properties: fields, signer: '01'.repeat(32), required: ['does not match MINDPATTERN_ANDROID_SIGNER_SHA256'] },
+    { name: 'debug certificate selected', properties: fields, signer: 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c', required: ['public debug certificate'] },
     { name: 'absent release origin', properties: fields, omitOrigin: true,
       required: ['Release builds require MINDPATTERN_API_ORIGIN for the deployed HTTPS server'] },
     { name: 'absent signing configuration',
@@ -94,7 +101,7 @@ try {
       writeFileSync(config, Object.entries(test.properties).filter(([, value]) => value !== undefined)
         .map(([name, value]) => name + '=' + value).join('\n') + '\n', { mode: 0o600 });
     }
-    const env = { ...process.env, MINDPATTERN_API_ORIGIN: 'https://synthetic-release-origin.mindpattern-audit.com' };
+    const env = { ...process.env, MINDPATTERN_ANDROID_SIGNER_SHA256: test.signer ?? signer, MINDPATTERN_API_ORIGIN: 'https://synthetic-release-origin.mindpattern-audit.com' };
     if (test.omitOrigin) delete env.MINDPATTERN_API_ORIGIN;
     const run = await execute(resolve(android, 'gradlew'), [':app:verifyLocalReleaseSigning', '--no-daemon',
       '--max-workers=2', '--console=plain', '-Pkotlin.compiler.execution.strategy=in-process', '--init-script', fixture], android, env);

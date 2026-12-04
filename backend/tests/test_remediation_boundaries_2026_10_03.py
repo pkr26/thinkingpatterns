@@ -146,11 +146,11 @@ async def test_translation_exact_output_limit_or_refusal_never_publishes_a_slice
     supplied = {"text": "x" * length}
     calls = []
 
-    def provider(self, body):
+    async def provider(self, body):
         calls.append(json.loads(body["messages"][1]["content"])["text"])
         return {"choices": [{"finish_reason": "stop", "message": {"content": supplied["text"]}}]}
 
-    monkeypatch.setattr(LLMAnalyzer, "_post", provider)
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", provider)
     assert await stt.translate_to_english(settings, "texto completo", "es") == "x" * length
     supplied["text"] += "y"
     assert await stt.translate_to_english(settings, "texto completo", "es") is None
@@ -167,7 +167,10 @@ async def test_translation_malformed_response_keeps_original_and_emits_no_text(
     settings, monkeypatch, response
 ):
     settings.llm_url = "https://synthetic-translation.invalid/v1"
-    monkeypatch.setattr(LLMAnalyzer, "_post", lambda self, body: response)
+    async def provider(self, body):
+        return response
+
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", provider)
     assert await stt.translate_to_english(settings, "original spoken text", "es") is None
 
 

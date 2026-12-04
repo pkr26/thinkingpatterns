@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 import React from "react";
 import crypto from "node:crypto";
 import ReactTestRenderer, { act } from "react-test-renderer";
@@ -178,6 +179,6 @@ it.each(["retry", "remove"] as const)("a disposed Settings %s continuation leave
     await vi.waitFor(() => expect(retired).toBe(true));
     expect(root!.root.findAllByType(SettingsScreen)).toHaveLength(0);
     await vi.waitFor(() => expect(replacementFinished).toBe(true), { timeout: 250, interval: 5 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("new Native saved-audio handoff bearer");
+    expect(await storedBearer()).toBe("new Native saved-audio handoff bearer");
   } finally { held.release(); if (timer) clearTimeout(timer); await replacement; await worker; }
 });

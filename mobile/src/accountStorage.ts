@@ -4,6 +4,7 @@
  * cannot silently create a cleanup blind spot. */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
+import { shareScratchRoot } from "./audio/shareScratch";
 import { scrubAllVoiceScratchFiles } from "./audio/voiceScratch";
 
 export const ACCOUNT_STORAGE_PREFIX = Object.freeze({
@@ -13,6 +14,7 @@ export const ACCOUNT_STORAGE_PREFIX = Object.freeze({
   recompute: "@mindpattern/last_recompute_",
   feedback: "@mindpattern/question_feedback.",
   moodLog: "mindpattern.moodlog.",
+  uiState: "@mindpattern/ui_state_",
   crisisJournal: "@mindpattern/crisis_dialog_",
   crisisItem9: "@mindpattern/crisis_dialog_phq9_item9_",
   pendingMeasure: "@mindpattern/pending_measure_",
@@ -49,6 +51,7 @@ export const accountStorageKey = Object.freeze({
   recompute: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.recompute}${userId}`,
   feedback: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.feedback}${userId}`,
   moodLog: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.moodLog}${userId}`,
+  uiState: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.uiState}${userId}`,
   crisisJournal: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.crisisJournal}${userId}`,
   crisisItem9: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.crisisItem9}${userId}`,
   pendingMeasure: (userId: string) => `${ACCOUNT_STORAGE_PREFIX.pendingMeasure}${userId}`,
@@ -85,6 +88,7 @@ export const LEGACY_ORIGIN_BOUND_KEYS = new Set([
 ]);
 
 const DIRECT_OWNER_PREFIXES = [
+  ACCOUNT_STORAGE_PREFIX.uiState,
   ACCOUNT_STORAGE_PREFIX.crisisItem9,
   ACCOUNT_STORAGE_PREFIX.safetyPlanDraft,
   ACCOUNT_STORAGE_PREFIX.unlockProof,
@@ -175,7 +179,7 @@ export function accountOwnersFromStorageKeys(keys: readonly string[]): string[] 
  * the entire encrypted-audio root and plaintext voice scratch before dropping
  * the descriptor registry. Attempt both roots even if one deletion fails. */
 export async function purgeAllOriginBoundAccountFiles(): Promise<void> {
-  const tasks: Array<Promise<unknown>> = [scrubAllVoiceScratchFiles()];
+  const tasks: Array<Promise<unknown>> = [scrubAllVoiceScratchFiles(), FileSystem.deleteAsync(shareScratchRoot(), { idempotent: true })];
   if (FileSystem.documentDirectory) {
     tasks.push(FileSystem.deleteAsync(`${FileSystem.documentDirectory}mindpattern-audio/`, { idempotent: true }));
   }

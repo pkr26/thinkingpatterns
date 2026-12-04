@@ -27,8 +27,8 @@ const row = (id: string) => ({ id, client_entry_id: id, blob: "sealed", entry_da
 
 describe("mobile wire requests", () => {
   const cases: [string, () => unknown, string, string, unknown, Record<string, string>?, boolean?][] = [
-    ["legacy registration", () => api.register("alice", "salt", "proof", "minimum_age_confirmed_v1"), "POST", "/auth/register", { username: "alice", salt: "salt", verifier: "proof", age_attestation: "minimum_age_confirmed_v1" }],
-    ["envelope registration", () => api.register("alice", "salt", "proof", "minimum_age_confirmed_v1", params, "wrapped"), "POST", "/auth/register", { username: "alice", salt: "salt", verifier: "proof", age_attestation: "minimum_age_confirmed_v1", kdf_params: params, wrapped_data_key: "wrapped" }],
+    ["legacy registration", () => api.register("alice", "salt", "proof", "minimum_age_confirmed_v1"), "POST", "/auth/register", { username: "alice", salt: "salt", verifier: "proof", age_attestation: "minimum_age_confirmed_v1" }, {}, false],
+    ["envelope registration", () => api.register("alice", "salt", "proof", "minimum_age_confirmed_v1", params, "wrapped"), "POST", "/auth/register", { username: "alice", salt: "salt", verifier: "proof", age_attestation: "minimum_age_confirmed_v1", kdf_params: params, wrapped_data_key: "wrapped" }, {}, false],
     ["login", () => api.login("alice", "proof"), "POST", "/auth/login", { username: "alice", verifier: "proof" }, {}, false],
     ["key envelope", () => api.keyEnvelope(), "GET", "/auth/key-envelope", undefined],
     ["recovery status", () => api.recoveryStatus(), "GET", "/account/recovery", undefined],

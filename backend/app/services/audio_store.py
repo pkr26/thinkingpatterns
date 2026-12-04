@@ -33,8 +33,11 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sqlite3
+import stat
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -188,9 +191,42 @@ class S3AudioStore:
         except Exception as exc:
             raise AudioStoreError("object-store get failed") from exc
 
+    def _versioned(self) -> bool:
+        state = self._s3().get_bucket_versioning(Bucket=self.bucket).get("Status")
+        if state not in (None, "Enabled", "Suspended"):
+            raise ValueError("unexpected bucket versioning state")
+        return state is not None
+
     async def delete(self, key: str) -> None:
         def _delete() -> None:
-            self._s3().delete_object(Bucket=self.bucket, Key=key)
+            client = self._s3()
+            if not self._versioned():
+                client.delete_object(Bucket=self.bucket, Key=key)
+                return
+            # Bound each drain. A partial batch or provider refusal keeps
+            # the durable job retryable; the next attempt starts at the same key.
+            response = client.list_object_versions(Bucket=self.bucket, Prefix=key, MaxKeys=100)
+            versions = [
+                {"Key": key, "VersionId": item["VersionId"]}
+                for group in ("Versions", "DeleteMarkers")
+                for item in response.get(group, [])
+                if item["Key"] == key
+            ]
+            if versions:
+                result = client.delete_objects(
+                    Bucket=self.bucket, Delete={"Objects": versions, "Quiet": True}
+                )
+                if result.get("Errors"):
+                    raise ValueError("a stored recording version could not be removed")
+                # Verify the exact key after the batch. Prefix-neighboring
+                # objects must never be erased or prevent acknowledgment.
+                remaining = client.list_object_versions(Bucket=self.bucket, Prefix=key, MaxKeys=1)
+                if any(
+                    entry["Key"] == key
+                    for group in ("Versions", "DeleteMarkers")
+                    for entry in remaining.get(group, [])
+                ):
+                    raise ValueError("additional recording versions remain")
 
         try:
             await asyncio.to_thread(_delete)
@@ -211,12 +247,29 @@ class S3AudioStore:
                 "Prefix": "audio/",
                 "MaxKeys": limit,
             }
-            if after_key:
-                kwargs["StartAfter"] = after_key
-            response = self._s3().list_objects_v2(**kwargs)
-            raw_items = sorted(response.get("Contents", []), key=lambda item: str(item["Key"]))
-            # MaxKeys is authoritative for S3, but bound a non-conforming
-            # adapter/response as defense in depth.
+            if self._versioned():
+                if after_key:
+                    kwargs["KeyMarker"] = after_key
+                response = self._s3().list_object_versions(**kwargs)
+                # Each physical version of the same key shares a deletion job.
+                # A continuation starts after the last logical key, even if it
+                # had more versions than fit on this page.
+                by_key: dict[str, dict] = {}
+                for group in ("Versions", "DeleteMarkers"):
+                    for item in response.get(group, []):
+                        modified = item.get("LastModified")
+                        if not isinstance(modified, datetime):
+                            raise ValueError("inventory object has no modification timestamp")
+                        key = item["Key"]
+                        if key not in by_key or modified < by_key[key]["LastModified"]:
+                            by_key[key] = item
+                items = by_key.values()
+            else:
+                if after_key:
+                    kwargs["StartAfter"] = after_key
+                response = self._s3().list_objects_v2(**kwargs)
+                items = response.get("Contents", [])
+            raw_items = sorted(items, key=lambda item: str(item["Key"]))
             provider_has_more = bool(response.get("IsTruncated")) or len(raw_items) > limit
             raw_items = raw_items[:limit]
             found: list[tuple[str, datetime]] = []
@@ -249,6 +302,11 @@ class LocalAudioStore:
     backend = "local"
     _MANIFEST_NAME = ".mindpattern-audio-inventory.sqlite3"
     _MANIFEST_BATCH = 500
+    _SCRATCH_GRACE_SECONDS = 3600
+    _SCRATCH_NAME = re.compile(r"[0-9a-f]{32}\.enc\.[0-9a-f]{32}\.tmp")
+    # The single-process service may construct multiple stores for one root.
+    _active_writes: set[Path] = set()
+    _active_writes_lock = threading.Lock()
 
     def __init__(self, root: str) -> None:
         self.root = Path(root).expanduser().resolve()
@@ -369,6 +427,28 @@ class LocalAudioStore:
                     (generation,),
                 )
 
+        scratch_cutoff = time.time() - self._SCRATCH_GRACE_SECONDS
+        for scratch in self.root.glob("audio/*/*.tmp"):
+            if (
+                not self._SCRATCH_NAME.fullmatch(scratch.name)
+                or not re.fullmatch("[0-9a-f]{32}", scratch.parent.name)
+                or scratch.parent.is_symlink()
+                or scratch.parent.parent.is_symlink()
+            ):
+                continue
+            with self._active_writes_lock:
+                try:
+                    info = scratch.lstat()
+                    if (
+                        scratch not in self._active_writes
+                        and stat.S_ISREG(info.st_mode)
+                        and info.st_mtime < scratch_cutoff
+                    ):
+                        scratch.unlink()
+                        self._prune_idle_directory(scratch.parent)
+                except FileNotFoundError:
+                    pass
+
         batch: list[Path] = []
 
         def publish(paths: list[Path]) -> None:
@@ -414,6 +494,16 @@ class LocalAudioStore:
                 )
         self._manifest_reconciled = True
 
+    def _prune_idle_directory(self, directory: Path) -> None:
+        # The caller holds _active_writes_lock. A writer may have reserved its
+        # path before creating its temporary file, leaving the directory empty.
+        if any(path.parent == directory for path in self._active_writes):
+            return
+        try:
+            directory.rmdir()
+        except OSError:
+            pass
+
     def _path(self, key: str) -> Path:
         # The key is always server-generated (new_storage_key), but resolve
         # and re-verify containment anyway — a store must never be able to
@@ -427,15 +517,21 @@ class LocalAudioStore:
         path = self._path(key)
 
         def _write() -> None:
-            path.parent.mkdir(parents=True, exist_ok=True)
             temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+            with self._active_writes_lock:
+                self._active_writes.add(temporary)
             try:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 temporary.write_bytes(blob)
                 os.replace(temporary, path)
                 with self._manifest_lock:
                     self._manifest_upsert_unlocked(key, path)
             finally:
-                temporary.unlink(missing_ok=True)
+                try:
+                    temporary.unlink(missing_ok=True)
+                finally:
+                    with self._active_writes_lock:
+                        self._active_writes.discard(temporary)
 
         try:
             await asyncio.to_thread(_write)
@@ -473,10 +569,8 @@ class LocalAudioStore:
             # audio/<deleted-user-id>/ behind keeps the erased identity on
             # disk as a directory name. rmdir refuses non-empty dirs, so a
             # concurrent object for the same account simply keeps its dir.
-            try:
-                path.parent.rmdir()
-            except OSError:
-                pass
+            with self._active_writes_lock:
+                self._prune_idle_directory(path.parent)
 
         try:
             await asyncio.to_thread(_delete)

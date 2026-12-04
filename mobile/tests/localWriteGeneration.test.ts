@@ -1,3 +1,4 @@
+import { storedBearer } from "./helpers/storedBearer";
 import { runTestControl } from "./helpers/testControl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
@@ -262,7 +263,7 @@ describe("serialized credential and origin changes", () => {
     const oldClear = api.clearSession().catch(e => e); await started.promise;
     const replacement = api.setSession("replacement-token", OTHER, "replacement");
     release.resolve(); expect(await oldClear).toMatchObject({ code: "stale_operation" }); await replacement;
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement-token");
+    expect(await storedBearer()).toBe("replacement-token");
     expect(await api.getUserId()).toBe(OTHER); expect(await api.getUsername()).toBe("replacement");
   });
 });
@@ -296,7 +297,7 @@ describe("credential cache ownership", () => {
     await api.setSession("replacement-token", OTHER, "replacement"); const epoch = localWriteScopeEpoch();
     await expect(api.setSession("abandoned-token", USER, "abandoned", { stillCurrent: () => false })).rejects.toMatchObject({ code: "stale_operation" });
     expect(localWriteScopeEpoch()).toBe(epoch); expect(await api.getUserId()).toBe(OTHER);
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement-token");
+    expect(await storedBearer()).toBe("replacement-token");
   });
   it("stops native session publication when the caller unmounts during the first admitted write", async () => {
     const started = deferred(), release = deferred(), original = secureStore.setItem; let alive = true;

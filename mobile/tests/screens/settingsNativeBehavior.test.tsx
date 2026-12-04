@@ -1,3 +1,4 @@
+import { storedBearer } from "../helpers/storedBearer";
 /** Settings actions through the actual credential, HTTP, crypto, Keychain
  * and storage providers. Held completions exercise a replacement vault. */
 import React from "react";
@@ -870,7 +871,7 @@ it("a replacement login after physical deletion cleanup owns its bearer and cann
   await api.setSession("replacement native bearer after deletion", nextOwner, "bob");
   await act(async () => { vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 96), dataKey: next }, nextOwner); installLocalDataKey(nextOwner, next); });
   vi.mocked(Alert.alert).mockClear(); held.release(); await flush(); await flush();
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement native bearer after deletion"); expect(await api.getUserId()).toBe(nextOwner);
+  expect(await storedBearer()).toBe("replacement native bearer after deletion"); expect(await api.getUserId()).toBe(nextOwner);
   expect(vault.get().dataKey).toBe(next); expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
 });
 
@@ -1122,7 +1123,7 @@ it("a retired deletion origin receipt cannot start a legacy credential rewrite t
     return answer;
   });
   await deletePrompt(); await confirm(false); await replacementDone; await nativeClockDone; await flush(); await flush();
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement native login after blur");
+  expect(await storedBearer()).toBe("replacement native login after blur");
   expect(await api.getUserId()).toBe("b".repeat(32)); expect(vault.ownerUserId()).toBe("b".repeat(32)); expect(serverAccountPresent).toBe(true);
 });
 
@@ -1144,7 +1145,7 @@ it("an already granted Native confirmation release before replacement-login comm
   } finally { tap.dispose(); }
   await flush(); await vi.waitFor(() => expect(control("Allow third-party transcript translation").props.disabled).toBe(false), { timeout: 1500 });
   expect(consent).toBe(false); expect(text()).not.toContain("Confirm with password");
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement same-account Native bearer");
+  expect(await storedBearer()).toBe("replacement same-account Native bearer");
 });
 
 it.each(["confirmation", "rotation current", "rotation new"] as const)("a queued Native %s text event before replacement commit cannot repopulate a retired password", async fieldKind => {
@@ -1164,7 +1165,7 @@ it.each(["confirmation", "rotation current", "rotation new"] as const)("a queued
   await flush();
   if (fieldKind === "confirmation") await act(async () => control("Allow third-party transcript translation").props.onValueChange(true));
   expect(root!.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === label)!.props.value).toBe("");
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement keyboard Native bearer");
+  expect(await storedBearer()).toBe("replacement keyboard Native bearer");
 });
 
 it("a Native biometric opt-out from the still-committed old frame cannot delete a replacement login's usable wrap", async () => {
@@ -1205,7 +1206,7 @@ it("an already granted Native rotation release before replacement-login commit c
     expect(oldField.props.value).toBe(PASSWORD); expect(host.props.disabled).toBe(false); tap.configure(host.props as Parameters<typeof nativeGrantedPress>[0]); tap.release();
   }); } finally { tap.dispose(); }
   await flush(); await vi.waitFor(() => expect(control("Allow third-party transcript translation").props.disabled).toBe(false), { timeout: 1500 });
-  expect(vault.isUnlocked()).toBe(true); expect(vault.get().dataKey).toEqual(DATA); expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement rotation Native bearer");
+  expect(vault.isUnlocked()).toBe(true); expect(vault.get().dataKey).toEqual(DATA); expect(await storedBearer()).toBe("replacement rotation Native bearer");
   expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
 });
 
@@ -1317,7 +1318,7 @@ it("a valid foreign Native identity refuses password rotation with the current s
   await secureStore.setItem("@mindpattern/user_id", "b".repeat(32));
   await press("Rotate keys and sign in again"); await flush();
   expect(alert()?.[1]).toBe("Something went wrong — try again.");
-  expect(vault.get().dataKey).toEqual(DATA); expect(await secureStore.getItem("@mindpattern/token")).toBe("native bearer");
+  expect(vault.get().dataKey).toEqual(DATA); expect(await storedBearer()).toBe("native bearer");
 });
 it.each([4,5,6,7,8,9])("a Native foreign rotation identity followed by replacement phase %s gives the completed refusal before retiring the frame",async phase=>{
  await mount();await press("Change password");await act(async()=>{root!.root.findAllByType(TextInput).find(n=>n.props.accessibilityLabel==="Password confirmation")!.props.onChangeText(PASSWORD);root!.root.findAllByType(TextInput).find(n=>n.props.accessibilityLabel==="New password")!.props.onChangeText("New Native secret42!");});await secureStore.setItem("@mindpattern/user_id","b".repeat(32));
@@ -1363,7 +1364,7 @@ it.each(["delete-origin", "delete-uid", "recovery-uid", "upgrade-uid", "rotation
   try {
     await vi.waitFor(() => expect(replacementStarted).toBe(true), { timeout: 1500 });
     await vi.waitFor(() => expect(loginReady).toBe(true), { timeout: 250 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement Native login during slow legacy provider"); expect(await api.getUserId()).toBe(USER);
+    expect(await storedBearer()).toBe("replacement Native login during slow legacy provider"); expect(await api.getUserId()).toBe(USER);
     expect(serverAccountPresent).toBe(true); expect(recovery).toBe(false);
   } finally {
     legacy.release(); if (nativeTimer) clearTimeout(nativeTimer); if (replacement) await replacement;
@@ -1464,7 +1465,7 @@ it.each(Array.from({length:7},(_,phase)=>phase))("a retired Native final empty q
   return answer;
  });
  vi.spyOn(storage,"setItem").mockImplementation((slot,value)=>nativeJob(()=>write(slot,value)));vi.spyOn(storage,"removeItem").mockImplementation(slot=>nativeJob(()=>remove(slot)));
- try{await press("Try syncing the recovered entries again",false);await vi.waitFor(()=>expect(retired).toBe(true));await vi.waitFor(()=>expect(loginReady).toBe(true),{timeout:250,interval:5});expect(await secureStore.getItem("@mindpattern/token")).toBe("new Native final-flush bearer");expect(await read(queue)).toBeNull();}
+ try{await press("Try syncing the recovered entries again",false);await vi.waitFor(()=>expect(retired).toBe(true));await vi.waitFor(()=>expect(loginReady).toBe(true),{timeout:250,interval:5});expect(await storedBearer()).toBe("new Native final-flush bearer");expect(await read(queue)).toBeNull();}
  finally{held.release();if(timer)clearTimeout(timer);await replacement;await worker;}
 });
 
@@ -1526,7 +1527,7 @@ it.each(["identity", "status"] as const)("a retired Native saved-recording %s re
     await act(async () => { vault.unlock({ masterKey: Buffer.from(MASTER), authKey: Buffer.from(AUTH), dataKey: Buffer.from(DATA) }, USER); installLocalDataKey(USER, vault.get().dataKey); });
     await vi.waitFor(() => expect(delivered).toBe(true));
     await vi.waitFor(() => expect(replacementFinished).toBe(true), { timeout: 250, interval: 5 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("new Native serialized-worker bearer"); expect(await read(record.slot)).toBe(record.raw); expect(files.__hasFile(record.descriptor.uri)).toBe(true);
+    expect(await storedBearer()).toBe("new Native serialized-worker bearer"); expect(await read(record.slot)).toBe(record.raw); expect(files.__hasFile(record.descriptor.uri)).toBe(true);
   } finally { held.release(); if (timer) clearTimeout(timer); await replacement; await worker; }
 });
 
@@ -1579,7 +1580,7 @@ it.each([false, true])("a Native upgrade username receipt retirement=%s preserve
   const read = storage.getItem.bind(storage); let usernames = 0, delivered = false;
   vi.spyOn(storage, "getItem").mockImplementation(async slot => { const answer = await read(slot); if (slot === "@mindpattern/username" && ++usernames === 2) { delivered = true; if (retirement) { vault.unlock({ masterKey: Buffer.from(MASTER), authKey: Buffer.from(AUTH), dataKey: next }, USER); installLocalDataKey(USER, next); } } return answer; });
   await press("Upgrade now"); await confirm(); await flush(); expect(delivered).toBe(true); if (retirement) expect(vault.get().dataKey).toBe(next); else expect(vault.get().dataKey).toEqual(DATA); expect(serverScheme).toBe(retirement ? "v1" : "v2");
-  expect(await secureStore.getItem("@mindpattern/token")).toBe("native bearer");
+  expect(await storedBearer()).toBe("native bearer");
 });
 
 it.each([false, true])("a Native rotation username receipt retirement=%s preserves the verified server credential", async retirement => {
@@ -1604,8 +1605,8 @@ it.each([false, true])("a Native rotation username receipt retirement=%s preserv
   const read = storage.getItem.bind(storage), next = Buffer.from(DATA); let delivered = false;
   vi.spyOn(storage, "getItem").mockImplementation(async slot => { const answer = await read(slot); if (!delivered && slot === "@mindpattern/username") { delivered = true; if (retirement) { vault.unlock({ masterKey: Buffer.from(MASTER), authKey: Buffer.from(AUTH), dataKey: next }, USER); installLocalDataKey(USER, next); } } return answer; });
   await press("Change password and sign in again"); await vi.waitFor(() => expect(delivered).toBe(true)); if (retirement) await act(async () => { await new Promise(resolve => setTimeout(resolve, 1000)); }); else await vi.waitFor(() => expect(serverVerifier).not.toBe(AUTH.toString("base64")), { timeout: 4000 }); await flush();
-  if (retirement) { expect(serverVerifier).toBe(AUTH.toString("base64")); expect(serverSalt).toEqual(SALT); expect(vault.get().dataKey).toBe(next); expect(await secureStore.getItem("@mindpattern/token")).toBe("native bearer"); }
-  else { expect(serverVerifier).not.toBe(AUTH.toString("base64")); expect(vault.get().dataKey).toEqual(DATA); expect(await secureStore.getItem("@mindpattern/token")).toBe("native committed rotated bearer"); expect(alert()?.[0]).toBe("Password changed"); }
+  if (retirement) { expect(serverVerifier).toBe(AUTH.toString("base64")); expect(serverSalt).toEqual(SALT); expect(vault.get().dataKey).toBe(next); expect(await storedBearer()).toBe("native bearer"); }
+  else { expect(serverVerifier).not.toBe(AUTH.toString("base64")); expect(vault.get().dataKey).toEqual(DATA); expect(await storedBearer()).toBe("native committed rotated bearer"); expect(alert()?.[0]).toBe("Password changed"); }
 });
 
 it.each(["AppState", "vault"] as const)("an unmounted Native Settings %s subscription leaves the credential worker available", async producer => {
@@ -1636,7 +1637,7 @@ it.each(["AppState", "vault"] as const)("an unmounted Native Settings %s subscri
   const replacement = api.setSession("replacement Native disposed Settings bearer", USER, "alice"); void replacement.then(() => { ready = true; });
   try {
     await vi.waitFor(() => expect(ready).toBe(true), { timeout: 250, interval: 5 });
-    expect(await secureStore.getItem("@mindpattern/token")).toBe("replacement Native disposed Settings bearer");
+    expect(await storedBearer()).toBe("replacement Native disposed Settings bearer");
   } finally { held.release(); if (timer) clearTimeout(timer); await replacement; await worker; }
 });
 

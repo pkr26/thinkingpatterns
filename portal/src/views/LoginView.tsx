@@ -386,7 +386,12 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       const result = await api.totpEnable(mfaEnrollment.verifier, mfaCode);
       // The verifier and setup secret/URI have completed their only job.
       // Drop them before the backup-code acknowledgement screen remains up.
-      setMfaEnrollment({ ...mfaEnrollment, verifier: "", secret: "", uri: "", backupCodes: result.backup_codes });
+      if (!mounted.current) {
+        void auth.logoutBearer(mfaEnrollment.baseUrl, result.session.token).catch(() => undefined);
+        return;
+      }
+      setSession(result.session.token, mfaEnrollment.baseUrl);
+      setMfaEnrollment({ ...mfaEnrollment, token: result.session, verifier: "", secret: "", uri: "", backupCodes: result.backup_codes });
       setMfaCode("");
     } catch {
       setError("That authenticator code was not accepted. Enter the current 6-digit code and try again.");

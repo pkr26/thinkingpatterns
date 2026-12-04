@@ -20,7 +20,7 @@
 #      the grounding check itself can silently drift from the exposition.
 #      It further fails if the mindpattern-api job stops using
 #      bearer_token_file (the ${VAR} env-expansion class of breakage).
-#   3. sh -n syntax check of the two shell scripts (shellcheck if present).
+#   3. sh -n syntax checks for the backup probes (shellcheck if present).
 #
 # Exit 0 = everything checked passed. Exit 1 = at least one check failed.
 set -euo pipefail
@@ -67,7 +67,7 @@ if [ "$PRODUCTION" -eq 1 ]; then
       else
         fail "--production: $compose_file serves a mutable image ref: $image_ref (pin its digest; see the file's pinning notes)"
       fi
-    done < <(grep -E '^[[:space:]]*image:' "$compose_file" || true)
+    done < <(grep -E '^[[:space:]]*image:[[:space:]]+[^[:space:]]' "$compose_file" || true)
   done
   if [ -f grafana-image/Dockerfile ]; then
     while read -r _ image_ref _; do
@@ -433,14 +433,34 @@ for rel in [
                     errors.append(f"{rel}: build Grafana from the pinned grafana-image Dockerfile")
             elif not svc.get("image"):
                 errors.append(f"{rel}: service {svc_name} has no image")
+        if rel == "../backup-offsite/docker-compose.yml":
+            worker = doc["services"]["backup-offsite"]
+            if not re.fullmatch(r"\$\{MINDPATTERN_API_IMAGE:\?[^{}]*\}", str(worker.get("image", ""))):
+                errors.append("backup-offsite must use the release API image")
+            image_mounts = [v for v in worker.get("volumes", []) if isinstance(v, dict) and v.get("type") == "image"]
+            if len(image_mounts) != 1:
+                errors.append("backup-offsite must have one rclone executable image mount")
+            else:
+                donor = image_mounts[0]
+                if (
+                    not re.fullmatch(r"rclone/rclone:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}", str(donor.get("source", "")))
+                    or donor.get("target") != "/usr/local/bin/rclone"
+                    or donor.get("read_only") is not True
+                    or donor.get("image") != {"subpath": "usr/local/bin/rclone"}
+                ):
+                    errors.append("backup-offsite must mount only the pinned rclone binary read-only")
         # 2026-09-26 infra audit: alertmanager ships in the default stack,
         # digest-pinned like every other image, with its receiver config on
         # the fail-closed configs: mount (a missing alertmanager.yml must
         # refuse `up`, not silently page nobody).
         if "alertmanager" in doc["services"] and rel == "docker-compose.yml":
             am = doc["services"]["alertmanager"]
-            if "@sha256:" not in str(am.get("image", "")):
-                errors.append("docker-compose.yml: alertmanager image must be digest-pinned")
+            if not re.fullmatch(r"prom/alertmanager:[a-zA-Z0-9._-]*distroless@sha256:[a-f0-9]{64}", str(am.get("image", ""))):
+                errors.append("docker-compose.yml: Alertmanager requires a digest-pinned upstream distroless image")
+            if am.get("healthcheck", {}).get("test") != ["CMD", "/bin/amtool", "--alertmanager.url=http://127.0.0.1:9093", "cluster", "show"]:
+                errors.append("docker-compose.yml: Alertmanager must probe the local status API without a shell")
+            if am.get("user") != "${ALERTMANAGER_RUNTIME_USER:-65532:65534}" or "46006" not in am.get("group_add", []):
+                errors.append("docker-compose.yml: Alertmanager requires access to its state volume and receiver configuration")
             mounted = {c.get("source") for c in am.get("configs", []) or []}
             if "alertmanager_config" not in mounted:
                 errors.append(
@@ -491,7 +511,9 @@ PYEOF
 fi
 
 # --- shell scripts ------------------------------------------------------------
-for sh_file in check-backup-freshness.sh backup-heartbeat.sh; do
+backup_probes=(check-backup-pair.sh check-backup-freshness.sh backup-heartbeat.sh
+  check-offsite-backup-freshness.sh ../backup-offsite/check-freshness.sh)
+for sh_file in "${backup_probes[@]}"; do
   if sh -n "$sh_file"; then
     note "sh -n $sh_file: OK"
   else
@@ -499,7 +521,7 @@ for sh_file in check-backup-freshness.sh backup-heartbeat.sh; do
   fi
 done
 if command -v shellcheck >/dev/null 2>&1; then
-  if shellcheck check-backup-freshness.sh backup-heartbeat.sh; then
+  if shellcheck "${backup_probes[@]}"; then
     note "shellcheck: OK"
   else
     fail "shellcheck"

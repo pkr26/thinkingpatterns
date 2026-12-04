@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 /** Public controls, genuine local HTTP/fetch/Response/WebCrypto, and Node/V8 weak-reference lifetime.
  * Synthetic account and credentials; this is not a browser or production-backend heap claim. */
 import { hkdfSync, pbkdf2Sync } from "node:crypto";
@@ -41,7 +42,7 @@ it("releases native received recovery codes after disabling two-factor", async (
           if (url.pathname === "/api/v1/therapist/patients") value = [];
           else if (url.pathname === "/api/v1/therapist/me") value = { username, display_name: "Native clinician", wrap_pub_key: generated.publicKeySpkiB64, wrap_key_blob: generated.wrapKeyBlobB64, totp_enabled: enabled };
           else if (url.pathname === "/api/v1/account/totp/setup") { if (body.verifier !== expectedVerifier || enabled) throw new Error("setup proof mismatch"); setups++; value = { secret_base32: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/Fathom:native?secret=JBSWY3DPEHPK3PXP" }; }
-          else if (url.pathname === "/api/v1/account/totp/enable") { if (body.verifier !== expectedVerifier || body.code !== "123456" || enabled) throw new Error("enable proof mismatch"); enables++; enabled = true; value = { backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3"] }; }
+          else if (url.pathname === "/api/v1/account/totp/enable") { if (body.verifier !== expectedVerifier || body.code !== "123456" || enabled) throw new Error("enable proof mismatch"); enables++; enabled = true; value = { session: enrolledSession, backup_codes: ["A2B3C4D5E6", "F7G8H9J2K3"] }; }
           else if (url.pathname === "/api/v1/account/totp/disable") { if (body.verifier !== expectedVerifier || body.code !== "123456" || !enabled) throw new Error("disable proof mismatch"); disables++; enabled = false; status = 204; value = null; }
           else throw new Error(`unexpected native route ${url.pathname}`);
         }

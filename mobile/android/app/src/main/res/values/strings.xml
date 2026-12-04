@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Fathom</string>
+    <string name="journal_biometric_prompt">Authenticate to protect or open your journal</string>
 </resources>

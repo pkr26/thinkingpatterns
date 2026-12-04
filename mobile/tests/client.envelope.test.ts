@@ -81,6 +81,7 @@ describe("v2 registration wire shape", () => {
 });
 
 describe("key-envelope endpoint and cache", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("GETs /auth/key-envelope with the bearer and returns the body untouched", async () => {
     await secureSession();
     await api.keyEnvelope();
@@ -141,6 +142,7 @@ describe("key-envelope endpoint and cache", () => {
 });
 
 describe("v2 password change and upgrade wire shapes", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("changePassword PUTs the one-transaction payload with the possession token as X-Processing-Token", async () => {
     // M-1 (2026-09-28 wire change): the endpoint demands the probe on every
     // call — a missing header answers 422 processing_session_required.
@@ -198,6 +200,7 @@ describe("v2 password change and upgrade wire shapes", () => {
 });
 
 describe("new error codes and token-shape tolerance", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("key_scheme_conflict and envelope_key_mismatch survive sanitization for branch logic", async () => {
     const fetchMock = vi.mocked(globalThis.fetch);
     fetchMock.mockResolvedValueOnce(

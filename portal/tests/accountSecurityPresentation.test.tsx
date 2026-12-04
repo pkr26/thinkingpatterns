@@ -1,3 +1,4 @@
+import { enrolledSession } from "./helpers/enrolledSession";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { publicSurface } from "./helpers/publicSurface";
 import { act } from "react";
@@ -18,7 +19,7 @@ vi.mock("../src/api", async importOriginal => {
       patients: vi.fn(async () => []),
       me: vi.fn(async () => ({ username: "drportal", display_name: "Dr. Portal", totp_enabled: false, wrap_pub_key: "P".repeat(124), wrap_key_blob: "sealed" })),
       totpSetup: vi.fn(async () => ({ secret_base32: fixtures.secret, otpauth_uri: `otpauth://totp/Fathom:drportal?secret=${fixtures.secret}&issuer=Fathom` })),
-      totpEnable: vi.fn(async () => ({ backup_codes: fixtures.codes })),
+      totpEnable: vi.fn(async () => ({ session: enrolledSession, backup_codes: fixtures.codes })),
       totpDisable: vi.fn(async () => null),
       newPairingCode: vi.fn(async () => ({ code: "7X2KQM4N", expires_in: 900 })),
       pairingSas: vi.fn(async () => ({ sas: "123456", wrap_key_fingerprint: "0123456789abcdef", expires_in: 900 })),
@@ -43,7 +44,7 @@ beforeEach(() => {
   vi.mocked(api.patients).mockReset().mockResolvedValue([]);
   vi.mocked(api.me).mockReset().mockResolvedValue({ username: "drportal", display_name: "Dr. Portal", totp_enabled: false, wrap_pub_key: "P".repeat(124), wrap_key_blob: "sealed" });
   vi.mocked(api.totpSetup).mockReset().mockResolvedValue({ secret_base32: fixtures.secret, otpauth_uri: `otpauth://totp/Fathom:drportal?secret=${fixtures.secret}&issuer=Fathom` });
-  vi.mocked(api.totpEnable).mockReset().mockResolvedValue({ backup_codes: fixtures.codes });
+  vi.mocked(api.totpEnable).mockReset().mockResolvedValue({ session: enrolledSession, backup_codes: fixtures.codes });
   vi.mocked(api.totpDisable).mockReset().mockResolvedValue(null);
   vi.mocked(api.newPairingCode).mockReset().mockResolvedValue({ code: "7X2KQM4N", expires_in: 900 });
   vi.mocked(api.pairingSas).mockReset().mockResolvedValue({ sas: "123456", wrap_key_fingerprint: "0123456789abcdef", expires_in: 900 });
@@ -274,7 +275,7 @@ it.each(["setup","enable","disable"])("shows %s administration progress and pres
  if(action==="disable")vi.mocked(api.me).mockResolvedValueOnce({username:"drportal",display_name:"Dr. Portal",wrap_pub_key:session.publicKeyB64,wrap_key_blob:"sealed",totp_enabled:true});const root=await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={()=>{}} onSignOut={()=>{}}/>);await flush();await press(root,"Show account security");await flush();
  if(action==="enable"){await typeInto(root,"Current password (to authorize setup)","current-password");await press(root,"Set up authenticator");await flush();}
  await typeInto(root,action==="disable"?"Current password (to disable two-factor)":"Current password (to authorize setup)","current-password");if(action!=="setup")await typeInto(root,action==="disable"?"6-digit code (to disable two-factor)":"6-digit code from the app","123456");let release!:()=>void;
- if(action==="setup")vi.mocked(api.totpSetup).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve({secret_base32:fixtures.secret,otpauth_uri:`otpauth://totp/Fathom:test?secret=${fixtures.secret}`});}));else if(action==="enable")vi.mocked(api.totpEnable).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve({backup_codes:fixtures.codes});}));else vi.mocked(api.totpDisable).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve(null);}));
+ if(action==="setup")vi.mocked(api.totpSetup).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve({secret_base32:fixtures.secret,otpauth_uri:`otpauth://totp/Fathom:test?secret=${fixtures.secret}`});}));else if(action==="enable")vi.mocked(api.totpEnable).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve({session: enrolledSession, backup_codes: fixtures.codes});}));else vi.mocked(api.totpDisable).mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve(null);}));
  await press(root,action==="setup"?"Set up authenticator":action==="enable"?"Enable two-factor":"Disable two-factor");await flush();try{expect(publicSurface(root.toJSON())).toMatchSnapshot("pending MFA administration");for(const key of [master,...Object.values(keys),...heldSalt])expect(key.every(byte=>byte===0)).toBe(true);}finally{release();await flush();}
  expect(publicSurface(root.toJSON())).toMatchSnapshot("completed MFA administration and cleared entered secrets");
 });

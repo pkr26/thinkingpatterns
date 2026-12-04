@@ -33,6 +33,15 @@ jobs:
       - name: Install locked backend dependencies
         working-directory: backend
         run: python -m pip install --require-hashes -r requirements.dev.lock.txt
+      - name: Verify restricted database roles with a private restore
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          export MINDPATTERN_ROLE_TEST_PG_BIN="$(pg_config --bindir)"
+          test -x "$MINDPATTERN_ROLE_TEST_PG_BIN/initdb"
+          test -x "$MINDPATTERN_ROLE_TEST_PG_BIN/pg_restore"
+          export MINDPATTERN_LOCK_DIR="$(mktemp -d)"
+          python -m pytest -q tests/test_database_workload_roles.py
       - name: Require all native security contracts to execute
         working-directory: backend
         env:

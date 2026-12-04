@@ -54,6 +54,9 @@ function devInlineScriptHashes(): Plugin {
 
 export default defineConfig({
   plugins: [react(), devInlineScriptHashes()],
+  // Browsers enforce the entry script's SRI but dynamic imports carry no
+  // integrity metadata. Package lazy views into the authenticated entry.
+  build: { rollupOptions: { output: { inlineDynamicImports: true } } },
   test: {
     environment: "node",
     include: ["tests/**/*.test.{ts,tsx}"],

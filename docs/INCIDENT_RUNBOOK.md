@@ -397,7 +397,10 @@ compose stack are all lost):
    ```bash
    bash "$APP_DIR/backend/scripts/rehearse_restore.sh" --remote --quarantine \
      --env-file "$OPERATOR_ENV" --env-file "$RELEASE_ENV"
+   compose run --rm --no-deps migrate python provision_db_roles.py migrate-recovery
    ```
+   The offline migration job installs the workload grants on every restored
+   database, including archives already at the release schema revision.
 3. Recover the independent audit checkpoint and audio inventory associated
    with the selected archive. Restore its exact journal and retained audio
    ciphertext. Independently reconcile erasures from before the dump began

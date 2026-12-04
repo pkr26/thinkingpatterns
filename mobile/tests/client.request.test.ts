@@ -220,16 +220,19 @@ describe("request plumbing", () => {
   });
 
   it("returns parsed JSON bodies", async () => {
+    await api.setSession("test-session", "a".repeat(32), "alice");
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ phase: "insight" }));
     expect(await api.insights()).toEqual({ phase: "insight" });
   });
 
   it("returns null for 204 and never parses a body", async () => {
+    await api.setSession("test-session", "a".repeat(32), "alice");
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
     expect(await api.logout()).toBeNull();
   });
 
   it("maps error details to ApiError (string, validation list, absent)", async () => {
+    await api.setSession("test-session", "a".repeat(32), "alice");
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ detail: "nope" }, 403));
     await expect(api.insights()).rejects.toMatchObject({ status: 403, message: "nope" });
 
@@ -439,6 +442,7 @@ describe("session storage helpers", () => {
 });
 
 describe("listEntries pagination", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("requests the 2 MiB opt-in and follows an exact continuation after a byte-short page", async () => {
     const firstPage = [{ client_entry_id: "e-0" }, { client_entry_id: "e-1" }];
     const shortPage = [{ client_entry_id: "last" }];
@@ -600,6 +604,7 @@ describe("listEntries pagination", () => {
 });
 
 describe("endpoint wiring", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("posts credentials in bodies, never in URLs", async () => {
     await api.saltFor("alice");
     let [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
@@ -820,6 +825,7 @@ describe("redirect origin validation", () => {
 });
 
 describe("sensitive-request redirect hardening", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   // H1: requests that ship a verifier or the data key must never accept a
   // response whose final URL cannot be verified (some network stacks leave
   // response.url empty) — that silence is exactly where a redirect hides.
@@ -873,6 +879,7 @@ describe("sensitive-request redirect hardening", () => {
 });
 
 describe("listEntries hostile-server cap", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   // M1: a server that always returns valid-looking continuations must not loop the client
   // forever (unbounded memory + battery drain).
   it("aborts loudly after the page cap instead of looping forever", async () => {
@@ -936,6 +943,7 @@ describe("listEntries hostile-server cap", () => {
 });
 
 describe("deleteEntry path validation", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   // L1: the entry id is interpolated into the URL path — at-rest tampering
   // must never steer the authenticated DELETE at another endpoint.
   it("refuses ids outside the generated shape", async () => {
@@ -977,6 +985,7 @@ describe("sanitizer: non-http schemes", () => {
 });
 
 describe("v1 error envelope", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("exposes the machine-readable code on ApiError", async () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ detail: "wrong verifier", code: "verification_failed" }, 403));
     const error = await api.deleteAccount("dg==").catch((e: unknown) => e);
@@ -1065,6 +1074,7 @@ describe("v1 error envelope", () => {
 });
 
 describe("listEntries drift hardening", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("dedupes rows repeated across page boundaries (concurrent-insert drift)", async () => {
     // A new insert between pages shifted row e-499 onto both pages.
     const page1 = Array.from({ length: 500 }, (_, i) => ({ client_entry_id: `e-${i}` }));
@@ -1081,6 +1091,7 @@ describe("listEntries drift hardening", () => {
 describe("origin-pinned queue uploads", () => {
   it("refuses to send — and never attaches a token — when the selected origin moved", async () => {
     await setBaseUrl("https://one.example.test");
+    await api.setSession("test-session", "a".repeat(32), "alice");
     // The stubbed response must carry the pinned origin as its final URL or
     // the client's own redirect check (correctly) rejects it first.
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ ok: true }, 200, "https://one.example.test"));
@@ -1102,6 +1113,7 @@ describe("origin-pinned queue uploads", () => {
   // throw OriginPinnedError before the network — the queue could never
   // flush at all. No setBaseUrl here: the default storage state IS the bug.
   it("accepts a loopback-alias pin against the default localhost base URL (H-1)", async () => {
+    await api.setSession("test-session", "a".repeat(32), "alice");
     expect(await getBaseUrl()).toBe("http://localhost:8000");
     vi.mocked(fetch).mockImplementation(async () => jsonResponse({ ok: true }, 200, "http://localhost:8000"));
     // The queue's canonical pin (127.0.0.1) against the stored localhost
@@ -1124,6 +1136,7 @@ describe("origin-pinned queue uploads", () => {
 });
 
 describe("measures paging (M-4/L-55)", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   const row = (id: string) => ({ id, client_measure_id: `c-${id}`, blob: "eA==", measure_date: "2026-01-01" });
   const pageOf = (n: number, start: number) => Array.from({ length: n }, (_, i) => row(`m-${start + i}`));
 
@@ -1264,6 +1277,7 @@ describe("measures paging (M-4/L-55)", () => {
 });
 
 describe("listEntriesWindow (2026-09-30 wave 1: month windows)", () => {
+  beforeEach(async () => { await api.setSession("test-session", "a".repeat(32), "alice"); });
   it("sends since+until bounds, follows continuations, and dedupes rows", async () => {
     const row = (id: string) => ({ id, client_entry_id: id, blob: "Q==", entry_date: "2026-01-05", received_at: "r" });
     vi.mocked(fetch)
