@@ -806,8 +806,9 @@ async def test_account_key_envelope_invalid_kdf_profiles_fail_closed_before_key_
     assert not db.audit and not db.destroyed and db.processing_key == bytearray(DATA_KEY)
 
 
+@pytest.mark.parametrize("legacy_pending", [False, True])
 async def test_account_totp_lifecycle_preserves_other_accounts_and_retains_exact_audits(
-    account_db, monkeypatch
+    account_db, monkeypatch, legacy_pending
 ):
     from app.models import TotpBackupCode
     from app.security.sharing import backup_code_digest
@@ -820,7 +821,10 @@ async def test_account_totp_lifecycle_preserves_other_accounts_and_retains_exact
     await db.session.refresh(db.owner)
     assert totp.unwrap_secret(db.owner.totp_secret, db.settings.totp_wrap_secret) == raw
     assert not db.owner.totp_enabled and db.owner.totp_last_counter is None
+    assert db.owner.token_epoch == 2
     assert result.otpauth_uri == totp.otpauth_uri(result.secret_base32, db.owner.username)
+    if legacy_pending:
+        db.owner.totp_enabled = False
     foreign = TotpBackupCode(user_id=db.other.id, digest="other-backup")
     stale = TotpBackupCode(user_id=OWNER, digest="old-backup")
     db.session.add_all([foreign, stale])
@@ -838,6 +842,7 @@ async def test_account_totp_lifecycle_preserves_other_accounts_and_retains_exact
     assert await db.session.get(TotpBackupCode, foreign.id) is not None
     await db.session.refresh(db.owner)
     assert db.owner.totp_enabled and db.owner.totp_last_counter == int(NOW.timestamp() // 30)
+    assert db.owner.token_epoch == 3
     with pytest.raises(ApiError) as failure:
         await invoke(db, "disable", TotpConfirmRequest(verifier=b64(AUTH_KEY), code=code))
     envelope(failure, 403, "invalid totp code", "totp_code_invalid")
@@ -850,6 +855,7 @@ async def test_account_totp_lifecycle_preserves_other_accounts_and_retains_exact
         and db.owner.totp_enabled is None
         and db.owner.totp_last_counter is None
     )
+    assert db.owner.token_epoch == 4
     assert not list(
         (
             await db.session.scalars(select(TotpBackupCode).where(TotpBackupCode.user_id == OWNER))
@@ -885,6 +891,47 @@ async def test_account_totp_enable_refuses_replaced_pending_secret_after_code_pr
     assert not db.audit
     await db.session.refresh(db.owner)
     assert db.owner.totp_secret == changed_secret and not db.owner.totp_enabled
+
+
+@pytest.mark.parametrize(
+    "operation,detail",
+    [
+        ("setup", "factor enrollment changed"),
+        ("enable", "totp setup changed, confirm again"),
+        ("disable", "factor state changed"),
+    ],
+    ids=["setup", "enable", "disable"],
+)
+async def test_account_totp_rechecks_concurrent_factor_state_before_writing(
+    account_db, monkeypatch, operation, detail
+):
+    db = account_db
+    await prepare(db, operation)
+    original = account.lifecycle_locks
+    wrapped_secret = db.owner.totp_secret
+    current_counter = int(NOW.timestamp() // totp.STEP_SECONDS)
+    changes = (
+        {"totp_enabled": True} if operation == "setup" else {"totp_last_counter": current_counter}
+    )
+
+    class ChangedFactor:
+        @asynccontextmanager
+        async def hold(self, key):
+            async with async_sessionmaker(db.engine, expire_on_commit=False)() as writer:
+                await writer.execute(update(User).where(User.id == OWNER).values(**changes))
+                await writer.commit()
+            async with original.hold(key):
+                yield
+
+    monkeypatch.setattr(account, "lifecycle_locks", ChangedFactor())
+    with pytest.raises(ApiError) as failure:
+        await invoke(db, operation)
+    envelope(failure, 409, detail, "version_conflict")
+    await db.session.refresh(db.owner)
+    assert db.owner.totp_secret == wrapped_secret
+    assert db.owner.token_epoch == 2
+    assert all(getattr(db.owner, field) == expected for field, expected in changes.items())
+    assert not db.audit
 
 
 async def test_account_totp_setup_refuses_to_replace_an_enabled_factor(account_db):
@@ -970,15 +1017,16 @@ async def test_account_erasure_commits_retirement_signals_backlog_and_keeps_term
         assert caplog.records[-1].levelname == "ERROR"
 
 
-async def seed_proof(db, kind, owner=OWNER, key=DATA_KEY, *, expired=False):
+async def seed_proof(
+    db, kind, owner=OWNER, key=DATA_KEY, *, expired=False, client="proof-ciphertext"
+):
     from datetime import timedelta
 
-    from app.models import AudioAttachment, Entry, Insight, Measure
+    from app.models import AudioAttachment, Entry, Insight, Measure, new_id
     from app.security import crypto
     from app.security.entry_guard import seal_entry_guard
     from app.services.audio_store import storage_locator
 
-    client = "proof-ciphertext"
     if kind == "entry":
         blob = crypto.encrypt(key, b"private journal", crypto.entry_aad_v2(owner, client, 1))
         row = Entry(
@@ -1016,7 +1064,7 @@ async def seed_proof(db, kind, owner=OWNER, key=DATA_KEY, *, expired=False):
         )
     else:
         blob = crypto.encrypt(key, b"private audio", crypto.build_aad("audio", owner, client, "1"))
-        storage_key = f"audio/{owner}/{'c' * 32}.enc"
+        storage_key = f"audio/{owner}/{new_id()}.enc"
         await db.store.put(storage_key, blob)
         row = AudioAttachment(
             user_id=owner,
@@ -1034,6 +1082,64 @@ async def seed_proof(db, kind, owner=OWNER, key=DATA_KEY, *, expired=False):
     db.session.add(row)
     await db.session.commit()
     return row
+
+
+@pytest.mark.parametrize("kind", ["entry", "patterns", "measure", "audio", "rekey"])
+async def test_current_key_proof_fetches_one_native_sample_from_the_selected_store(
+    account_db, kind
+):
+    from sqlalchemy import event
+
+    from app.models import AudioAttachment, Entry, Insight, Measure, RekeyJournal
+
+    db = account_db
+    model = {
+        "entry": Entry,
+        "patterns": Insight,
+        "measure": Measure,
+        "audio": AudioAttachment,
+        "rekey": RekeyJournal,
+    }[kind]
+    if kind == "rekey":
+        db.session.add_all([RekeyJournal(user_id=OWNER, stage="entries") for _ in range(2)])
+        await db.session.commit()
+    else:
+        await seed_proof(db, kind)
+        await seed_proof(
+            db,
+            "question" if kind == "patterns" else kind,
+            client="second-proof-ciphertext",
+        )
+
+    samples = []
+
+    def observe(execution):
+        if execution.is_select and any(
+            column.get("entity") is model for column in execution.statement.column_descriptions
+        ):
+            batch = execution.invoke_statement().freeze()
+            samples.append(len(batch.data))
+            return batch()
+        return None
+
+    async with db.request.app.state.sessionmaker() as reader:
+        event.listen(reader.sync_session, "do_orm_execute", observe)
+        try:
+            if kind == "rekey":
+                with pytest.raises(ApiError) as failure:
+                    await account._prove_current_data_key(
+                        reader, db.owner, bytearray(DATA_KEY), db.settings
+                    )
+                envelope(
+                    failure, 409, "complete the pending key rotation first", "rekey_in_progress"
+                )
+            else:
+                assert await account._prove_current_data_key(
+                    reader, db.owner, bytearray(DATA_KEY), db.settings
+                )
+        finally:
+            event.remove(reader.sync_session, "do_orm_execute", observe)
+    assert samples == [1]
 
 
 @pytest.mark.parametrize("kind", ["entry", "patterns", "question", "measure", "audio"])

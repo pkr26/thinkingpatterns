@@ -8,7 +8,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models import AccessLog, Consent
+from app.models import AccessLog, Consent, User
 from app.security import crypto, sharing as sharing_crypto
 from tests.helpers import ClientEmulator, TherapistEmulator, patient_wrap_for
 
@@ -95,6 +95,13 @@ async def test_wrap_key_rotation_retires_old_sessions_and_grants_then_patient_re
     await patient.register(client)
     consent_id = await _grant(client, patient, therapist)
     assert therapist.user_id
+    other = TherapistEmulator("ther-wrap-unrelated", "deep-password")
+    await other.register(client)
+    pending_code = await therapist.create_pairing_code(client)
+    unrelated_code = await other.create_pairing_code(client)
+    async with app.state.sessionmaker() as session:
+        epoch = await session.scalar(select(User.token_epoch).where(User.id == therapist.user_id))
+        assert epoch is not None
 
     # A genuinely fresh keypair: same username (the blob's AAD binds it),
     # new P-256 material, blob wrapped under the CURRENT password KEK.
@@ -144,6 +151,14 @@ async def test_wrap_key_rotation_retires_old_sessions_and_grants_then_patient_re
         },
     )
     assert rotation.status_code == 204, rotation.text
+
+    assert (await patient.pairing_lookup(client, pending_code))["status"] == 404
+    unrelated = await patient.pairing_lookup(client, unrelated_code)
+    assert unrelated["status"] == 200
+    assert unrelated["body"]["therapist_id"] == other.user_id
+    async with app.state.sessionmaker() as session:
+        current = await session.scalar(select(User.token_epoch).where(User.id == therapist.user_id))
+        assert current == epoch + 1
 
     for prefix, headers in (("/api", initiating_headers), ("/api/v1", sibling_headers)):
         retired = await client.get(f"{prefix}/therapist/me", headers=headers)

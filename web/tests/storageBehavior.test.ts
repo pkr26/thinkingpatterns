@@ -168,10 +168,17 @@ describe("persisted optional account metadata consumed by patient views", () => 
     { clientMeasureId: "" }, { clientMeasureId: "x".repeat(129) }, { clientMeasureId: 1 },
     { picks: "invalid" }, { picks: [0] }, { picks: [0, 0, 0] }, { picks: [0, -1] }, { picks: [0, 4] }, { picks: [0, 1.2] }, { picks: [0, "1"] }, { picks: [0, null] },
     { date: 1 }, { date: "2026-1-05" }, { date: "prefix2026-10-05" }, { date: "2026-10-05suffix" },
+    { date: "2026-04-31" }, { date: "2026-02-29" }, { date: "2026-13-01" }, { date: "0000-01-01" },
+    { date: "+012345-01" }, { date: "-000001-12" },
   ])("rejects authenticated malformed pending questionnaire fields: %j", async fields => {
     const value = fields !== null && !Array.isArray(fields) && typeof fields === "object" ? { kind: "phq2", picks: [0, 3], clientMeasureId: "stable", date: "2026-10-05", ...fields } : fields;
     records.set(`mindpattern.pendingMeasure.${owner}`, await sealed("pending-measure", value));
     expect(await loadPendingMeasure(key, owner)).toBeNull();
+  });
+  it("restores a pending questionnaire completed on a leap day", async () => {
+    const pending: PendingMeasure = { kind: "phq2", picks: [0, 3], clientMeasureId: "leap-day", date: "2024-02-29" };
+    await savePendingMeasure(key, owner, pending);
+    expect(await loadPendingMeasure(key, owner)).toEqual(pending);
   });
   it("keeps distinct concurrent feedback taps, applies the last mute per pattern and seals the recompute date", async () => {
     expect(await buildFeedbackBlob(key, owner)).toBeNull();

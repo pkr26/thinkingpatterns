@@ -3,6 +3,7 @@ import ReactTestRenderer,{act} from "react-test-renderer";
 import {afterEach,beforeEach,describe,expect,it,vi,type MockedFunction} from "vitest";
 import {Text,TextInput,TouchableOpacity,Alert,FlatList,ScrollView,ActivityIndicator} from "react-native";
 import {HistoryScreen} from "../../src/screens/HistoryScreen";
+import {ErrorBoundary} from "../../src/ErrorBoundary";
 import {api} from "../../src/api/client";
 import {vault} from "../../src/vault";
 import {encryptEntry,decryptEntry,encryptAudio} from "../../src/crypto/journalCrypto";
@@ -15,6 +16,7 @@ import {accountStorageKey} from "../../src/accountStorage";
 import {SessionProvider} from "../../src/store";
 import {setSecureStoreBackend,secureStore} from "../../src/secureStore";
 import {__resetLocalKeyLifecycleForTests} from "../../src/localWriteGuard";
+import * as localWriteScope from "../../src/localWriteGuard";
 import {runTestControl} from "../helpers/testControl";
 import storage from "../helpers/storageMock";
 import * as files from "../helpers/expoFsMock";
@@ -519,13 +521,231 @@ describe("native history completion",()=>{
   vi.spyOn(Buffer,"from").mockImplementation(((input:unknown,...args:unknown[])=>{const output=Reflect.apply(allocate,Buffer,[input,...args]) as Buffer;if(input===shared||copies.includes(input as Buffer))copies.push(output);return output;}) as typeof Buffer.from);
   await press("Play recording");expect(copies.length).toBeGreaterThan(0);expect(copies.every(copy=>copy.every(byte=>byte===0))).toBe(true);expect(shared).toEqual(KEY);
  });
- for(const end of ["second tap","unmount","vault lock"]as const)it(`a held Native recording delivery is cancelled by ${end}`,async()=>{
+ for(const end of ["second tap","unmount","vault lock","vault replacement"]as const)it(`a held Native recording delivery is cancelled by ${end}`,async()=>{
   const original=Object.assign(row("entry-held-play","Held recording writing"),{audio:{attachment_id:"att-held",expires_at:"2027-10-29T00:00:00Z"}}),audio=Buffer.from("held native recording");let reached=false,release!:()=>void;const gate=new Promise<void>(resolve=>release=resolve),players:Array<{uri:string;playing:boolean}>=[],scratch:string[]=[],write=files.writeAsStringAsync.getMockImplementation()!;
   vi.spyOn(files,"writeAsStringAsync").mockImplementation(async(uri,content)=>{scratch.push(uri);await write(uri,content);});
   vi.mocked(createAudioPlayer).mockImplementation(((source:{uri:string})=>{const state={uri:source.uri,playing:false};players.push(state);return{play(){state.playing=true;},release(){state.playing=false;}};}) as unknown as typeof createAudioPlayer);
   vi.stubGlobal("fetch",async(url:string)=>{if(new URL(url).pathname.includes("/audio/attachments/")){reached=true;await gate;return nativeResponse(url,{blob:encryptAudio({dataKey:KEY},USER,original.client_entry_id,audio).blobB64,mime_type:"audio/m4a",duration_seconds:4});}return nativeResponse(url,[original],{"X-Entries-Revision":"1"});});await mount();await press("Play recording");expect(reached).toBe(true);
-  if(end==="second tap")await press("Play recording");else if(end==="unmount")await act(async()=>{root!.unmount();root=undefined;});else await act(async()=>vault.lock());release();await flush();expect(players.some(player=>player.playing)).toBe(false);expect(scratch.some(uri=>files.__hasFile(uri))).toBe(false);
+  if(end==="second tap")await press("Play recording");else if(end==="unmount")await act(async()=>{root!.unmount();root=undefined;});else if(end==="vault lock")await act(async()=>vault.lock());else await act(async()=>vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,2),dataKey:Buffer.from(KEY)},USER));release();await flush();expect(players.some(player=>player.playing)).toBe(false);expect(scratch.some(uri=>files.__hasFile(uri))).toBe(false);
  });
+ it("does not dispatch a recording deletion retired while its native player releases the file",async()=>{
+  const original={...row("entry-delete-held-recording","Recording with a held cleanup"),audio:{attachment_id:"held-removal",expires_at:"2027-10-29T00:00:00Z"}};
+  const deletes:string[]=[];
+  vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{
+   if(new URL(url).pathname.includes("/audio/attachments/")){
+    if(init.method==="DELETE"){deletes.push(url);return nativeResponse(url,{});}
+    return nativeResponse(url,{blob:encryptAudio({dataKey:KEY},USER,original.client_entry_id,Buffer.from("Current recording")).blobB64,mime_type:"audio/m4a",duration_seconds:4});
+   }
+   return nativeResponse(url,[original],{"X-Entries-Revision":"1"});
+  });
+  await mount();
+  await press("Play recording");
+  const source=vi.mocked(createAudioPlayer).mock.lastCall?.[0] as {uri:string}|undefined;
+  expect(source?.uri).toBeDefined();
+  expect(files.__hasFile(source!.uri)).toBe(true);
+  const remove=files.deleteAsync.getMockImplementation()!;
+  let entered=false,release!:()=>void;
+  const scratchCleanup=new Promise<void>(resolve=>{release=resolve;});
+  vi.mocked(files.deleteAsync).mockImplementation(async(uri,options)=>{
+   if(uri===source!.uri){entered=true;await scratchCleanup;}
+   return remove(uri,options);
+  });
+  try{
+   await press("Delete recording");
+   expect(entered).toBe(true);
+   await act(async()=>{await api.setSession("a new native history bearer",USER,"native-history");});
+   release();
+   await flush();
+   expect(deletes).toEqual([]);
+   expect(files.__hasFile(source!.uri)).toBe(false);
+  }finally{
+   release();await flush();vi.mocked(files.deleteAsync).mockImplementation(remove);
+  }
+ });
+
+ it("does not fetch a recording after the pending owner read loses its vault", async () => {
+  const original = { ...row("entry-held-owner", "Recording whose account read is pending"), audio: { attachment_id: "held-owner", expires_at: "2027-10-29T00:00:00Z" } };
+  let audioRequests = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+   if (new URL(url).pathname.includes("/audio/attachments/")) {
+    audioRequests++;
+    return nativeResponse(url, { blob: encryptAudio({ dataKey: KEY }, USER, original.client_entry_id, Buffer.from("Owned recording")).blobB64, mime_type: "audio/m4a", duration_seconds: 4 });
+   }
+   return nativeResponse(url, [original], { "X-Entries-Revision": "1" });
+  });
+  await mount();
+  const read = storage.getItem;
+  let entered = false, release!: () => void;
+  const ownerRead = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(storage, "getItem").mockImplementation(async key => {
+   const value = await read(key);
+   if (key === "@mindpattern/user_id" && !entered) { entered = true; await ownerRead; }
+   return value;
+  });
+  try {
+   await press("Play recording");
+   expect(entered).toBe(true);
+   await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: Buffer.from(KEY) }, USER));
+   release();
+   await flush();
+   expect(audioRequests).toBe(0);
+  } finally {
+   release();
+   await flush();
+  }
+ });
+
+ it("keeps a still-mounted recording control harmless after the vault locks", async () => {
+  const entry = { ...row("entry-locked-control", "Visible writing before lock"), audio: { attachment_id: "locked-control", expires_at: "2027-10-29T00:00:00Z" } };
+  let attachmentReads = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+   if (new URL(url).pathname.includes("/audio/attachments/")) attachmentReads++;
+   return nativeResponse(url, [entry], { "X-Entries-Revision": "1" });
+  });
+  await mount();
+  await act(async () => vault.lock());
+  await press("Play recording");
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  expect(attachmentReads).toBe(0);
+  expect(nativeAsyncErrors).toEqual([]);
+ });
+
+ it("does not publish a retired recording deletion into a freshly loaded vault view", async () => {
+  const original = { ...row("entry-held-receipt", "Freshly loaded audio still available"), audio: { attachment_id: "held-receipt", expires_at: "2027-10-29T00:00:00Z" } };
+  let started = false, release!: () => void;
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+   if (options.method === "DELETE") { started = true; await receipt; return nativeResponse(url, {}); }
+   return nativeResponse(url, [original], { "X-Entries-Revision": "1" });
+  });
+  const recordingControl = () => root!.root.findAllByType(TouchableOpacity).filter(node => node.props.accessibilityLabel === "Play recording");
+  await mount();
+  try {
+   await press("Delete recording");
+   expect(started).toBe(true);
+   await act(async () => vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 2), dataKey: Buffer.from(KEY) }, USER));
+   await refresh();
+   expect(recordingControl()).toHaveLength(1);
+   release();
+   await flush();
+   expect(recordingControl()).toHaveLength(1);
+   expect(text()).toContain("Freshly loaded audio still available");
+  } finally {
+   release();
+   await flush();
+  }
+ });
+
+ it("releases the native vault and local account listeners when history unmounts", async () => {
+  const live = new Set<string>();
+  const watchVault = vault.subscribe, watchScope = localWriteScope.subscribeLocalWriteScope;
+  const observe = (name: string, subscribe: (listener: () => void) => () => void) => (listener: () => void) => {
+   live.add(name);
+   const unsubscribe = subscribe(listener);
+   return () => { live.delete(name); unsubscribe(); };
+  };
+  vi.spyOn(vault, "subscribe").mockImplementation(observe("vault", watchVault));
+  vi.spyOn(localWriteScope, "subscribeLocalWriteScope").mockImplementation(observe("account", watchScope));
+  transport([row("history-listener", "A live history subscription")]);
+  await mount();
+  expect(live).toEqual(new Set(["vault", "account"]));
+  await act(async () => { root!.unmount(); root = undefined; });
+  expect(live).toEqual(new Set());
+ });
+
+ it("opens entry details and hardware Back without a navigation listener host", async () => {
+  transport([row("history-no-host", "History writing with no navigation subscription")]);
+  await act(async () => { root = ReactTestRenderer.create(<ErrorBoundary><HistoryScreen navigation={undefined} /></ErrorBoundary>); });
+  await flush();
+  await press("Entry from Monday, October 5, 2026");
+  expect(text()).toContain("History writing with no navigation subscription");
+  expect(root!.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Back to history")).toBe(true);
+  await act(async () => { expect(emitBackPress()).toBe(true); });
+  expect(root!.root.findAllByType(TouchableOpacity).some(node => node.props.accessibilityLabel === "Entry from Monday, October 5, 2026")).toBe(true);
+ });
+
+ it.each([true,false])("publishes the first journal page and its authenticated continuation when next page is %s", async hasNext => {
+  const requests: Array<{offset:string|null;revision:string|null}> = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+   const query = new URL(url).searchParams;
+   const offset = query.get("offset");
+   requests.push({ offset, revision: query.get("expected_revision") });
+   const headers: Record<string,string> = { "X-Entries-Revision": "4" };
+   if (hasNext && offset === "0") headers["X-Next-Offset"] = "1";
+   return nativeResponse(url, offset === "0" ? [row("first-visible-journal", "First journal writing")] : [row("next-visible-journal", "Second journal writing", "2026-10-04")], headers);
+  });
+  const more = () => root!.root.findAllByType(TouchableOpacity).filter(node => node.props.accessibilityLabel === "Load older encrypted journal entries");
+  await mount();
+  expect(text()).toContain("First journal writing");
+  expect(more()).toHaveLength(hasNext ? 1 : 0);
+  if (hasNext) {
+   await press("Load older encrypted journal entries");
+   expect(requests).toEqual([{ offset:"0", revision:null },{ offset:"1", revision:"4" }]);
+   expect(text()).toContain("Second journal writing");
+   expect(more()).toHaveLength(0);
+  }
+ });
+
+ it("opens an explicit confirmation before removing journal writing", async () => {
+  transport([row("delete-confirmation-visible", "This writing still exists before confirmation")]);
+  await mount();
+  await press("Entry from Monday, October 5, 2026");
+  await press("Delete this entry");
+  const alert = (Alert.alert as MockedFunction<typeof Alert.alert>).mock.lastCall;
+  expect(alert?.[2]?.map(button => button.text)).toContain("Delete");
+  expect(text()).toContain("This writing still exists before confirmation");
+ });
+
+ it("keeps a record readable when a reload already removed its recording before the deletion receipt", async () => {
+  const entry = row("entry-reload-deleted-recording", "The writing stays after recording cleanup");
+  const withRecording = { ...entry, audio: { attachment_id: "deleted-during-reload", expires_at: "2027-10-29T00:00:00Z" } };
+  let recordingVisible = true, deleting = false, release!: () => void;
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+   if (options.method === "DELETE") { deleting = true; await receipt; return nativeResponse(url, {}); }
+   return nativeResponse(url, [recordingVisible ? withRecording : entry], { "X-Entries-Revision": "1" });
+  });
+  await act(async () => { root = ReactTestRenderer.create(<ErrorBoundary><HistoryScreen navigation={navigation()} /></ErrorBoundary>); });
+  await flush();
+  try {
+   await press("Delete recording");
+   expect(deleting).toBe(true);
+   recordingVisible = false;
+   await refresh();
+   await act(async () => release());
+   await flush();
+   expect(text()).toContain("The writing stays after recording cleanup");
+   expect(root!.root.findAllByType(TouchableOpacity).filter(node => node.props.accessibilityLabel === "Play recording")).toHaveLength(0);
+  } finally {
+   release();
+   await flush();
+  }
+ });
+
+ it("changes only the chosen journal row when the service repeats a recording descriptor", async () => {
+  const audio = { attachment_id: "repeated-audio-descriptor", expires_at: "2027-10-29T00:00:00Z" };
+  const rows = [
+   { ...row("chosen-recording-row", "Chosen recording row"), audio },
+   { ...row("unrelated-recording-row", "Unrelated recording row", "2026-10-04"), audio: { ...audio } },
+  ];
+  let removals = 0;
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+   if (options.method === "DELETE") { removals++; return nativeResponse(url, {}); }
+   return nativeResponse(url, rows, { "X-Entries-Revision": "1" });
+  });
+  await mount();
+  const entry = (label: string) => root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === label);
+  const chosen = "Entry from Monday, October 5, 2026", unrelated = "Entry from Sunday, October 4, 2026";
+  const remove = entry(chosen)?.findAllByType(TouchableOpacity).find(button => button.props.accessibilityLabel === "Delete recording");
+  expect(remove).toBeDefined();
+  await act(async () => { remove?.props.onPress(); });
+  await flush();
+  expect(removals).toBe(1);
+  const hasRecording = (label: string) => entry(label)?.findAllByType(TouchableOpacity).some(button => button.props.accessibilityLabel === "Play recording");
+  expect(hasRecording(chosen)).toBe(false);
+  expect(hasRecording(unrelated)).toBe(true);
+ });
+
  for(const choice of ["Keep theirs","Overwrite with mine","dismiss"]as const)it(`native conflict receiver preserves honesty for ${choice}`,async()=>{
   const original=row("entry-conflict","Our old words"),theirs=row("entry-conflict","Their concurrent words",DAY,3);let writes=0,accepted:typeof theirs|undefined;
   vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{const path=new URL(url).pathname;if(init.method==="PUT"){const body=JSON.parse(init.body as string);if(++writes===1)return nativeResponse(url,{detail:"changed",code:"version_conflict"}, {},409);accepted={...original,blob:body.blob,content_version:body.content_version};return nativeResponse(url,{});}if(path.endsWith("/entries/entry-conflict"))return nativeResponse(url,theirs);return nativeResponse(url,[original],{"X-Entries-Revision":"1"});});
@@ -580,14 +800,20 @@ describe("native history completion",()=>{
   await act(async()=>{expect(emitBackPress()).toBe(true);});expect(text()).toContain("Save changes");
   await chooseAlert("Discard changes");expect(emitBackPress()).toBe(false);expect(text()).toContain("Native back writing");
  });
- for(const end of ["stop","unmount","vault lock","native play failure"]as const)it(`native recording and its physical scratch custody end on ${end}`,async()=>{
+ for(const end of ["stop","unmount","vault lock","vault replacement","native play failure","auth key refresh then Stop"]as const)it(`native recording and its physical scratch custody end on ${end}`,async()=>{
   const original=Object.assign(row("entry-play","Native recording writing"),{audio:{attachment_id:"att-native",expires_at:"2027-10-29T00:00:00Z"}}),audio=Buffer.from("native recording bytes");
   const players:Array<{uri:string;playing:boolean;released:boolean}>=[];
   vi.mocked(createAudioPlayer).mockImplementation(((source:{uri:string})=>{const state={uri:source.uri,playing:false,released:false};players.push(state);return {play(){if(end==="native play failure")throw new Error("native player unavailable");state.playing=true;},release(){state.playing=false;state.released=true;}};}) as unknown as typeof createAudioPlayer);
   vi.stubGlobal("fetch",async(url:string)=>new URL(url).pathname.includes("/audio/attachments/")?nativeResponse(url,{blob:encryptAudio({dataKey:KEY},USER,original.client_entry_id,audio).blobB64,mime_type:"audio/m4a",duration_seconds:4}):nativeResponse(url,[original],{"X-Entries-Revision":"1"}));
   await mount();await press("Play recording");expect(players.length).toBe(1);const player=players[0]!;
   if(end!=="native play failure"){expect(player.playing).toBe(true);expect(Buffer.from(await files.readAsStringAsync(player.uri),"base64")).toEqual(audio);}
-  if(end==="stop")await press("Stop playback");else if(end==="unmount")await act(async()=>{root!.unmount();root=undefined;});else if(end==="vault lock")await act(async()=>vault.lock());
+  if(end==="auth key refresh then Stop"){
+   await act(async()=>vault.adoptAuthKey(Buffer.alloc(32,12)));
+   expect(player.playing).toBe(true);
+   expect(files.__hasFile(player.uri)).toBe(true);
+   await press("Stop playback");
+  }
+  if(end==="stop")await press("Stop playback");else if(end==="unmount")await act(async()=>{root!.unmount();root=undefined;});else if(end==="vault lock")await act(async()=>vault.lock());else if(end==="vault replacement")await act(async()=>vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,2),dataKey:Buffer.from(KEY)},USER));
   await flush();expect(player.playing).toBe(false);expect(player.released).toBe(true);expect(files.__hasFile(player.uri)).toBe(false);
  });
  it("a retired native deletion cannot erase the replacement account's mood day",async()=>{const original=row("entry-deleted","Old account writing");let armed=false,reached=false,release!:()=>void;const gate=new Promise<void>(r=>release=r),read=storage.getItem;vi.spyOn(storage,"getItem").mockImplementation(async key=>{const value=await read(key);if(armed&&key===accountStorageKey.entryVersions(USER)){armed=false;reached=true;await gate;}return value;});vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{if(init.method==="DELETE"){armed=true;return nativeResponse(url,{});}return nativeResponse(url,[original],{"X-Entries-Revision":"1"});});await mount();await press("Entry from Monday, October 5, 2026");await press("Delete this entry");await chooseAlert("Delete");await chooseAlert("Delete permanently");expect(reached).toBe(true);await act(async()=>{root!.unmount();root=undefined;});const other="d".repeat(32),otherKey=Buffer.alloc(32,11);await api.setSession("replacement-native-history-bearer",other,"replacement-history");vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32,2),dataKey:Buffer.from(otherKey)},other);await recordMood(otherKey,other,DAY,0.75);release();await flush();expect(await recentMoods(otherKey,other,30)).toContainEqual({date:DAY,value:0.75});});

@@ -44,6 +44,9 @@ function parseRecord(raw: string | null): PendingMeasure | null {
       if (typeof pick !== "number" || !Number.isInteger(pick) || !instrument.options.includes(pick)) return null;
     }
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const completed = new Date(`${date}T00:00:00Z`);
+    // A date parser can roll an impossible day into the next month.
+    if (completed.getUTCFullYear() === 0 || completed.toISOString().slice(0, 10) !== date) return null;
     return { kind: kind as MeasureId, clientMeasureId, picks: picks as number[], date };
   } catch {
     return null;
@@ -67,7 +70,7 @@ export async function savePendingMeasure(dataKey: Bytes, userId: string, record:
 
 /** The pending record for this account, or null when absent, corrupt, or
  *  under the wrong key (account switch / rotation): disposable metadata
- *  around one questionnaire, never worth an error surface. Never throws. */
+ *  around one questionnaire. Storage read failures propagate to the caller. */
 export async function loadPendingMeasure(dataKey: Bytes, userId: string): Promise<PendingMeasure | null> {
   const raw = await kv.getItem(key(userId));
   if (!raw) return null;

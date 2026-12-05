@@ -24,7 +24,7 @@ export const DEFAULT_CADENCE: MeasureCadencePref = { enabled: false, intervalWee
 
 const key = (userId: string): string => `mindpattern.measureCadence.${userId}`;
 
-function parseSnoozeDate(value: unknown): string | null {
+function parseCalendarDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const timestamp = Date.parse(`${value}T00:00:00Z`);
   // Date.parse can roll a nonexistent day into the following month.
@@ -43,7 +43,7 @@ export function parseCadence(raw: string | null): MeasureCadencePref {
     return {
       enabled: pref.enabled === true,
       intervalWeeks: CADENCE_INTERVALS.includes(intervalWeeks as 2 | 4 | 8) ? (intervalWeeks as 2 | 4 | 8) : 4,
-      snoozedUntil: parseSnoozeDate(pref.snoozedUntil),
+      snoozedUntil: parseCalendarDate(pref.snoozedUntil),
     };
   } catch {
     return { ...DEFAULT_CADENCE };
@@ -88,9 +88,9 @@ export function cadenceDue(
 ): boolean {
   if (!pref.enabled) return false;
   if (typeof pref.snoozedUntil === "string" && daysBetween(pref.snoozedUntil, todayISO) < 0) return false;
-  if (lastCompletedDate === undefined) return false;
   if (lastCompletedDate === null) return true;
-  return daysBetween(lastCompletedDate, todayISO) >= pref.intervalWeeks * 7;
+  const completed = parseCalendarDate(lastCompletedDate);
+  return completed !== null && daysBetween(completed, todayISO) >= pref.intervalWeeks * 7;
 }
 
 /** "Not now": hide the banner for three days — a snooze, never an

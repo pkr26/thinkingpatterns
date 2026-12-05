@@ -44,6 +44,56 @@ beforeEach(async()=>{
  vi.stubGlobal("fetch",async(url:string)=>{const path=new URL(url).pathname;if(!path.endsWith("/insights"))throw new Error("Unexpected Native insights path "+path);const blob=encrypt(KEY,Buffer.from(serverPlain ?? JSON.stringify({v:INSIGHTS_PAYLOAD_VERSION,stats:{patterns:serverPatterns}})),buildAad("insights",USER,"patterns")).toString("base64");const response=new Response(serverResponse ?? JSON.stringify({phase:"insight",active_days:40,days_remaining:0,blob}),{status:200});Object.defineProperty(response,"url",{value:url});return response;});
 });
 afterEach(async()=>{vi.restoreAllMocks();vi.useRealTimers();release();await flush();if(root){await act(async()=>root!.unmount());root=undefined;}vi.restoreAllMocks();vi.unstubAllGlobals();vault.lock();await api.clearSession();});
+
+it("opens the Question screen through the named empty-insights action", async () => {
+  serverResponse = JSON.stringify({ phase: "insight", active_days: 35, days_remaining: 0 });
+  const navigate = vi.fn();
+  let screen!: ReactTestRenderer.ReactTestRenderer;
+  await reactAct(async () => {
+    screen = ReactTestRenderer.create(<ThemeProvider><InsightsScreen navigation={{ navigate }} /></ThemeProvider>);
+  });
+  const question = () => screen.root.findAllByType(TouchableOpacity).find(button =>
+    button.props.accessibilityLabel === "Open Question");
+  try {
+    await vi.waitFor(() => expect(question()).toBeDefined());
+    await reactAct(async () => question()!.props.onPress());
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("Question");
+  } finally {
+    await reactAct(async () => screen.unmount());
+  }
+});
+
+it("keeps language guidance and analysis empty while a retired native insights load settles", async () => {
+  const read = api.getUserId.bind(api);
+  let reads = 0, entered = false, finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const provider = vi.spyOn(api, "getUserId").mockImplementation(async () => {
+    const owner = await read();
+    if (++reads === 2) { entered = true; await pending; }
+    return owner;
+  });
+  let screen!: ReactTestRenderer.ReactTestRenderer;
+  await reactAct(async () => {
+    screen = ReactTestRenderer.create(<ThemeProvider><InsightsScreen navigation={{ navigate: vi.fn() }} /></ThemeProvider>);
+  });
+  const shows = (label: string) => screen.root.findAllByType(Text).some(node => node.props.children === label);
+  try {
+    await vi.waitFor(() => expect(entered).toBe(true));
+    expect(shows(tr("insights.languageTitle"))).toBe(false);
+    await reactAct(async () => {
+      vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32), dataKey: Buffer.from(NEXT) }, USER);
+      installLocalDataKey(USER, vault.get().dataKey);
+      finish();
+    });
+    await vi.waitFor(() => expect(shows(tr("insights.startTitle"))).toBe(true));
+    expect(shows("Native original topic")).toBe(false);
+  } finally {
+    finish();
+    provider.mockRestore();
+    await reactAct(async () => screen.unmount());
+  }
+});
+
 it("an acknowledged Native mute queues a decryptable receipt under the current account key",async()=>{
  await mount();await pressMute();await flush();expect(words()).not.toContain("Native original topic");expect(words()).toContain("Show muted (1)");const raw=await storage.getItem(accountStorageKey.feedback(USER));expect(raw).toBeTruthy();const values=JSON.parse(decrypt(KEY,Buffer.from(raw!,"base64"),buildAad("feedback-local",USER)).toString("utf8"));expect(values).toEqual([expect.objectContaining({pid:"topic:native-original",mute:true})]);
 });

@@ -55,13 +55,17 @@ export function downloadTextFile(filename: string, text: string): void {
   try {
     if (typeof document === "undefined") return;
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    // WebKit can begin the download after click() returns. Keep the blob
-    // alive briefly so immediate revocation cannot cancel a valid export.
-    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      // WebKit can begin the download after click() returns. Keep the blob
+      // alive briefly so immediate revocation cannot cancel a valid export.
+      setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
+    } catch {
+      URL.revokeObjectURL(url);
+    }
   } catch {
     // A blocked download must never take the security panel down with it.
   }

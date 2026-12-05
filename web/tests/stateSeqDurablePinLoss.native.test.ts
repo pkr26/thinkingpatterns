@@ -40,6 +40,124 @@ it("retains an observed durable generation when its stored copy disappears", asy
   }
 });
 
+it("preserves a newer generation committed while repairing a stale local pin", async () => {
+  const owner = "healing-raced-by-another-tab";
+  const slot = `mindpattern.stateSeq.${owner}`;
+  const records = new Map([[slot, "9"]]);
+  const guard = await freshGuardWithStorage(records);
+  await guard.checkAnalysisGeneration(owner, 9, 9);
+  records.set(slot, "5");
+  const readStored = records.get.bind(records);
+  const staleRead = vi.spyOn(records, "get").mockImplementationOnce(key => {
+    const previous = readStored(key);
+    records.set(slot, "12");
+    return previous;
+  });
+  try {
+    const result = await Promise.allSettled([guard.checkAnalysisGeneration(owner, 9, 9)]);
+    expect(records.get(slot)).toBe("12");
+    expect(result[0]).toMatchObject({ status: "rejected", reason: { message: expect.stringContaining("freshness check") } });
+    records.delete(slot);
+    await expect(guard.checkAnalysisGeneration(owner, 10, 10)).rejects.toThrow("freshness check");
+  } finally {
+    staleRead.mockRestore();
+    guard.close();
+  }
+});
+
+it("uses a newer in-process pin after an older storage read completes", async () => {
+  const owner = "older-storage-read";
+  const slot = `mindpattern.stateSeq.${owner}`;
+  const records = new Map([[slot, "3"]]);
+  const guard = await freshGuardWithStorage(records);
+  let entered!: () => void;
+  let release!: () => void;
+  const reading = new Promise<void>(resolve => { entered = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const getItem = guard.kv.getItem.bind(guard.kv);
+  const oldRead = vi.spyOn(guard.kv, "getItem").mockImplementationOnce(async key => {
+    const previous = await getItem(key);
+    entered();
+    await hold;
+    return previous;
+  });
+  const older = guard.checkAnalysisGeneration(owner, 7, 7);
+  void older.catch(() => undefined);
+  try {
+    const first = await Promise.race([
+      reading.then(() => "reading"),
+      older.then(() => "completed", () => "refused"),
+    ]);
+    expect(first).toBe("reading");
+    await guard.checkAnalysisGeneration(owner, 12, 12);
+    release();
+    await expect(older).rejects.toThrow("freshness check");
+    expect(records.get(slot)).toBe("12");
+  } finally {
+    release();
+    await older.catch(() => undefined);
+    oldRead.mockRestore();
+    guard.close();
+  }
+});
+
+it("merges a newer in-process pin before completing a waiting repair", async () => {
+  const owner = "generation-repair-waiting-for-lock";
+  const slot = `mindpattern.stateSeq.${owner}`;
+  const records = new Map([[slot, "9"]]);
+  const guard = await freshGuardWithStorage(records);
+  await guard.checkAnalysisGeneration(owner, 9, 9);
+  records.set(slot, "5");
+  let requested!: () => void;
+  let release!: () => void;
+  const queued = new Promise<void>(resolve => { requested = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const request = vi.spyOn(navigator.locks, "request").mockImplementationOnce(async (_name, run) => {
+    requested();
+    await hold;
+    return (run as () => Promise<void>)();
+  });
+  const older = guard.checkAnalysisGeneration(owner, 9, 9);
+  void older.catch(() => undefined);
+  try {
+    const first = await Promise.race([queued.then(() => "queued"), older.then(() => "accepted", () => "refused")]);
+    expect(first).toBe("queued");
+    records.set(slot, "12");
+    await guard.checkAnalysisGeneration(owner, 12, 12);
+    records.set(slot, "5");
+    release();
+    await expect(older).rejects.toThrow("freshness check");
+    expect(records.get(slot)).toBe("12");
+  } finally {
+    release();
+    await older.catch(() => undefined);
+    request.mockRestore();
+    guard.close();
+  }
+});
+
+it("checks a pin that advances between lock completion and the older check returning", async () => {
+  const owner = "generation-advanced-after-lock";
+  const slot = `mindpattern.stateSeq.${owner}`;
+  const records = new Map([[slot, "9"]]);
+  const guard = await freshGuardWithStorage(records);
+  await guard.checkAnalysisGeneration(owner, 9, 9);
+  records.set(slot, "5");
+  const request = vi.spyOn(navigator.locks, "request").mockImplementationOnce(async (_name, run) => {
+    const repaired = await (run as () => Promise<void>)();
+    records.set(slot, "12");
+    await guard.checkAnalysisGeneration(owner, 12, 12);
+    return repaired;
+  });
+  try {
+    await expect(guard.checkAnalysisGeneration(owner, 9, 9)).rejects.toThrow("freshness check");
+    expect(records.get(slot)).toBe("12");
+  } finally {
+    request.mockRestore();
+    guard.close();
+  }
+});
+
 it("retains a newly accepted generation when its stored copy disappears", async () => {
   const owner = "newly-accepted-generation-owner";
   const slot = `mindpattern.stateSeq.${owner}`;
@@ -143,6 +261,8 @@ it("can display an already validated generation when the browser refuses new loc
   try {
     await expect(guard.checkAnalysisGeneration(owner, 9, 9)).resolves.toBeUndefined();
     await expect(guard.checkAnalysisGeneration(owner, 10, 10)).rejects.toThrow();
+    unavailable.mockRestore();
+    await expect(guard.checkAnalysisGeneration(owner, 9, 9)).rejects.toThrow("freshness check");
   } finally {
     unavailable.mockRestore();
     guard.close();

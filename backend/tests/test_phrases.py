@@ -56,6 +56,42 @@ def test_near_duplicates_cluster_across_days():
     assert cluster.distinct_days == 3
 
 
+def test_a_single_remaining_proposal_can_link_two_near_duplicates(monkeypatch):
+    monkeypatch.setattr(phrases, "MAX_PAIRWISE_PROPOSALS", 1)
+    refs = [
+        phrases.SentenceRef("i walked along the river on the way home", BASE),
+        phrases.SentenceRef("i walked along the river on the way back", BASE + timedelta(days=8)),
+    ]
+
+    (cluster,) = phrases.near_duplicate_clusters(refs, min_size=2, min_distinct_days=2)
+
+    assert cluster.members == refs
+
+
+def test_repeated_phrases_resolve_their_cluster_with_bounded_parent_lookups(monkeypatch):
+    class BoundedParents(list):
+        reads = 0
+
+        def __getitem__(self, index):
+            self.reads += 1
+            assert self.reads <= 256, "cluster ancestry lookup did not finish"
+            return super().__getitem__(index)
+
+    def list_with_bounded_parents(values):
+        return BoundedParents(values) if isinstance(values, range) else list(values)
+
+    monkeypatch.setattr(phrases, "list", list_with_bounded_parents, raising=False)
+    refs = [
+        phrases.SentenceRef(text="I walked by the river", day=BASE + timedelta(days=offset))
+        for offset in (0, 8, 16)
+    ]
+
+    clusters = phrases.near_duplicate_clusters(refs)
+
+    assert len(clusters) == 1
+    assert clusters[0].members == refs
+
+
 def test_unrelated_sentences_do_not_cluster():
     refs = [
         phrases.SentenceRef(text="went for a long walk by the river", day=BASE),

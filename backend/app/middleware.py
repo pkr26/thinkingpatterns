@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 from collections.abc import Callable
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
@@ -60,7 +61,7 @@ def _is_legacy_api_path(path: str) -> bool:
     the same routers are included twice)."""
     if path == "/api":
         return True
-    return path.startswith("/api/") and not path.startswith("/api/v1")
+    return path.startswith("/api/") and path != "/api/v1" and not path.startswith("/api/v1/")
 
 
 def _is_audio_api_path(path: str) -> bool:
@@ -138,7 +139,7 @@ class HardeningMiddleware:
         self._guard_check = guard_check
         self._request_tasks = request_tasks
         self.max_body_bytes = max_body_bytes
-        if body_read_timeout_seconds <= 0:
+        if not math.isfinite(body_read_timeout_seconds) or body_read_timeout_seconds <= 0:
             raise ValueError("body_read_timeout_seconds must be positive")
         self.body_read_timeout_seconds = body_read_timeout_seconds
         self.trusted_proxy_networks = tuple(
@@ -208,18 +209,20 @@ class HardeningMiddleware:
         """
         if not self._cors_origins:
             return []
+        # Shared caches need Vary: Origin even when the origin is denied.
+        vary = [(b"vary", b"Origin")]
         origin: str | None = None
         for name, value in raw_headers:
             if name.lower() == b"origin":
-                origin = value.decode("ascii", "ignore")
+                if not value.isascii():
+                    return vary
+                origin = value.decode("ascii")
                 break
         if origin is None:
             return []
-        # Shared caches need Vary: Origin even when this origin receives no CORS headers.
-        vary = [(b"vary", b"Origin")]
         if origin not in self._cors_origins:
             return vary
-        headers = vary + [(b"access-control-allow-origin", origin.encode("ascii", "ignore"))]
+        headers = vary + [(b"access-control-allow-origin", origin.encode("ascii"))]
         if self._cors_expose_value:
             headers.append((b"access-control-expose-headers", self._cors_expose_value))
         return headers

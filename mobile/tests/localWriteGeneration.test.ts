@@ -5,7 +5,7 @@ import storage from "./helpers/storageMock";
 import { setSecureStoreBackend, secureStore } from "../src/secureStore";
 import { prepareLocalRekey, resumeLocalRekey, markLocalRekeyPhase, pendingLocalRekey,
   captureLocalWritePermit, assertLocalWritePermit, storeLocalRekeyTokens, storeLocalRekeyRequest, localRekeyRequest, clearLocalRekey, __resetLocalKeyLifecycleForTests } from "../src/localRekey";
-import { markAccountDeleted, changeLocalSessionOwner, localWriteScopeEpoch, localKeyGeneration } from "../src/localWriteGuard";
+import { assertAccountActive, installLocalDataKey, markAccountDeleted, changeLocalSessionOwner, localWriteScopeEpoch, localKeyGeneration } from "../src/localWriteGuard";
 import { recordMood } from "../src/moodLog";
 import { recordFeedbackTap } from "../src/questionFeedback";
 import { observeEntryVersions, noteV2Bound, resetEntryVersionMirrors } from "../src/entryVersions";
@@ -313,6 +313,45 @@ describe("credential cache ownership", () => {
 });
 
 describe("erasure cleanup ownership", () => {
+  it("accepts a verified account with the same ID after committing a different server origin", async () => {
+    vi.spyOn(nativeFeatures, "cancelDailyReminder").mockResolvedValue(true);
+    vi.spyOn(nativeFeatures, "cancelMeasureReminder").mockResolvedValue(true);
+    await api.setSession("deleted-token", USER, "original");
+    installLocalDataKey(USER, OLD);
+    const originalPermit = captureLocalWritePermit(USER, OLD);
+    expect(await eraseDeletedAccountLocals(USER, "original")).toEqual([]);
+    expect(() => assertAccountActive(USER)).toThrow("This account has been deleted");
+
+    expect(await setBaseUrl("https://successor.synthetic.invalid")).toBeNull();
+    await api.setSession("replacement-token", USER, "replacement");
+    expect(() => installLocalDataKey(USER, NEXT)).not.toThrow();
+    await recordMood(NEXT, USER, "2026-12-04", 0.5);
+    const saved = await storage.getItem(`mindpattern.moodlog.${USER}`);
+    expect(saved).toBeTypeOf("string");
+    expect(open(NEXT, USER, "moodlog", saved!)).toEqual([{ date: "2026-12-04", value: 0.5 }]);
+    expect(() => assertLocalWritePermit(originalPermit)).toThrow();
+  });
+
+  it("keeps a deletion fence when the selected URL stays on the same origin", async () => {
+    const origin = await getBaseUrl();
+    markAccountDeleted(USER);
+    expect(await setBaseUrl(new URL("/replacement-path", origin).href)).toBeNull();
+    expect(() => assertAccountActive(USER)).toThrow("This account has been deleted");
+  });
+
+  it("keeps a deletion fence if writing the replacement server URL fails", async () => {
+    const original = await getBaseUrl();
+    markAccountDeleted(USER);
+    const persist = storage.setItem.bind(storage);
+    vi.spyOn(storage, "setItem").mockImplementation(async (slot, value) => {
+      if (slot === "@mindpattern/base_url") throw new Error("Refused new server URL");
+      await persist(slot, value);
+    });
+    await expect(setBaseUrl("https://successor.synthetic.invalid")).rejects.toThrow("Refused new server URL");
+    expect(await getBaseUrl()).toBe(original);
+    expect(() => assertAccountActive(USER)).toThrow("This account has been deleted");
+  });
+
   it("retires the original-origin cleanup job when an owner lookup spans an exhaustive server change", async () => {
     await api.setSession("deleted-token", USER, "deleted");
     const origin = await getBaseUrl(), started = deferred(), owner = deferred<string | null>();

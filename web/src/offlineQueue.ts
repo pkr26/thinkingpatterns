@@ -346,7 +346,13 @@ async function writeItems(key: string, items: QueuedEntry[],permit:WritePermit):
   } else {
     await kv.setItem(key, serializeItems(items),permit);
   }
-  for (const receive of queueLengthObservers) receive(key, items.length);
+  for (const receive of queueLengthObservers) {
+    try {
+      receive(key, items.length);
+    } catch {
+      // The storage transaction has already committed. Keep notifying the remaining views.
+    }
+  }
 }
 
 async function rejectedFor(scope: QueueScope, generation = queueGeneration): Promise<QueuedEntry[]> {

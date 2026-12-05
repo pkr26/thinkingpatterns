@@ -17,11 +17,140 @@ async function question(text="Native question",pid:string|undefined="topic:nativ
 function routes(first:unknown,recompute:unknown={phase:"insight"},latest?:unknown){let questions=0;return stubFetch(url=>{if(url.endsWith("/questions/today"))return jsonResponse(++questions===1?first:latest??first);if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse(recompute);if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});if(url.includes("/entries?"))return jsonResponse([],{headers:{"X-Entries-Revision":"1"}});return jsonResponse({code:"not_found"},{status:404});});}
 async function ready(_first:unknown,onRefreshed=(message:string)=>{void message;}){const root=await render(<QuestionView onRefreshed={onRefreshed}/>);await settle(30,5);return root;}
 describe("native reflection completion",()=>{
- it("replaces both the previous question and its loading status after a completed request fails", async () => {
-   const first = await question("An earlier prompt");
+ it("keeps feedback available for retry when the device refuses the first save", async () => {
+   const first = await question();
    routes(first);
    const root = await ready(first);
-   expect(textOf(root)).toContain("An earlier prompt");
+   const records = new Map<string, string>();
+   let refusing = true;
+   setKvBackendForTests({
+     async getItem(key) { return records.get(key) ?? null; },
+     async setItem(key, value) {
+       if (refusing) throw new DOMException("device storage is full", "QuotaExceededError");
+       records.set(key, value);
+     },
+     async removeItem(key) { records.delete(key); },
+   });
+   try {
+     await press(root, t("question.resonated"));
+     await vi.waitFor(() => expect(textOf(root)).toContain(t("question.feedbackSaveFailed")));
+     expect(textOf(root)).not.toContain(t("question.noted"));
+     expect(isDisabled(root, t("question.resonated"))).toBe(false);
+
+     refusing = false;
+     await press(root, t("question.resonated"));
+     await vi.waitFor(() => expect(textOf(root)).toContain(t("question.noted")));
+     expect(root.root.findAllByProps({ role: "alert" })).toHaveLength(0);
+     expect(await buildFeedbackBlob(KEY, USER)).not.toBeNull();
+   } finally {
+     setKvBackendForTests(null);
+     await act(async () => root.unmount());
+   }
+ });
+
+ it.each([false, true])("keeps a pending answer attached to its original question (write fails: %s)", async refusing => {
+   const first = await question("Earlier encrypted question", "topic:earlier");
+   const next = await question("New encrypted question", "topic:later");
+   routes(first, { phase: "insight" }, next);
+   const root = await ready(first);
+   const records = new Map<string, string>();
+   let waiting = false;
+   let release!: () => void;
+   const hold = new Promise<void>(resolve => { release = resolve; });
+   setKvBackendForTests({
+     async getItem(key) { return records.get(key) ?? null; },
+     async setItem(key, value) {
+       waiting = true;
+       await hold;
+       if (refusing) throw new Error("device storage unavailable");
+       records.set(key, value);
+     },
+     async removeItem(key) { records.delete(key); },
+   });
+   try {
+     await press(root, t("question.resonated"));
+     await vi.waitFor(() => expect(waiting).toBe(true));
+     expect(isDisabled(root, t("question.resonated"))).toBe(true);
+     expect(isDisabled(root, t("question.notMe"))).toBe(true);
+     expect(textOf(root)).not.toContain(t("question.noted"));
+
+     await press(root, t("question.refreshPatterns"));
+     await vi.waitFor(() => expect(textOf(root)).toContain("New encrypted question"));
+     await act(async () => { release(); });
+     await vi.waitFor(() => expect(isDisabled(root, t("question.notMe"))).toBe(false));
+     expect(textOf(root)).not.toContain(t("question.noted"));
+     expect(root.root.findAllByProps({ role: "alert" })).toHaveLength(0);
+     const feedback = await buildFeedbackBlob(KEY, USER);
+     if (refusing) expect(feedback).toBeNull();
+     else expect(feedback).not.toBeNull();
+   } finally {
+     release();
+     setKvBackendForTests(null);
+     await act(async () => root.unmount());
+   }
+ });
+
+ it("saves only one answer when both actions arrive before the next render", async () => {
+   const first = await question();
+   routes(first);
+   const root = await ready(first);
+   try {
+     const buttons = root.root.findAllByType("button");
+     const yes = buttons.find(button => textOfNode(button) === t("question.resonated"));
+     const no = buttons.find(button => textOfNode(button) === t("question.notMe"));
+     await act(async () => {
+       yes!.props.onClick();
+       no!.props.onClick();
+     });
+     await vi.waitFor(() => expect(textOf(root)).toContain(t("question.noted")));
+     await recordFeedbackTap(KEY, USER, "topic:next", true);
+     const blob = await buildFeedbackBlob(KEY, USER);
+     const aad = buildAad("feedback", USER, new Date().toISOString().slice(0, 10));
+     const plaintext = await decrypt(KEY, fromBase64(blob!), aad);
+     expect(JSON.parse(new TextDecoder().decode(plaintext)).feedback).toEqual([
+       { pid: "topic:native", resonated: true },
+       { pid: "topic:next", resonated: true },
+     ]);
+   } finally {
+     await act(async () => root.unmount());
+   }
+ });
+
+ it("does not re-enable a retired question when its pending answer finishes", async () => {
+   const first = await question();
+   routes(first);
+   const root = await ready(first);
+   let waiting = false;
+   let release!: () => void;
+   const hold = new Promise<void>(resolve => { release = resolve; });
+   setKvBackendForTests({
+     async getItem() { return null; },
+     async setItem() { waiting = true; await hold; },
+     async removeItem() {},
+   });
+   try {
+     await press(root, t("question.resonated"));
+     await vi.waitFor(() => expect(waiting).toBe(true));
+     expect(isDisabled(root, t("question.resonated"))).toBe(true);
+     installSession("replacement-question-owner");
+     vault.unlock({ authKey: new Uint8Array(32), dataKey: new Uint8Array(32) }, "replacement-question-owner");
+     await act(async () => { release(); });
+     expect(isDisabled(root, t("question.resonated"))).toBe(true);
+     expect(textOf(root)).not.toContain(t("question.noted"));
+   } finally {
+     release();
+     setKvBackendForTests(null);
+     await act(async () => root.unmount());
+   }
+ });
+
+ it.each([false, true])("clears an earlier prompt after a completed request fails (local prompt: %s)", async local => {
+   const first = await question("An earlier prompt");
+   if (local) stubFetch(() => jsonResponse({ code: "not_found" }, { status: 404 }));
+   else routes(first);
+   const root = await ready(first);
+   const earlierPrompt = local ? t("question.captionBaseline") : "An earlier prompt";
+   expect(textOf(root)).toContain(earlierPrompt);
    stubFetch(url => {
      if (url.endsWith("/questions/today")) return jsonResponse({}, { status: 503 });
      if (url.endsWith("/processing/sessions")) return jsonResponse({session_token:"test",expires_in:300});
@@ -31,9 +160,24 @@ describe("native reflection completion",()=>{
    await press(root, "Refresh patterns");
    await settle(25, 5);
    expect(textOf(root)).toContain(t("errors.serverError"));
-   expect(textOf(root)).not.toContain("An earlier prompt");
+   expect(textOf(root)).not.toContain(earlierPrompt);
    expect(textOf(root)).not.toContain(t("common.loading"));
  });
+
+ it("announces a pending question request as loading", async () => {
+   const first = await question();
+   let finish!: (response: Response) => void;
+   const response = new Promise<Response>(resolve => { finish = resolve; });
+   stubFetch(() => response);
+   const root = await render(<QuestionView onRefreshed={() => undefined} />);
+   try {
+     expect(textOf(root)).toContain(t("common.loading"));
+   } finally {
+     await act(async () => { finish(jsonResponse(first)); await response; });
+     await act(async () => root.unmount());
+   }
+ });
+
  it("offers both feedback choices and announces a held refresh through its disabled action", async () => {
    const content = await question();
    routes(content);
@@ -76,7 +220,21 @@ describe("native reflection completion",()=>{
      await act(async () => root.unmount());
    }
  });
- it("a native lock before the next feedback tap does not publish an acknowledgement",async()=>{const value=await question();routes(value);const root=await ready(value);vault.lock();await press(root,"This resonated");await settle(25,4);expect(textOf(root)).not.toContain("Noted — it shapes");});
+ it("ignores a feedback tap when the question's session has locked", async () => {
+   const first = await question();
+   routes(first);
+   const root = await ready(first);
+   try {
+     vault.lock();
+     const previous = textOf(root);
+     await press(root, t("question.resonated"));
+     expect(textOf(root)).toBe(previous);
+     expect(isDisabled(root, t("question.resonated"))).toBe(false);
+     expect(await buildFeedbackBlob(KEY, USER)).toBeNull();
+   } finally {
+     await act(async () => root.unmount());
+   }
+ });
  it("retired initial HTTP work cannot consume the next native cipher failure reserved for the current question",async()=>{const old=await question("Retired prior question"),latest=await question("Current encrypted question");let releaseOld!:()=>void,releaseLatest!:()=>void;const oldGate=new Promise<void>(r=>releaseOld=r),latestGate=new Promise<void>(r=>releaseLatest=r);let reads=0;stubFetch(async url=>{if(url.endsWith("/questions/today")){if(++reads===1){await oldGate;return jsonResponse(old);}await latestGate;return jsonResponse(latest);}if(url.endsWith("/processing/sessions"))return jsonResponse({session_token:"native-processing",expires_in:300});if(url.endsWith("/insights/recompute"))return jsonResponse({phase:"insight"});if(url.endsWith("/insights"))return jsonResponse({phase:"baseline",active_days:1,streak:1,days_remaining:29,blob:null});return jsonResponse({}, {status:404});});const native=crypto.subtle.decrypt.bind(crypto.subtle);let refused=false;vi.spyOn(crypto.subtle,"decrypt").mockImplementation(async(...args)=>{if(!refused){refused=true;throw new DOMException("native cipher provider unavailable","OperationError");}return native(...args);});const root=await render(<QuestionView onRefreshed={()=>undefined}/>);try{await press(root,"Refresh patterns");await settle(25,6);expect(reads).toBe(2);releaseOld();await settle(25,4);releaseLatest();await settle(25,6);expect(textOf(root)).not.toContain("Current encrypted question");expect(textOf(root)).not.toContain("Retired prior question");expect(root.root.findAll(n=>n.props.role==="alert")).toHaveLength(1);}finally{releaseOld();releaseLatest();await settle(25,4);}});
  it("refreshing without a submitted queue does not wait for an acknowledgement-only native read",async()=>{const value=await question();const map=new Map<string,string>();let reads=0,release!:()=>void;const gate=new Promise<void>(r=>release=r);setKvBackendForTests({async getItem(k){if(k===`mindpattern.feedback.${USER}`&&++reads===2)await gate;return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});routes(value);const messages:string[]=[],root=await ready(value,m=>messages.push(m));try{await press(root,"Refresh patterns");await settle(25,8);expect(messages).toEqual(["Patterns refreshed."]);expect(buttonByLabel(root,"Refresh patterns")).toBe(true);expect(isDisabled(root,"Refresh patterns")).toBe(false);}finally{release();await settle(25,4);}});
  it("navigation during the native processing response promptly erases the retired operation's owned key",async()=>{const value=await question();const map=new Map<string,string>();let releaseResponse!:()=>void,releaseRead!:()=>void,reached=false,holdFeedback=false;const responseGate=new Promise<void>(r=>releaseResponse=r),readGate=new Promise<void>(r=>releaseRead=r);setKvBackendForTests({async getItem(k){if(holdFeedback&&k===`mindpattern.feedback.${USER}`){holdFeedback=false;await readGate;}return map.get(k)??null;},async setItem(k,v){map.set(k,v);},async removeItem(k){map.delete(k);}});stubFetch(async url=>{if(url.endsWith("/questions/today"))return jsonResponse(value);if(url.endsWith("/processing/sessions")){reached=true;await responseGate;return jsonResponse({session_token:"native-processing",expires_in:300});}return jsonResponse({phase:"insight"});});const root=await ready(value);await recordFeedbackTap(KEY,USER,"topic:retained",true);const Native=Uint8Array,owned=new Set<Uint8Array>(),nativeSet=Native.prototype.set;vi.stubGlobal("Uint8Array",new Proxy(Native,{construct(target,args){const bytes=Reflect.construct(target,args)as Uint8Array;if(bytes.length===32&&bytes.every(x=>x===6))owned.add(bytes);return bytes;}}));vi.spyOn(Native.prototype,"set").mockImplementation(function(this:Uint8Array,values,offset){nativeSet.call(this,values,offset);if(this.length===32&&this.every(x=>x===6))owned.add(this);});try{await press(root,"Refresh patterns");await settle(25,4);expect(reached).toBe(true);await act(async()=>root.unmount());holdFeedback=true;releaseResponse();await settle(25,6);expect(owned.size).toBeGreaterThan(0);expect([...owned].every(bytes=>bytes.every(x=>x===0))).toBe(true);releaseRead();expect(await buildFeedbackBlob(KEY,USER)).not.toBeNull();}finally{releaseResponse();releaseRead();await settle(25,4);}});

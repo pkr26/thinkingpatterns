@@ -1,4 +1,5 @@
 import { drainPortalDraftWritesForTests, runTestControl } from "./helpers/testControl";
+import { runInNewContext } from "node:vm";
 import { act, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { encrypt, toBase64 } from "../src/crypto";
@@ -288,6 +289,51 @@ it("retains visible writing and reports a failed durable save so it can be retri
   await act(async () => { await expect(current.persist()).rejects.toThrow("Writing was not saved on this device"); });
   expect(textOf(root)).toContain("Writing was not saved on this device");
   expect(current.state.text.general).toBe("Keep this writing");
+});
+
+it("keeps writing visible and reports an encrypted draft refusal delivered from a different realm", async () => {
+  const root = await render(<Harness />);
+  await flush();
+  await act(async () => { current.setState({ ...empty(), text: { general: "Writing remains available" } }); });
+  const refusal: unknown = runInNewContext('new Error("The protected provider refused the write")');
+  expect(refusal).not.toBeInstanceOf(Error);
+  const nativeEncrypt = vi.spyOn(crypto.subtle, "encrypt").mockRejectedValueOnce(refusal);
+  try {
+    await act(async () => { await expect(current.persist()).rejects.toBe(refusal); });
+    expect(textOf(root)).toContain("Draft was not saved. Keep this view open and retry.");
+    expect(textOf(root)).toContain("Writing remains available");
+    expect(stored.size).toBe(0);
+  } finally {
+    nativeEncrypt.mockRestore();
+  }
+});
+
+it("scrubs every borrowed draft key copy when the mounted chart is retired", async () => {
+  const copies: Uint8Array[] = [];
+  const ObservedBytes = new Proxy(Uint8Array, {
+    construct(original, args) {
+      const bytes = Reflect.construct(original, args) as Uint8Array;
+      if (args[0] === key) copies.push(bytes);
+      return bytes;
+    },
+  });
+  vi.stubGlobal("Uint8Array", ObservedBytes);
+  try {
+    const root = await render(<Harness />);
+    await flush();
+    expect(current.restored).toBe(true);
+    await act(async () => {
+      root.unmount();
+      await drainPortalDraftWritesForTests();
+    });
+    await flush(8);
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.every(bytes => bytes.every(value => value === 0))).toBe(true);
+    expect(key.every(value => value === 7)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    for (const copy of copies) copy.fill(0);
+  }
 });
 
 it("autosaves after the full debounce and flushes its last snapshot when leaving", async () => {

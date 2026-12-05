@@ -2,7 +2,7 @@
  * Promises are returned unchanged and observed to finite settlement. No
  * positive vault poll, model recovery result or private screen setter. */
 import crypto from "node:crypto";
-import { Activity } from "react";
+import { Activity, useLayoutEffect } from "react";
 
 
 import RTR, { act } from "react-test-renderer";
@@ -144,6 +144,25 @@ afterEach(async () => {
 function view(mode: "visible" | "hidden") {
   return <ThemeProvider><SessionProvider><Activity mode={mode}><RecoveryScreen navigation={{ navigate: () => undefined }} /></Activity><State /></SessionProvider></ThemeProvider>;
 }
+
+it("presents the initial recovery form's idle controls before asynchronous providers respond", async () => {
+  const action = "Recover and set new password";
+  const alternate = "Use a legacy v1 kit (sends its key to your server)";
+  const labels = () => root!.root.findAllByType(TouchableOpacity).map(node => node.props.accessibilityLabel);
+  let first: string[] = [];
+  function FirstCommit() {
+    useLayoutEffect(() => { first = labels(); }, []);
+    return view("visible");
+  }
+
+  await act(async () => { root = RTR.create(<FirstCommit />); });
+  expect(first).toContain(action);
+  expect(first).toContain(alternate);
+  expect(first).not.toContain("Verifying…");
+  await flush();
+  expect(labels()).toContain(action);
+});
+
 async function changeVisibility(mode: "visible" | "hidden") {
   await act(async () => { root!.update(view(mode)); });
   await flush();
@@ -161,7 +180,7 @@ async function retireAndRevealHeldPublicAttempt() {
   expect(input("Username").props.value).toBe(NAME);
   expect(input("Recovery key").props.value).toBe(KIT.toString("base64"));
   expect(input("New password (12+ characters)").props.value).toBe(PASSWORD);
-  expect(button("Verifying…").props.disabled).toBe(true);
+  expect(button("Recover and set new password").props.disabled).toBe(false);
   releaseResponse();
   let completed!: Settlement;
   await act(async () => { completed = await finite(admitted.settlement, "retired original producer settles after real response"); });
@@ -181,14 +200,14 @@ it("a public Activity hide and reveal keeps a retired recovery from adopting cre
   expect(text()).not.toContain("Recovered. Your journal is unlocked");
 }, 30_000);
 
-it("a retired refusal after public Activity reconnect cannot write a stale error or reenable its pending action", async () => {
+it("a retired refusal after public Activity reconnect cannot change the fresh recovery form", async () => {
   serverScheme = "v1"; // Same genuine 401 refusal as the existing public fixture.
   await mount();
   const completed = await retireAndRevealHeldPublicAttempt();
   expect(completed.ok).toBe(false);
   expect(text(), "a retired request cannot display a new failure on the reconnected view").not.toContain("Recovery did not complete.");
-  expect(text(), "retired finally cannot clear the retained pending public presentation").toContain("Verifying…");
-  expect(button("Verifying…").props.disabled).toBe(true);
+  expect(text()).not.toContain("Verifying…");
+  expect(button("Recover and set new password").props.disabled).toBe(false);
 }, 30_000);
 
 // Model one native tap callback captured while its visible button was enabled.
@@ -200,12 +219,64 @@ it("a retained tap cannot start a new recovery after an Activity-retired complet
   const completed = await retireAndRevealHeldPublicAttempt();
   expect(completed.ok, "the first held producer was retired").toBe(false);
   expect(vi.mocked(recoveryFlow.recoverAccountWithKey)).toHaveBeenCalledTimes(1);
-  expect(button("Verifying…").props.disabled).toBe(true);
-  // A previously captured event can be delivered after the rendered action
-  // disables. Hold any unexpected second request so cleanup owns its producer.
+  expect(button("Recover and set new password").props.disabled).toBe(false);
+  // The newly rendered action is enabled while the old callback stays retired.
   gate();
   await act(async () => { capturedTap(); await Promise.resolve(); });
   expect(vi.mocked(recoveryFlow.recoverAccountWithKey), "a retired tap cannot start another real recovery").toHaveBeenCalledTimes(1);
   expect(vault.isUnlocked()).toBe(false);
   expect(await api.isLoggedIn()).toBe(false);
+}, 30_000);
+
+it("reconnects the retained recovery form while an obsolete native origin lookup is pending", async () => {
+  await mount();
+  const recoverLogin = api.recoverLogin;
+  const get = storage.getItem.bind(storage);
+  let waitingForOrigin = false;
+  let reached!: () => void, release!: () => void;
+  const originReached = new Promise<void>(resolve => { reached = resolve; });
+  const oldOrigin = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(api, "recoverLogin").mockImplementationOnce((...args) => {
+    waitingForOrigin = true;
+    return recoverLogin(...args);
+  });
+  vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    const value = await get(key);
+    if (waitingForOrigin && key === "@mindpattern/base_url") {
+      waitingForOrigin = false;
+      reached();
+      await oldOrigin;
+    }
+    return value;
+  });
+  try {
+    await press("Recover and set new password");
+    const obsolete = current?.settlement;
+    expect(obsolete).toBeDefined();
+    await finite(originReached, "old attempt reaches native origin lookup");
+    await changeVisibility("hidden");
+    await changeVisibility("visible");
+    expect(input("Username").props.value).toBe(NAME);
+
+    const retry = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Recover and set new password");
+    expect(retry?.props.disabled, "the reconnected form accepts a fresh attempt").toBe(false);
+    await press("Recover and set new password");
+    const successor = current?.settlement;
+    expect(successor).toBeDefined();
+    expect(successor).not.toBe(obsolete);
+    await finite(recoverRequested, "new attempt reaches recovery transport");
+
+    release();
+    await act(async () => { expect((await finite(obsolete!, "old attempt settles independently")).ok).toBe(false); });
+    const pendingButton = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Verifying…");
+    expect(pendingButton?.props.disabled).toBe(true);
+    expect(text()).not.toContain("Recovery did not complete.");
+    releaseResponse();
+    await act(async () => { expect((await finite(successor!, "new attempt completes after retry")).ok).toBe(true); });
+    expect(vault.isUnlocked()).toBe(true);
+    expect(text()).toContain("Recovered. Your journal is unlocked");
+  } finally {
+    release();
+    releaseResponse();
+  }
 }, 30_000);

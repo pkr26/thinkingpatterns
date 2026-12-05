@@ -45,11 +45,15 @@ function parsePrefs(raw: string | null): MeasureReminderPrefs | null {
   }
 }
 
+async function readMeasureReminderPrefs(userId: string): Promise<MeasureReminderPrefs> {
+  return parsePrefs(await AsyncStorage.getItem(prefKey(userId))) ?? { ...DEFAULT_MEASURE_REMINDER_PREFS };
+}
+
 /** The stored preference, or the disabled default when absent/corrupt.
  *  Never throws — Settings reads this on mount. */
 export async function getMeasureReminderPrefs(userId: string): Promise<MeasureReminderPrefs> {
   try {
-    return parsePrefs(await AsyncStorage.getItem(prefKey(userId))) ?? { ...DEFAULT_MEASURE_REMINDER_PREFS };
+    return await readMeasureReminderPrefs(userId);
   } catch {
     return { ...DEFAULT_MEASURE_REMINDER_PREFS };
   }
@@ -57,7 +61,7 @@ export async function getMeasureReminderPrefs(userId: string): Promise<MeasureRe
 
 async function updatePrefs(userId: string, patch: Partial<MeasureReminderPrefs>): Promise<void> {
   await commitReminderPreferenceWrite(userId, async check => {
-    const prefs = await getMeasureReminderPrefs(userId);
+    const prefs = await readMeasureReminderPrefs(userId);
     check();
     await AsyncStorage.setItem(prefKey(userId), JSON.stringify({ ...prefs, ...patch }));
   });
@@ -93,6 +97,11 @@ function isValidLocalDate(iso: string): boolean {
   return date.getFullYear() === y && date.getMonth() === m! - 1 && date.getDate() === d;
 }
 
+async function readLastMeasureDate(userId: string): Promise<string | null> {
+  const raw = await secureStore.getItem(lastKey(userId));
+  return raw !== null && isValidLocalDate(raw) ? raw : null;
+}
+
 /** Record the LOCAL day a measure was completed (MeasuresScreen's success
  *  path). The stamp only ever moves FORWARD — a retry of an older
  *  questionnaire (the pending-measure flow) must not rewind the cadence
@@ -102,7 +111,7 @@ export async function recordMeasureCompleted(userId: string, dateISO: string): P
   try {
     if (!isValidLocalDate(dateISO)) return;
     await commitReminderPreferenceWrite(userId, async check => {
-      const current = await lastMeasureCompletedOn(userId);
+      const current = await readLastMeasureDate(userId);
       check();
       if (current !== null && current >= dateISO) return;
       await secureStore.setItem(lastKey(userId), dateISO);
@@ -117,9 +126,7 @@ export async function recordMeasureCompleted(userId: string, dateISO: string): P
  *  fabricated date). Never throws. */
 export async function lastMeasureCompletedOn(userId: string): Promise<string | null> {
   try {
-    const raw = await secureStore.getItem(lastKey(userId));
-    if (raw === null) return null;
-    return isValidLocalDate(raw) ? raw : null;
+    return await readLastMeasureDate(userId);
   } catch {
     return null;
   }

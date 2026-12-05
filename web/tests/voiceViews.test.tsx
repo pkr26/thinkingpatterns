@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactTestInstance } from "react-test-renderer";
-import { encryptAudio, encryptEntry } from "../src/crypto/patient";
+import { decryptEntry, encryptAudio, encryptEntry } from "../src/crypto/patient";
 import { HistoryView } from "../src/views/History";
 import { SettingsView } from "../src/views/Settings";
 import { setKvBackendForTests, type KvBackend } from "../src/kvstore";
@@ -227,12 +227,14 @@ describe("History submitEdit on a voice entry (M-7, audit 2026-09-29)", () => {
       }),
     ];
     const calls: string[] = [];
+    const updates: { blob: string; content_version: number }[] = [];
     stubFetch((url, init) => {
       calls.push(`${init.method} ${url}`);
       if (url.startsWith(`${ORIGIN}/api/v1/entries?`)) {
         return !url.includes("offset=0") ? entriesResponse([]) : entriesResponse(rows);
       }
       if (url === `${ORIGIN}/api/v1/entries/e-voice` && init.method === "PUT") {
+        updates.push(JSON.parse(String(init.body)));
         return jsonResponse({ id: "row-e-voice" });
       }
       if (url === `${ORIGIN}/api/v1/audio/translations` && init.method === "POST") {
@@ -253,15 +255,16 @@ describe("History submitEdit on a voice entry (M-7, audit 2026-09-29)", () => {
     expect(translationsAt).toBeGreaterThanOrEqual(0);
     expect(putAt).toBeGreaterThan(translationsAt);
 
-    const encryptCall = mockedEncryptEntry.mock.calls.at(-1)!;
-    // (dataKey, userId, clientEntryId, text, createdAt, sentiment, structured, contentVersion, voice)
-    expect(encryptCall[2]).toBe("e-voice");
-    expect(encryptCall[3]).toBe("Texto editado");
-    expect(encryptCall[7]).toBe(3); // contentVersion 2 → 3
-    expect(encryptCall[8]).toEqual({
-      inputMode: "voice",
-      transcriptLang: "es",
-      englishText: "Edited English translation",
+    expect(updates).toHaveLength(1);
+    const [updated] = updates;
+    expect(updated!.content_version).toBe(3);
+    const payload = await decryptEntry(DATA_KEY, USER, "e-voice", updated!.blob, 3, { forbidLegacyAad: true });
+    expect(payload).toMatchObject({
+      v: 3,
+      text: "Texto editado",
+      input_mode: "voice",
+      transcript_lang: "es",
+      english_text: "Edited English translation",
     });
   });
 

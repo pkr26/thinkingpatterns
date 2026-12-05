@@ -66,7 +66,12 @@ export function sealDataKeyForRecovery(
   dataKey: Buffer,
   userId: string,
 ): Buffer {
-  return encrypt(recoveryKek(recoveryKey), dataKey, buildAad("recovery", userId, "data-key"));
+  const kek = recoveryKek(recoveryKey);
+  try {
+    return encrypt(kek, dataKey, buildAad("recovery", userId, "data-key"));
+  } finally {
+    kek.fill(0);
+  }
 }
 
 /** v2 seal: the data key under the never-transmitted seal label. */
@@ -94,10 +99,14 @@ export function unsealDataKeyWithRecovery(
   sealed: Buffer,
   userId: string,
 ): Buffer | null {
+  let kek: Buffer | undefined;
   try {
-    return decrypt(recoveryKek(recoveryKey), sealed, buildAad("recovery", userId, "data-key"));
+    kek = recoveryKek(recoveryKey);
+    return decrypt(kek, sealed, buildAad("recovery", userId, "data-key"));
   } catch {
     return null; // wrong key, wrong account, or a tampered blob
+  } finally {
+    kek?.fill(0);
   }
 }
 

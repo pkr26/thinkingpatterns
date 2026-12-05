@@ -17,8 +17,10 @@ import json
 import pathlib
 
 import pytest
+from sqlalchemy import select
 
 from app.config import Settings
+from app.models import AccessLog
 from app.services import stt as stt_service
 from app.services.stt import (
     SpeechToText,
@@ -361,7 +363,7 @@ async def test_therapist_token_cannot_transcribe(client, voice_settings):
     assert response.status_code == 403
 
 
-async def test_translation_endpoint(client, voice_settings, monkeypatch):
+async def test_translation_endpoint(client, app, voice_settings, monkeypatch):
     voice_settings.llm_url = "https://translation.example.test/v1"
     emu = await _register_and_consent(
         client, ClientEmulator("retranslate", "correct horse battery staple")
@@ -369,6 +371,14 @@ async def test_translation_endpoint(client, voice_settings, monkeypatch):
     await _grant_llm_consent(client, emu)
 
     async def fake_translate(settings, text, source_lang):
+        async with app.state.sessionmaker() as session:
+            latest = await session.scalar(
+                select(AccessLog.action)
+                .where(AccessLog.user_id == emu.user_id)
+                .order_by(AccessLog.chain_seq.desc())
+                .limit(1)
+            )
+        assert latest == "translation_dispatch_attempt"
         return "Today was a hard day at work."
 
     monkeypatch.setattr(stt_service, "translate_to_english", fake_translate)

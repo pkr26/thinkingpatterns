@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { api, ApiError, clearSession } from "../src/api/client";
-import { abortInFlightFlush, clearQueue, drainPendingQueueForRotation, enqueue, flushQueue, flushQueueOnReconnect, rewrapQueue, QueueFullError, QueueAbandonedError, queueEvictionSummary, queueLength, quarantinedQueueExists, rejectedEntries, requeueRejected, SessionExpiredError, type QueuedEntry } from "../src/offlineQueue";
+import { abortInFlightFlush, clearQueue, drainPendingQueueForRotation, enqueue, flushQueue, flushQueueOnReconnect, rewrapQueue, QueueFullError, QueueAbandonedError, queueEvictionSummary, queueLength, quarantinedQueueExists, rejectedEntries, requeueRejected, SessionExpiredError, subscribeQueueLength, type QueuedEntry } from "../src/offlineQueue";
 import { kv, newWriteGeneration, resetKvConnectionForTests, setKvBackendForTests, StorageCommitError, StorageReadError, writeGenerationKey } from "../src/kvstore";
 import { decryptEntry, encryptEntry } from "../src/crypto/patient";
 import { displayError } from "../src/errors";
@@ -16,6 +16,116 @@ beforeEach(() => {
 });
 afterEach(() => { abortInFlightFlush(); setKvBackendForTests(null); resetKvConnectionForTests(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 async function slots() { await enqueue(entry()); const queue = (await kv.keys()).find(k => k.startsWith("mindpattern/queue.v1.items."))!; return { queue, rejected: queue.replace(".items.", ".rejected."), quarantine: queue.replace(".items.", ".quarantine."), evictions: queue.replace(".items.", ".evictions.") }; }
+
+it("notifies only the subscribed account about committed queue changes until unsubscribe", async () => {
+  const observed: number[] = [];
+  const foreign: number[] = [];
+  const stop = subscribeQueueLength(owner, count => observed.push(count));
+  const stopForeign = subscribeQueueLength(other, count => foreign.push(count));
+  try {
+    await enqueue(entry("first"));
+    await enqueue(entry("foreign", { userId: other }));
+    await enqueue(entry("second"));
+    await clearQueue(owner);
+    stop();
+    await enqueue(entry("third"));
+    expect(await queueLength(owner)).toBe(1);
+    expect(observed).toEqual([1, 2, 0]);
+    expect(foreign).toEqual([1]);
+  } finally {
+    stop();
+    stopForeign();
+  }
+});
+
+it("keeps an accepted queue write visible when another observer fails", async () => {
+  const stopFailed = subscribeQueueLength(owner, () => { throw new Error("view is unavailable"); });
+  const observed: number[] = [];
+  const stop = subscribeQueueLength(owner, count => observed.push(count));
+  try {
+    await enqueue(entry("committed"));
+    expect(await queueLength(owner)).toBe(1);
+    expect(observed).toEqual([1]);
+  } finally {
+    stopFailed();
+    stop();
+  }
+});
+
+it("leaves local records untouched during a throttled reconnect", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-06T12:00:00Z"));
+  const { queue, quarantine } = await slots();
+  vi.spyOn(api, "createEntry").mockResolvedValue({ id: "delivered" });
+  await flushQueueOnReconnect();
+  expect(records.has(queue)).toBe(false);
+
+  const interruptedRecord = "unreadable local queue record";
+  records.set(queue, interruptedRecord);
+  await flushQueueOnReconnect();
+
+  expect(records.get(queue)).toBe(interruptedRecord);
+  expect(records.has(quarantine)).toBe(false);
+});
+
+it("does not start reconnect work before the session has an account id", async () => {
+  installSession("");
+  await expect(flushQueueOnReconnect()).resolves.toBeUndefined();
+});
+
+it("keeps queued writing when reconnect waits behind a session replacement", async () => {
+  await enqueue(entry("still-held"));
+  const called = vi.spyOn(api, "createEntry").mockResolvedValue({ id: "delivered" });
+  const request = navigator.locks.request.bind(navigator.locks);
+  let acquisitions = 0;
+  const observer = vi.spyOn(navigator.locks, "request").mockImplementation(async (name, run) => {
+    acquisitions += 1;
+    if (acquisitions === 2) installSession(owner);
+    return request(name, run as unknown as LockGrantedCallback<unknown>);
+  });
+  try {
+    await flushQueueOnReconnect();
+    expect(called).not.toHaveBeenCalled();
+    expect(await queueLength(owner)).toBe(1);
+  } finally {
+    observer.mockRestore();
+  }
+});
+
+it("keeps the pending queue when its account retires during the rejection commit", async () => {
+  const { queue, rejected } = await slots();
+  const original = records.get(queue);
+  setKvBackendForTests({
+    async getItem(key) { return records.get(key) ?? null; },
+    async setItem(key, value) {
+      records.set(key, value);
+      if (key === rejected) installSession(other);
+    },
+    async removeItem(key) { records.delete(key); },
+  });
+  vi.spyOn(api, "createEntry").mockRejectedValue(new ApiError(400, "writing rejected"));
+
+  await flushQueue(owner);
+
+  expect(records.get(queue)).toBe(original);
+  expect(records.has(rejected)).toBe(true);
+});
+
+it("abandons an owned enqueue that retires while its queue record is being prepared", async () => {
+  const { queue } = await slots();
+  const original = records.get(queue);
+  const retiring = {
+    ...entry("retired"),
+    get blobB64() {
+      abortInFlightFlush();
+      return "opaque writing from the retired operation";
+    },
+  };
+
+  await expect(enqueue(retiring)).rejects.toBeInstanceOf(QueueAbandonedError);
+
+  expect(records.get(queue)).toBe(original);
+});
 
 it.each([null, true, 42, "text", {}, { userId: 1 }, { clientEntryId: null }, { blobB64: [] }, { entryDate: {} }])
   ("keeps every malformed recovery record as evidence while retaining valid ciphertext: %#", async fields => {

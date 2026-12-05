@@ -941,6 +941,7 @@ export async function listEntriesWalk(since?: string, isCurrent: () => boolean =
       if (
         err instanceof ApiError &&
         err.status === 409 &&
+        err.code === "collection_changed" &&
         attempt < MAX_LIST_SNAPSHOT_RESTARTS
       )
         continue;

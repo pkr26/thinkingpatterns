@@ -29,6 +29,7 @@ it("a recording without a native URI reports failure without reading an invalid 
     // No URI is available from the SDK. Do not send an invalid argument across
     // the Expo filesystem boundary merely to manufacture the error above.
     expect(files.readAsStringAsync, "No file can be read without a native URI").not.toHaveBeenCalled();
+    expect(files.deleteAsync, "No file can be removed without a native URI").not.toHaveBeenCalled();
   } finally {
     await Promise.allSettled(operations);
     if (root) await act(async () => { root!.unmount(); });

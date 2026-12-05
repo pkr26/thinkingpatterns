@@ -82,6 +82,31 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 function host(mode: "visible" | "hidden") { return <Activity mode={mode}><LoginScreen navigation={{ navigate: () => undefined }} /></Activity>; }
 function changedWarning(root: ReturnType<typeof RTR.create>) { return root.root.findAll((node) => node.props.accessibilityLabel === "Warning: server address changed").length > 0; }
 
+it("keeps an address and its trust warning cleared until replacement native verification arrives", async () => {
+  const root = await render(host("visible"));
+  await flush();
+  const selected = () => root.root.findAllByType(Text).some(node => node.props.accessibilityLabel === "Selected server address");
+  expect(selected()).toBe(true);
+  const replacement = deferred<string>();
+  const read = storage.getItem.bind(storage);
+  vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === BASE) return replacement.promise;
+    if (key === PIN) throw new Error("The replacement native pin check is unavailable");
+    return read(key);
+  });
+  try {
+    await act(async () => { advanceLocalWriteScope(); });
+    await flush();
+
+    expect(selected()).toBe(false);
+    expect(changedWarning(root)).toBe(false);
+  } finally {
+    await act(async () => replacement.resolve(oldUrl));
+    await flush();
+    await act(async () => root.unmount());
+  }
+});
+
 function controlScopeNotices() {
   const subscribe = localWriteGuard.subscribeLocalWriteScope;
   const pending = new Set<() => void>();

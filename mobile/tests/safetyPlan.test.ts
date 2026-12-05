@@ -6,14 +6,17 @@
  * AsyncStorage mock, no module mocks.
  */
 import { createCipheriv, createDecipheriv } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { accountStorageKey } from "../src/accountStorage";
 import { buildAad, encrypt } from "../src/crypto/envelope";
 import {
   SAFETY_PLAN_FIELDS,
   clearSafetyPlan,
   emptySafetyPlan,
   loadSafetyPlan,
+  loadSafetyPlanDraft,
   saveSafetyPlan,
+  saveSafetyPlanDraft,
   SafetyPlanReadError,
   type SafetyPlan,
 } from "../src/safetyPlan";
@@ -76,9 +79,30 @@ beforeEach(() => {
 });
 
 describe("safetyPlan: encrypted round-trip", () => {
+  it("keeps a temporarily unreadable unfinished draft guarded until native storage recovers", async () => {
+    const draft = aPlan();
+    await saveSafetyPlanDraft(dataKey, USER, draft);
+    const slot = accountStorageKey.safetyPlanDraft(USER);
+    const originalRead = storage.getItem.bind(storage);
+    const original = await originalRead(slot);
+    const read = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === slot) throw new Error("The native storage provider refused the draft read");
+      return originalRead(key);
+    });
+    try {
+      const result = await loadSafetyPlanDraft(dataKey, USER).catch((error: unknown) => error);
+      expect(result).toBeInstanceOf(SafetyPlanReadError);
+      expect(await originalRead(slot)).toBe(original);
+    } finally {
+      read.mockRestore();
+    }
+    expect(await loadSafetyPlanDraft(dataKey, USER)).toEqual(draft);
+  });
+
   it("saves and loads the plan under the account's data key", async () => {
-    await saveSafetyPlan(dataKey, USER, aPlan());
-    const loaded = await loadSafetyPlan(dataKey, USER);
+    const saved = await saveSafetyPlan(dataKey, USER, aPlan()).then(() => true, (error: unknown) => error);
+    expect(saved).toBe(true);
+    const loaded = await loadSafetyPlan(dataKey, USER).catch((error: unknown) => error);
     expect(loaded).toEqual(aPlan());
   });
 

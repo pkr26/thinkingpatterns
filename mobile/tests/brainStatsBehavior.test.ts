@@ -42,18 +42,23 @@ it("correlates paired values without reading before the start of either sample",
 it("finishes the complementary error-function series within its operation bound", async () => {
   const { erfc } = await import("../src/brain/stats");
   const abs = Math.abs;
+  const exponential = vi.spyOn(Math, "exp");
   let calls = 0;
   const observe = vi.spyOn(Math, "abs").mockImplementation(value => {
     if (++calls > 41) throw new Error("The error-function series exceeded its finite operation budget");
     return abs(value);
   });
   let result: number;
+  let exponentialCalls: number;
   try {
     result = erfc(2);
+    exponentialCalls = exponential.mock.calls.length;
   } finally {
     observe.mockRestore();
+    exponential.mockRestore();
   }
   expect(result).toBeCloseTo(0.004677734981047266, 12);
+  expect(exponentialCalls).toBe(0);
 });
 
 it("evaluates the continued-fraction tail within its operation bound", async () => {

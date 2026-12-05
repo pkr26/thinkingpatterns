@@ -1,5 +1,5 @@
 /** Fresh-password verification and action-bound step-up for web. */
-import { api, auth, sessionAbortSignal, sessionUsername, type StepUpAction } from "./api/client";
+import { api, auth, sessionAbortSignal, sessionUserId, sessionUsername, type StepUpAction } from "./api/client";
 import { deriveMasterKey, fromBase64, toBase64, zeroize, type Bytes } from "./crypto/core";
 import { isKnownKeyScheme, validateKdfParams } from "./crypto/envelope";
 import { derivePatientKeys } from "./crypto/keys";
@@ -24,9 +24,11 @@ export async function verifyPasswordForVault(password: string): Promise<ReauthRe
   const owner = vault.ownerUserId();
   if (!vault.isUnlocked() || !owner) return { ok: false, reason: "locked" };
   if (!username) return { ok: false, reason: "no-account" };
+  const signal = sessionAbortSignal();
+  if (!signal || signal.aborted || sessionUserId() !== owner) return { ok: false, reason: "locked" };
   const original = vault.get();
   const current = (): boolean => {
-    if (!vault.isUnlocked() || vault.ownerUserId() !== owner || sessionUsername() !== username) return false;
+    if (signal.aborted || !vault.isUnlocked() || vault.ownerUserId() !== owner) return false;
     const now = vault.get();
     return now.authKey === original.authKey && now.dataKey === original.dataKey;
   };
@@ -81,7 +83,13 @@ export async function freshStepUp(password: string, action: StepUpAction): Promi
   const verified = await verifyPasswordForVault(password);
   if (!verified.ok) return verified;
   if (!current()) return { ok: false, reason: "locked" };
-  const result = await api.stepUp(verified.verifier, action);
+  let result: Awaited<ReturnType<typeof api.stepUp>>;
+  try {
+    result = await api.stepUp(verified.verifier, action);
+  } catch (error) {
+    if (!current()) return { ok: false, reason: "locked" };
+    throw error;
+  }
   if (!current()) return { ok: false, reason: "locked" };
   return { ok: true, proof: result.proof };
 }

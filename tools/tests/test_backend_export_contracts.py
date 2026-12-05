@@ -799,6 +799,64 @@ def test_two_concurrent_exports_have_distinct_borrowers_and_disconnect_releases_
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("asgi_version", ["2.3", "2.4"])
+@pytest.mark.parametrize("disconnect_at", ["http.response.start", "http.response.body"])
+def test_transport_disconnect_returns_the_account_export_slot(
+    monkeypatch, tmp_path, asgi_version, disconnect_at
+):
+    async def exercise():
+        from starlette.requests import ClientDisconnect
+
+        async with _fixture(monkeypatch, tmp_path) as db:
+            limiter = db.request.app.state.export_limiter
+            async with db.maker() as session:
+                user = await session.get(db.models.User, "patient")
+                response = await db.account.export_account(db.request, user, session)
+            assert limiter.borrowed_tokens == 1
+            disconnected = asyncio.Event()
+
+            async def receive():
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                if message["type"] == disconnect_at:
+                    disconnected.set()
+                    if asgi_version == "2.4":
+                        raise BrokenPipeError
+                    await asyncio.Future()
+
+            scope = {**db.request.scope, "asgi": {"spec_version": asgi_version}}
+            try:
+                if asgi_version == "2.4":
+                    with pytest.raises(ClientDisconnect):
+                        await response(scope, receive, send)
+                else:
+                    await response(scope, receive, send)
+                assert disconnected.is_set()
+                assert limiter.borrowed_tokens == 0
+                async with db.maker() as session:
+                    user = await session.get(db.models.User, "patient")
+                    retry = await db.account.export_account(db.request, user, session)
+                sent = []
+
+                async def collect(message):
+                    sent.append(message)
+
+                await retry({**scope, "asgi": {"spec_version": "2.4"}}, receive, collect)
+                assert sent[0]["status"] == 200
+                assert sent[-1] == {
+                    "type": "http.response.body",
+                    "body": b"",
+                    "more_body": False,
+                }
+                assert limiter.borrowed_tokens == 0
+            finally:
+                await response.body_iterator.aclose()
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))
+
+
 @pytest.mark.parametrize("section", ["entries", "insights", "measures", "audio"])
 def test_each_ciphertext_page_waits_for_the_shared_account_lifecycle(
     monkeypatch, tmp_path, section
@@ -1186,6 +1244,12 @@ def test_exact_native_byte_pages_do_not_refetch_stable_ciphertext(
                         update(model).where(model.id == identity).values(**values)
                     )
                     db.blobs[identity] = len(opaque)
+                if table == "insights":
+                    identity = prefix + "0002"
+                    await session.execute(
+                        update(model).where(model.id == identity).values(blob=b"")
+                    )
+                    db.blobs[identity] = 0
                 await session.commit()
                 response = await db.account.export_account(
                     db.request, await session.get(db.models.User, "patient"), session
@@ -1201,21 +1265,239 @@ def test_exact_native_byte_pages_do_not_refetch_stable_ciphertext(
                     expected[n].update(
                         kind="brain" if n == 0 else "patterns", for_date=None
                     )
+            if table == "insights":
+                expected[2]["blob"] = ""
             assert result[table] == expected
-            fetched = [
-                value
+            fetch_pages = [
+                tuple(value for value in params if value in db.blobs)
                 for sql, params in db.queries
                 if ("FROM " + table) in sql
                 and table + ".id IN" in sql
                 and table + ".blob," in sql
-                for value in params
-                if value in db.blobs
             ]
+            fetched = [identity for page in fetch_pages for identity in page]
             # A stable page already fits the native cap. Reading a selected
             # MiB ciphertext again on the next page is avoidable amplification,
             # independently of the exact private counter implementation.
             assert len(fetched) == 3 and len(set(fetched)) == 3, (
                 "stable ciphertext must not be refetched across byte pages"
             )
+            if table == "insights":
+                assert len(fetch_pages) == 1, "a zero-byte item still fits at the exact bound"
 
     asyncio.run(asyncio.wait_for(exercise(), 10))
+
+
+@pytest.mark.parametrize("section", ["entries", "insights", "measures"])
+@pytest.mark.parametrize("boundary", ["exact", "overflow"])
+def test_export_rechecks_changed_ciphertext_lengths_before_streaming_a_page(
+    monkeypatch, tmp_path, section, boundary
+):
+    async def exercise():
+        from sqlalchemy import update
+
+        budget = 2 * 1024 * 1024
+        sizes = (
+            [budget // 2, budget // 2, 28, 28]
+            if boundary == "exact"
+            else [budget * 4 // 9, budget * 4 // 9, budget // 4, 28]
+        )
+        originals = [bytes([65 + i]) * size for i, size in enumerate(sizes)]
+        async with _fixture(monkeypatch, tmp_path, count=len(sizes)) as db:
+            model, prefix = {
+                "entries": (db.models.Entry, "entry"),
+                "insights": (db.models.Insight, "insight"),
+                "measures": (db.models.Measure, "measure"),
+            }[section]
+            ids = [f"{prefix}{i:04d}" for i in range(len(sizes))]
+            async with db.maker() as writer:
+                await writer.execute(
+                    update(model).where(model.id.in_(ids)).values(blob=b"b" * 28)
+                )
+                await writer.commit()
+            for identity in ids:
+                db.blobs[identity] = 28
+
+            make_page = db.request.app.state.sessionmaker
+            page_number = 0
+            repaired = False
+
+            @asynccontextmanager
+            async def observed_page():
+                nonlocal page_number
+                page_number += 1
+                async with make_page() as session:
+                    execute = session.execute
+
+                    async def observe(statement, *args, **kwargs):
+                        nonlocal repaired
+                        result = await execute(statement, *args, **kwargs)
+                        if (
+                            not repaired
+                            and statement.is_select
+                            and any(
+                                getattr(column, "table", None) is model.__table__
+                                for column in statement.selected_columns
+                            )
+                            and any(
+                                getattr(getattr(column, "element", None), "name", None)
+                                == "length"
+                                for column in statement.selected_columns
+                            )
+                        ):
+                            # Repair ciphertext out of band after metadata was read.
+                            # The stream still has to honor the byte budget.
+                            async with db.maker() as writer:
+                                for identity, blob in zip(ids, originals, strict=True):
+                                    await writer.execute(
+                                        update(model)
+                                        .where(model.id == identity)
+                                        .values(blob=blob)
+                                    )
+                                await writer.commit()
+                            repaired = True
+                        return result
+
+                    session.execute = observe
+                    yield session
+
+            db.request.app.state.sessionmaker = observed_page
+            async with db.maker() as session:
+                response = await db.account.export_account(
+                    db.request, await session.get(db.models.User, "patient"), session
+                )
+            in_collection = False
+            streamed = []
+            per_page = {}
+            async for chunk in response.body_iterator:
+                assert not db.active
+                if chunk == f'],"{section}":[':
+                    in_collection = True
+                elif chunk.startswith('],"'):
+                    in_collection = False
+                elif in_collection:
+                    blob = base64.b64decode(json.loads(chunk.removeprefix(","))["blob"])
+                    per_page[page_number] = per_page.get(page_number, 0) + len(blob)
+                    streamed.append(blob)
+
+            assert repaired
+            assert streamed == originals
+            assert list(per_page.values()) == [sum(sizes[:2]), sum(sizes[2:])]
+            assert all(size <= budget for size in per_page.values())
+            assert db.request.app.state.export_limiter.borrowed_tokens == 0
+
+    asyncio.run(asyncio.wait_for(exercise(), 10))
+
+
+def test_export_captures_the_committed_audit_head_over_its_cached_state(
+    monkeypatch, tmp_path
+):
+    async def exercise():
+        from sqlalchemy import update
+
+        async with _fixture(monkeypatch, tmp_path) as db:
+            async with db.maker() as session:
+                state = await session.get(db.models.AuditChainState, "patient")
+                assert state.head_seq == 1
+                await session.commit()
+
+                async with db.maker() as writer:
+                    writer.add(
+                        db.models.AccessLog(
+                            id="committed-audit",
+                            user_id="patient",
+                            actor_id="clinician0000",
+                            actor_role="therapist",
+                            action="read_insights",
+                            at=NOW,
+                            chain_seq=2,
+                        )
+                    )
+                    await writer.execute(
+                        update(db.models.AuditChainState)
+                        .where(db.models.AuditChainState.user_id == "patient")
+                        .values(head_seq=2)
+                    )
+                    await writer.commit()
+
+                assert state.head_seq == 1
+                response = await db.account.export_account(
+                    db.request, await session.get(db.models.User, "patient"), session
+                )
+            bundle = json.loads("".join([chunk async for chunk in response.body_iterator]))
+            assert [(row["id"], row["chain_seq"]) for row in bundle["access_log"]] == [
+                ("log0000", 1),
+                ("committed-audit", 2),
+            ]
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))
+
+
+@pytest.mark.parametrize("probe", ["history", "audit", "audio", "inactive_share"])
+def test_export_checks_only_the_first_native_row_for_metadata_probes(
+    monkeypatch, tmp_path, probe
+):
+    async def exercise():
+        from app.deps import ApiError
+        from sqlalchemy import event, update
+
+        async with _fixture(monkeypatch, tmp_path, count=4) as db:
+            model, error_code = {
+                "history": (db.models.Consent, "payload_too_large"),
+                "audit": (db.models.AccessLog, None),
+                "audio": (db.models.AudioAttachment, "audio_storage_unconfigured"),
+                "inactive_share": (db.models.Consent, "collection_changed"),
+            }[probe]
+            samples = []
+
+            def observe(execution):
+                query = execution.statement
+                if (
+                    execution.is_select
+                    and len(query.selected_columns) == 1
+                    and query.column_descriptions[0].get("entity") is model
+                ):
+                    batch = execution.invoke_statement().freeze()
+                    samples.append(len(batch.data))
+                    return batch()
+                return None
+
+            @asynccontextmanager
+            async def observed_session():
+                async with db.maker() as session:
+                    event.listen(session.sync_session, "do_orm_execute", observe)
+                    try:
+                        yield session
+                    finally:
+                        event.remove(session.sync_session, "do_orm_execute", observe)
+
+            db.request.app.state.sessionmaker = observed_session
+            if probe == "history":
+                monkeypatch.setattr(db.account, "MAX_RETAINED_RELATIONSHIPS_PER_ACCOUNT", 2)
+            elif probe == "audio":
+                db.settings.audio_local_dir = ""
+                db.settings.environment = "production"
+            elif probe == "inactive_share":
+                async with db.maker() as writer:
+                    await writer.execute(
+                        update(db.models.User)
+                        .where(db.models.User.id.in_(["clinician0000", "clinician0001"]))
+                        .values(is_active=False)
+                    )
+                    await writer.commit()
+
+            async def export():
+                async with observed_session() as session:
+                    user = await session.get(db.models.User, "patient")
+                    response = await db.account.export_account(db.request, user, session)
+                return json.loads("".join([chunk async for chunk in response.body_iterator]))
+
+            if error_code is None:
+                assert (await export())["access_log"] == db.expected["access_log"]
+            else:
+                with pytest.raises(ApiError) as failure:
+                    await export()
+                assert failure.value.code == error_code
+            assert samples == ([0, 1] if probe == "inactive_share" else [1])
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))

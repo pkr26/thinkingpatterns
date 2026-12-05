@@ -178,8 +178,14 @@ it("keeps the lifecycle drain pending until all committed writes finish", async 
     const drain = own(drainDraftQueue().then(() => { drained = true; }));
     for (let step = 0; step < 5; step++) await Promise.resolve();
     expect(drained).toBe(false);
+
+    const replacement = own(savePortalDraft("therapist-1", "patient-1", key, { ...state, text: { general: "Next committed draft" } }));
     releases[0]!();
     await write;
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    expect(drained).toBe(false);
+    releases[1]!();
+    await replacement;
     await expect(drain).resolves.toBeUndefined();
     expect(drained).toBe(true);
   } finally {

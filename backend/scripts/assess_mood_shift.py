@@ -379,6 +379,8 @@ def main() -> None:
     if not math.isfinite(args.guard_factor) or args.guard_factor < 1.0:
         parser.error("the guard factor must be finite and at least one")
     if args.stage in ("guard-fit", "guard-check"):
+        if args.process is not None:
+            parser.error("guard validation requires all processes")
         required_cohort = "development" if args.stage == "guard-fit" else "guard_holdout"
         if args.cohort != required_cohort:
             parser.error(f"{args.stage} uses the {required_cohort} cohort")

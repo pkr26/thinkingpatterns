@@ -15,6 +15,33 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setKvBackendForTe
 const tag = (secret: Uint8Array, user = owner) => toBase64(new Uint8Array(hkdfSync("sha256", secret, new Uint8Array(32), new TextEncoder().encode(`mindpattern/local-write-generation/v1/${user}`), 32)));
 async function initialize() { const generation = await newWriteGeneration(owner, key); await kv.setItem(writeGenerationKey(owner), generation); return generation; }
 
+it("distinguishes unchecked metadata permits from the verified key used for retained writing", async () => {
+  const generation = await initialize();
+  expect(await kv.captureWritePermit(owner)).toEqual({ owner, generation, keyBound: false });
+  const verified = await kv.captureWritePermit(owner, key);
+  expect(verified).toEqual({ owner, generation, keyBound: true });
+  await kv.setItem(content, "existing-authenticated-writing", verified);
+  expect(await kv.setItem(content, "unowned-overwrite").catch((error: unknown) => error))
+    .toBeInstanceOf(StorageCommitError);
+  expect(await kv.getItem(content)).toBe("existing-authenticated-writing");
+  expect(await kv.captureWritePermit(owner, incoming).catch((error: unknown) => error)).toMatchObject({
+    message: "This old account key cannot save writing after migration or deletion; current records were retained.",
+  });
+});
+
+it("reports an unavailable atomic migration without changing the original stored value", async () => {
+  setKvBackendForTests({
+    getItem: async () => "original value",
+    setItem: async () => {},
+    removeItem: async () => {},
+  });
+  expect(await kv.compareAndSetForMigration("protected-record", "original value", "replacement")
+    .catch((error: unknown) => error)).toMatchObject({
+    message: "Migration was not saved atomically — keep the encrypted checkpoint and retry.",
+  });
+  expect(await kv.getItem("protected-record")).toBe("original value");
+});
+
 type StorageOutcome = { state: "fulfilled"; value: unknown } | { state: "rejected"; error: unknown } | { state: "pending" };
 
 async function storageOutcome(operation: Promise<unknown>): Promise<StorageOutcome> {

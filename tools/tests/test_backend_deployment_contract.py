@@ -187,6 +187,7 @@ def test_unset_environment_is_production_and_requires_separate_secrets(monkeypat
         settings.audio_enabled is False and settings.therapist_sharing_enabled is False
     )
     assert settings.token_secret == values["MINDPATTERN_TOKEN_SECRET"]
+    assert settings.database_url == values["MINDPATTERN_DB_URL"]
     assert (
         settings.auth_token_secret_explicit == values["MINDPATTERN_AUTH_TOKEN_SECRET"]
     )
@@ -879,6 +880,72 @@ def test_rotation_settings_keep_a_normalized_schedule_and_named_refusals(monkeyp
     with pytest.raises(ValueError) as caught:
         config.Settings.from_env()
     assert str(caught.value) == "MINDPATTERN_SCRYPT_PREVIOUS_NS must contain integers"
+
+
+def test_rotation_environment_loads_prior_credentials(monkeypatch, tmp_path):
+    config = _config(monkeypatch)
+    previous_totp_secret = tmp_path / "previous-totp-secret"
+    previous_totp_secret.write_text("p" * 32 + "\n", encoding="utf-8")
+    monkeypatch.setenv("MINDPATTERN_TOTP_WRAP_SECRET", "w" * 32)
+    monkeypatch.setenv("MINDPATTERN_TOTP_WRAP_PREVIOUS_SECRET_FILE", str(previous_totp_secret))
+    monkeypatch.setenv("MINDPATTERN_SCRYPT_N", "131072")
+    monkeypatch.setenv("MINDPATTERN_SCRYPT_LEGACY_N", "32768")
+    monkeypatch.setenv("MINDPATTERN_SCRYPT_PREVIOUS_NS", "65536, 262144")
+
+    settings = config.Settings.from_env()
+
+    assert settings.totp_wrap_secret == "w" * 32
+    assert settings.totp_wrap_previous_secret == "p" * 32
+    assert settings.scrypt_legacy_n == 32768
+    assert settings.scrypt_verification_costs == (32768, 65536, 131072, 262144)
+
+
+def test_oversized_entry_body_names_its_setting(monkeypatch):
+    config = _config(monkeypatch)
+    monkeypatch.setenv("MINDPATTERN_MAX_BODY_BYTES", "67108865")
+
+    with pytest.raises(RuntimeError) as caught:
+        config.Settings.from_env()
+
+    assert str(caught.value) == "max_body_bytes must be <= 67108864"
+
+
+def test_analysis_budget_fits_the_largest_accepted_entry(monkeypatch):
+    config = _config(monkeypatch)
+    monkeypatch.setenv("MINDPATTERN_MAX_BODY_BYTES", "4096")
+    monkeypatch.setenv("MINDPATTERN_ANALYSIS_BLOB_BUDGET", "4095")
+
+    with pytest.raises(RuntimeError) as caught:
+        config.Settings.from_env()
+
+    assert str(caught.value) == (
+        "analysis_blob_budget must be >= max_body_bytes "
+        "(the budget must fit at least one max-size entry)"
+    )
+
+
+def test_cors_misconfigurations_that_cannot_match_browser_origins_fail_at_startup(monkeypatch):
+    config = _config(monkeypatch)
+    for origin in (
+        "https://Portal.Example",
+        "https://portal.example:443",
+        "http://localhost:80",
+        "https://portal.example?",
+        "https://portal.example#",
+    ):
+        monkeypatch.setenv("MINDPATTERN_CORS_ORIGINS", origin)
+        with pytest.raises(RuntimeError, match="cors_origins"):
+            config.Settings.from_env()
+
+    allowed = [
+        "https://portal.example",
+        "https://portal.example:442",
+        "https://portal.example:444",
+        "http://localhost:79",
+        "http://localhost:81",
+    ]
+    monkeypatch.setenv("MINDPATTERN_CORS_ORIGINS", ", ".join(allowed))
+    assert config.Settings.from_env().cors_origins == allowed
 
 
 def test_malformed_audit_keys_keep_their_diagnostic_chain(monkeypatch):

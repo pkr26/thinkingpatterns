@@ -12,6 +12,7 @@ import { api } from "../src/api";
 import { auth } from "../src/api";
 import * as portalCrypto from "../src/crypto";
 import { diffieHellman } from "node:crypto";
+import { expectPublicObservation } from "./helpers/publicObservation";
 
 const USER = "native_retirement_clinician", OWNER = "0123456789abcdef0123456789abcdef";
 const PASSWORD = "correct horse battery staple", NEW_PASSWORD = "another correct horse battery staple";
@@ -180,9 +181,17 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
         });
       }
       const rendered = () => root ? text(root.root) : "";
+      const observeSession = (
+        description: string,
+        matches: (state: { session: boolean; view: string }) => boolean,
+      ) => expectPublicObservation(description, () => {
+        clean();
+        return { session: hasSession(), view: rendered() };
+      }, matches);
       const button = (label: string) => {
         const matches = root!.root.findAllByType("button").filter(node => text(node) === label);
-        if (matches.length !== 1 || matches[0]!.props.disabled) throw setup(`enabled public button missing: ${label}`);
+        expect(matches, `public button is unique: ${label}`).toHaveLength(1);
+        expect(matches[0]!.props.disabled === true, `public button is enabled: ${label}`).toBe(false);
         return matches[0]!;
       };
       async function press(label: string) {
@@ -267,15 +276,15 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
       }
       async function input(label: string, value: string) {
         const field = root!.root.findAllByType("input").find(node => node.props["aria-label"] === label || root!.root.findAllByType("label").some(owner => owner.props.htmlFor === node.props.id && text(owner) === label));
-        if (!field || field.props.disabled) throw setup(`enabled public input missing: ${label}`);
-        await act(async () => field.props.onChange({ target: { value } }));
+        expect(field, `public input exists: ${label}`).toBeDefined();
+        expect(field?.props.disabled === true, `public input is enabled: ${label}`).toBe(false);
+        await act(async () => field!.props.onChange({ target: { value } }));
       }
       async function login(waitForDrain = true) {
         await input("Username", USER); await input("Password", PASSWORD); await press("Sign in");
-        await complete("real mandatory MFA challenge", () => rendered().includes("Verify code"));
-        if (hasSession()) throw setup("password-only login adopted a session");
+        await observeSession("Password submission shows the authenticator challenge without opening a session", state => !state.session && state.view.includes("Verify code"));
         await input("Authenticator code (or recovery code)", "123456"); await press("Verify code");
-        await complete("same clinician authenticated caseload", () => hasSession() && rendered().includes("Patients — Dr. Native Retirement") && rendered().includes("Native custody patient"));
+        await observeSession("A successful authenticator challenge opens the clinician's caseload", state => state.session && state.view.includes("Patients — Dr. Native Retirement") && state.view.includes("Native custody patient"));
         if (waitForDrain) await drain();
       }
       function send(response: ServerResponse, value: unknown, status = 200, headers: Record<string, string> = {}) {
@@ -373,6 +382,7 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
         handlers.push(original); void original.catch(error => { faults.push(error); if (!response.writableEnded) send(response, { detail: "Owned fixture failure" }, 500); });
       });
       function restore(target: object, key: PropertyKey, descriptor: PropertyDescriptor | undefined) { if (descriptor) Object.defineProperty(target, key, descriptor); else Reflect.deleteProperty(target, key); }
+      let originalFailure: unknown;
       try {
         await finite("owned HTTP listen", new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => { server.removeListener("error", reject); resolve(); }); }));
         const address = server.address(); if (!address || typeof address === "string") throw setup("owned loopback address missing"); origin = `http://127.0.0.1:${address.port}`;
@@ -717,7 +727,10 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
           expect(boundaryNativeProbes.every(row => row.calls === row.successes)).toBe(true);
           expect(custodyDecrypts.filter(row => row.blob === currentRows[0]!.blob)).toHaveLength(1);
         } else if (scenario === "live completion") {
-          await complete("authenticated atomic password change", () => (passwordCommits === 1 && !hasSession() && rendered().includes("Password changed. Every session")) || (legacyHeaderless && rendered().includes("server changed the note pagination protocol during custody verification — nothing was changed."))); await drain();
+          await observeSession("The atomic password change reports its outcome and retires the old session", state =>
+            (passwordCommits === 1 && !state.session && state.view.includes("Password changed. Every session"))
+              || (legacyHeaderless && state.view.includes("server changed the note pagination protocol during custody verification — nothing was changed.")));
+          await drain();
           expect(passwordCommits).toBe(1); expect(custodyVersion).toBe(1); expect(successfulLogins).toBe(1); expect(hasSession()).toBe(false); expect(root!.root.findAllByType("button").filter(node => text(node) === "Sign in")).toHaveLength(1);
           expect(revisionRequests).toEqual(noteRows.map(note => note.id));
           expect(noteProbes.map(({ calls, failures, successes }) => ({ calls, failures, successes }))).toEqual([{ calls: 4, failures: 3, successes: 1 }, { calls: 4, failures: 3, successes: 1 }]);
@@ -750,6 +763,9 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
         }
         for (const bytes of [...secretArrays, ...saltArrays]) expect(bytes.every(value => value === 0)).toBe(true);
         expect(nativeBodies.length).toBeGreaterThanOrEqual(6); expect(unhandled).toEqual([]); clean();
+      } catch (error) {
+        originalFailure = error;
+        throw error;
       } finally {
         if (heldResponse && !heldResponse.writableEnded) send(heldResponse, { salt: SALT });
         cleanupReleasesCustody = true; releaseAtomicResponse(); releaseCustodyNotes(); releaseCustodyRevisions(); releaseCredentialMe(); releaseFinalRevisions();
@@ -775,7 +791,15 @@ it.each(cases)("preserves account-security ownership through $scenario at $custo
         for (const probe of noteProbes) for (const bytes of [probe.nonce, probe.cipher, probe.aad, probe.plain]) bytes.fill(0);
         for (const probe of boundaryNativeProbes) for (const bytes of [probe.nonce, probe.cipher, probe.aad]) bytes.fill(0);
         for (const probe of credentialNativeProbes) for (const bytes of [probe.nonce, probe.cipher, probe.aad]) bytes.fill(0);
-        if (cleanupFaults.length) throw setup("owned cleanup failed", cleanupFaults[0]);
-        clean(); if (unhandled.length) throw setup("native unhandled rejection", unhandled[0]);
+        if (cleanupFaults.length || faults.length || unhandled.length) {
+          const error = setup("owned cleanup failed", cleanupFaults[0] ?? faults[0] ?? unhandled[0]);
+          if (originalFailure instanceof Error && originalFailure.name === "AssertionError") {
+            originalFailure.cause ??= error;
+          } else if (originalFailure) {
+            throw setup("original public operation and owned cleanup failed", { originalFailure, error });
+          } else {
+            throw error;
+          }
+        }
       }
 }, 120000);

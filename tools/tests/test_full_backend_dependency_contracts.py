@@ -131,6 +131,8 @@ async def test_authentication_keeps_exact_flat_failures_and_rekey_admission(
                 settings.auth_secret_version = 1
             if change in ("therapist", "deleted_therapist"):
                 user.role, claims["purpose"] = "therapist", "therapist"
+                if change == "therapist":
+                    claims["mfa"] = True
             if change == "purpose":
                 claims["purpose"] = "therapist"
             if change == "scheme":
@@ -230,7 +232,16 @@ async def test_authentication_keeps_exact_flat_failures_and_rekey_admission(
                 if change != "state_absent":
                     assert request.state.mindpattern_token_jti == claims.get("jti")
                     assert request.state.mindpattern_token_epoch == claims.get("ep", 1)
+                    assert request.state.mindpattern_mfa_verified is (change == "therapist")
                 assert not session.in_transaction() or change == "commit_fault"
+                if change == "valid":
+                    await deps.ensure_session_not_revoked(request, session)
+                    store.revoke(claims["jti"], claims["exp"])
+                    with pytest.raises(deps.ApiError) as revoked:
+                        await deps.ensure_session_not_revoked(request, session)
+                    assert (
+                        revoked.value.status_code, revoked.value.detail, revoked.value.code
+                    ) == (401, "invalid token", "unauthorized")
             else:
                 with pytest.raises(deps.ApiError) as rejected:
                     await deps._authenticate_user(request, authorization, session)
@@ -247,6 +258,70 @@ async def test_authentication_keeps_exact_flat_failures_and_rekey_admission(
                     rejected.value.detail,
                     rejected.value.code,
                 ) == (expected, detail, code)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.parametrize("change", ["removed", "inactive", "retired", "rotation"])
+@pytest.mark.asyncio
+async def test_authentication_rechecks_account_after_read_commit_failure(tmp_path, monkeypatch, change):
+    from app import deps
+    from app.cache import TokenRevocationStore
+    from app.db import build_engine, build_sessionmaker, init_models
+    from app.models import RekeyJournal, User
+    from app.security.tokens import issue_token
+    from sqlalchemy import delete, update
+
+    secret = "disposable-authentication-contract-secret"
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=SimpleNamespace(auth_token_secret=secret, auth_secret_version=1),
+                token_revocations=TokenRevocationStore(),
+            )
+        ),
+        state=SimpleNamespace(),
+        method="POST" if change == "rotation" else "GET",
+        url=SimpleNamespace(path="/api/entries"),
+    )
+    engine = build_engine(f"sqlite+aiosqlite:///{tmp_path / 'authentication.db'}")
+    try:
+        await init_models(engine)
+        sessions = build_sessionmaker(engine)
+        async with sessions() as session:
+            owner = "a" * 32
+            session.add(
+                User(id=owner, username="synthetic-account", salt="salt", verifier=b"v", scrypt_salt=b"s")
+            )
+            await session.commit()
+            token = issue_token(owner, secret, 60)
+            commit = session.commit
+
+            async def fail_commit():
+                # An error reported after the commit can leave the identity map populated.
+                await commit()
+                async with sessions.begin() as writer:
+                    if change == "removed":
+                        await writer.execute(delete(User).where(User.id == owner))
+                    elif change == "rotation":
+                        writer.add(
+                            RekeyJournal(
+                                user_id=owner,
+                                operation_id="operation",
+                                request_digest="d" * 64,
+                                stage="entries",
+                            )
+                        )
+                    else:
+                        values = {"is_active": False} if change == "inactive" else {"token_epoch": 2}
+                        await writer.execute(update(User).where(User.id == owner).values(**values))
+                raise RuntimeError("read transaction could not commit")
+
+            monkeypatch.setattr(session, "commit", fail_commit)
+            with pytest.raises(deps.ApiError) as rejected:
+                await deps._authenticate_user(request, f"Bearer {token}", session)
+            expected = (409, "rekey_in_progress") if change == "rotation" else (401, "unauthorized")
+            assert (rejected.value.status_code, rejected.value.code) == expected
     finally:
         await engine.dispose()
 
@@ -297,6 +372,11 @@ async def test_role_mfa_and_feature_gates_preserve_exact_admission_and_refusals(
                 "multi-factor enrollment is required before accessing patient data",
                 "mfa_enrollment_required",
             )
+    with pytest.raises(deps.ApiError) as missing_mfa:
+        await deps.require_therapist(
+            SimpleNamespace(state=SimpleNamespace()), SimpleNamespace(totp_enabled=True)
+        )
+    assert (missing_mfa.value.status_code, missing_mfa.value.code) == (403, "mfa_enrollment_required")
     for enabled in (False, True, None):
         settings = (
             SimpleNamespace()
@@ -318,12 +398,59 @@ async def test_role_mfa_and_feature_gates_preserve_exact_admission_and_refusals(
             ) == (404, "not found", "not_found")
 
 
+@pytest.mark.parametrize("enabled", [False, True, None])
+@pytest.mark.asyncio
+async def test_request_session_uses_live_settings_for_independent_journal(enabled, tmp_path, monkeypatch):
+    from app import deps, main
+    from app.api import _audit
+    from app.config import Settings
+    from app.db import init_models
+
+    journal = tmp_path / "audit.journal"
+    journal.touch(mode=0o600)
+    settings = Settings(
+        environment="development",
+        database_url="sqlite+aiosqlite://",
+        audit_journal_path=str(journal),
+    )
+    for state_name in (
+        "_configured_mac_keys", "_configured_current_mac_key_version", "_configured_journal_path",
+        "_journal_healthy", "_journal_last_error",
+    ):
+        monkeypatch.setattr(_audit, state_name, getattr(_audit, state_name))
+    app = main.create_app(settings)
+    if enabled is None:
+        legacy_settings = vars(settings).copy()
+        legacy_settings.pop("audit_journal_path")
+        app.state.settings = SimpleNamespace(**legacy_settings)
+    else:
+        settings.audit_journal_path = str(journal) if enabled else ""
+    request = SimpleNamespace(app=app)
+    try:
+        await init_models(app.state.engine)
+        async for session in deps.get_session(request):
+            await _audit.append_access_log(
+                session,
+                actor_id="owner",
+                actor_role="patient",
+                user_id="owner",
+                action="synthetic_access",
+                allow_new_chain=True,
+            )
+            assert await _audit.journal_work_pending(session) is (enabled is True)
+            await session.commit()
+        assert bool(journal.read_bytes()) is (enabled is True)
+    finally:
+        await app.state.engine.dispose()
+
+
 @pytest.mark.parametrize(
     "action",
     [
         "commit",
         "rollback",
         "savepoint_rollback",
+        "preexisting_savepoint_rollback",
         "savepoint_commit_outer_rollback",
         "tail",
         "error",
@@ -334,6 +461,8 @@ async def test_role_mfa_and_feature_gates_preserve_exact_admission_and_refusals(
 async def test_session_publishes_only_outer_committed_evidence_and_audio(
     action, monkeypatch, caplog
 ):
+    from contextlib import asynccontextmanager
+
     from app import deps
     from app.api import _audit
     from app.db import build_engine, build_sessionmaker, init_models
@@ -360,10 +489,19 @@ async def test_session_publishes_only_outer_committed_evidence_and_audio(
     monkeypatch.setattr(_audit, "flush_audit_journal", flush)
     monkeypatch.setattr(audio_store, "drain_audio_deletions", drain)
     settings = SimpleNamespace(audit_journal_path="durable-evidence")
+    sessions = build_sessionmaker(engine)
+
+    @asynccontextmanager
+    async def provided_session():
+        async with sessions() as session:
+            if action == "preexisting_savepoint_rollback":
+                await session.begin_nested()
+            yield session
+
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
-                sessionmaker=build_sessionmaker(engine),
+                sessionmaker=provided_session,
                 settings=settings,
                 metrics=SimpleNamespace(observe_audit_journal_failure=lambda: None),
             )
@@ -376,6 +514,8 @@ async def test_session_publishes_only_outer_committed_evidence_and_audio(
         await original.execute(text("SELECT 1"))
         original.info["mindpattern_audit_journal_pending"] = ["outer"]
         original.info["mindpattern_audio_deletions_pending"] = ["audio-outer"]
+        if action == "preexisting_savepoint_rollback":
+            await original.get_nested_transaction().rollback()
         if action in ("savepoint_rollback", "savepoint_commit_outer_rollback"):
             nested = await original.begin_nested()
             original.info["mindpattern_audit_journal_pending"].append("nested")
@@ -424,13 +564,22 @@ async def test_writer_rekey_gate_queries_the_actual_owner_and_returns_exact_refu
     from app import deps
     from app.db import build_engine, build_sessionmaker, init_models
     from app.models import RekeyJournal
+    from sqlalchemy import event
 
     engine = build_engine("sqlite+aiosqlite://")
     try:
         await init_models(engine)
         async with build_sessionmaker(engine)() as session:
-            session.add(RekeyJournal(user_id="owner"))
+            session.add_all([RekeyJournal(user_id="owner"), RekeyJournal(user_id="owner")])
             await session.commit()
+            returned_rows = []
+
+            @event.listens_for(session.sync_session, "do_orm_execute")
+            def capture_result(state):
+                frozen = state.invoke_statement().freeze()
+                returned_rows.append(len(frozen.data))
+                return frozen()
+
             await deps.ensure_no_rekey(session, "other")
             with pytest.raises(deps.ApiError) as rejected:
                 await deps.ensure_no_rekey(session, "owner")
@@ -443,6 +592,7 @@ async def test_writer_rekey_gate_queries_the_actual_owner_and_returns_exact_refu
                 "complete the pending key rotation before writing",
                 "rekey_in_progress",
             )
+            assert returned_rows == [0, 1]
     finally:
         await engine.dispose()
 

@@ -94,8 +94,8 @@ it("lookups begun during an admitted erasure reflect the completed reset", async
   let known: Promise<number | null> | undefined, bound: Promise<boolean> | undefined;
   try {
     erasing = forgetAllEntryVersions(user);
-    // This promise schedules the honest native latency; it is never an oracle.
-    await admitted;
+    // Admit the held native deletion before reading from the checkpoint slots.
+    await Promise.race([admitted, erasing.then(() => { throw new Error("Native erasure was never admitted"); })]);
     known = knownEntryVersion(user, KEY, entry);
     bound = isV2Bound(user, KEY, entry);
     // getItem snapshots its native Map value at invocation. Release in this

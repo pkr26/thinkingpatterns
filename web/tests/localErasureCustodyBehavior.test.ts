@@ -37,8 +37,8 @@ it.each(malformed)("refuses a malformed durable erasure checkpoint without consu
 });
 it("accepts a valid empty checkpoint and preserves every unconfirmed deletion", async () => {
   physical.set(id, JSON.stringify({ ...row(), keys: [] }));
-  expect(await pendingLocalErasures()).toEqual([{ ...row(), keys: [] }]);
-  expect(await resumeConfirmedErasures()).toEqual([{ ...row(), keys: [] }]);
+  await expect(pendingLocalErasures()).resolves.toEqual([{ ...row(), keys: [] }]);
+  await expect(resumeConfirmedErasures()).resolves.toEqual([{ ...row(), keys: [] }]);
 });
 it("validates an existing checkpoint before returning from stage", async () => {
   const raw = JSON.stringify({ ...row(), remoteConfirmed: "invalid" }); physical.set(id, raw);
@@ -49,7 +49,8 @@ it("resumes only the confirmed member of a mixed checkpoint batch", async () => 
   const otherId = `mindpattern.erase.${other}`, otherPlan = `mindpattern.safetyPlan.${other}`;
   const retained = { v: 1, owner: other, remoteConfirmed: false, keys: [otherPlan] };
   physical.set(otherPlan, "unconfirmed encrypted plan"); physical.set(otherId, JSON.stringify(retained));
-  expect(await resumeConfirmedErasures()).toEqual([retained]); expect(physical.has(plan)).toBe(false); expect(physical.get(otherPlan)).toBe("unconfirmed encrypted plan");
+  await expect(resumeConfirmedErasures()).resolves.toEqual([retained]);
+  expect(physical.has(plan)).toBe(false); expect(physical.get(otherPlan)).toBe("unconfirmed encrypted plan");
 });
 it("an already staged checkpoint preserves the original captured deletion registry", async () => {
   const original = { ...row(), keys: [] }; physical.set(id, JSON.stringify(original)); physical.set(plan, "a later encrypted plan");
@@ -58,7 +59,7 @@ it("an already staged checkpoint preserves the original captured deletion regist
 it("a newly staged checkpoint captures every owner key and no unrelated ciphertext", async () => {
   const foreign = `mindpattern.safetyPlan.${other}`;
   physical.set(plan, "our encrypted plan"); physical.set(foreign, "unrelated encrypted plan");
-  await stageLocalErasure(owner);
+  await expect(stageLocalErasure(owner)).resolves.toBeUndefined();
   expect(JSON.parse(physical.get(id)!)).toEqual(row());
   expect(physical.get(foreign)).toBe("unrelated encrypted plan");
 });
@@ -101,7 +102,7 @@ it("a checkpoint removed physically after enumeration is absent from the pending
     async getItem(key) { return physical.get(key) ?? null; }, async setItem(key, value) { physical.set(key, value); }, async removeItem(key) { physical.delete(key); },
     async keys() { const captured = [...physical.keys()]; physical.delete(id); return captured; },
   });
-  expect(await pendingLocalErasures()).toEqual([]);
+  await expect(pendingLocalErasures()).resolves.toEqual([]);
 });
 it("retains a browser preference belonging to another application", async () => {
   physical.set(id, JSON.stringify(row()));

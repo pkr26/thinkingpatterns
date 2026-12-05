@@ -214,8 +214,10 @@ it("refreshes the device key reminder after a same-owner reload overlaps dismiss
     const root = await mount(); await press(root, t("settings.rekeyHintDismiss"));
     await vi.waitFor(() => expect(admitted).toBe(true));
     await press(root, t("settings.llmRetry")); await flush(); expect(textOf(root)).toContain(t("settings.rekeyHintNote"));
+    vi.mocked(api.meta).mockResolvedValueOnce(meta);
     await act(async () => { gate.resolve(); });
     await vi.waitFor(() => expect(textOf(root)).not.toContain(t("settings.rekeyHintNote")));
+    await vi.waitFor(() => expect(textOf(root)).toContain(t("settings.llmStatusOff")));
     expect(await kv.getItem(slot)).toBeNull();
   } finally { gate.resolve(); }
 });
@@ -335,6 +337,55 @@ it("keeps access history usable and retries a failed device reminder preference 
   } finally { process.removeListener("unhandledRejection", observe); }
 });
 
+it("keeps another account's reminder preference independent of a still-mounted Settings control", async () => {
+  const replacement = "settings-reminder-replacement";
+  const originalCadence = { enabled: true, intervalWeeks: 8, snoozedUntil: null } as const;
+  const replacementCadence = { enabled: true, intervalWeeks: 2, snoozedUntil: null } as const;
+  await writeMeasureCadence(owner, originalCadence);
+  await writeMeasureCadence(replacement, replacementCadence);
+  const root = await mount();
+  expect(textOf(root)).toContain(t("measures.cadence.8"));
+
+  clearSession();
+  installSession(replacement, "replacement-reminder-user");
+  vault.unlock({ authKey: new Uint8Array(32).fill(73), dataKey: new Uint8Array(32).fill(75) }, replacement);
+  await act(async () => {
+    const reminder = root.root.findAllByType("button").find((button) =>
+      button.props.role === "switch" && button.props["aria-label"] === t("settings.remindMeasures"));
+    reminder?.props.onClick?.();
+  });
+  await flush();
+
+  expect(await readMeasureCadence(owner)).toEqual(originalCadence);
+  expect(await readMeasureCadence(replacement)).toEqual(replacementCadence);
+});
+
+it("admits one password proof and one deletion when the same displayed confirmation is pressed twice", async () => {
+  const verification = deferred<Awaited<ReturnType<typeof reauth.freshStepUp>>>();
+  const prove = vi.mocked(reauth.freshStepUp).mockReturnValue(verification.promise);
+  const deleteAccount = vi.spyOn(api, "deleteAccount").mockResolvedValue(null);
+  const root = await mount();
+  await typeInto(root, t("settings.deleteConfirmLabel"), "DELETE");
+  await press(root, t("settings.deleteButton"));
+  await typeInto(root, t("settings.reauthPasswordField"), "password entered once");
+  const confirmButton = root.root.findAllByType("button").find((button) =>
+    textOfNode(button) === t("settings.reauthConfirm"));
+  expect(confirmButton?.props.onClick).toBeTypeOf("function");
+
+  try {
+    await act(async () => {
+      confirmButton!.props.onClick();
+      confirmButton!.props.onClick();
+    });
+    expect(prove).toHaveBeenCalledExactlyOnceWith("password entered once", "account_delete");
+  } finally {
+    await act(async () => { verification.resolve({ ok: true, proof: "single-confirmation-proof" }); });
+    await flush();
+  }
+  expect(deleteAccount).toHaveBeenCalledExactlyOnceWith("single-confirmation-proof");
+});
+
+
 it("retires its public patient loaders after a vault lock without a native rejected UI continuation", async () => {
   const failures: unknown[] = [], observe = (reason: unknown) => { failures.push(reason); }; process.on("unhandledRejection", observe);
   try { vault.lock(); await mount(); await flush(); expect(failures).toEqual([]); expect(api.meta).not.toHaveBeenCalled(); expect(api.accessLogPage).not.toHaveBeenCalled(); }
@@ -374,6 +425,26 @@ it.each(["v2", "legacy-v1", "unknown"] as const)("honestly routes key protection
   if (scheme === "unknown") vi.mocked(api.keyEnvelope).mockRejectedValue(new ApiError(503, "unavailable"));
   const root = await mount(); expect(publicSurface(root.toJSON())).toMatchSnapshot();
   if (scheme === "unknown") { expect(root.root.findAllByType("button").some(n => n.children.includes(t("settings.changePasswordButton")))).toBe(false); }
+});
+
+it("asks for a fresh key-scheme check when the stored password action no longer matches its envelope", async () => {
+  const envelope = { salt: "", kdf_params: null, wrapped_data_key: null };
+  vi.mocked(api.keyEnvelope)
+    .mockResolvedValueOnce({ ...envelope, key_scheme: "v2" })
+    .mockResolvedValue({ ...envelope, key_scheme: "v1" });
+  const possession = vi.spyOn(api, "openProcessingSession").mockRejectedValue(new Error("Unexpected password action"));
+  const root = await mount();
+  const password = "Maple River Evening 902";
+  await typeInto(root, t("settings.newPasswordField"), password);
+  await typeInto(root, t("settings.confirmPasswordField"), password);
+  await press(root, t("settings.changePasswordButton"));
+  await flush();
+
+  const controls = root.root.findAllByType("button").map(textOfNode);
+  expect(controls).toContain(t("settings.llmRetry"));
+  expect(controls).not.toContain(t("settings.changePasswordButton"));
+  expect(root.root.findAllByProps({ role: "alert" }).map(textOfNode)).toContain(t("settings.schemeUnknownNote"));
+  expect(possession).not.toHaveBeenCalled();
 });
 it.each(["v1", "v2"] as const)("migrates the retained legacy rekey hint through durable storage and sweeps or dismisses it for %s", async scheme => {
   vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: scheme, salt: "", kdf_params: null, wrapped_data_key: null }); const key = `mindpattern.rekeyHint.${owner}`; platform.localStore.set(key, "1");
@@ -504,6 +575,28 @@ it("retires a displayed provider approval when the account changes before confir
   await flush();
   expect(reauth.freshStepUp).not.toHaveBeenCalled();
   expect(change).not.toHaveBeenCalled();
+});
+
+it("keeps a displayed deletion confirmation bound to the account that requested it", async () => {
+  const remove = vi.spyOn(api, "deleteAccount").mockRejectedValue(new ApiError(403, "Synthetic deletion is disabled"));
+  const root = await mount();
+  const replacement = "replacement-delete-owner";
+  const storedWriting = `mindpattern.moodlog.${replacement}`;
+  try {
+    await typeInto(root, t("settings.deleteConfirmLabel"), "DELETE");
+    await press(root, t("settings.deleteButton"));
+    expect(textOf(root)).toContain(t("settings.reauthDeleteTitle"));
+    installSession(replacement, "replacement-delete-user");
+    vault.unlock({ authKey: new Uint8Array(32).fill(41), dataKey: new Uint8Array(32).fill(47) }, replacement);
+    await kv.setItem(storedWriting, "replacement account ciphertext");
+    await confirm(root);
+    expect(remove).not.toHaveBeenCalled();
+    expect(reauth.freshStepUp).not.toHaveBeenCalled();
+    expect(await pendingLocalErasures()).toEqual([]);
+    expect(await kv.getItem(storedWriting)).toBe("replacement account ciphertext");
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
 
 it.each(["llm", "voice", "delete"] as const)("does not dispatch a new %s commit after its authenticated view has been retired", async kind => {
@@ -1062,4 +1155,63 @@ it("keeps account access history available when both metadata and voice consent 
   const root = await mount();
   expect(textOf(root)).toContain("Independent account history");
   expect(textOf(root)).toContain(t("settings.llmUnknown"));
+});
+
+it("shows the actor identifier for blank access-history names and trims a provided name", async () => {
+  vi.mocked(api.accessLogPage).mockResolvedValue({
+    rows: [
+      { ...row("First access", "fallback-clinician"), actor_name: "  " },
+      { ...row("Second access", "named-clinician"), actor_name: "  Clinician example  " },
+    ],
+    nextCursor: null,
+  });
+  const root = await mount();
+  expect(textOf(root)).toContain("First access (fallback-clinician)");
+  expect(textOf(root)).toContain("Second access (Clinician example)");
+});
+
+it("clears an access-history failure while the first-page retry is in progress", async () => {
+  const retry = deferred<Awaited<ReturnType<typeof api.accessLogPage>>>();
+  vi.mocked(api.accessLogPage)
+    .mockRejectedValueOnce(new ApiError(503, "Access temporarily unavailable"))
+    .mockReturnValueOnce(retry.promise);
+  const root = await mount();
+  expect(textOf(root)).toContain(t("settings.accessUnavailable"));
+  await press(root, t("settings.accessRetry"));
+  expect(textOf(root)).toContain(t("common.loading"));
+  expect(textOf(root)).not.toContain(t("settings.accessUnavailable"));
+  await act(async () => { retry.resolve({ rows: [row("Retried access")], nextCursor: null }); });
+  await flush();
+  expect(textOf(root)).toContain("Retried access");
+});
+
+it("keeps admitted continuation controls usable during an overlapping first-page refresh", async () => {
+  let refreshStarted = false;
+  const refreshed = deferred<Awaited<ReturnType<typeof api.accessLogPage>>>();
+  vi.mocked(api.meta).mockRejectedValue(new ApiError(503, "Temporary metadata refusal"));
+  vi.mocked(api.accessLogPage).mockResolvedValueOnce({ rows: [row("Initial public history")], nextCursor: "old-cursor" });
+  vi.mocked(api.accessLogPage).mockImplementation(async (cursor) => {
+    if (cursor === "old-cursor") return { rows: [row("Next authenticated event")], nextCursor: null };
+    refreshStarted = true;
+    return refreshed.promise;
+  });
+  const { ViewBoundary } = await import("../src/ErrorBoundary");
+  const root = await render(<ViewBoundary resetKey="settings"><SettingsView onLockdown={() => undefined} /></ViewBoundary>);
+  await flush();
+  const original = root.root.findAllByType("button").find((b) => textOfNode(b) === t("settings.showMore"))!;
+  const retry = root.root.findAllByType("button").find((b) => textOfNode(b) === t("settings.llmRetry"))!;
+  try {
+    await act(async () => {
+      retry.props.onClick();
+      await vi.waitFor(() => expect(refreshStarted).toBe(true));
+      expect(root.root.findAllByType("button").some((node) => node === original)).toBe(true);
+      original.props.onClick();
+    });
+    await flush();
+    expect(textOf(root)).not.toContain(t("app.crashTitle"));
+    expect(textOf(root)).toContain("Next authenticated event");
+  } finally {
+    await act(async () => { refreshed.resolve({ rows: [row("Fresh first page")], nextCursor: null }); });
+    await flush();
+  }
 });

@@ -189,11 +189,23 @@ it("pauses retained queue transport while a restarted committed checkpoint is ap
   const blob=envelopeCrypto.encrypt(OLD,Buffer.from("retained queued text"),Buffer.from(JSON.stringify(["entry",USER,"queued"]))).toString("base64");
   await enqueue({userId:USER,clientEntryId:"queued",entryDate:"2026-10-05",blobB64:blob});await prepareLocalRekey(USER,OLD,NEXT);
   runTestControl(__resetLocalKeyLifecycleForTests);await api.setSession("committed-new-bearer",USER,"alice");
-  const read=storage.getItem;let release!:()=>void,ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});let held=false;
+  const read=storage.getItem;let release:()=>void=()=>{},ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});let held=false;
   vi.spyOn(storage,"getItem").mockImplementation(async key=>{const value=await read(key);if(!held&&key.startsWith("@mindpattern/queue.v2.items.")){held=true;ready();await new Promise<void>(resolve=>{release=resolve;});}return value;});
-  const applying=resumeLocalRekey(USER,NEXT,{credentialConfirmed:true});void applying.catch(()=>{});await Promise.race([started,applying]);
-  const transport=vi.fn(async()=>new Response("{}"));vi.stubGlobal("fetch",transport);
-  try{await expect(flushQueue(USER)).rejects.toThrow("paused");expect(transport).not.toHaveBeenCalled();}finally{release();await applying;}
+  const applying = resumeLocalRekey(USER, NEXT, { credentialConfirmed: true });
+  const transport = vi.fn(async () => new Response("{}"));
+  vi.stubGlobal("fetch", transport);
+  try {
+    const reached = await Promise.race([
+      started.then(() => "queue read admitted"),
+      applying.then(() => "checkpoint already completed"),
+    ]);
+    expect(reached).toBe("queue read admitted");
+    await expect(flushQueue(USER)).rejects.toThrow("paused");
+    expect(transport).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await applying;
+  }
 });
 it("refuses a retired authored read before attempting to decrypt its corrupt native ciphertext",async()=>{
   const target=accountStorageKey.safetyPlan(USER);await storage.setItem(target,"corrupt retained native ciphertext");const read=storage.getItem;let retired=false;

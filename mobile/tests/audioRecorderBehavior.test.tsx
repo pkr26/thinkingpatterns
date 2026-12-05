@@ -151,6 +151,53 @@ it("auto-stops at exactly five minutes and releases every native timer on reset"
   await act(async () => { await vi.advanceTimersByTimeAsync(500); }); expect(latest.state).toBe("stopped"); expect(latest.take?.durationSeconds).toBe(300); expect(vi.getTimerCount()).toBe(0);
   await act(async () => { latest.reset(); }); expect(vi.getTimerCount()).toBe(0); await act(async () => root.unmount()); await act(async () => { await Promise.resolve(); });
 });
+it("stops the visible timer as soon as a public stop is admitted", async () => {
+  vi.useFakeTimers();
+  let root!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { root = ReactTestRenderer.create(<Consumer />); });
+  try {
+    await start();
+    await act(async () => {
+      const stopping = latest.stop();
+      vi.advanceTimersByTime(1500);
+      await stopping;
+    });
+
+    expect(latest.state).toBe("stopped");
+    expect(latest.elapsedSeconds).toBe(0);
+  } finally {
+    await act(async () => root.unmount());
+    await act(async () => { await Promise.resolve(); });
+  }
+});
+
+it("removes the partial file reported immediately after native preparation rejects", async () => {
+  let root!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { root = ReactTestRenderer.create(<Consumer />); });
+  const native = AudioModule.AudioRecorder.mock.results[0]!.value;
+  let finishingFailedPreparation = false, statusReads = 0;
+  vi.spyOn(native, "getStatus").mockImplementation(() => ({
+    ...fakeRecorderStatus,
+    url: finishingFailedPreparation && ++statusReads === 2 ? uri : null,
+  }));
+  recorderControls.prepareToRecordAsync.mockImplementationOnce(async () => {
+    files.__seedFile(uri);
+    finishingFailedPreparation = true;
+    throw new Error("Native preparation failed after opening the cache file");
+  });
+  recorderControls.stop.mockImplementationOnce(async () => { finishingFailedPreparation = false; });
+  try {
+    await act(async () => { await latest.start(); });
+
+    expect(latest.error).toBe(copy.failed);
+    expect(latest.take).toBeNull();
+    expect(files.__hasFile(uri)).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+    await flush();
+  }
+});
+
 it("a second native recording begins with zero elapsed time after a completed take", async () => {
   vi.useFakeTimers(); const root = await render(<Consumer />); await start();
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });

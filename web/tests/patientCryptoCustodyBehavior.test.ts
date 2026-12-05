@@ -1,9 +1,61 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { decryptAudio, decryptEntry, encryptAudio, encryptEntry, type EntryStructured } from "../src/crypto/patient";
+import { decryptAudio, decryptEntry, decryptInsights, encryptAudio, encryptEntry, type EntryStructured } from "../src/crypto/patient";
+import { buildAad } from "../src/crypto/aad";
 import { encrypt, fromBase64, TamperError, toBase64 } from "../src/crypto/core";
 import { createDecipheriv } from "node:crypto";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("reads a genuine legacy entry only while that entry is eligible for the legacy binding", async () => {
+  const key = new Uint8Array(new ArrayBuffer(32)).fill(29);
+  const user = "entry-binding-owner";
+  const id = "legacy-entry";
+  const text = "Authenticated legacy writing";
+  const date = "2026-10-07T12:00:00Z";
+  const { blobB64 } = await encryptEntry(key, user, id, text, date, null, {});
+  expect(await decryptEntry(key, user, id, blobB64)).toEqual({ v: 1, text, sentiment: null, created_at: date });
+  const onV2Bound = vi.fn();
+  expect(await decryptEntry(key, user, id, blobB64, 2, { onV2Bound })).toMatchObject({ text });
+  expect(onV2Bound).not.toHaveBeenCalled();
+  for (const generation of [undefined, 1]) {
+    const result = await decryptEntry(key, user, id, blobB64, generation, { forbidLegacyAad: true })
+      .catch((error: unknown) => error);
+    expect(result).toBeInstanceOf(TamperError);
+  }
+});
+
+it("propagates a version-bound entry's observer failure without trying legacy authentication", async () => {
+  const key = new Uint8Array(32).fill(29);
+  const owner = "version-observer-owner";
+  const entryId = "version-observer-entry";
+  const { blobB64 } = await encryptEntry(key, owner, entryId, "Authenticated writing", "2026-12-04", null, {}, 2);
+  const nativeDecrypt = vi.spyOn(crypto.subtle, "decrypt");
+  const cause = new Error("Could not record the authenticated entry version");
+  const result = await decryptEntry(key, owner, entryId, blobB64, 2, {
+    onV2Bound: () => { throw cause; },
+  }).catch((error: unknown) => error);
+  expect(result).toBe(cause);
+  expect(nativeDecrypt).toHaveBeenCalledOnce();
+});
+
+it("authenticates the muted pattern flag only when the encrypted payload supplies a boolean", async () => {
+  const key = new Uint8Array(new ArrayBuffer(32)).fill(43);
+  const user = "pattern-flag-owner";
+  const seal = async (muted: unknown) => {
+    const payload = { v: 2, stats: { patterns: [{
+      kind: "topic",
+      label: "work",
+      confidence: 0.8,
+      occurrences: 3,
+      detail: { muted },
+    }] } };
+    return toBase64(await encrypt(key, new TextEncoder().encode(JSON.stringify(payload)), buildAad("insights", user, "patterns")));
+  };
+  expect(await decryptInsights(key, user, await seal(false))).toMatchObject({
+    stats: { patterns: [{ detail: { muted: false } }] },
+  });
+  await expect(decryptInsights(key, user, await seal("false"))).rejects.toThrow("Invalid encrypted pattern flags.");
+});
 
 it.each(["foreign account", "altered ciphertext"])("a refused %s audio envelope erases its owned bytes accepted by real WebCrypto", async refusal => {
   const key = new Uint8Array(new ArrayBuffer(32)).fill(29);

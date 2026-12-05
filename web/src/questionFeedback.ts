@@ -41,21 +41,21 @@ function serialized<T>(userId: string, operation: () => Promise<T>): Promise<T> 
   });
 }
 
-async function readPending(dataKey: Bytes, userId: string): Promise<PendingEvent[]> {
+async function readPending(dataKey: Bytes, userId: string): Promise<PendingEvent[] | null> {
   const raw = await kv.getItem(key(userId));
-  if (!raw) return [];
+  if (!raw) return null;
   let plaintext: Bytes | null = null;
   try {
     plaintext = await decrypt(dataKey, fromBase64(raw), buildAad("feedback-local", userId));
     const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as unknown;
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) return null;
     return parsed.filter(
       (e): e is FeedbackEvent =>
         typeof e === "object" && e !== null && typeof (e as FeedbackEvent).pid === "string"
         && (typeof (e as FeedbackTap).resonated === "boolean" || typeof (e as MuteEvent).mute === "boolean"),
     );
   } catch {
-    return []; // wrong key / corruption: disposable
+    return null;
   } finally {
     zeroize(plaintext);
   }
@@ -66,7 +66,7 @@ export async function readPendingPatternMutes(dataKey: Bytes, userId: string): P
   const keyCopy = new Uint8Array(dataKey);
   try {
     const mutes = new Map<string, boolean>();
-    for (const event of await readPending(keyCopy, userId)) {
+    for (const event of (await readPending(keyCopy, userId)) ?? []) {
       if (!isTap(event)) mutes.set(event.pid, event.mute);
     }
     return mutes;
@@ -91,7 +91,7 @@ async function appendEvent(dataKey: Bytes, userId: string, event: FeedbackEvent)
   try {
     const permit=await kv.captureWritePermit(userId,keyCopy);
     await serialized(userId, async () => {
-      const pending = await readPending(keyCopy, userId);
+      const pending = (await readPending(keyCopy, userId)) ?? [];
       pending.push({ ...event, event_id: toBase64(randomBytes(16)) });
       let payload: Uint8Array<ArrayBuffer> | null = new TextEncoder().encode(JSON.stringify(pending.slice(-MAX_PENDING)));
       try {
@@ -114,7 +114,7 @@ export async function buildFeedbackBlob(dataKey: Bytes, userId: string, prepared
   keyCopy.set(dataKey);
   try {
     const pending = await readPending(keyCopy, userId);
-    if (pending.length === 0) return null;
+    if (!pending?.length) return null;
     const taps = pending.filter(isTap).map(({ pid, resonated }) => ({ pid, resonated }));
     const mutes = new Map<string, boolean>();
     for (const event of pending) {
@@ -150,6 +150,8 @@ export async function clearFeedback(userId: string,permit?:WritePermit, acknowle
   try {
     await serialized(userId, async () => {
       const pending = await readPending(keyCopy,userId);
+      // Missing or unreadable data gives this acknowledgement nothing to remove.
+      if (pending === null) return;
       const consumed = [...acknowledged.receipt.events];
       const retained = pending.filter(event => {
         const index = consumed.findIndex(sent => typeof event.event_id === "string"

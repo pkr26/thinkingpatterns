@@ -179,7 +179,10 @@ export function accountOwnersFromStorageKeys(keys: readonly string[]): string[] 
  * the entire encrypted-audio root and plaintext voice scratch before dropping
  * the descriptor registry. Attempt both roots even if one deletion fails. */
 export async function purgeAllOriginBoundAccountFiles(): Promise<void> {
-  const tasks: Array<Promise<unknown>> = [scrubAllVoiceScratchFiles(), FileSystem.deleteAsync(shareScratchRoot(), { idempotent: true })];
+  const tasks: Array<Promise<unknown>> = [
+    scrubAllVoiceScratchFiles(),
+    Promise.resolve().then(() => FileSystem.deleteAsync(shareScratchRoot(), { idempotent: true })),
+  ];
   if (FileSystem.documentDirectory) {
     tasks.push(FileSystem.deleteAsync(`${FileSystem.documentDirectory}mindpattern-audio/`, { idempotent: true }));
   }

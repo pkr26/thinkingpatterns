@@ -152,6 +152,37 @@ async def test_audit_maintenance_resumes_authenticated_bounded_pages_then_comple
 
 
 @pytest.mark.asyncio
+async def test_audit_maintenance_rebuilds_a_lost_cursor_between_its_transactions():
+    from sqlalchemy import delete
+
+    from app.api import _audit
+    from app.models import AuditSweepCursor
+
+    async with maintenance([1]) as (main, app):
+        sessions = app.state.sessionmaker
+        calls = 0
+
+        @asynccontextmanager
+        async def lose_first_cursor():
+            nonlocal calls
+            calls += 1
+            first = calls == 1
+            async with sessions() as session:
+                yield session
+            if first:
+                async with sessions() as session:
+                    await session.execute(delete(AuditSweepCursor).where(AuditSweepCursor.id == 1))
+                    await session.commit()
+
+        app.state.sessionmaker = lose_first_cursor
+        assert await main._prune_access_log_once(app) is False
+        async with sessions() as session:
+            cursor = await session.get(AuditSweepCursor, 1)
+            assert cursor is not None
+            _audit.authenticate_verification_checkpoint(cursor, {7: KEY}, 7)
+
+
+@pytest.mark.asyncio
 async def test_corrupt_verification_rolls_back_tentative_cursor_and_closes_readiness(
     monkeypatch, caplog
 ):
@@ -236,6 +267,13 @@ async def test_maintenance_uses_real_journal_evidence_and_exact_compaction_cushi
     clock = AT + timedelta(days=22)
     caplog.set_level("INFO", logger="mindpattern")
     monkeypatch.setattr(models, "utcnow", lambda: clock)
+    publish = _audit.flush_audit_journal
+
+    async def require_durable_publication(*args, durable, **kwargs):
+        assert durable is True
+        return await publish(*args, durable=durable, **kwargs)
+
+    monkeypatch.setattr(_audit, "flush_audit_journal", require_durable_publication)
     path = tmp_path / "journal"
     if failure == "prune_backlog":
         monkeypatch.setattr(_audit, "AUDIT_PRUNE_ROW_BATCH", 1)
@@ -282,6 +320,7 @@ async def test_maintenance_uses_real_journal_evidence_and_exact_compaction_cushi
                 assert path.stat().st_ino == original_inode
                 return
             assert await main._prune_access_log_once(app) is False
+            assert app.state.audit_maintenance_retry_needed is False
             async with app.state.sessionmaker() as session:
                 assert list(await session.scalars(select(AccessLog))) == []
             if failure == "replace":
@@ -592,6 +631,45 @@ async def test_retention_scheduler_uses_catchup_and_bounded_retry_jitter(
     assert delays[0] == pytest.approx(delay) and calls == [operation]
 
 
+@pytest.mark.asyncio
+async def test_audit_journal_retry_runs_durably_and_respects_work_backoff(tmp_path, monkeypatch, caplog):
+    import asyncio
+
+    from app import main
+    from app.api import _audit
+
+    checkpoint = str(tmp_path / "audit.journal")
+    delays = []
+    work = iter([_audit.JOURNAL_DRAIN_BATCH, 1, _audit.JOURNAL_DRAIN_BATCH, OSError("private path"), 1])
+    async with maintenance() as (_, app):
+        app.state.settings.audit_journal_path = checkpoint
+        failures = []
+        monkeypatch.setattr(app.state.metrics, "observe_audit_journal_failure", lambda: failures.append(True))
+
+        async def sleep(delay):
+            delays.append(delay)
+            if len(delays) == 6:
+                raise asyncio.CancelledError
+
+        async def publish(session, path, *, failure_observer, durable):
+            assert path == checkpoint
+            assert durable is True
+            assert failure_observer == app.state.metrics.observe_audit_journal_failure
+            result = next(work)
+            if isinstance(result, OSError):
+                raise result
+            return result
+
+        monkeypatch.setattr(main, "asyncio", SimpleNamespace(sleep=sleep))
+        monkeypatch.setattr(_audit, "flush_audit_journal", publish)
+        with pytest.raises(asyncio.CancelledError):
+            await main._retry_audit_journal(app)
+
+    assert delays == [30, 1, 30, 1, 30, 30]
+    assert failures == [True]
+    assert caplog.messages == ["audit journal retry deferred (OSError)"]
+
+
 @pytest.mark.parametrize(("initial", "expected"), [(0, 1), (2, 4), (40, 60), (100, 60)])
 @pytest.mark.asyncio
 async def test_retention_failures_back_off_and_cancel_without_being_swallowed(
@@ -818,6 +896,32 @@ async def test_account_worker_wake_clear_and_failure_backoff_are_bounded(
         'mindpattern_account_deletion_failures_total{category="state"} 1\n'
         in app.state.metrics.render(0)
     )
+
+
+@pytest.mark.asyncio
+async def test_account_worker_can_start_with_a_job_already_waiting(monkeypatch):
+    import asyncio
+
+    from app import main
+    from app.config import Settings
+
+    app = main.create_app(Settings(environment="development", database_url="sqlite+aiosqlite://"))
+    app.state.account_deletion_backlog = True
+    app.state.account_deletion_wakeup.set()
+    started = []
+
+    async def stop_after_first_page(application):
+        assert not application.state.account_deletion_wakeup.is_set()
+        started.append(True)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(main, "_purge_deleted_account_once", stop_after_first_page)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(main._account_deletion_sweep(app), 1)
+        assert started == [True]
+    finally:
+        await app.state.engine.dispose()
 
 
 @pytest.mark.parametrize("failure", ["none", "storage", "unexpected"])

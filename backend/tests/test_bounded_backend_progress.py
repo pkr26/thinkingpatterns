@@ -14,7 +14,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import account as account_api, insights as insights_api
-from app.models import Consent, ConsentEvent, Entry, Insight, User
+from app.models import AudioAttachment, Consent, ConsentEvent, Entry, Insight, User
 from tests.test_account_api import test_delete_account_hard_cascades as _check_account_erasure
 from tests.test_api_pins import _measure_blob
 from tests.test_audit_2026_09_21_backend import (
@@ -75,6 +75,11 @@ async def test_finite_export_advances_every_page_and_finishes(client, app, setti
         timestamp = datetime.now(timezone.utc) - timedelta(minutes=1)
         await session.execute(
             update(Entry).where(Entry.user_id == emu.user_id).values(received_at=timestamp)
+        )
+        await session.execute(
+            update(AudioAttachment)
+            .where(AudioAttachment.user_id == emu.user_id)
+            .values(created_at=timestamp)
         )
         for index in range(2):
             therapist_id = f"finite-therapist-{index}"

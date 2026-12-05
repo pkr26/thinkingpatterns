@@ -46,9 +46,18 @@ export async function initializeDialogState(userId: string): Promise<void> {
 export async function migrateLegacyDialogStates(): Promise<void> {
   const epoch = localWriteScopeEpoch();
   const keys = await AsyncStorage.getAllKeys();
-  if (!keys.some(key => key.startsWith(ACCOUNT_STORAGE_PREFIX.crisisJournal))) return;
-  for (const owner of accountOwnersFromStorageKeys(keys))
-    await commitLocalErasureWrite(owner, epoch, () => serialize(() => update(owner)));
+  // The item-specific legacy slot shares this prefix. Only accounts with a
+  // legacy slot need a read or rewrite during migration.
+  const legacyKeys = keys.filter(key => key.startsWith(ACCOUNT_STORAGE_PREFIX.crisisJournal));
+  let firstFailure: { error: unknown } | undefined;
+  for (const owner of accountOwnersFromStorageKeys(legacyKeys)) {
+    try {
+      await commitLocalErasureWrite(owner, epoch, () => serialize(() => update(owner)));
+    } catch (error) {
+      firstFailure ??= { error };
+    }
+  }
+  if (firstFailure) throw firstFailure.error;
 }
 export async function crisisDialogShownOn(userId: string, todayISO: string, trigger: CrisisDialogTrigger = "journal"): Promise<boolean> {
   try {

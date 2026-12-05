@@ -640,7 +640,9 @@ def _toplevel_literal_letters(pattern: str) -> int:
     return count
 
 
-def _concat_pattern(pattern: str) -> str:
+def _concat_pattern(
+    pattern: str, anchored_endings: tuple[str, ...] = _CONCAT_ANCHORED_ENDINGS
+) -> str:
     """Build the concatenated pattern for text with marked token boundaries, preserving
     terminal word guards.
     """
@@ -649,7 +651,7 @@ def _concat_pattern(pattern: str) -> str:
     # interleaving, the ending word is fragmented by \|? seams and a
     # trailing [a-z]+ run no longer sees the whole word.
     m = re.search(r"([a-z]+)\)?$", src)
-    anchored = bool(m and m.group(1).endswith(_CONCAT_ANCHORED_ENDINGS))
+    anchored = bool(m and m.group(1).endswith(anchored_endings))
     if _toplevel_literal_letters(pattern) > 4:
         src = _interleave_optional_marks(src)
     src = r"(?:^|\|)" + src
@@ -708,6 +710,9 @@ def _dedup_fold(text: str) -> str:
 # rather than risk a dialog false positive on a benign sentence.
 _FOLD_EXEMPT: frozenset[str] = frozenset({"\\boff(?:ing)?\\s+myself\\b"})
 
+# Keep ending guards in the same spelling as the folded pattern.
+_FOLDED_CONCAT_ANCHORED_ENDINGS = tuple(_dedup_fold(ending) for ending in _CONCAT_ANCHORED_ENDINGS)
+
 DIALOG_FOLDED_RE = _compile_tier(
     tuple(_dedup_fold(p) for p in DIALOG_PATTERNS if p not in _FOLD_EXEMPT)
 )
@@ -715,10 +720,18 @@ SUPPRESS_FOLDED_RE = _compile_tier(
     tuple(_dedup_fold(p) for p in SUPPRESS_PATTERNS if p not in _FOLD_EXEMPT)
 )
 DIALOG_FOLDED_CONCAT_RE = _compile_tier(
-    tuple(_concat_pattern(_dedup_fold(p)) for p in DIALOG_PATTERNS if p not in _FOLD_EXEMPT)
+    tuple(
+        _concat_pattern(_dedup_fold(p), _FOLDED_CONCAT_ANCHORED_ENDINGS)
+        for p in DIALOG_PATTERNS
+        if p not in _FOLD_EXEMPT
+    )
 )
 SUPPRESS_FOLDED_CONCAT_RE = _compile_tier(
-    tuple(_concat_pattern(_dedup_fold(p)) for p in SUPPRESS_PATTERNS if p not in _FOLD_EXEMPT)
+    tuple(
+        _concat_pattern(_dedup_fold(p), _FOLDED_CONCAT_ANCHORED_ENDINGS)
+        for p in SUPPRESS_PATTERNS
+        if p not in _FOLD_EXEMPT
+    )
 )
 
 # The benign compounds re-mask on the FOLDED text with their own folded

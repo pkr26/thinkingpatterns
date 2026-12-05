@@ -40,8 +40,8 @@ function isPersistedMark(raw: string | null): raw is string {
 
 /** Read the persisted mark (sealed lane first, one-time v1 plaintext
  *  migration second). See the module header for the tamper-evidence
- *  design; `readable` is false only when the secure-store seam itself is
- *  unavailable (Keychain dead), in which case the mirror stands alone. */
+ *  design. If either read fails, the mirror stands alone for this check.
+ *  Keep the durable slot untouched until its previous value can be read. */
 async function readPersistedMark(userId: string, permit: LocalWritePermit, assertCurrent: () => void): Promise<{ stored: number; readable: boolean }> {
   assertCurrent();
   try {
@@ -79,6 +79,7 @@ async function readPersistedMark(userId: string, permit: LocalWritePermit, asser
   } catch {
     assertCurrent();
     // Unreadable legacy slot: nothing to migrate; the mirror stands.
+    return { stored: 0, readable: false };
   }
   return { stored: 0, readable: true };
 }
@@ -98,7 +99,7 @@ async function persistMark(userId: string, mark: number, permit: LocalWritePermi
   assertCurrent();
 }
 
-async function loadHighWater(userId: string, permit: LocalWritePermit, assertCurrent: () => void): Promise<number> {
+async function loadHighWater(userId: string, permit: LocalWritePermit, assertCurrent: () => void): Promise<{ highWater: number; readable: boolean }> {
   assertCurrent();
   const mirrored = memoryMirror.get(userId);
   const { stored, readable } = await readPersistedMark(userId, permit, assertCurrent);
@@ -113,7 +114,7 @@ async function loadHighWater(userId: string, permit: LocalWritePermit, assertCur
       assertCurrent();
     }
   }
-  return highWater;
+  return { highWater, readable };
 }
 
 export async function checkAnalysisGeneration(
@@ -147,7 +148,7 @@ export async function checkAnalysisGeneration(
 }
 
 async function checkGeneration(userId: string, payloadSeq: number | undefined, echoedSeq: number | undefined, permit: LocalWritePermit, assertCurrent: () => void): Promise<void> {
-  const highWater = await loadHighWater(userId, permit, assertCurrent);
+  const { highWater, readable } = await loadHighWater(userId, permit, assertCurrent);
   assertCurrent();
   if (!Number.isFinite(payloadSeq) || !Number.isFinite(echoedSeq)) {
     // Fail closed once ANY mark exists: a server that previously served numbered generations cannot
@@ -165,8 +166,10 @@ async function checkGeneration(userId: string, payloadSeq: number | undefined, e
   }
   if (payload > highWater) {
     memoryMirror.set(userId, payload);
-    await persistMark(userId, payload, permit, assertCurrent);
-    assertCurrent();
+    if (readable) {
+      await persistMark(userId, payload, permit, assertCurrent);
+      assertCurrent();
+    }
   }
 }
 

@@ -232,6 +232,46 @@ async def test_normal_requests_replay_original_body_and_preserve_security_header
 
 
 @pytest.mark.parametrize(
+    ("path", "legacy"),
+    [("/api/v1", False), ("/api/v1/example", False), ("/api/v10", True), ("/api/v1-alt", True)],
+)
+@pytest.mark.asyncio
+async def test_deprecation_header_uses_the_exact_version_path_segment(path, legacy):
+    from starlette.responses import JSONResponse
+
+    from app.middleware import HardeningMiddleware
+
+    middleware = HardeningMiddleware(JSONResponse({}, status_code=404), 4)
+    _, sent, _ = await exchange(middleware, path=path)
+    assert sent[0]["status"] == 404
+    assert ((b"deprecation", b"true") in sent[0]["headers"]) is legacy
+
+
+@pytest.mark.asyncio
+async def test_body_refusal_uses_exact_ascii_origins_and_varies_on_malformed_origin():
+    from app.middleware import HardeningMiddleware
+
+    async def downstream(*_):
+        pytest.fail("an oversized request must be refused by the middleware")
+
+    middleware = HardeningMiddleware(downstream, 4, cors_origins=["https://client.example"])
+    cases = (
+        ([b"https://client.example"], True),
+        ([bytes([255])], False),
+        ([b"https://other.example", b"https://client.example"], False),
+    )
+    for origins, allowed in cases:
+        _, sent, reads = await exchange(
+            middleware,
+            headers=[(b"origin", origin) for origin in origins] + [(b"content-length", b"5")],
+        )
+        assert sent[0]["status"] == 413 and reads == 0
+        headers = dict(sent[0]["headers"])
+        assert headers[b"vary"] == b"Origin"
+        assert (b"access-control-allow-origin" in headers) is allowed
+
+
+@pytest.mark.parametrize(
     ("exception", "status", "detail", "code"),
     [
         (RecursionError, 400, "request body too deeply nested", "bad_request"),
@@ -415,7 +455,7 @@ async def test_rate_gate_counts_body_parse_failures_once_before_body_reads(monke
 async def test_total_body_deadline_and_unexpected_messages_are_preserved():
     from app.middleware import HardeningMiddleware
 
-    for invalid in (0, -1):
+    for invalid in (0, -1, float("nan"), float("inf"), float("-inf")):
         with pytest.raises(
             ValueError, match=r"^body_read_timeout_seconds must be positive$"
         ):
@@ -631,7 +671,7 @@ async def test_proxy_cidr_and_partial_brackets_are_tolerant_without_trusting_def
                 (b"origin", b"https://untrusted.example"),
             ]
         )
-    ) == {b"vary": b"Origin", b"access-control-allow-origin": b"https://client.example"}
+    ) == {b"vary": b"Origin"}
     assert middleware._matched_rate_checks({}) == ()
 
 

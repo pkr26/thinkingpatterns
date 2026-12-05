@@ -511,3 +511,126 @@ async def test_audit_outbox_replays_two_owners_and_readiness_waits_for_both(
     assert await drain() == 1
     assert evidence.read_bytes() == before
     assert await drain() == 0
+
+
+async def test_audit_outbox_keeps_a_damaged_receipt_queued_without_publishing(
+    app, client, settings
+):
+    patient = ClientEmulator("pending-damaged-receipt", "synthetic password")
+    await patient.register(client)
+    evidence = Path(settings.audit_journal_path)
+    original = evidence.read_bytes()
+    failures = []
+    async with app.state.sessionmaker() as session:
+        row = await _append(session, patient.user_id, "synthetic_outbox_event")
+        row.entry_hash = "unreadable"
+        await session.commit()
+        with pytest.raises(RuntimeError, match="^queued audit evidence failed authentication$"):
+            await _audit.flush_audit_journal(
+                session,
+                str(evidence),
+                durable=True,
+                failure_observer=lambda: failures.append(True),
+            )
+
+    assert failures == [True]
+    assert evidence.read_bytes() == original
+    assert _audit.audit_journal_health() == (False, "invalid_queued_seal")
+    async with app.state.sessionmaker() as session:
+        assert await _audit.journal_work_pending(session)
+    assert (await client.get("/readyz")).status_code == 503
+
+
+async def test_audit_outbox_preserves_the_unkeyed_wire_marker(app, client, settings, monkeypatch):
+    patient = ClientEmulator("pending-legacy-receipt", "synthetic password")
+    await patient.register(client)
+    evidence = Path(settings.audit_journal_path)
+    monkeypatch.setattr(_audit, "_configured_mac_keys", {})
+    async with app.state.sessionmaker() as session:
+        row = await _append(session, patient.user_id, "synthetic_legacy_outbox_event")
+        assert row.entry_mac is None
+        await session.commit()
+        assert await _audit.flush_audit_journal(session, str(evidence), durable=True) == 1
+        assert not await _audit.journal_work_pending(session)
+
+    receipt = _audit.read_journal_evidence(str(evidence))[patient.user_id]
+    assert (receipt.seq, receipt.entry_mac) == (row.chain_seq, "-")
+    assert _audit.audit_journal_health() == (True, None)
+
+
+async def test_audit_outbox_appends_one_separator_after_legacy_eof(app, client, settings):
+    patient = ClientEmulator("pending-legacy-eof", "synthetic password")
+    await patient.register(client)
+    evidence = Path(settings.audit_journal_path)
+    original = evidence.read_bytes()
+    assert original.endswith(b"\n")
+    evidence.write_bytes(original.removesuffix(b"\n"))
+    borrowed = _audit.reusable_journal_evidence_index(str(evidence))
+
+    expected = bytearray(original)
+    for action in ("synthetic_outbox_first", "synthetic_outbox_second"):
+        async with app.state.sessionmaker() as session:
+            row = await _append(session, patient.user_id, action)
+            await session.commit()
+            expected.extend(
+                f"{row.user_id} {row.chain_seq} {row.entry_hash} {row.entry_mac} "
+                f"{_audit.canonical_occurred_at(row.at)}\n".encode("ascii")
+            )
+            assert await _audit.flush_audit_journal(session, str(evidence), durable=True) == 1
+            assert evidence.read_bytes() == expected
+            assert borrowed.get(patient.user_id).seq == row.chain_seq
+            assert _audit.reusable_journal_evidence_index(str(evidence)) is borrowed
+            assert not await _audit.journal_work_pending(session)
+
+
+async def test_durable_audit_publication_leaves_work_above_the_native_batch(app, client, settings):
+    from sqlalchemy import event
+
+    patient = ClientEmulator("pending-batch-boundary", "synthetic password")
+    await patient.register(client)
+    evidence = Path(settings.audit_journal_path)
+    first_head = _audit.read_journal_head(str(evidence), patient.user_id)
+    assert first_head is not None
+    first_seq, _ = first_head
+    sampled = []
+
+    def observe(execution):
+        batch = execution.invoke_statement().freeze()
+        sampled.append(len(batch.data))
+        return batch()
+
+    async with app.state.sessionmaker() as session:
+        for _ in range(201):
+            await _append(session, patient.user_id, "synthetic_outbox_event")
+        await session.commit()
+        event.listen(session.sync_session, "do_orm_execute", observe)
+        try:
+            assert await _audit.journal_work_pending(session)
+        finally:
+            event.remove(session.sync_session, "do_orm_execute", observe)
+        assert sampled == [1]
+        assert await _audit.flush_audit_journal(session, str(evidence), durable=True) == 200
+        assert _audit.read_journal_evidence(str(evidence))[patient.user_id].seq == first_seq + 200
+        assert await _audit.journal_work_pending(session)
+        assert await _audit.flush_audit_journal(session, str(evidence), durable=True) == 1
+        assert _audit.read_journal_evidence(str(evidence))[patient.user_id].seq == first_seq + 201
+        assert not await _audit.journal_work_pending(session)
+
+
+async def test_disabled_request_journal_does_not_enqueue_receipts(app, client, settings):
+    original_path = settings.audit_journal_path
+    evidence = Path(original_path)
+    original_contents = evidence.read_bytes()
+    settings.audit_journal_path = ""
+    try:
+        patient = ClientEmulator("audit-disabled-request", "synthetic password")
+        await patient.register(client)
+    finally:
+        settings.audit_journal_path = original_path
+
+    async with app.state.sessionmaker() as session:
+        assert await session.scalar(
+            select(AccessLog.id).where(AccessLog.user_id == patient.user_id)
+        )
+        assert not await _audit.journal_work_pending(session)
+    assert evidence.read_bytes() == original_contents

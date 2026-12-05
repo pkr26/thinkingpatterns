@@ -25,6 +25,8 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
   const beginOperation = usePatientOperation();
   const [question, setQuestion] = useState<{ text: string; pid?: string; forDate: string } | null>(null);
   const [answered, setAnswered] = useState<"resonated" | "not-me" | null>(null);
+  const [savingFeedback, setSavingFeedback] = useState(false);
+  const feedbackInFlight = useRef(false);
   // The on-device fallback question (M-W5): `offline` picks the honest caption — status 0 never
   // claims to know the account's phase.
   const [generic, setGeneric] = useState<{ text: string; offline: boolean } | null>(null);
@@ -84,11 +86,23 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
   }, [load]);
 
   const tap = useCallback(async (resonated: boolean): Promise<void> => {
-    const owner = vault.ownerUserId();
-    if (!owner || !vault.isUnlocked() || !question?.pid) return;
-    setAnswered(resonated ? "resonated" : "not-me");
-    await recordFeedbackTap(vault.get().dataKey, owner, question.pid, resonated).catch(() => undefined);
-  }, [question]);
+    const operation = beginOperation();
+    if (!operation || !question?.pid || answered !== null || feedbackInFlight.current) return;
+    const questionIdentity = lastQuestionIdentity.current;
+    const stillCurrent = () => operation.current() && lastQuestionIdentity.current === questionIdentity;
+    feedbackInFlight.current = true;
+    setSavingFeedback(true);
+    setError("");
+    try {
+      await recordFeedbackTap(operation.keys.dataKey, operation.owner, question.pid, resonated);
+      if (stillCurrent()) setAnswered(resonated ? "resonated" : "not-me");
+    } catch {
+      if (stillCurrent()) setError(t("question.feedbackSaveFailed"));
+    } finally {
+      feedbackInFlight.current = false;
+      if (operation.viewCurrent()) setSavingFeedback(false);
+    }
+  }, [answered, beginOperation, question]);
 
   const refreshPatterns = useCallback(async (): Promise<void> => {
     const operation = beginOperation();
@@ -142,8 +156,8 @@ export function QuestionView(props: { onRefreshed: (message: string) => void }):
             <Note tone="lead">{question.text}</Note>
             {question.pid ? (
               <div className="row row--wrap">
-                <Chip label={t("question.resonated")} icon="heart" selected={answered === "resonated"} disabled={answered !== null} onPress={() => void tap(true)} />
-                <Chip label={t("question.notMe")} icon="x" selected={answered === "not-me"} disabled={answered !== null} onPress={() => void tap(false)} />
+                <Chip label={t("question.resonated")} icon="heart" selected={answered === "resonated"} disabled={savingFeedback || answered !== null} onPress={() => void tap(true)} />
+                <Chip label={t("question.notMe")} icon="x" selected={answered === "not-me"} disabled={savingFeedback || answered !== null} onPress={() => void tap(false)} />
               </div>
             ) : (
               <Note tone="muted">{t("question.noPidNote")}</Note>

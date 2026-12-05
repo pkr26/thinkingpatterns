@@ -10,6 +10,17 @@ const corpus = JSON.parse(gunzipSync(readFileSync(new URL("../../shared/frontend
 beforeEach(() => { vi.resetModules(); });
 
 it.each([
+  ["p" + "1".repeat(74_999), "p" + "i".repeat(74_999)],
+  ["a quiet day ".repeat(6_249) + "a quiet day", "a quiet day ".repeat(6_249) + "a quiet day"],
+])("normalizes a long entry within the UI work budget %#", async (text, expected) => {
+  const { normalizeCrisisText } = await import("../src/crisisDetect");
+  const started = performance.now();
+  const normalized = normalizeCrisisText(text);
+  expect(performance.now() - started).toBeLessThan(2_000);
+  expect(normalized === expected).toBe(true);
+}, 60_000);
+
+it.each([
   ["म:suicide", true],
   ["म_suicide", true],
   ["म!suicide", true],
@@ -74,3 +85,12 @@ it("keeps bare crisis language beside benign compounds in both matching channels
     expect(matchesCrisisSuppress(text), text).toBe(expected);
   }
 });
+
+it.each(["sel flooathing", "no vale laa pen a"])(
+  "keeps dialog and quote suppression separate when repeated letters span tokens in %s",
+  async (text) => {
+    const { detectCrisisLanguage, matchesCrisisSuppress } = await import("../src/crisisDetect");
+    expect(detectCrisisLanguage(text)).toBe(false);
+    expect(matchesCrisisSuppress(text)).toBe(true);
+  },
+);

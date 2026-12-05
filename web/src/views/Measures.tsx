@@ -119,7 +119,8 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
   const [busy, setBusy] = useState(false);
   // The opt-in check-in cadence: the preference loads once per mount; the banner it gates on is
   // computed LOCALLY from the history this view already decrypts. null = not yet read (no banner).
-  const [cadence, setCadence] = useState<MeasureCadencePref | null>(null);
+  const [cadenceRecord, setCadenceRecord] = useState<{ preference: MeasureCadencePref; operation: PatientOperation } | null>(null);
+  const cadence = cadenceRecord?.preference ?? null;
   const generation = useRef(0);
   const beginOperation = usePatientOperation();
   // The pending-record machinery: the record for the questionnaire currently in flight, and a
@@ -250,21 +251,23 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
   // The cadence preference is account-local non-content state (see
   // measureCadence.ts) — read once per mount, best-effort.
   useEffect(() => {
-    const owner = vault.ownerUserId();
-    if (!owner) return;
-    void readMeasureCadence(owner).then(setCadence).catch(() => undefined);
-  }, []);
+    const operation = beginOperation();
+    if (!operation) return;
+    void readMeasureCadence(operation.owner).then((preference) => {
+      if (operation.current()) setCadenceRecord({ preference, operation });
+    }).catch(() => undefined);
+  }, [beginOperation]);
 
   /** "Not now": a three-day snooze, persisted in the same slot so it
    *  survives remounts. The in-memory state hides the banner immediately;
    *  a failed persist merely re-shows it on the next mount (fail toward
    *  showing, like the crisis throttle). */
   const dismissCadence = async (): Promise<void> => {
-    if (cadence === null) return;
-    const owner = vault.ownerUserId();
-    const snoozed = snoozeCadence(cadence);
-    setCadence(snoozed);
-    if (owner) await writeMeasureCadence(owner, snoozed).catch(() => undefined);
+    if (!cadenceRecord?.operation.current()) return;
+    const { preference, operation } = cadenceRecord;
+    const snoozed = snoozeCadence(preference);
+    setCadenceRecord({ preference: snoozed, operation });
+    await writeMeasureCadence(operation.owner, snoozed).catch(() => undefined);
   };
 
   const answer = (index: number, value: number): void => {

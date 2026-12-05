@@ -93,7 +93,7 @@ it("keeps the user's typed pairing code in the actual controlled public input", 
 });
 
 it("never announces or dispatches an old grant after the vault changes owner while keeping its data-key reference", async () => {
-  const gate = deferred<void>(), computed = deferred<sharing.TherapistWrap>(), fingerprinted = deferred<void>(), owned = producers();
+  const gate = deferred<void>(), computed = deferred<sharing.TherapistWrap>(), fingerprinted = deferred<void>(), proofReady = deferred<void>(), owned = producers();
   const realWrap = sharing.wrapDataKeyForTherapist, realStep = reauth.freshStepUp, realFingerprint = sharing.keyFingerprint;
   let root: Root | undefined;
   const before = vault.get(), expectedVerifier = Buffer.from(before.authKey).toString("base64"), signal = sessionAbortSignal();
@@ -102,16 +102,18 @@ it("never announces or dispatches an old grant after the vault changes owner whi
     setup(verifier === expectedVerifier && action === "sharing_grant", "actual fresh-password proof must match the independent600000 auth fixture");
     return { proof: "declared-owner-grant-proof", action, expires_in: 120 };
   });
-  vi.spyOn(reauth, "freshStepUp").mockImplementation((...args) => {
-    const promise = realStep(...args);
-    owned.own(promise);
-    // Observe the actual exported result for setup validity whenever invoked;
-    // return its exact original Promise and never assert an invocation count.
-    owned.own(promise.then(result => {
+  vi.spyOn(reauth, "freshStepUp").mockImplementation((...args) => owned.own((async () => {
+    try {
+      const result = await realStep(...args);
       setup(result.ok && result.proof === "declared-owner-grant-proof", "actual freshStepUp must produce the declared valid proof whenever invoked");
-    }));
-    return promise;
-  });
+      proofReady.resolve();
+      await gate.promise;
+      return result;
+    } catch (error) {
+      proofReady.reject(error);
+      throw error;
+    }
+  })()));
   vi.spyOn(sharing, "keyFingerprint").mockImplementation((...args) => {
     const promise = realFingerprint(...args);
     owned.own(promise.then(() => { fingerprinted.resolve(); }, error => {
@@ -120,12 +122,13 @@ it("never announces or dispatches an old grant after the vault changes owner whi
     }));
     return promise;
   });
-  // This is an explicit completion gate around the real public wrap helper.
-  // Its native crypto runs unchanged and is independently authenticated below.
-  // The computed signal is setup synchronization, never a mutation oracle.
+  // Independently authenticate the wrap before permitting the already-issued
+  // proof to reach the Share consumer across an ownership change.
   vi.spyOn(sharing, "wrapDataKeyForTherapist").mockImplementation((...args) => owned.own((async () => {
     try {
-      const result = await realWrap(...args); computed.resolve(result); await gate.promise; return result;
+      const result = await realWrap(...args);
+      computed.resolve(result);
+      return result;
     } catch (error) {
       const failure = new Error("SetupError: real public native wrap provider failed", { cause: error });
       computed.reject(failure); throw failure;
@@ -149,15 +152,11 @@ it("never announces or dispatches an old grant after the vault changes owner whi
     const opened = independentlyOpen(wrap);
     try { setup(opened.equals(Buffer.from(DATA)), "real computed wrap must contain the independently expected original data key"); }
     finally { opened.fill(0); }
+    await proofReady.promise;
 
     const live = vault.get();
     vault.unlock({ authKey: live.authKey.slice(), dataKey: live.dataKey }, SUCCESSOR);
     setup(vault.ownerUserId() === SUCCESSOR && vault.get().dataKey === before.dataKey && sessionAbortSignal() === signal && !!signal && !signal.aborted && sessionUserId() === OWNER, "owner handoff must preserve the declared data-key reference and original API session");
-    setup(Buffer.from(vault.get().authKey).toString("base64") === expectedVerifier, "the successor fixture must retain the valid independently derived auth key");
-    // Qualify the actual public password-verification result after handoff.
-    // Any failure here is a SetupError0K, not a missing-grant observation.
-    const verified = await reauth.verifyPasswordForVault(PASSWORD);
-    setup(verified.ok && verified.verifier === expectedVerifier, "actual600000 password verification must succeed in the declared post-handoff fixture");
 
     await act(async () => { gate.resolve(); });
     await owned.drain();

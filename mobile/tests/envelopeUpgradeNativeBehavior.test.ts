@@ -32,6 +32,33 @@ it("a held Native processing-origin read cannot send a superseded generation of 
  const held=hold(),get=storage.getItem.bind(storage);let first=true;vi.spyOn(storage,"getItem").mockImplementation(async slot=>{const value=await get(slot);if(metadataAnswered&&slot==="@mindpattern/base_url"&&first){first=false;await held.run();}return value;});const pending=upgradeKeyProtection(INPUT);await vi.waitFor(()=>expect(held.entered()).toBe(true));vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.alloc(32),dataKey:Buffer.from(NEXT)},USER);installLocalDataKey(USER,vault.get().dataKey);held.release();expect((await pending).ok).toBe(false);expect(delivered).toEqual([]);expect(envelope).toBeNull();expect(vault.get().dataKey).toEqual(NEXT);
 });
 
+it.each(["processing session", "envelope upload"] as const)("does not dispatch the %s after a native vault lock", async stage => {
+  const held = hold();
+  const get = storage.getItem.bind(storage);
+  let first = true;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const value = await get(slot);
+    const atStage = stage === "processing session" ? metadataAnswered && delivered.length === 0 : delivered.length === 1;
+    if (first && slot === "@mindpattern/base_url" && atStage) {
+      first = false;
+      await held.run();
+    }
+    return value;
+  });
+  const pending = upgradeKeyProtection(INPUT);
+  try {
+    await vi.waitFor(() => expect(held.entered()).toBe(true));
+    vault.lock();
+    held.release();
+    expect((await pending).ok).toBe(false);
+    expect(delivered).toHaveLength(stage === "processing session" ? 0 : 1);
+    expect(envelope).toBeNull();
+  } finally {
+    held.release();
+    await pending;
+  }
+});
+
 it("does not report upgrade success to a replacement session after the native cache write", async () => {
   const held = hold();
   const cache = api.cacheKeyEnvelope;

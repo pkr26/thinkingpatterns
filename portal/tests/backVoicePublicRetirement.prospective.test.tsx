@@ -44,6 +44,7 @@ it("revokes the authenticated native recording URL when public Back removes evid
     try {
       await initialNotes.notesFirstPageArrives();
       await initialNotes.finishInitialNotesThroughCurrentRetry();
+      expect(initialNotes.noteDecryptAdmissions(initialNotes.account.target.blob), "A retired chart load cannot start another note decryption after Retry").toHaveLength(0);
       expect(initialNotes.initialNoteCommitTexts().filter(text => text.includes("Original authenticated note")), "A retired initial notes load cannot publish its obsolete plaintext in any committed App view after current Retry").toEqual([]);
       expect(initialNotes.initialNoteCommitTexts().some(text => text.includes("Colleague authenticated winning note")), "The public Profiler must observe the authenticated current Retry note commit").toBe(true);
       initialNotes.clean();

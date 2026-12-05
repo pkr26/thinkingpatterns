@@ -155,15 +155,14 @@ export async function decryptEntry(
     if (contentVersion !== undefined && Number.isSafeInteger(contentVersion) && contentVersion >= 1) {
       try {
         plaintext = await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId, String(contentVersion)));
-        opts.onV2Bound?.();
       } catch (v2Error) {
         if (opts.forbidLegacyAad) throw v2Error;
-        plaintext = await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId));
       }
-    } else {
-      if (opts.forbidLegacyAad) throw new TamperError();
-      plaintext = await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId));
+      if (plaintext !== null) opts.onV2Bound?.();
+    } else if (opts.forbidLegacyAad) {
+      throw new TamperError();
     }
+    plaintext ??= await decrypt(dataKey, blob, buildAad("entry", userId, clientEntryId));
     const payload = validateEntry(JSON.parse(new TextDecoder().decode(plaintext)));
     return payload as unknown as EntryPayload;
   } finally {

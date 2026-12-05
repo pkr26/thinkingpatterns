@@ -498,7 +498,7 @@ def test_recovery_evidence_reader_uses_bounded_binary_reads(recovery_module, mon
     assert str(refusal.value) == "a required recovery evidence file is unavailable"
 
 
-def _in_memory_evidence(case):
+def _recovery_evidence_bytes(case):
     erased_owner_ids = [RECOVERY_OWNER]
     if case == "duplicate-owners":
         erased_owner_ids.append(RECOVERY_OWNER)
@@ -542,27 +542,26 @@ def _in_memory_evidence(case):
     ],
 )
 def test_recovery_manifest_binds_the_exact_evidence_bytes(
-    recovery_module, monkeypatch, case, error
+    monkeypatch, tmp_path, case, error
 ):
-    recovery = recovery_module
-    files = _in_memory_evidence(case)
-    read = Mock(side_effect=lambda path: files[path.name])
-    monkeypatch.setattr(recovery, "_read_evidence", read)
-    directory = Path("virtual-recovery-evidence")
+    monkeypatch.setenv("MINDPATTERN_ENV", "development")
+    monkeypatch.syspath_prepend(str(BACKEND))
+    from app import recovery
+
+    files = _recovery_evidence_bytes(case)
+    for name, content in files.items():
+        (tmp_path / name).write_bytes(content)
     if error:
         with pytest.raises(recovery.RecoveryRefusal) as refusal:
-            recovery._load_evidence(directory)
+            recovery._load_evidence(tmp_path)
         assert str(refusal.value) == error
     else:
-        review, erasures, audio, digest = recovery._load_evidence(directory)
+        review, erasures, audio, digest = recovery._load_evidence(tmp_path)
         assert review.operator == "synthetic operator"
         assert erasures.erased_owner_ids == [RECOVERY_OWNER]
         assert erasures.deletion_receipts == []
         assert audio.scope == "disabled" and audio.attachments == {}
         assert digest == hashlib.sha256(files["review.json"]).hexdigest()
-        assert [item.args for item in read.call_args_list] == [
-            (directory / name,) for name in ("review.json", "erasures.json", "audio.json")
-        ]
 
 
 def test_recovery_coverage_has_inclusive_snapshot_boundaries(recovery_module, monkeypatch):
@@ -583,6 +582,7 @@ def test_recovery_coverage_has_inclusive_snapshot_boundaries(recovery_module, mo
     review = SimpleNamespace(archive_sha256=RECOVERY_HASH)
     erasures = SimpleNamespace(covered_from=snapshot, covered_through=quarantined)
     assert recovery._validate_coverage(state, review, erasures) is None
+    assert recovery._validate_coverage({**state, "quarantined_at": snapshot}, review, erasures) is None
     assert (
         recovery._validate_coverage(
             state, review, SimpleNamespace(covered_from=snapshot, covered_through=RECOVERY_TIME)
@@ -601,6 +601,12 @@ def test_recovery_coverage_has_inclusive_snapshot_boundaries(recovery_module, mo
     recovery._validate_coverage(legacy, review, SimpleNamespace(
         covered_from=datetime.fromtimestamp(0, UTC), covered_through=quarantined
     ))
+    with pytest.raises(recovery.RecoveryRefusal, match="does not cover"):
+        recovery._validate_coverage(
+            legacy,
+            review,
+            SimpleNamespace(covered_from=datetime.fromtimestamp(1, UTC), covered_through=quarantined),
+        )
     for changes in ({"archive_name": "unrecognized"}, {"archive_sha256": "c" * 64}):
         with pytest.raises(recovery.RecoveryRefusal) as refusal:
             recovery._validate_coverage({**state, **changes}, review, erasures)
@@ -675,6 +681,20 @@ def test_recovery_python_module_dispatches_to_cli(recovery_module, monkeypatch):
         runpy.run_module("app.recovery", run_name="__main__")
     assert exiting.value.code == 0
     assert dispatch.call_count == 1
+
+
+def test_recovery_operator_help_is_available():
+    result = subprocess.run(
+        [sys.executable, "-m", "app.recovery", "--help"],
+        cwd=BACKEND,
+        env={**os.environ, "MINDPATTERN_ENV": "development"},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    assert "{check,migrate,reconcile,approve}" in result.stdout
+    assert "--evidence" in result.stdout
 
 
 @pytest.mark.asyncio
@@ -909,11 +929,11 @@ async def test_recovery_maintenance_respects_the_local_work_budget(
         scalars=AsyncMock(side_effect=[[first], [second]]), commit=AsyncMock()
     )
     idle = SimpleNamespace(backlog=False, rows_deleted=0)
-    blocked = SimpleNamespace(backlog=True, rows_deleted=0)
+    blocked = SimpleNamespace(backlog=True, rows_deleted=0, user_id=owners[0])
     pending = SimpleNamespace(backlog=True, rows_deleted=1)
     progress, removed, steps = {
         "idle": ([idle], [0], 1),
-        "blocked": ([blocked], [0], 1),
+        "blocked": ([blocked, blocked], [0, 0], 2),
         "deletions-then-idle": ([idle, pending, idle], [1, 0, 0], 3),
         "full-budget": ([pending] * 1001, [0] * 1001, 1000),
     }[case]
@@ -933,11 +953,76 @@ async def test_recovery_maintenance_respects_the_local_work_budget(
         [owners[:500]],
         [owners[500:]],
     ]
-    assert all("users.is_active IS true" in str(query) for query in queries)
     assert [call.args for call in stage.call_args_list] == [(session, first), (session, second)]
     assert session.commit.await_count == 2 + steps
     assert purge.await_count == drain.await_count == steps
     check.assert_awaited_once_with(session, erasures)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["waiting-provider", "inactive-without-job", "already-staged"])
+async def test_recovery_reconciles_all_runnable_erased_accounts(
+    recovery_module, tmp_path, case
+):
+    from app.config import Settings
+    from app.db import build_engine, build_sessionmaker, init_models
+    from app.models import AccountDeletionJob, AudioDeletion, User
+
+    settings = Settings(
+        environment="development", database_url=f"sqlite+aiosqlite:///{tmp_path / 'recovery.db'}"
+    )
+    owner = "a" * 32
+    waiting_owner = "b" * 32
+    now = datetime.now(UTC)
+    erasures = SimpleNamespace(erased_owner_ids=[owner])
+    engine = build_engine(settings.database_url)
+    try:
+        await init_models(engine)
+        async with build_sessionmaker(engine)() as session:
+            session.add(
+                User(
+                    id=owner,
+                    username="synthetic-erasure",
+                    salt="synthetic-salt",
+                    verifier=b"v" * 32,
+                    scrypt_salt=b"s" * 16,
+                    is_active=case == "waiting-provider",
+                )
+            )
+            if case == "waiting-provider":
+                session.add_all(
+                    [
+                        AccountDeletionJob(
+                            user_id=waiting_owner,
+                            role="user",
+                            phase="audio_wait",
+                            updated_at=now - timedelta(minutes=5),
+                        ),
+                        AudioDeletion(
+                            owner_id=waiting_owner,
+                            backend="local",
+                            storage_key="synthetic-object",
+                            not_before=now + timedelta(hours=1),
+                        ),
+                    ]
+                )
+            if case == "already-staged":
+                session.add(AccountDeletionJob(user_id=owner, role="user"))
+            await session.commit()
+
+            if case == "waiting-provider":
+                with pytest.raises(
+                    recovery_module.RecoveryRefusal, match="account deletion work is outstanding"
+                ):
+                    await recovery_module._reconcile_erasures(session, settings, erasures)
+                assert await session.get(AccountDeletionJob, waiting_owner) is not None
+            else:
+                await recovery_module._reconcile_erasures(session, settings, erasures)
+
+            assert await session.get(User, owner) is None
+            assert await session.get(AccountDeletionJob, owner) is None
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -1114,6 +1199,7 @@ async def test_recovery_readiness_checks_supplied_quarantine_metadata(
         ("sqlite-check", "check", None),
         ("sqlite-refusal", "migrate", "this recovery procedure requires PostgreSQL"),
         ("check", "check", None),
+        ("busy", "migrate", "another recovery operation or API process owns this database"),
         ("missing-restore", "migrate", "the target is not an unapproved completed restore"),
         ("pending-restore", "migrate", "the target is not an unapproved completed restore"),
         ("completed-review", "migrate", "the target is not an unapproved completed restore"),
@@ -1134,10 +1220,9 @@ async def test_recovery_dispatch_routes_only_to_mocked_adapters(
     url = "sqlite+aiosqlite://" if case.startswith("sqlite") else "postgresql+asyncpg://invalid"
     settings = SimpleNamespace(database_url=url)
     directory = None if case == "missing-evidence" else Path("virtual-recovery-evidence")
+    scalar_result = {"busy": False, "revision-mismatch": "other"}.get(case, recovery.SCHEMA_HEAD)
     connection = SimpleNamespace(
-        scalar=AsyncMock(
-            return_value="other" if case == "revision-mismatch" else recovery.SCHEMA_HEAD
-        ),
+        scalar=AsyncMock(return_value=scalar_result),
         execute=AsyncMock(),
     )
     session = object()
@@ -1194,6 +1279,7 @@ async def test_recovery_dispatch_routes_only_to_mocked_adapters(
         engine.dispose.assert_awaited_once_with()
         if case == "check":
             check_readiness.assert_awaited_once_with(connection)
+        if case in {"check", "busy"}:
             metadata.assert_not_awaited()
         else:
             metadata.assert_awaited_once_with(connection, lock=True)

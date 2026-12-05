@@ -42,6 +42,11 @@ interface DecodedEntry {
   audio?: { attachment_id: string; expires_at: string } | null;
 }
 
+interface ActiveRecording {
+  attachmentId: string;
+  audio: PlayingAudio;
+}
+
 /** Locale-aware weekday initials (Mon..Sun order, matching monthGrid). */
 function weekdayLabels(): string[] {
   const formatter = new Intl.DateTimeFormat(dateLocaleTag(), { weekday: "short", timeZone: "UTC" });
@@ -117,25 +122,23 @@ export function HistoryView(): React.JSX.Element {
   const [conflict, setConflict] = useState<{ theirs: DecodedEntry; mine: string } | null>(null);
   const [armedDelete, setArmedDelete] = useState<string | null>(null);
   // Keep one audio element mounted for the active recording.
-  const [playing, setPlaying] = useState<PlayingAudio | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<ActiveRecording | null>(null);
   const [audioBusyId, setAudioBusyId] = useState<string | null>(null);
 
   const playbackGeneration = useRef(0);
-  const playingRef = useRef<PlayingAudio | null>(null);
-  useEffect(() => () => { playbackGeneration.current += 1; playingRef.current?.release(); playingRef.current = null; }, []);
+  const playingRef = useRef<ActiveRecording | null>(null);
+  useEffect(() => () => { playbackGeneration.current += 1; playingRef.current?.audio.release(); playingRef.current = null; }, []);
 
   const stopPlayback = (): void => {
     playbackGeneration.current += 1;
-    playingRef.current?.release(); playingRef.current = null;
+    playingRef.current?.audio.release(); playingRef.current = null;
     setPlaying(null);
-    setPlayingId(null);
   };
 
   const toggleRecording = async (entry: DecodedEntry): Promise<void> => {
     if (!entry.audio) return;
     const attachmentId = entry.audio.attachment_id;
-    if (playingId === attachmentId) {
+    if (playingRef.current?.attachmentId === attachmentId) {
       stopPlayback();
       return;
     }
@@ -155,9 +158,9 @@ export function HistoryView(): React.JSX.Element {
         clientEntryId: entry.clientEntryId,
       });
       if (operation !== playbackGeneration.current || !patient.current()) { current.release(); return; }
-      playingRef.current = current;
-      setPlaying(current);
-      setPlayingId(attachmentId);
+      const recording = { attachmentId, audio: current };
+      playingRef.current = recording;
+      setPlaying(recording);
     } catch (err) {
       if (operation === playbackGeneration.current && patient.current()) setError(playbackErrorText(err));
     } finally {
@@ -176,9 +179,9 @@ export function HistoryView(): React.JSX.Element {
       if (!operation.current()) return;
       // Only the PLAYING entry's delete stops playback: deleting one recording must not silence
       // another that is mid-play.
-      if (playingId === entry.audio.attachment_id) stopPlayback();
+      if (playingRef.current?.attachmentId === entry.audio.attachment_id) stopPlayback();
       setEntries((list) =>
-        (list ?? []).map((item) => (item.clientEntryId === entry.clientEntryId ? { ...item, audio: null } : item)),
+        list?.map((item) => (item.clientEntryId === entry.clientEntryId ? { ...item, audio: null } : item)) ?? null,
       );
     } catch (err) {
       if (operation.current()) setError(err instanceof ApiError && err.status === 0 ? t("history.loadOffline") : t("history.deleteRecordingFailed"));
@@ -669,7 +672,7 @@ export function HistoryView(): React.JSX.Element {
               <div className="stack" style={{ gap: "var(--space-2)" }}>
                 <div className="row row--wrap">
                   <Button
-                    label={playingId === entry.audio.attachment_id ? t("history.stopRecording") : t("history.playRecording")}
+                    label={playing?.attachmentId === entry.audio.attachment_id ? t("history.stopRecording") : t("history.playRecording")}
                     icon="play"
                     small
                     variant="ghost"
@@ -691,11 +694,11 @@ export function HistoryView(): React.JSX.Element {
                   * <audio> can ever be in the tree, so N audio entries can no longer autoplay over
                   * one URL.
                   */}
-                {playingId === entry.audio.attachment_id && playing && (
+                {playing?.attachmentId === entry.audio.attachment_id && (
                   <audio
                     controls
                     autoPlay
-                    src={playing.url}
+                    src={playing.audio.url}
                     style={{ width: "100%" }}
                     onEnded={stopPlayback}
                     onError={() => {

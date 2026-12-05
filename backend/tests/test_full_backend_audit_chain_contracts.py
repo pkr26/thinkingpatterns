@@ -1442,3 +1442,72 @@ async def test_failed_incremental_resume_keeps_canonical_checkpoint_fields():
         )
         assert cursor.verification_next_seq == 1
         assert cursor.verification_rows_checked == 0
+
+
+@pytest.mark.parametrize("operation", ["append", "full-existence", "incremental-existence", "tail"])
+async def test_audit_chain_probes_materialize_a_single_native_row(monkeypatch, operation):
+    from app.models import AccessLog
+
+    async with seeded_chain() as (session, rows, state):
+        use_existence = operation.endswith("existence")
+        if use_existence:
+            await session.delete(state)
+            await session.flush()
+        widths = {
+            "append": ("chain_seq", "entry_hash", "at"),
+            "full-existence": ("id",),
+            "incremental-existence": ("id",),
+            "tail": ("chain_seq", "entry_hash", "entry_mac"),
+        }
+        bounded_rows = []
+        keys = {"mac_keys": {7: KEY}, "current_mac_key_version": 7}
+        actual_execute = session.execute
+        actual_scalar = session.scalar
+
+        def is_probe(statement):
+            columns = tuple(statement.selected_columns)
+            return (
+                tuple(column.key for column in columns) == widths[operation]
+                and all(column.table is AccessLog.__table__ for column in columns)
+            )
+
+        async def observe_execute(statement, *args, **kwargs):
+            result = await actual_execute(statement, *args, **kwargs)
+            if is_probe(statement):
+                frozen = result.freeze()
+                bounded_rows.append(len(frozen.data))
+                return frozen()
+            return result
+
+        async def observe_scalar(statement, *args, **kwargs):
+            if is_probe(statement):
+                return (await observe_execute(statement, *args, **kwargs)).scalar()
+            return await actual_scalar(statement, *args, **kwargs)
+
+        monkeypatch.setattr(session, "execute", observe_execute)
+        monkeypatch.setattr(session, "scalar", observe_scalar)
+        if operation == "append":
+            appended = await _audit.append_access_log(
+                session,
+                actor_id=OTHER,
+                actor_role="patient",
+                user_id=OWNER,
+                action="read_entries",
+                at=AT + timedelta(days=3),
+                **keys,
+            )
+            assert appended.chain_seq == 4 and appended.prev_hash == rows[-1].entry_hash
+        elif operation == "full-existence":
+            result = await _audit.verify_access_log_chain(session, OWNER, **keys)
+            assert result.ok is False and result.reason == "durable audit chain state is missing"
+        else:
+            cursor = AuditSweepCursor(id=1, verification_checkpoint_mac=None)
+            result = await _audit.verify_access_log_chain_incremental(
+                session, cursor, OWNER, **keys
+            )
+            assert result.ok is (not use_existence)
+            if not use_existence:
+                assert result.complete and result.rows_checked == 3
+            else:
+                assert result.reason == "durable audit chain state is missing"
+        assert bounded_rows == [1]

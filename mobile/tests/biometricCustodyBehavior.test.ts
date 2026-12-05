@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import * as Keychain from "react-native-keychain";
 import * as native from "./helpers/keychainMock";
 import storage from "./helpers/storageMock";
-import { biometricsSupported, enableBiometricUnlock, disableBiometricUnlock, eraseBiometricUnlock, eraseOriginBiometricUnlocks, hasBiometricUnlock, initializeBiometricInstallation, unwrapBiometricDataKey } from "../src/biometricUnlock";
+import { accountStorageKey } from "../src/accountStorage";
+import { biometricsSupported, enableBiometricUnlock, disableBiometricUnlock, eraseBiometricUnlock, eraseOriginBiometricUnlocks, hasBiometricUnlock, initializeBiometricInstallation, retireLegacyAndroidBiometrics, unwrapBiometricDataKey } from "../src/biometricUnlock";
 import { changeLocalSessionOwner } from "../src/localWriteGuard";
 
 const SERVICE = "com.mindpattern.biometric-unlock.v1", KEY = Buffer.alloc(32, 7);
@@ -26,6 +27,77 @@ it("quiet legacy presence remains a boolean when native metadata rejects", async
   native.__failReads(true);
   expect(await hasBiometricUnlock("never-enabled-owner")).toBe(false);
   expect(await unwrapBiometricDataKey("never-enabled-owner")).toBeNull();
+});
+
+it("keeps an older biometric wrap unavailable until its compatibility marker can be read", async () => {
+  const owner = "legacy-read-retry";
+  await Keychain.setGenericPassword(owner, KEY.toString("base64"), { service: SERVICE });
+  const read = storage.getItem;
+  const marker = accountStorageKey.biometricLegacyDisabled(owner);
+  const unavailable = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === marker) throw new Error("native marker read unavailable");
+    return read(key);
+  });
+
+  expect(await hasBiometricUnlock(owner)).toBe(false);
+  expect(await unwrapBiometricDataKey(owner)).toBeNull();
+  expect(native.__getReadCount()).toBe(0);
+  unavailable.mockRestore();
+  expect(await unwrapBiometricDataKey(owner)).toEqual(KEY);
+});
+
+it("preserves the installed iOS wrap when the app boots through Android compatibility cleanup", async () => {
+  const owner = "existing-ios-enrollment";
+  await enableBiometricUnlock(owner, KEY);
+  await retireLegacyAndroidBiometrics();
+  await expect(unwrapBiometricDataKey(owner)).resolves.toEqual(KEY);
+});
+
+it("uses the previous installation policy to reopen an older enrolled account", async () => {
+  const owner = "installed-ios-enrollment";
+  storage.__reset();
+  await storage.setItem("@mindpattern/biometric.install.v1", "upgrade");
+  await Keychain.setGenericPassword(owner, KEY.toString("base64"), { service: owned(owner) });
+
+  await initializeBiometricInstallation();
+  await expect(unwrapBiometricDataKey(owner)).resolves.toEqual(KEY);
+});
+
+it("requires a new iOS enrollment when only unrelated local settings survive installation", async () => {
+  const owner = "stale-ios-enrollment";
+  storage.__reset();
+  await storage.setItem("local-theme-preference", "dark");
+  await Keychain.setGenericPassword(owner, KEY.toString("base64"), { service: owned(owner) });
+
+  await initializeBiometricInstallation();
+  await expect(hasBiometricUnlock(owner)).resolves.toBe(false);
+  await expect(unwrapBiometricDataKey(owner)).resolves.toBeNull();
+  expect(native.__getReadCount()).toBe(0);
+});
+
+it("keeps an interrupted iOS enrollment unavailable until the native key write finishes", async () => {
+  const owner = "pending-ios-enrollment";
+  await Keychain.setGenericPassword(owner, KEY.toString("base64"), { service: owned(owner) });
+  const write = Keychain.setGenericPassword;
+  let notify!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => { notify = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(Keychain, "setGenericPassword").mockImplementationOnce(async (...args) => {
+    notify();
+    await held;
+    return write(...args);
+  });
+  const enrollment = enableBiometricUnlock(owner, Buffer.alloc(32, 8));
+  try {
+    await Promise.race([started, enrollment.then(() => { throw new Error("Native enrollment receipt was not admitted"); })]);
+    await expect(hasBiometricUnlock(owner)).resolves.toBe(false);
+    await expect(unwrapBiometricDataKey(owner)).resolves.toBeNull();
+  } finally {
+    release();
+    await enrollment;
+  }
+  await expect(unwrapBiometricDataKey(owner)).resolves.toEqual(Buffer.alloc(32, 8));
 });
 
 it("falls back to password when the explicit native unlock prompt is cancelled with an error", async () => {

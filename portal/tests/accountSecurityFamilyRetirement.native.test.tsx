@@ -9,6 +9,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { api, auth, clearSession, hasSession } from "../src/api";
 import * as portalCrypto from "../src/crypto";
+import { expectPublicObservation } from "./helpers/publicObservation";
 import { drainPortalDraftWritesForTests } from "./helpers/testControl";
 
 const USER = "native_retirement_clinician", OWNER = "0123456789abcdef0123456789abcdef";
@@ -136,9 +137,17 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
     });
   }
   const rendered = () => root ? text(root.root) : "";
+  const observeSession = (
+    description: string,
+    matches: (state: { session: boolean; view: string }) => boolean,
+  ) => expectPublicObservation(description, () => {
+    clean();
+    return { session: hasSession(), view: rendered() };
+  }, matches);
   const button = (label: string) => {
     const matches = root!.root.findAllByType("button").filter(node => text(node) === label);
-    if (matches.length !== 1 || matches[0]!.props.disabled) throw setup(`enabled public button missing: ${label}`);
+    expect(matches, `public button is unique: ${label}`).toHaveLength(1);
+    expect(matches[0]!.props.disabled === true, `public button is enabled: ${label}`).toBe(false);
     return matches[0]!;
   };
   async function press(label: string) {
@@ -150,15 +159,15 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
   }
   async function input(label: string, value: string) {
     const field = root!.root.findAllByType("input").find(node => node.props["aria-label"] === label || root!.root.findAllByType("label").some(owner => owner.props.htmlFor === node.props.id && text(owner) === label));
-    if (!field || field.props.disabled) throw setup(`enabled public input missing: ${label}`);
-    await act(async () => field.props.onChange({ target: { value } }));
+    expect(field, `public input exists: ${label}`).toBeDefined();
+    expect(field?.props.disabled === true, `public input is enabled: ${label}`).toBe(false);
+    await act(async () => field!.props.onChange({ target: { value } }));
   }
   async function login(waitForDrain = true) {
     await input("Username", USER); await input("Password", PASSWORD); await press("Sign in");
-    await complete("real mandatory MFA challenge", () => rendered().includes("Verify code"));
-    if (hasSession()) throw setup("password-only login adopted a session");
+    await observeSession("Password submission shows the authenticator challenge without opening a session", state => !state.session && state.view.includes("Verify code"));
     await input("Authenticator code (or recovery code)", "123456"); await press("Verify code");
-    await complete("same clinician authenticated caseload", () => hasSession() && rendered().includes("Patients — Dr. Native Retirement") && ((viewBoundary || fallback) ? rendered().includes(patientName) : rendered().includes("No patients are sharing")));
+    await observeSession("A successful authenticator challenge opens the clinician's caseload", state => state.session && state.view.includes("Patients — Dr. Native Retirement") && state.view.includes((viewBoundary || fallback) ? patientName : "No patients are sharing"));
     if (waitForDrain) await drain();
   }
   function retireAtOriginalBoundary() {
@@ -436,7 +445,11 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
         expect(rendered()).toContain("Sharing identity rotated. Every session has ended. Sign in with your current password.");
       }
     } else if (scenario === "live completion") {
-      await complete("authenticated live security action", () => recovery ? rotationCommits === 1 && hasSession() && rendered().includes("Sharing key recovered") : action === "rotation" ? rotationCommits === 1 && !hasSession() && rendered().includes("Every session") : disableCommits === 1 && !hasSession() && rendered().includes("Two-factor authentication is off")); await drain();
+      await observeSession("The completed security action publishes its result and expected session state", state => {
+        if (recovery) return state.session && state.view.includes("Sharing key recovered");
+        return !state.session && state.view.includes(action === "rotation" ? "Every session" : "Two-factor authentication is off");
+      });
+      await drain();
       await settleSecurityOriginals();
       expect(passwordAdmissions.filter(row => row.phase === "security action").map(row => row.salt)).toEqual(recovery ? [SALT, intendedSalt] : [SALT]);
       expect(successfulLogins).toBe(1);
@@ -525,7 +538,13 @@ it.each(familyCases)("preserves $action security ownership through $scenario at 
     const cleanupFailure = cleanupFaults[0] ?? faults[0] ?? unhandled[0];
     if (cleanupFaults.length || faults.length || unhandled.length) {
       const error = setup("owned cleanup failed", cleanupFailure);
-      throw failed ? new AggregateError([originalFailure, error], "original public failure and owned cleanup failure") : error;
+      if (failed && originalFailure instanceof Error && originalFailure.name === "AssertionError") {
+        originalFailure.cause = error;
+      } else if (failed) {
+        throw setup("original public operation and owned cleanup failed", { originalFailure, error });
+      } else {
+        throw error;
+      }
     }
   }
 }, 120000);

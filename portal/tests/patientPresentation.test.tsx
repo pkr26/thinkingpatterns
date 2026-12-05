@@ -10,7 +10,8 @@ import {savePortalDraft} from "../src/noteDrafts";
  * drill-down, and notes.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
+import { resolveObjectURL } from "node:buffer";
 import { publicSurface } from "./helpers/publicSurface";
 
 vi.mock("../src/api", async (importOriginal) => {
@@ -57,6 +58,7 @@ vi.mock("../src/api", async (importOriginal) => {
 
 const { api, ApiError } = await import("../src/api");
 const { PatientView, resetInsightsFreshness } = await import("../src/views/PatientView");
+const { ViewBoundary } = await import("../src/ErrorBoundary");
 const provider = vi.mocked(await import("../src/crypto"));
 const { render, flush, textOf, press, typeTextarea, buttonByLabel } = await import("./helpers/rtr");
 const patient = {user_id:"user-1",username:"patienta",status:"active",granted_at:"2026-09-01T10:00:00Z",revoked_at:null as string|null,ephemeral_pub:"public",wrapped_key:"sealed",share_voice:true};
@@ -74,6 +76,7 @@ beforeEach(()=>{
   vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-10-05T00:00:00Z"));
   vi.clearAllMocks(); runTestControl(resetInsightsFreshness); window.sessionStorage.clear(); window.localStorage.clear();
   vi.mocked(api.patientInsights).mockReset().mockResolvedValue(summary);
+  vi.mocked(api.checkPatientSharing).mockReset().mockResolvedValue(true);
   vi.mocked(api.patientEntries).mockReset().mockResolvedValue({entries:[],nextOffset:null});
   vi.mocked(api.patientMeasures).mockReset().mockResolvedValue({measures:[],nextOffset:null});
   vi.mocked(api.notes).mockReset().mockResolvedValue({notes:[],nextOffset:null});
@@ -285,6 +288,9 @@ it.each(["note","measure","evidence"])("refuses a %s snapshot revision that chan
  if(scope==="measure")vi.mocked(api.patientMeasures).mockResolvedValueOnce({measures:[{id:"measure",client_measure_id:"client-measure",blob:"sealed",measure_date:"2026-09-01",received_at:"2026-09-01"}],nextOffset:1,revision:"17"}).mockResolvedValueOnce({measures:[],nextOffset:null,revision:"18"});
  if(scope==="evidence"){provider.decryptInsights.mockResolvedValueOnce({state_seq:7,stats:{patterns:[pattern("temporal",{evidence_dates:["2026-09-01"]})]}});vi.mocked(api.patientEntries).mockResolvedValueOnce({entries:[{id:"entry",client_entry_id:"client-entry",blob:"sealed",entry_date:"2026-09-01",received_at:"2026-09-01"}],nextOffset:1,revision:"17"}).mockResolvedValueOnce({entries:[],nextOffset:null,revision:"18"});}
  const root=await chart();if(scope==="evidence")await press(root,"See the evidence");await flush(12);expect(textOf(root)).toContain(`server returned an inconsistent ${scope==='measure'?'measures':scope==='evidence'?'evidence':'note'} snapshot revision`);
+ const calls = scope === "note" ? vi.mocked(api.notes).mock.calls
+   : scope === "measure" ? vi.mocked(api.patientMeasures).mock.calls : vi.mocked(api.patientEntries).mock.calls;
+ expect(calls.map(([, params]) => [params?.offset, params?.expectedRevision])).toEqual([[0, undefined], [1, "17"]]);
 });
 
 it.each(["note","measure","evidence"])("refuses a %s revision appearing after a headerless first page",async scope=>{
@@ -292,6 +298,9 @@ it.each(["note","measure","evidence"])("refuses a %s revision appearing after a 
  if(scope==="measure")vi.mocked(api.patientMeasures).mockResolvedValueOnce({measures:[{id:"measure",client_measure_id:"client-measure",blob:"sealed",measure_date:"2026-09-01",received_at:"2026-09-01"}],nextOffset:1}).mockResolvedValueOnce({measures:[],nextOffset:null,revision:"17"});
  if(scope==="evidence"){provider.decryptInsights.mockResolvedValueOnce({state_seq:7,stats:{patterns:[pattern("temporal",{evidence_dates:["2026-09-01"]})]}});vi.mocked(api.patientEntries).mockResolvedValueOnce({entries:[{id:"entry",client_entry_id:"client-entry",blob:"sealed",entry_date:"2026-09-01",received_at:"2026-09-01"}],nextOffset:1}).mockResolvedValueOnce({entries:[],nextOffset:null,revision:"17"});}
  const root=await chart();if(scope==="evidence")await press(root,"See the evidence");await flush(12);expect(textOf(root)).toContain(`server changed the ${scope==='measure'?'measures':scope==='evidence'?'evidence':'note'} pagination protocol mid-load`);
+ const calls = scope === "note" ? vi.mocked(api.notes).mock.calls
+   : scope === "measure" ? vi.mocked(api.patientMeasures).mock.calls : vi.mocked(api.patientEntries).mock.calls;
+ expect(calls.map(([, params]) => [params?.offset, params?.expectedRevision])).toEqual([[0, undefined], [1, undefined]]);
 });
 
 it.each([
@@ -342,11 +351,15 @@ it.each([61,62])("shows every recorded instrument and states the %i-reading tren
  } finally { listKeys.restore(); }
 });
 
-async function evidence(translation: { english_text?: string | null; transcript_lang?: string } | undefined = undefined, expiresAt = "2026-10-07T00:00:00Z") {
+function prepareRecordingEvidence(translation: { english_text?: string | null; transcript_lang?: string } | undefined = undefined, expiresAt = "2026-10-07T00:00:00Z") {
   provider.decryptInsights.mockResolvedValueOnce({state_seq:7,stats:{patterns:[pattern("temporal",{evidence_dates:["2026-09-02","2026-09-01"]})]}});
   const rows=[{id:"e2",entry_date:"2026-09-02",client_entry_id:"entry-2",blob:"sealed",received_at:"2026-09-02",audio:{attachment_id:"audio-2",expires_at:expiresAt}},{id:"e1",entry_date:"2026-09-01",client_entry_id:"entry-1",blob:"sealed",received_at:"2026-09-01"}];
   vi.mocked(api.patientEntries).mockResolvedValueOnce({entries:rows,nextOffset:null});
   provider.decryptEntry.mockImplementation(async(_key,_owner,row)=>row.client_entry_id==="entry-2"?{text:"work dans les mots originaux",...(translation??{english_text:"work in the translated words",transcript_lang:"fr"}),sentiment:0.8}:{text:"First work day",sentiment:-0.8});
+}
+
+async function evidence(translation: { english_text?: string | null; transcript_lang?: string } | undefined = undefined, expiresAt = "2026-10-07T00:00:00Z") {
+  prepareRecordingEvidence(translation, expiresAt);
   const root=await chart();await press(root,"See the evidence");await flush(8);return root;
 }
 
@@ -382,6 +395,272 @@ it("revalidates the voice permission of an already-playing recording independent
   await check(null);
   expect(root.root.findAllByType("audio")).toHaveLength(0);
   expect(buttonByLabel(root, "play recording")).toBe(true);
+});
+
+it("retires recording playback when a fresh roster keeps text consent and removes voice on the same chart", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.spyOn(provider, "decryptAudio").mockResolvedValue(new Uint8Array([31, 7, 42]));
+  let releaseOld!: (allowed: boolean) => void;
+  let playingUrl: string | undefined;
+  let rosterCommit: { oldRecordingAvailable: boolean } | undefined;
+  vi.mocked(api.checkPatientSharing).mockResolvedValueOnce(true)
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }));
+  function RosterChart({ row }: { row: import("../src/api").Patient }) {
+    useLayoutEffect(() => {
+      if (row.share_voice === false && playingUrl) {
+        rosterCommit = { oldRecordingAvailable: resolveObjectURL(playingUrl) !== undefined };
+      }
+    }, [row]);
+    return <PatientView patient={row} session={session} onBack={() => {}} />;
+  }
+  prepareRecordingEvidence();
+  const root = await render(<RosterChart row={patient} />);
+  try {
+    await flush(8);
+    await press(root, "See the evidence");
+    await flush(8);
+    await press(root, "show original (fr)");
+    expect(textOf(root)).toContain("work dans les mots originaux");
+    await press(root, "play recording");
+    await flush(8);
+    playingUrl = root.root.findByType("audio").props.src as string;
+    expect(resolveObjectURL(playingUrl)?.size).toBe(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+    expect(api.checkPatientSharing).toHaveBeenLastCalledWith(patient.user_id);
+
+    prepareRecordingEvidence();
+    await act(async () => { root.update(<RosterChart row={{ ...patient, share_voice: false }} />); });
+    expect(rosterCommit).toEqual({ oldRecordingAvailable: false });
+    await press(root, "See the evidence");
+    await flush(8);
+    expect(textOf(root)).toContain("work in the translated words");
+    expect(resolveObjectURL(playingUrl)).toBeUndefined();
+    expect(root.root.findAllByType("audio")).toHaveLength(0);
+    expect(buttonByLabel(root, "play recording"), "The fresh roster removed playback even though the journal evidence is accessible").toBe(false);
+
+    await act(async () => { releaseOld(true); });
+    expect(buttonByLabel(root, "play recording"), "A response requested before the roster change cannot restore playback").toBe(false);
+    expect(api.patientAudio).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => { root.unmount(); releaseOld?.(false); });
+  }
+});
+
+function controlChartVisibility(initiallyHidden = false) {
+  const original = Object.getOwnPropertyDescriptor(document, "hidden");
+  let hidden = initiallyHidden;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  return {
+    async set(next: boolean) {
+      await act(async () => { hidden = next; document.dispatchEvent(new Event("visibilitychange")); });
+    },
+    async focus() {
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+    },
+    restore() {
+      if (original) Object.defineProperty(document, "hidden", original);
+      else Reflect.deleteProperty(document, "hidden");
+    },
+  };
+}
+
+it.each(["grant", "expired grant", "unreachable service"] as const)("keeps a visible chart checking when a hidden interval retires the old %s response", async result => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const visibility = controlChartVisibility();
+  let releaseOld!: (voice: boolean) => void, rejectOld!: (error: unknown) => void, releaseCurrent!: (voice: boolean) => void;
+  const oldResponse = new Promise<boolean>((resolve, reject) => { releaseOld = resolve; rejectOld = reject; });
+  const currentResponse = new Promise<boolean>(resolve => { releaseCurrent = resolve; });
+  vi.mocked(api.checkPatientSharing)
+    .mockImplementationOnce(() => oldResponse)
+    .mockImplementationOnce(() => currentResponse)
+    .mockImplementation(() => new Promise(() => {}));
+  const root = await evidence();
+  try {
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledExactlyOnceWith(patient.user_id);
+    expect(textOf(root)).toContain("Checking whether this patient is still sharing.");
+    await visibility.set(true);
+    await visibility.focus();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+    await visibility.set(false);
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      if (result === "grant") releaseOld(true);
+      else rejectOld(new ApiError(result === "expired grant" ? 404 : 503, result));
+    });
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+    expect(textOf(root)).toContain("Checking whether this patient is still sharing.");
+    expect(textOf(root)).not.toContain("work in the translated words");
+    expect(textOf(root)).not.toContain("Sharing ended");
+
+    await act(async () => { releaseCurrent(true); });
+    expect(textOf(root)).toContain("work in the translated words");
+    expect(textOf(root)).not.toContain("Checking whether this patient is still sharing.");
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => { root.unmount(); releaseOld(false); releaseCurrent(false); });
+    visibility.restore();
+  }
+});
+
+it("waits for a visible chart and coalesces its browser focus events through the one-second boundary", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const visibility = controlChartVisibility(true);
+  vi.mocked(api.checkPatientSharing)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(true)
+    .mockImplementation(() => new Promise(() => {}));
+  const root = await chart();
+  try {
+    expect(textOf(root)).toContain("Checking whether this patient is still sharing.");
+    expect(buttonByLabel(root, "See the evidence")).toBe(false);
+    await visibility.focus();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.checkPatientSharing).not.toHaveBeenCalled();
+
+    await visibility.set(false);
+    expect(api.checkPatientSharing).toHaveBeenCalledExactlyOnceWith(patient.user_id);
+    expect(buttonByLabel(root, "See the evidence")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+
+    await act(async () => { root.unmount(); });
+    await visibility.set(true);
+    await visibility.set(false);
+    await visibility.focus();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => { root.unmount(); });
+    visibility.restore();
+  }
+});
+
+it.each([404, 503])("releases playing audio and keeps the private notes when the live sharing check returns %i", async status => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const visibility = controlChartVisibility();
+  vi.mocked(api.checkPatientSharing).mockImplementation(() => new Promise(() => {}));
+  vi.mocked(api.notes).mockResolvedValueOnce({ notes: [note("kept-after-refusal")], nextOffset: null });
+  vi.spyOn(provider, "decryptAudio").mockResolvedValue(new Uint8Array([1, 2]));
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:playing-chart-recording");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const root = await evidence();
+  try {
+    await press(root, "play recording");
+    await flush(8);
+    expect(root.root.findAllByType("audio")).toHaveLength(1);
+    vi.mocked(api.checkPatientSharing).mockRejectedValueOnce(new ApiError(status, "Sharing service unavailable"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    if (status === 404) {
+      expect(textOf(root)).toContain("This patient stopped sharing.");
+    } else {
+      expect(textOf(root)).toContain("Could not confirm sharing. Shared data is hidden while the portal retries. Your private notes remain available.");
+    }
+    expect(textOf(root)).toContain("Clinical text client-kept-after-refusal");
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:playing-chart-recording");
+    expect(root.root.findAllByType("audio")).toHaveLength(0);
+
+    if (status === 503) {
+      vi.mocked(api.checkPatientSharing).mockRejectedValueOnce(new ApiError(404, "Sharing ended"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    }
+    expect(textOf(root)).toContain("This patient stopped sharing.");
+    expect(textOf(root)).toContain("Clinical text client-kept-after-refusal");
+    await visibility.set(true);
+    await visibility.set(false);
+    await visibility.focus();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(status === 503 ? 2 : 1);
+  } finally {
+    await act(async () => { root.unmount(); });
+    visibility.restore();
+  }
+});
+
+it.each(["visibility change", "focus"] as const)("releases the current recording on browser %s without dropping private notes", async action => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const visibility = controlChartVisibility();
+  vi.mocked(api.notes).mockResolvedValueOnce({ notes: [note("kept-after-lock")], nextOffset: null });
+  vi.mocked(api.checkPatientSharing).mockImplementation(() => new Promise(() => {}));
+  vi.spyOn(provider, "decryptAudio").mockResolvedValue(new Uint8Array([31, 7, 42]));
+  const root = await evidence();
+  try {
+    await press(root, "play recording");
+    await flush(8);
+    const url = root.root.findByType("audio").props.src as string;
+    expect(resolveObjectURL(url)?.size).toBe(3);
+    if (action === "focus") await visibility.focus();
+    else await visibility.set(true);
+
+    expect(resolveObjectURL(url)).toBeUndefined();
+    expect(root.root.findAllByType("audio")).toHaveLength(0);
+    expect(textOf(root)).toContain("Checking whether this patient is still sharing.");
+    expect(textOf(root)).toContain("Clinical text client-kept-after-lock");
+  } finally {
+    await act(async () => { root.unmount(); });
+    visibility.restore();
+  }
+});
+
+it("releases browser sharing observers when leaving an active chart and creates none for a notes-only chart", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const watchVisibility = vi.spyOn(document, "addEventListener");
+  const forgetVisibility = vi.spyOn(document, "removeEventListener");
+  const watchFocus = vi.spyOn(window, "addEventListener");
+  const forgetFocus = vi.spyOn(window, "removeEventListener");
+  const initialTimers = vi.getTimerCount();
+  const root = await chart();
+  const visibilityListener = watchVisibility.mock.calls.find(([event]) => event === "visibilitychange")?.[1];
+  const focusListener = watchFocus.mock.calls.find(([event]) => event === "focus")?.[1];
+  expect(visibilityListener).toBeDefined();
+  expect(focusListener).toBeDefined();
+  expect(vi.getTimerCount()).toBe(initialTimers + 1);
+
+  await act(async () => { root.unmount(); });
+  expect(forgetVisibility).toHaveBeenCalledWith("visibilitychange", visibilityListener);
+  expect(forgetFocus).toHaveBeenCalledWith("focus", focusListener);
+  expect(vi.getTimerCount()).toBe(initialTimers);
+
+  watchVisibility.mockClear();
+  watchFocus.mockClear();
+  await chart({ ...patient, status: "revoked", revoked_at: "2026-10-01T00:00:00Z" });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(watchVisibility.mock.calls.filter(([event]) => event === "visibilitychange")).toEqual([]);
+  expect(watchFocus.mock.calls.filter(([event]) => event === "focus")).toEqual([]);
+  expect(api.checkPatientSharing).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["measure history", 404], ["evidence entries", 404], ["measure history", 503], ["evidence entries", 503],
+] as const)("distinguishes a %s response of %i from losing the whole chart", async (source, status) => {
+  const failure = new ApiError(status, status === 404 ? "Sharing ended" : "The chart service could not complete the read");
+  const noteScope = source === "evidence entries" && status !== 404 ? "temporal:work" : null;
+  vi.mocked(api.notes).mockResolvedValueOnce({ notes: [note("available-after-read", noteScope)], nextOffset: null });
+  provider.decryptInsights.mockResolvedValueOnce({ state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] } });
+  if (source === "measure history") vi.mocked(api.patientMeasures).mockRejectedValueOnce(failure);
+  else vi.mocked(api.patientEntries).mockRejectedValueOnce(failure);
+
+  const root = await chart();
+  if (source === "evidence entries") {
+    await press(root, "See the evidence");
+    await flush(8);
+  }
+  expect(textOf(root)).toContain("Clinical text client-available-after-read");
+  if (status === 404) {
+    expect(textOf(root)).toContain("This patient stopped sharing.");
+    expect(buttonByLabel(root, "See the evidence")).toBe(false);
+  } else {
+    expect(textOf(root)).toContain("server is busy — try again");
+    expect(textOf(root)).not.toContain("This patient stopped sharing.");
+  }
 });
 
 it("keeps original evidence visible when an authenticated translation is empty",async()=>{
@@ -743,4 +1022,295 @@ it("does not show an older measure failure while replacement measures are still 
 
 it("does not publish a retired evidence failure into the live refreshed chart before another pattern is selected",async()=>{
  provider.decryptInsights.mockResolvedValue({state_seq:7,stats:{patterns:[pattern("temporal",{evidence_dates:["2026-09-01"]})]}});let rejectOld!:(error:unknown)=>void;vi.mocked(api.patientEntries).mockImplementationOnce(()=>new Promise((_resolve,reject)=>{rejectOld=reject;}));const root=await chart();await press(root,"See the evidence");await act(async()=>root.update(<PatientView patient={{...patient}} session={session} onBack={()=>{}}/>));await flush(12);expect(root.root.findAllByType("button").filter(node=>node.children.join("")==="See the evidence")).toHaveLength(1);rejectOld(new ApiError(503,"retired evidence request failed"));await flush(12);expect(textOf(root)).not.toContain("server is busy — try again");expect(root.root.findAllByType("button").filter(node=>node.children.join("")==="See the evidence")).toHaveLength(1);
+});
+
+it("does not confuse a retained empty analysis with the baseline journal state", async () => {
+  vi.mocked(api.patientInsights).mockResolvedValueOnce({ ...summary, blob: null, active_days: 0 });
+  const root = await chart();
+  expect(textOf(root)).toContain("No pattern data has been computed yet for this patient.");
+  expect(textOf(root)).not.toContain("No journal entries yet.");
+});
+
+it("does not request another measures or evidence page from a chart that has been replaced", async () => {
+  let releaseMeasures!: (result: Awaited<ReturnType<typeof api.patientMeasures>>) => void;
+  let releaseEvidence!: (result: Awaited<ReturnType<typeof api.patientEntries>>) => void;
+  vi.mocked(api.patientMeasures).mockImplementationOnce(() => new Promise(resolve => { releaseMeasures = resolve; }));
+  vi.mocked(api.patientEntries).mockImplementationOnce(() => new Promise(resolve => { releaseEvidence = resolve; }));
+  provider.decryptInsights.mockResolvedValue({
+    state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] },
+  });
+  const root = await chart();
+  await press(root, "See the evidence");
+  await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+  await flush(8);
+  expect(api.patientMeasures).toHaveBeenCalledTimes(2);
+  expect(api.patientEntries).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    releaseMeasures({ measures: [{ id: "first", client_measure_id: "first", blob: "wrapped", measure_date: "2026-09-01", received_at: "2026-09-01" }], nextOffset: 1, revision: "7" });
+    releaseEvidence({ entries: [evidenceRow("old-page")], nextOffset: 1, revision: "7" });
+  });
+  await flush(8);
+  expect(vi.mocked(api.patientMeasures).mock.calls.map(([, params]) => params?.offset)).toEqual([0, 0]);
+  expect(vi.mocked(api.patientEntries).mock.calls.map(([, params]) => params?.offset)).toEqual([0]);
+  expect(textOf(root)).toContain("See the evidence");
+});
+
+it("does not unwrap a retired evidence response when its last page reaches a replacement chart", async () => {
+  let release!: (result: Awaited<ReturnType<typeof api.patientEntries>>) => void;
+  vi.mocked(api.patientEntries).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  provider.decryptInsights.mockResolvedValue({
+    state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] },
+  });
+  const root = await chart();
+  await press(root, "See the evidence");
+  await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+  await flush(8);
+  expect(textOf(root)).toContain("See the evidence");
+  const admissions = provider.unwrapPatientDataKey.mock.calls.length;
+  await act(async () => release({ entries: [evidenceRow("retired-last-page")], nextOffset: null }));
+  await flush(8);
+  expect(provider.unwrapPatientDataKey).toHaveBeenCalledTimes(admissions);
+  expect(provider.decryptEntry).not.toHaveBeenCalled();
+});
+
+it("does not decrypt a retired measure after obtaining its pending key", async () => {
+  let releasePage!: (result: Awaited<ReturnType<typeof api.patientMeasures>>) => void;
+  let releaseKey!: (key: Uint8Array<ArrayBuffer>) => void;
+  vi.mocked(api.patientMeasures).mockImplementationOnce(() => new Promise(resolve => { releasePage = resolve; }));
+  const root = await chart();
+  provider.unwrapPatientDataKey.mockImplementationOnce(() => new Promise(resolve => { releaseKey = resolve; }));
+  await act(async () => releasePage({
+    measures: [{ id: "retired", client_measure_id: "retired", blob: "sealed", measure_date: "2026-09-01", received_at: "2026-09-01" }],
+    nextOffset: null,
+  }));
+  await vi.waitFor(() => expect(releaseKey).toBeTypeOf("function"));
+  await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+  await flush(8);
+  const retiredKey = new Uint8Array(32).fill(7);
+  await act(async () => releaseKey(retiredKey));
+  await flush(8);
+  expect(provider.decryptMeasure).not.toHaveBeenCalled();
+  expect([...retiredKey]).toEqual(new Array(32).fill(0));
+  expect(textOf(root)).toContain("See the evidence");
+});
+
+it("stops decrypting a retired evidence list without opening its second entry", async () => {
+  let releaseFirst!: (result: Awaited<ReturnType<typeof provider.decryptEntry>>) => void;
+  provider.decryptInsights.mockResolvedValue({
+    state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] },
+  });
+  vi.mocked(api.patientEntries).mockResolvedValueOnce({ entries: [evidenceRow("first"), evidenceRow("second")], nextOffset: null });
+  provider.decryptEntry.mockImplementationOnce(() => new Promise(resolve => { releaseFirst = resolve; }));
+  const root = await chart();
+  await press(root, "See the evidence");
+  await flush(8);
+  expect(provider.decryptEntry).toHaveBeenCalledTimes(1);
+  await press(root, "Back to all patterns");
+  await act(async () => releaseFirst({ text: "Previously selected evidence", sentiment: null }));
+  await flush(8);
+  expect(provider.decryptEntry.mock.calls.map(([, , row]) => row.client_entry_id)).toEqual(["first"]);
+  expect(textOf(root)).not.toContain("Previously selected evidence");
+});
+
+it("keeps current evidence visible after the point where a retired final decryption completes", async () => {
+  let releaseRetired!: (result: Awaited<ReturnType<typeof provider.decryptEntry>>) => void;
+  const earlier = pattern("temporal", { evidence_dates: ["2026-09-01"] });
+  const current = { ...pattern("temporal", { pattern_pid: "temporal:sleep", evidence_dates: ["2026-09-02"] }), label: "sleep" };
+  provider.decryptInsights.mockResolvedValue({ state_seq: 7, stats: { patterns: [earlier, current] } });
+  vi.mocked(api.patientEntries)
+    .mockResolvedValueOnce({ entries: [evidenceRow("retired-final")], nextOffset: null })
+    .mockResolvedValueOnce({ entries: [evidenceRow("current", "2026-09-02")], nextOffset: null });
+  provider.decryptEntry
+    .mockImplementationOnce(() => new Promise(resolve => { releaseRetired = resolve; }))
+    .mockResolvedValueOnce({ text: "Current sleep evidence", sentiment: null });
+  const root = await chart();
+  await choose(root, "See the evidence");
+  await flush(8);
+  expect(releaseRetired).toBeTypeOf("function");
+  await press(root, "Back to all patterns");
+  await choose(root, "See the evidence", 1);
+  await flush(8);
+  expect(textOf(root)).toContain("Current sleep evidence");
+  await act(async () => releaseRetired({ text: "Retired work evidence", sentiment: null }));
+  await flush(8);
+  expect(textOf(root)).toContain("Current sleep evidence");
+  expect(textOf(root)).not.toContain("Retired work evidence");
+});
+
+it("leaves a recording alone when another browser focus arrives during a pending periodic check", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const visibility = controlChartVisibility();
+  let release!: (voice: boolean) => void;
+  vi.mocked(api.checkPatientSharing).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  vi.spyOn(provider, "decryptAudio").mockResolvedValue(new Uint8Array([31, 7, 42]));
+  const root = await evidence();
+  try {
+    await press(root, "play recording");
+    await flush(8);
+    const url = root.root.findByType("audio").props.src;
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_001); });
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+    expect(root.root.findAllByType("audio").map(player => player.props.src)).toEqual([url]);
+    expect(textOf(root)).not.toContain("Checking whether this patient is still sharing.");
+    await act(async () => release(true));
+  } finally {
+    await act(async () => { root.unmount(); release?.(false); });
+    visibility.restore();
+  }
+});
+
+it.each(["allowed", "revoked", "unavailable"] as const)("keeps a replacement chart checking after a retired sharing response is %s", async result => {
+  const visibility = controlChartVisibility();
+  let resolveOld!: (allowed: boolean) => void;
+  let rejectOld!: (error: unknown) => void;
+  let resolveCurrent!: (allowed: boolean) => void;
+  vi.mocked(api.checkPatientSharing)
+    .mockImplementationOnce(() => new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject; }))
+    .mockImplementationOnce(() => new Promise(resolve => { resolveCurrent = resolve; }));
+  const root = await chart();
+  try {
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+    await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      if (result === "allowed") resolveOld(true);
+      else rejectOld(new ApiError(result === "revoked" ? 404 : 503, "Earlier sharing response"));
+    });
+    expect(textOf(root)).toContain("Checking whether this patient is still sharing.");
+    expect(textOf(root)).not.toContain("This patient stopped sharing.");
+    expect(textOf(root)).not.toContain("Could not confirm sharing.");
+    await act(async () => resolveCurrent(true));
+    expect(textOf(root)).toContain("See the evidence");
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => { root.unmount(); resolveOld?.(false); resolveCurrent?.(false); });
+    visibility.restore();
+  }
+});
+
+it("does not retry a previous sharing request after its visibility change and chart replacement", async () => {
+  const visibility = controlChartVisibility();
+  let releaseOld!: (allowed: boolean) => void;
+  vi.mocked(api.checkPatientSharing).mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }));
+  const root = await chart();
+  try {
+    await visibility.focus();
+    await visibility.set(true);
+    await visibility.set(false);
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(1);
+    await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+    await visibility.focus();
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+    await act(async () => releaseOld(true));
+    expect(api.checkPatientSharing).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => { root.unmount(); releaseOld?.(false); });
+    visibility.restore();
+  }
+});
+
+it("does not reopen retired evidence pagination when sharing ends after Back", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  provider.decryptInsights.mockResolvedValue({
+    state_seq: 7, stats: { patterns: [pattern("temporal", { evidence_dates: ["2026-09-01"] })] },
+  });
+  let releaseOld!: (result: Awaited<ReturnType<typeof api.patientEntries>>) => void;
+  vi.mocked(api.patientEntries).mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }));
+  vi.mocked(api.checkPatientSharing).mockRejectedValueOnce(new ApiError(404, "Sharing ended"));
+  const root = await chart();
+  await press(root, "See the evidence");
+  await press(root, "Back to all patterns");
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(textOf(root)).toContain("This patient stopped sharing.");
+  await act(async () => releaseOld({ entries: [evidenceRow("before-revocation")], nextOffset: 1 }));
+  await flush(8);
+  expect(api.patientEntries).toHaveBeenCalledTimes(1);
+  expect(provider.decryptEntry).not.toHaveBeenCalled();
+});
+
+it.each(["new patterns", "local review"] as const)("clears prior chart %s while a refreshed read is pending", async mode => {
+  const root = await chart();
+  if (mode === "local review") {
+    await press(root, "Mark reviewed");
+    expect(textOf(root)).toContain("Showing new patterns since your last review");
+  } else {
+    expect(textOf(root)).toContain("1 pattern new for you to review");
+  }
+  let release!: (value: typeof summary) => void;
+  vi.mocked(api.patientInsights).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  await act(async () => root.update(<PatientView patient={{ ...patient }} session={session} onBack={() => {}} />));
+  try {
+    expect(textOf(root)).toContain("Loading decrypted patterns");
+    expect(textOf(root)).not.toContain("1 pattern new for you to review");
+    expect(textOf(root)).not.toContain("Showing new patterns since your last review");
+  } finally {
+    await act(async () => release(summary));
+  }
+});
+
+it("uses the current session roster's permission until that session has its own sharing response", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const roster = { ...patient, share_voice: false };
+  prepareRecordingEvidence();
+  const root = await chart(roster);
+  await press(root, "See the evidence");
+  await flush(8);
+  expect(buttonByLabel(root, "play recording")).toBe(false);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(buttonByLabel(root, "play recording")).toBe(true);
+
+  prepareRecordingEvidence();
+  const refreshedSession = { ...session };
+  await act(async () => root.update(<PatientView patient={roster} session={refreshedSession} onBack={() => {}} />));
+  await press(root, "See the evidence");
+  await flush(8);
+  expect(textOf(root)).toContain("work in the translated words");
+  expect(buttonByLabel(root, "play recording")).toBe(false);
+});
+
+it("disables clinical write controls during a pending save and restores them after acknowledgment", async () => {
+  let acknowledge!: (saved: Awaited<ReturnType<typeof api.createNote>>) => void;
+  vi.mocked(api.createNote).mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }));
+  vi.mocked(api.notes).mockResolvedValueOnce({ notes: [note("existing")], nextOffset: null });
+  const root = await chart({ ...patient, status: "revoked" });
+  await typeTextarea(root, "Note about this patient…", "An authenticated note waiting for acknowledgment");
+  const button = (label: string) => root.root.findAllByType("button").find(node => node.children.join("") === label);
+  await press(root, "Save note");
+  try {
+    await vi.waitFor(() => expect(api.createNote).toHaveBeenCalledOnce());
+    expect(button("Saving…")?.props.disabled).toBe(true);
+    expect(button("Delete")?.props.disabled).toBe(true);
+  } finally {
+    await act(async () => acknowledge?.(note("saved-now")));
+  }
+  await flush(8);
+  expect(textOf(root)).toContain("An authenticated note waiting for acknowledgment");
+  expect(button("Delete")?.props.disabled).toBe(false);
+  expect(button("Saving…")).toBeUndefined();
+});
+
+it.each(["successful save", "concurrent edit"] as const)("keeps the clinical record readable after a %s", async mode => {
+  const original = note("edited"), newer = { ...original, blob: "newer", version: original.version + 1 };
+  vi.mocked(api.notes).mockResolvedValueOnce({ notes: [original], nextOffset: null })
+    .mockResolvedValueOnce({ notes: [newer], nextOffset: null });
+  provider.decryptNoteAny.mockImplementation(async (_active, _legacy, _owner, _patient, _id, blob) =>
+    blob === "newer" ? "Current authored note from another session" : "Original clinical note");
+  if (mode === "successful save") vi.mocked(api.updateNote).mockResolvedValueOnce(newer);
+  else vi.mocked(api.updateNote).mockRejectedValueOnce(new ApiError(409, "Version changed", "version_conflict"));
+  const root = await render(
+    <ViewBoundary resetKey={patient.user_id}>
+      <PatientView patient={{ ...patient, status: "revoked" }} session={session} onBack={() => {}} />
+    </ViewBoundary>,
+  );
+  await flush(8);
+  expect(textOf(root)).toContain("Original clinical note");
+  await press(root, "Edit");
+  await typeTextarea(root, "Editing note…", "My edited clinical note");
+  await press(root, "Save edit");
+  await flush(8);
+  expect(textOf(root)).not.toContain("Something went wrong");
+  expect(textOf(root)).toContain(mode === "successful save" ? "My edited clinical note" : "Current authored note from another session");
 });

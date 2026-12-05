@@ -22,6 +22,27 @@ def _b32_decode(secret_b32: str) -> bytes:
     return base64.b32decode(padded)
 
 
+def test_unwrap_skips_key_derivation_for_truncated_storage_and_unconfigured_history(monkeypatch):
+    current = "synthetic-current-wrap-key"
+    earlier = "synthetic-earlier-wrap-key"
+    stored = totp.wrap_secret(b"synthetic enrolled factor", earlier)
+    incomplete = totp.WRAP_PREFIX + base64.b64encode(bytes(27)).decode("ascii")
+    derive = totp._server_key
+    attempted = []
+
+    def record(secret):
+        attempted.append(secret)
+        return derive(secret)
+
+    monkeypatch.setattr(totp, "_server_key", record)
+    assert totp.unwrap_secret(incomplete, current) is None
+    assert attempted == []
+    assert totp.unwrap_secret(stored, current) is None
+    assert attempted == [current]
+    assert totp.unwrap_secret(stored, current, earlier) == b"synthetic enrolled factor"
+    assert attempted == [current, current, earlier]
+
+
 async def _next_timestep(clock: TotpClock) -> None:
     """Codes are consumed once per 30s timestep; cross a boundary so the
     next presentation is genuinely fresh. The boundary lives on the FAKE

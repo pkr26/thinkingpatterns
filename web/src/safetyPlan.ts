@@ -80,15 +80,20 @@ function serializePlanWrite<T>(userId: string, operation: () => Promise<T>): Pro
  *  editor). Throws on a storage failure — the view surfaces it, the plan
  *  also stays on screen. */
 export async function saveSafetyPlan(dataKey: Bytes, userId: string, plan: SafetyPlan): Promise<void> {
-  if (parsePlan(JSON.stringify(plan)) === null) throw new Error(`Each safety-plan field must be text of at most ${FIELD_MAX} characters.`);
-  const keyCopy=new Uint8Array(dataKey);
-  const payload = new TextEncoder().encode(JSON.stringify(plan));
+  const admittedPlan = parsePlan(JSON.stringify(plan));
+  if (!admittedPlan) throw new Error(`Each safety-plan field must be text of at most ${FIELD_MAX} characters.`);
+  const empty = safetyPlanIsEmpty(admittedPlan);
+  const payload = new TextEncoder().encode(JSON.stringify(admittedPlan));
+  const keyCopy = new Uint8Array(dataKey);
   try {
     const permitPromise = kv.captureWritePermit(userId,keyCopy);
     // Enqueue before awaiting the captured permit so later writes stay ordered.
     const queued = serializePlanWrite(userId, async () => {
       const permit = await permitPromise;
-      if (safetyPlanIsEmpty(plan)) {await kv.removeItem(key(userId),permit);return;}
+      if (empty) {
+        await kv.removeItem(key(userId), permit);
+        return;
+      }
       const blob = await encrypt(keyCopy, payload, buildAad("safety-plan", userId));
       await kv.setItem(key(userId), toBase64(blob),permit);
     });
@@ -107,7 +112,7 @@ export async function loadSafetyPlan(dataKey: Bytes, userId: string): Promise<Sa
   const pending = planWrites.get(userId);
   if (pending) await pending;
   const raw = await kv.getItem(key(userId));
-  if (!raw) return null;
+  if (raw === null) return null;
   let plaintext: Bytes | null = null;
   try {
     plaintext = await decrypt(dataKey, fromBase64(raw), buildAad("safety-plan", userId));

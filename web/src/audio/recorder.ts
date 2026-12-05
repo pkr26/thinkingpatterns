@@ -124,9 +124,12 @@ export function useRecorder(i18n: {
       void audioCtxRef.current.close().catch(() => undefined);
       audioCtxRef.current = null;
     }
-    if (!assemble && recorderRef.current) {
-      recorderRef.current.onstop = null;
-      recorderRef.current.ondataavailable = null;
+    if (!assemble) {
+      if (recorderRef.current) {
+        recorderRef.current.onstop = null;
+        recorderRef.current.ondataavailable = null;
+      }
+      chunksRef.current = [];
     }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) track.stop();
@@ -145,7 +148,6 @@ export function useRecorder(i18n: {
         recorder.stop(); // fires onstop → assembles the blob
       } catch {
         teardown();
-        chunksRef.current = [];
         setRecording(null);
         setElapsed(0);
         setError(i18n.failed);
@@ -228,9 +230,18 @@ export function useRecorder(i18n: {
       if (!alive.current || operation !== acquisition.current) return;
       const fullMime = recorder.mimeType || mime;
       const normalized = normalizeMime(fullMime);
+      const blob = new Blob(chunksRef.current, { type: normalized });
+      if (blob.size === 0) {
+        setRecording(null);
+        setElapsed(0);
+        setError(i18n.failed);
+        setState("idle");
+        teardown();
+        return;
+      }
       const durationSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
       setRecording({
-        blob: new Blob(chunksRef.current, { type: normalized }),
+        blob,
         mime: fullMime,
         normalizedMime: normalized,
         extension: extensionForMime(normalized),
@@ -275,10 +286,11 @@ export function useRecorder(i18n: {
     }
   }, [finalize, i18n, teardown]);
 
+  const renderedAcquisition = acquisition.current;
   const stop = useCallback((): void => {
-    if (state !== "recording") return;
+    if (state !== "recording" || renderedAcquisition !== acquisition.current) return;
     finalize();
-  }, [finalize, state]);
+  }, [finalize, state, renderedAcquisition]);
 
   const reset = useCallback((): void => {
     acquisition.current += 1;

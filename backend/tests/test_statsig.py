@@ -53,6 +53,14 @@ class TestBinomialSf:
             statsig.binomial_sf(1, -1, 0.5)
 
 
+def test_heterogeneous_binomial_preserves_certain_and_all_success_boundaries():
+    probabilities = [0.1, 0.13, 0.33]
+    assert statsig.poisson_binomial_sf(0, probabilities) == 1.0
+    assert statsig.poisson_binomial_sf(1, probabilities) == pytest.approx(0.47539)
+    assert statsig.poisson_binomial_sf(3, probabilities) == pytest.approx(0.00429)
+    assert statsig.poisson_binomial_sf(4, probabilities) == 0.0
+
+
 class TestBenjaminiHochberg:
     def test_all_rejected(self):
         rejected = statsig.benjamini_hochberg([0.01, 0.04, 0.03], q=0.05)
@@ -83,6 +91,11 @@ class TestStudentT:
         # t_{0.025} for 1 dof is 12.706 → two-sided p = 0.05.
         assert statsig.student_t_sf_two_sided(12.706, 1.0) == pytest.approx(0.05, abs=5e-4)
 
+    def test_cauchy_tail_stays_measurable_for_a_large_observation(self):
+        t = 1e12
+        expected = 2 * math.atan(1 / t) / math.pi
+        assert statsig.student_t_sf_two_sided(t, 1.0) == pytest.approx(expected, rel=1e-12, abs=0)
+
     def test_zero_t_is_certain(self):
         assert statsig.student_t_sf_two_sided(0.0, 8.0) == 1.0
         # Zero remains certain in the normal limit of infinite degrees of freedom.
@@ -112,6 +125,23 @@ class TestWelchTest:
     def test_small_samples_fail_closed(self):
         assert statsig.welch_test([1.0], [2.0, 3.0]) == (0.0, 1.0)
         assert statsig.welch_test([1.0, 2.0], []) == (0.0, 1.0)
+
+    def test_two_observations_per_group_can_measure_separation(self):
+        t, p = statsig.welch_test([0.0, 1.0], [2.0, 3.0])
+        assert t == pytest.approx(-2 * math.sqrt(2))
+        assert p == pytest.approx(0.105572809)
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_tiny_but_measurable_variance_is_distinct_from_a_constant_group(self, reverse):
+        ordinary = [0.25, 0.5, 0.75]
+        at_floor = [-1e-6, 0.0, 1e-6]
+        below_floor = [-0.99e-6, 0.0, 0.99e-6]
+        groups = (ordinary, at_floor) if reverse else (at_floor, ordinary)
+        t, p = statsig.welch_test(*groups)
+        assert t == pytest.approx((1 if reverse else -1) * math.sqrt(12))
+        assert p == pytest.approx(0.074179900)
+        groups = (ordinary, below_floor) if reverse else (below_floor, ordinary)
+        assert statsig.welch_test(*groups) == (0.0, 1.0)
 
     def test_constant_groups_without_floor_fail_closed(self):
         assert statsig.welch_test([1.0] * 8, [0.0] * 8) == (0.0, 1.0)

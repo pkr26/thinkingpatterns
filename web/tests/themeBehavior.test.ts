@@ -48,6 +48,25 @@ describe("theme preference consumer behavior", () => {
     } finally { off(); }
   });
 
+  it("leaves the current document palette alone when the preference resolves to the same theme", () => {
+    const { dataset } = browser();
+    dataset.theme = "dark";
+    let layouts = 0;
+    vi.stubGlobal("document", {
+      documentElement: {
+        dataset,
+        get offsetWidth() { layouts += 1; return 800; },
+      },
+    });
+
+    applyThemePref("dark");
+    expect(layouts).toBe(0);
+
+    applyThemePref("light");
+    expect(dataset.theme).toBe("light");
+    expect(layouts).toBe(1);
+  });
+
   it("tracks live OS changes in auto, preserves explicit preference, and stops after cleanup", () => {
     const dom = browser({ dark: false });
     const cleanup = initTheme();

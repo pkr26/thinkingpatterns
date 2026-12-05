@@ -98,6 +98,46 @@ it("leaves an existing sealed draft intact when the session ends before an autom
   expect(await drafts.loadActiveDraft(key, owner)).toEqual(retained);
   expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("Writing still visible while signing out");
 });
+it("waits for the latest edit to finish its debounce before sealing the draft", async () => {
+  const root = await mount();
+  const persist = drafts.saveActiveDraft;
+  const preserve = drafts.preserveActiveDraft;
+  const pending: Array<ReturnType<typeof persist>> = [];
+  vi.spyOn(drafts, "saveActiveDraft").mockImplementation((...args) => {
+    const result = persist(...args);
+    pending.push(result);
+    return result;
+  });
+  vi.spyOn(drafts, "preserveActiveDraft").mockImplementation(() => {
+    const result = preserve();
+    pending.push(result);
+    return result;
+  });
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const advance = async (milliseconds: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+      await Promise.all(pending);
+    });
+  };
+  try {
+    await typeArea(root, t("entry.question"), "First draft edit");
+    await advance(200);
+    await typeArea(root, t("entry.question"), "Latest draft edit");
+    await advance(100);
+    expect(await drafts.loadActiveDraft(key, owner)).toBeNull();
+    await advance(200);
+    expect((await drafts.loadActiveDraft(key, owner))?.text).toBe("Latest draft edit");
+  } finally {
+    vi.useRealTimers();
+    await act(async () => {
+      root.unmount();
+      await Promise.all(pending);
+    });
+    await drafts.clearActiveDraft(owner);
+  }
+});
 it.each(["unavailable", "no-consent", "stale-consent", "metadata-error", "consent-error", "permission-denied"] as const)("honestly refuses microphone acquisition before the relevant privacy prerequisite: %s", async state => {
   if (state === "unavailable") vi.mocked(api.meta).mockResolvedValue({ version: "1", api_version: "v1", unlock_days: 30, llm_available: false, llm_provider_name: null, llm_data_retention: null, sharing_available: true, sharing_disclosure_version: "v3", audio_available: false });
   if (state === "no-consent" || state === "stale-consent") vi.mocked(api.getVoiceConsent).mockResolvedValue({ enabled: state !== "no-consent", active_for_current_policy: false, voice_consent_at: null, voice_consent_disclosure: null, voice_consent_policy: null });
@@ -420,10 +460,17 @@ it("does not record a new old-account mood receipt when the real encrypted entry
 it("releases its actual save key after a retired voice translation failure without admitting an unavailable native encryption", async () => {
   const root = await mount(); await take(root); await typeArea(root, t("entry.question"), "Edited private voice writing whose translation retired");
   const gate = deferred<void>(), real = crypto.subtle.encrypt.bind(crypto.subtle);
+  let entryCipherAdmitted = false;
   vi.mocked(api.translateText).mockImplementation(async () => { clearSession(); throw new ApiError(503, "Retired translation unavailable"); });
-  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => { const result = await real(...args); await gate.promise; return result; });
+  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
+    const aad = (args[0] as AesGcmParams).additionalData;
+    if (aad && JSON.parse(new TextDecoder().decode(aad))[0] === "entry") entryCipherAdmitted = true;
+    const result = await real(...args);
+    await gate.promise;
+    return result;
+  });
   const { observeSecretCopies } = await import("./helpers/secretCustody");
-  try { const held = await observeSecretCopies(key, async () => { await press(root, t("entry.save")); await flush(); }); expect(held.copies.length).toBeGreaterThan(0); for (const copy of held.copies) expect(copy.every(byte => byte === 0)).toBe(true); expect(api.createEntry).not.toHaveBeenCalled(); }
+  try { const held = await observeSecretCopies(key, async () => { await press(root, t("entry.save")); await flush(); }); expect(entryCipherAdmitted).toBe(false); expect(held.copies.length).toBeGreaterThan(0); for (const copy of held.copies) expect(copy.every(byte => byte === 0)).toBe(true); expect(api.createEntry).not.toHaveBeenCalled(); }
   finally { await act(async () => { gate.resolve(); }); await flush(); }
 });
 
@@ -513,6 +560,22 @@ it("does not publish success when a mood update retires the account after durabl
   const saved = vi.fn(), root = await mount(saved); await typeArea(root, t("entry.question"), "Private writing awaiting native mood receipt"); const write = kv.setItem.bind(kv); let retired = false;
   vi.spyOn(kv, "setItem").mockImplementation(async (...args) => { await write(...args); if (args[0] === `mindpattern.moodlog.${owner}`) { retired = true; clearSession(); } });
   await press(root, t("entry.save")); await flush(); expect(retired).toBe(true); expect(api.createEntry).toHaveBeenCalledTimes(1); expect(saved).not.toHaveBeenCalled(); expect(textOf(root)).not.toContain("Writing streak:"); expect(await queueLength(owner)).toBe(0);
+  expect(root.root.findAllByType("textarea")[0]!.props.value).toBe("Private writing awaiting native mood receipt");
+});
+
+it("does not record a local mood after the accepted journal send retires its session", async () => {
+  await recordMood(key, owner, "2026-10-05", -0.5);
+  const root = await mount();
+  vi.mocked(api.createEntry).mockImplementationOnce(async () => {
+    clearSession();
+    return { id: "accepted-before-logout" };
+  });
+  await typeArea(root, t("entry.question"), "Writing saved just before the session ends.");
+  await pressAria(root, t("mood.option.light"));
+  await press(root, t("entry.save"));
+  await flush();
+  const { recentMoods } = await import("../src/moodLog");
+  expect(await recentMoods(key, owner)).toEqual([{ date: "2026-10-05", value: -0.5 }]);
 });
 
 it("does not read a kept recording after accepted native draft removal retires the save", async () => {
@@ -546,7 +609,10 @@ it("keeps a new writing session free of a discarded draft's restoration receipt"
 });
 
 it("does not fetch a locked key when an earlier editor's actual enabled discard is pressed", async () => {
-  const saved = { text: "Actual encrypted draft retained while locked", mood: null, energy: null, sleep: null, tags: [] }; await drafts.saveActiveDraft(key, owner, saved); const root = await mount(); vault.lock(); await press(root, t("entry.discard")); await flush(); expect(await drafts.loadActiveDraft(key, owner)).toEqual(saved);
+  const saved = { text: "Actual encrypted draft retained while locked", mood: null, energy: null, sleep: null, tags: [] }; await drafts.saveActiveDraft(key, owner, saved); const root = await mount(); vault.lock();
+  const failure = await press(root, t("entry.discard")).then(() => undefined, (error: unknown) => error);
+  expect(failure).toBeUndefined();
+  await flush(); expect(await drafts.loadActiveDraft(key, owner)).toEqual(saved);
 });
 
 it("keeps a same-account sibling writer's authentic parked draft after the earlier native editor has unmounted", async () => {
@@ -567,6 +633,192 @@ it("keeps newer actual autosaved writing after an older accepted entry request c
   const gate = deferred<Awaited<ReturnType<typeof api.createEntry>>>(), began = deferred<void>(); vi.mocked(api.createEntry).mockImplementation(async () => { began.resolve(); return gate.promise; }); const root = await mount(); await typeArea(root, t("entry.question"), "Original submitted writing"); await press(root, t("entry.save")); await began.promise;
   try { await typeArea(root, t("entry.question"), "New authentic autosaved writing"); await act(async () => { await new Promise(resolve => setTimeout(resolve, 360)); }); await flush(); expect((await drafts.loadActiveDraft(key, owner))?.text).toBe("New authentic autosaved writing"); await act(async () => { gate.resolve({ id: "accepted-original-writing" }); }); await flush(); expect((await drafts.loadActiveDraft(key, owner))?.text).toBe("New authentic autosaved writing"); }
   finally { await act(async () => { gate.resolve({ id: "accepted-original-writing" }); }); await flush(); }
+});
+
+it("admits one encrypted journal entry for two save activations in the same frame", async () => {
+  const acknowledged = deferred<Awaited<ReturnType<typeof api.createEntry>>>();
+  vi.mocked(api.createEntry).mockReturnValue(acknowledged.promise);
+  const saved = vi.fn();
+  const root = await mount(saved);
+  await typeArea(root, t("entry.question"), "A single journal entry should be saved once.");
+  const save = root.root.findAllByType("button").find(node => textOfNode(node) === t("entry.save"));
+  expect(save?.props.onClick).toEqual(expect.any(Function));
+  try {
+    await act(async () => { save!.props.onClick(); save!.props.onClick(); });
+    await vi.waitFor(() => expect(api.createEntry).toHaveBeenCalled());
+    await act(async () => { acknowledged.resolve({ id: "one-journal-entry" }); });
+    await flush();
+    expect(api.createEntry).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveBeenCalledTimes(1);
+  } finally {
+    acknowledged.resolve({ id: "one-journal-entry" });
+    await flush();
+  }
+});
+
+it("renders a labeled journal editor and an available save after reading an empty draft", async () => {
+  const root = await mount();
+  const surface = JSON.stringify(root.toJSON());
+  expect(surface).toContain(t("entry.question"));
+  expect(surface).toContain(t("entry.save"));
+  expect(isDisabled(root, t("entry.save"))).toBe(false);
+});
+
+it("admits a distinct new entry after the previous save completes", async () => {
+  const saved = vi.fn();
+  const root = await mount(saved);
+  for (const text of ["First accepted writing", "Another independent journal entry"]) {
+    await typeArea(root, t("entry.question"), text);
+    expect(buttonByLabel(root, t("entry.save"))).toBe(true);
+    expect(isDisabled(root, t("entry.save"))).toBe(false);
+    await press(root, t("entry.save"));
+    await flush();
+  }
+  expect(saved).toHaveBeenCalledTimes(2);
+  expect(api.createEntry).toHaveBeenCalledTimes(2);
+  expect(textOf(root)).not.toContain(t("entry.crisisPromptTitle"));
+});
+
+it.each(["save", "discard"] as const)("keeps a retired native %s cleanup refusal out of the current editor", async action => {
+  const original = { text: "Retained authenticated writing", mood: null, energy: null, sleep: null, tags: [] };
+  await drafts.saveActiveDraft(key, owner, original);
+  const root = await mount();
+  const remove = kv.removeItem.bind(kv);
+  const leave = deferred<void>();
+  let removing = false;
+  vi.spyOn(kv, "removeItem").mockImplementation(async (...args) => {
+    if (args[0] !== `mindpattern.draft.active.${owner}`) return remove(...args);
+    removing = true;
+    await leave.promise;
+    throw new StorageCommitError("An old native draft removal was refused");
+  });
+  try {
+    await press(root, t(action === "save" ? "entry.save" : "entry.discard"));
+    await vi.waitFor(() => expect(removing).toBe(true));
+    clearSession();
+    await act(async () => { leave.resolve(); });
+    await flush();
+    expect(textOf(root)).not.toContain("An old native draft removal was refused");
+  } finally {
+    leave.resolve();
+    await flush();
+  }
+});
+
+it("removes both browser connectivity listeners when the journal editor leaves", async () => {
+  const events = new EventTarget();
+  const added = vi.spyOn(events, "addEventListener");
+  const removed = vi.spyOn(events, "removeEventListener");
+  vi.stubGlobal("window", {
+    ...window,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+  });
+  const root = await mount();
+  const registrations = added.mock.calls.filter(([event]) => event === "online" || event === "offline");
+  expect(registrations.map(([event]) => event)).toEqual(["online", "offline"]);
+  await act(async () => { root.unmount(); });
+  expect(removed.mock.calls.filter(([event]) => event === "online" || event === "offline")).toEqual(registrations);
+});
+
+it("clears old writing statistics while a replacement account's local providers are still loading", async () => {
+  const replacement = "entry-statistics-replacement";
+  await recordMood(key, owner, "2026-10-05", 0.5);
+  await enqueue({ userId: owner, clientEntryId: "queued-before-replacement", blobB64: "encrypted receipt", entryDate: "2026-10-05" });
+  const root = await mount();
+  expect(textOf(root)).toContain(t("common.streakOne", { count: 1 }));
+  expect(textOf(root)).toContain(t("entry.queuedOne", { count: 1 }));
+  const queue = await import("../src/offlineQueue");
+  const queueRead = queue.queueLength;
+  const storageRead = kv.getItem.bind(kv);
+  const holdMood = deferred<void>(), holdQueue = deferred<void>();
+  vi.spyOn(queue, "queueLength").mockImplementation(async user => {
+    if (user === replacement) await holdQueue.promise;
+    return queueRead(user);
+  });
+  vi.spyOn(kv, "getItem").mockImplementation(async (...args) => {
+    if (args[0] === `mindpattern.moodlog.${replacement}`) await holdMood.promise;
+    return storageRead(...args);
+  });
+  try {
+    clearSession();
+    installSession(replacement);
+    vault.unlock({ authKey: key.slice(), dataKey: key.slice() }, replacement);
+    await act(async () => { root.update(<EntryView onSaved={() => {}} />); });
+    expect(textOf(root)).not.toContain(t("common.streakOne", { count: 1 }));
+    expect(textOf(root)).not.toContain(t("entry.queuedOne", { count: 1 }));
+  } finally {
+    holdMood.resolve();
+    holdQueue.resolve();
+    await flush();
+  }
+});
+
+it("ignores the old account's queue notification after its real native commit retires the session", async () => {
+  const root = await mount();
+  const set = kv.setItem.bind(kv);
+  const blob = "parked encrypted receipt";
+  vi.spyOn(kv, "setItem").mockImplementation(async (...args) => {
+    await set(...args);
+    if (args[1].includes(blob)) clearSession();
+  });
+
+  await act(async () => { await enqueue({ userId: owner, clientEntryId: "retired-queue-commit", blobB64: blob, entryDate: "2026-10-05" }); });
+  await flush();
+  expect(await queueLength(owner)).toBe(1);
+  expect(textOf(root)).not.toContain(t("entry.queuedOne", { count: 1 }));
+});
+
+it("offers localized restore guidance when native draft storage provides no error detail", async () => {
+  const read = kv.getItem.bind(kv);
+  vi.spyOn(kv, "getItem").mockImplementation(async (...args) => {
+    if (args[0] === `mindpattern.draft.active.${owner}`) throw new DOMException("", "OperationError");
+    return read(...args);
+  });
+  const root = await mount();
+  expect(textOf(root)).toContain(t("entry.draftFailed"));
+  expect(buttonByLabel(root, t("entry.retryDraft"))).toBe(true);
+});
+
+it.each(["save", "discard"] as const)("offers localized guidance when native %s cleanup has no error detail", async action => {
+  const root = await mount();
+  await typeArea(root, t("entry.question"), "Writing with honest native cleanup status");
+  const remove = kv.removeItem.bind(kv);
+  vi.spyOn(kv, "removeItem").mockImplementation(async (...args) => {
+    if (args[0] === `mindpattern.draft.active.${owner}`) throw new DOMException("", "OperationError");
+    return remove(...args);
+  });
+  await press(root, t(action === "save" ? "entry.save" : "entry.discard"));
+  await flush();
+  expect(textOf(root)).toContain(t("entry.draftFailed"));
+});
+
+it("does not remove an encrypted draft when its accepted discard permit returns after sign-out", async () => {
+  const draft = { text: "Retained writing under the retired permit", mood: null, energy: null, sleep: null, tags: [] };
+  await drafts.saveActiveDraft(key, owner, draft);
+  const root = await mount();
+  const capture = kv.captureWritePermit.bind(kv);
+  const release = deferred<void>();
+  let returnedPermit = false;
+  vi.spyOn(kv, "captureWritePermit").mockImplementationOnce(async (...args) => {
+    const permit = await capture(...args);
+    returnedPermit = true;
+    await release.promise;
+    return permit;
+  });
+  const remove = vi.spyOn(kv, "removeItem");
+  try {
+    await press(root, t("entry.discard"));
+    await vi.waitFor(() => expect(returnedPermit).toBe(true));
+    clearSession();
+    await act(async () => { release.resolve(); });
+    await flush();
+    expect(remove).not.toHaveBeenCalledWith(`mindpattern.draft.active.${owner}`, expect.anything());
+    expect(await drafts.loadActiveDraft(key, owner)).toEqual(draft);
+  } finally {
+    release.resolve();
+    await flush();
+  }
 });
 
 it("keeps the old authentic parked draft when its pending native autosave loses session ownership", async () => {

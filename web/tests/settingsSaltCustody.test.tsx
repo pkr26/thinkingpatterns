@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, pbkdf2Sync } from "node:cry
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/views/Settings";
+import { auth, setSession } from "../src/api/client";
 import { vault } from "../src/vault";
 import { __setLocaleForTests, applyLanguagePref, t } from "../src/strings";
 import { installSession, resetTestState } from "./helpers/api";
@@ -64,6 +65,45 @@ async function publicPress(root: Root, label: string): Promise<void> {
 }
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetTestState(); applyLanguagePref("auto"); __setLocaleForTests("en");  });
+
+it("does not fetch a replacement account's envelope after the upgrade salt request retires", async () => {
+  resetTestState();
+  installSession(OWNER, USERNAME);
+  vault.unlock({ authKey: new Uint8Array(32).fill(7), dataKey: new Uint8Array(32).fill(8) }, OWNER);
+  let deliver!: (value: Response) => void;
+  const salt = new Promise<Response>(resolve => { deliver = resolve; });
+  let saltRequest: ReturnType<typeof auth.saltFor> | undefined;
+  const getSalt = auth.saltFor;
+  vi.spyOn(auth, "saltFor").mockImplementation(name => { saltRequest = getSalt(name); return saltRequest; });
+  const envelopeOwners: Array<string | null> = [];
+  vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
+    const path = new URL(input).pathname;
+    if (path.endsWith("/auth/salt")) return salt;
+    if (path.endsWith("/auth/key-envelope")) {
+      envelopeOwners.push(new Headers(init?.headers).get("Authorization"));
+      return response({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null });
+    }
+    if (path.endsWith("/account/access-log")) return response([]);
+    return response({ enabled: false });
+  });
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await until(() => textOf(root).includes(t("settings.upgradeButton")), "v1 upgrade became available");
+    await typeInto(root, t("settings.upgradePasswordField"), PASSWORD);
+    await publicPress(root, t("settings.upgradeButton"));
+    await until(() => saltRequest !== undefined, "upgrade obtained its public salt request");
+    setSession("replacement-settings-token", "replacement-settings-owner", "replacement-account");
+    vault.unlock({ authKey: new Uint8Array(32).fill(11), dataKey: new Uint8Array(32).fill(12) }, "replacement-settings-owner");
+    await act(async () => {
+      deliver(response({ salt: PUBLIC_SALT.toString("base64") }));
+      await saltRequest;
+    });
+    expect(envelopeOwners).toEqual(["Bearer token-123"]);
+  } finally {
+    deliver(response({ salt: PUBLIC_SALT.toString("base64") }));
+    await act(async () => root.unmount());
+  }
+});
 
 it.each(["v2-password", "v1-upgrade"] as const)("retires owned native PBKDF2 salt after actual Settings %s completion", async (flow: Flow) => {
   vi.useRealTimers(); resetTestState(); applyLanguagePref("auto"); __setLocaleForTests("en"); installSession(OWNER, USERNAME);

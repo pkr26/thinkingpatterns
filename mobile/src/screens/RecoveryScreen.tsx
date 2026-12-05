@@ -38,12 +38,20 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
   const [status, setStatus] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<InlineStatusTone>("neutral");
   const [done, setDone] = useState(false);
-  const mounted = useRef(true), attempt = useRef(0), submitting = useRef(false), completed = useRef(false);
+  const viewGeneration = useRef(0);
+  const [renderedViewGeneration, setRenderedViewGeneration] = useState(0);
+  const ownsView = () => viewGeneration.current === renderedViewGeneration;
+  const submitting = useRef(false), completed = useRef(false);
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { mounted.current = true; return () => {
-    mounted.current = false; attempt.current++;
-    if (navigationTimer.current) clearTimeout(navigationTimer.current);
-  }; }, []);
+  useEffect(() => {
+    setRenderedViewGeneration(viewGeneration.current);
+    if (!submitting.current) setBusy(false);
+    return () => {
+      viewGeneration.current++;
+      submitting.current = false;
+      if (navigationTimer.current) clearTimeout(navigationTimer.current);
+    };
+  }, []);
 
   const showStatus = (message: string, tone: InlineStatusTone) => {
     setStatusTone(tone);
@@ -51,7 +59,7 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
   };
 
   const run = async () => {
-    if (busy || completed.current || submitting.current) return;
+    if (!ownsView() || busy || completed.current || submitting.current) return;
     if (!username.trim() || !recoveryKey.trim()) {
       showStatus(tr("recovery.missingFields"), "neutral");
       return;
@@ -69,13 +77,12 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
     }
     setBusy(true);
     setStatus(null);
-    submitting.current = true; const id = ++attempt.current;
-    const ownsAttempt = () => mounted.current && attempt.current === id;
+    submitting.current = true;
     let ownedKey: Buffer | null = null;
     try {
-      const outcome = await recoverAccountWithKey(username, recoveryKey, newPassword, legacyKit ? "v1" : "v2", { stillCurrent: ownsAttempt });
+      const outcome = await recoverAccountWithKey(username, recoveryKey, newPassword, legacyKit ? "v1" : "v2", { stillCurrent: ownsView });
       ownedKey = outcome.dataKey;
-      if (!ownsAttempt() || outcome.ownershipEpoch !== localWriteScopeEpoch()) return;
+      if (!ownsView() || outcome.ownershipEpoch !== localWriteScopeEpoch()) return;
       const epoch = localWriteScopeEpoch();
       vault.unlock(
         {
@@ -96,9 +103,9 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
       setDone(true);
       setRecoveryKey(""); setNewPassword(""); setConfirm("");
       showStatus(tr("recovery.doneBody") + (outcome.localCacheReady === false ? "\n" + tr("recovery.onlineUnlockRequired") : ""), "ok");
-      navigationTimer.current = setTimeout(() => { if (ownsAttempt() && epoch === localWriteScopeEpoch()) navigation.navigate("Entry"); }, 900);
+      navigationTimer.current = setTimeout(() => { if (ownsView() && epoch === localWriteScopeEpoch()) navigation.navigate("Entry"); }, 900);
     } catch (err) {
-      if (!ownsAttempt()) return;
+      if (!ownsView()) return;
       showStatus(
         err instanceof ApiError
           ? tr("recovery.failedBody")
@@ -109,8 +116,10 @@ export function RecoveryScreen({ navigation }: { navigation: any }): React.JSX.E
       );
     } finally {
       ownedKey?.fill(0);
-      if (attempt.current === id) submitting.current = false;
-      if (ownsAttempt()) setBusy(false);
+      if (ownsView()) {
+        submitting.current = false;
+        setBusy(false);
+      }
     }
   };
 

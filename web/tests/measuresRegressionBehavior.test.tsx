@@ -7,7 +7,7 @@ import { buildAad } from "../src/crypto/aad";
 import { kv, setKvBackendForTests } from "../src/kvstore";
 import { loadPendingMeasure, savePendingMeasure } from "../src/pendingMeasure";
 import * as pendingService from "../src/pendingMeasure";
-import { api, ApiError } from "../src/api/client";
+import { api, ApiError, clearSession } from "../src/api/client";
 import { readMeasureCadence, writeMeasureCadence } from "../src/measureCadence";
 import * as cadenceService from "../src/measureCadence";
 import { __setLocaleForTests, t } from "../src/strings";
@@ -524,6 +524,89 @@ it("an opted-in reminder uses the latest completed date and its dismissal surviv
   expect((await readMeasureCadence(OWNER)).snoozedUntil).toBe("2026-10-08");
   await act(async () => { root.unmount(); }); const next = await ready();
   expect(textOf(next)).not.toContain(t("measures.cadenceTitle"));
+});
+
+it("keeps a displayed check-in reminder from dismissing a replacement account's reminder", async () => {
+  const replacement = "measures-cadence-replacement";
+  const originalCadence = { enabled: true, intervalWeeks: 2, snoozedUntil: null } as const;
+  const replacementCadence = { enabled: true, intervalWeeks: 8, snoozedUntil: null } as const;
+  await writeMeasureCadence(OWNER, originalCadence);
+  await writeMeasureCadence(replacement, replacementCadence);
+  server([]);
+  const root = await ready();
+  expect(textOf(root)).toContain(t("measures.cadenceTitle"));
+
+  clearSession();
+  installSession(replacement);
+  vault.unlock({ authKey: key(), dataKey: key() }, replacement);
+  await press(root, t("common.notNow"));
+  await settle(15, 3);
+
+  expect(await readMeasureCadence(OWNER)).toEqual(originalCadence);
+  expect(await readMeasureCadence(replacement)).toEqual(replacementCadence);
+});
+
+it.each(["same-day", "newer-first", "newer-last"] as const)("uses authenticated completion dates with an unreadable %s row", async (ordering) => {
+  await writeMeasureCadence(OWNER, { enabled: true, intervalWeeks: 2, snoozedUntil: null });
+  const completed = "2026-09-01";
+  const records = [
+    await row("unsupported-recent", { measure: "unsupported", score: 4 }, ordering === "same-day" ? completed : "2026-10-04"),
+    await row("completed", { measure: "phq2", score: 4 }, completed),
+    await row("unsupported-earlier", { measure: "unsupported", score: 3 }, "2026-08-01"),
+  ];
+  server(ordering === "newer-last" ? records.reverse() : records);
+  const root = await ready();
+  const banner = textOf(root).includes(t("measures.cadenceTitle"));
+  expect(banner).toBe(ordering === "same-day");
+});
+
+it("shows a check-in again in the same mounted view after its local snooze expires", async () => {
+  await writeMeasureCadence(OWNER, { enabled: true, intervalWeeks: 2, snoozedUntil: null });
+  server([]);
+  const root = await ready();
+  expect(textOf(root)).toContain(t("measures.cadenceTitle"));
+  await press(root, t("common.notNow"));
+  await settle(15, 3);
+  expect(textOf(root)).not.toContain(t("measures.cadenceTitle"));
+
+  vi.setSystemTime(new Date("2026-10-09T12:00:00Z"));
+  await press(root, "PHQ-2");
+  expect(textOf(root)).toContain(t("measures.cadenceTitle"));
+});
+
+it("does not show an old reminder when its local preference read finishes after session replacement", async () => {
+  await writeMeasureCadence(OWNER, { enabled: true, intervalWeeks: 2, snoozedUntil: null });
+  const read = kv.getItem.bind(kv);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requested = false;
+  const holding = vi.spyOn(kv, "getItem").mockImplementation(async (slot) => {
+    const value = await read(slot);
+    if (slot === `mindpattern.measureCadence.${OWNER}`) { requested = true; await pending; }
+    return value;
+  });
+  server([]);
+  const root = await ready();
+  try {
+    expect(requested).toBe(true);
+    expect(textOf(root)).not.toContain(t("measures.cadenceTitle"));
+    clearSession();
+    installSession("replacement-cadence-reader");
+    vault.unlock({ authKey: key(), dataKey: key() }, "replacement-cadence-reader");
+  } finally {
+    release();
+    await settle(15, 3);
+    holding.mockRestore();
+  }
+  expect(textOf(root)).not.toContain(t("measures.cadenceTitle"));
+});
+
+it("ends the measures loading state when the browser vault is still unlocked after session clearance", async () => {
+  clearSession();
+  const transport = stubFetch(() => jsonResponse([]));
+  const root = await ready();
+  expect(textOf(root)).toContain(t("measures.loadOffline"));
+  expect(transport).not.toHaveBeenCalled();
 });
 
 it.each(["nonempty-terminal", "empty-terminal"])("the 21st %s page proves the public history walk bound without an infinite fixture", async terminal => {

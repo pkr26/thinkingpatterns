@@ -61,6 +61,7 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
   const savedPlanRef = useRef<SafetyPlan>(emptySafetyPlan());
   const ownerRef = useRef<string | null>(null);
   const ownerScopeRef = useRef<number | null>(null);
+  const ownerVaultGeneration = useRef<symbol | null>(null);
   const draftKeyRef = useRef<Buffer | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
@@ -71,13 +72,16 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
     if (!owner || !draftKeyRef.current || !planIsDirty()) return;
     // Preserve the original screen's ownership through its draft queue.
     if (ownerScopeRef.current !== localWriteScopeEpoch()) return;
+    const generation = ownerVaultGeneration.current;
+    const ownsDraftVault = () => generation !== null && vault.isLastUnlockedDataKeyGeneration(generation);
+    if (!ownsDraftVault()) return;
     let writePermit;
     try { writePermit = captureLocalWritePermit(owner, draftKeyRef.current); }
     catch { return; }
     const ownedKey = Buffer.from(draftKeyRef.current);
     const snapshot = { ...planRef.current };
     draftWrites.current = draftWrites.current.catch(() => {}).then(async () => {
-      try { if (!planIsDirty()) return; assertLocalWritePermit(writePermit); await saveSafetyPlanDraft(ownedKey, owner, snapshot); }
+      try { if (!planIsDirty() || !ownsDraftVault()) return; assertLocalWritePermit(writePermit); await saveSafetyPlanDraft(ownedKey, owner, snapshot); }
       finally { ownedKey.fill(0); }
     });
     // A failed draft never masquerades as an explicitly saved plan.
@@ -108,19 +112,26 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
       leave();
       return;
     }
+    const scope = localWriteScopeEpoch();
+    const ownsDraft = () => ownsPublication() && scope === ownerScopeRef.current && scope === localWriteScopeEpoch()
+      && ownerVaultGeneration.current === vault.dataKeyGeneration();
     Alert.alert(tr("safetyplan.discardTitle"), tr("safetyplan.discardBody"), [
       { text: tr("safetyplan.discardCancel"), style: "cancel" },
       { text: tr("safetyplan.discardConfirm"), style: "destructive", onPress: async () => {
-        if (!ownsPublication()) return;
+        if (!ownsDraft()) return;
         try {
           const owner = ownerRef.current, key = draftKeyRef.current;
           if (!owner || !key) throw new Error("The plan owner is unavailable");
           const writePermit = captureLocalWritePermit(owner, key);
+          const discarded = planRef.current;
           if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; }
-          draftWrites.current = draftWrites.current.catch(() => {}).then(() => clearSafetyPlanDraft(owner, writePermit));
+          draftWrites.current = draftWrites.current.catch(() => {}).then(async () => {
+            if (!ownsDraft()) throw new Error("The plan owner changed before discard");
+            await clearSafetyPlanDraft(owner, writePermit);
+            if (planRef.current === discarded) savedPlanRef.current = discarded;
+          });
           await draftWrites.current;
-          savedPlanRef.current = planRef.current;
-          if (ownsPublication()) leave();
+          if (ownsDraft()) leave();
         } catch { if (ownsPublication()) Alert.alert(tr("safetyplan.saveFailedTitle"), tr("safetyplan.saveFailedBody")); }
       } },
     ]);
@@ -153,6 +164,7 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
         if (!ownsHydration() || userId !== hydrationOwner) throw new Error("The safety-plan account changed");
         ownerRef.current = userId;
         ownerScopeRef.current = hydrationEpoch;
+        ownerVaultGeneration.current = vault.dataKeyGeneration();
         draftKeyRef.current = Buffer.from(vault.get().dataKey);
         const stored = await loadSafetyPlan(draftKeyRef.current, userId);
         if (cancelled) return;
@@ -250,6 +262,7 @@ export function SafetyPlanScreen({ navigation }: { navigation: any }): React.JSX
       }
       if (vault.ownerUserId() !== userId) throw new Error(tr("common.sessionDamagedTitle"));
       if (ownerRef.current !== userId || ownerScopeRef.current !== submitEpoch) throw new Error(tr("common.sessionDamagedTitle"));
+      if (ownerVaultGeneration.current !== vault.dataKeyGeneration()) throw new Error(tr("common.sessionDamagedTitle"));
       const dataKey = vault.get().dataKey;
       const writePermit = captureLocalWritePermit(userId, dataKey);
       await saveSafetyPlan(dataKey, userId, savedSnapshot);

@@ -9,7 +9,7 @@ import * as versions from "../src/entryVersions";
 import * as moods from "../src/moodLog";
 import { observeEntryVersions, resetEntryVersionMirrors } from "../src/entryVersions";
 import { recordMood } from "../src/moodLog";
-import { setKvBackendForTests } from "../src/kvstore";
+import { kv, setKvBackendForTests } from "../src/kvstore";
 import { vault } from "../src/vault";
 import { __setLocaleForTests, t } from "../src/strings";
 import * as strings from "../src/strings";
@@ -38,6 +38,60 @@ beforeEach(() => {
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:decrypted-history-recording"); vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); setKvBackendForTests(null); __setLocaleForTests("en"); });
+
+it.each(["current", "retired after binding"] as const)("authenticates a competing version before offering the edit choice when the view is %s", async stage => {
+  const original = await row("new-conflict-binding", "Previously saved writing");
+  const legacy = await encryptEntry(reference, owner, original.client_entry_id, "Previously saved writing", "2026-10-05T11:22:33.000Z", 0.8);
+  const fresh = await row(original.client_entry_id, "A confirmed competing edit", 4);
+  vi.spyOn(api, "updateEntry").mockRejectedValue(new ApiError(409, "Competing update", "version_conflict"));
+  vi.spyOn(api, "getEntry").mockResolvedValue(fresh);
+  const root = await mount([{ ...original, blob: legacy.blobB64 }]);
+  try {
+    expect((await versions.entryV2Bindings(owner, reference)).has(original.client_entry_id)).toBe(false);
+    if (stage === "retired after binding") {
+      const store = versions.noteV2BoundBatch;
+      vi.spyOn(versions, "noteV2BoundBatch").mockImplementation(async (...args) => {
+        await store(...args);
+        clearSession();
+      });
+    }
+    await beginEdit(root, "My own competing draft");
+    await press(root, t("history.saveEdit"));
+    await flush();
+    resetEntryVersionMirrors();
+    expect((await versions.entryV2Bindings(owner, reference)).has(original.client_entry_id)).toBe(true);
+    expect(textOf(root).includes("A confirmed competing edit")).toBe(stage === "current");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["legacy version", "already verified binding"] as const)("offers the competing edit without a new local write for a %s", async state => {
+  const id = "existing-conflict-binding";
+  const earlierText = "The earlier saved entry";
+  const competingText = "Read-only competing journal text";
+  let original = await row(id, earlierText);
+  let fresh = await row(id, competingText, 4);
+  if (state === "legacy version") {
+    const earlier = await encryptEntry(reference, owner, id, earlierText, "2026-10-05T11:22:33.000Z", 0.8);
+    const competing = await encryptEntry(reference, owner, id, competingText, "2026-10-05T11:24:33.000Z", 0.8);
+    original = { ...original, blob: earlier.blobB64 };
+    fresh = { ...fresh, blob: competing.blobB64 };
+  }
+  vi.spyOn(api, "updateEntry").mockRejectedValue(new ApiError(409, "Competing update", "version_conflict"));
+  vi.spyOn(api, "getEntry").mockResolvedValue(fresh);
+  const root = await mount([original]);
+  try {
+    vi.spyOn(kv, "captureWritePermit").mockRejectedValue(new Error("This device cannot start a storage write"));
+    await beginEdit(root, "Draft to compare");
+    await press(root, t("history.saveEdit"));
+    await flush();
+    expect(textOf(root)).toContain(competingText);
+    expect(textOf(root)).not.toContain(t("history.conflictReloadFailed"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 it.each([["en", 1], ["en", 2], ["es", 1], ["es", 2]] as const)("names the exact rollback count while retaining other decryptable writing in %s: %i", async (locale, count) => {
   __setLocaleForTests(locale);
@@ -366,7 +420,41 @@ it("requires a new delete confirmation when an independently authored entry legi
 it("preserves a pending refresh's honest empty loading state when a concurrent kept-recording deletion settles", async () => {
   const initial = await row("refresh-recorded", "Refresh recorded writing", 1, undefined, "2026-11-01"), removed = deferred<null>(), refresh = deferred<ListedEntry[]>(); vi.spyOn(api, "deleteAudioAttachment").mockReturnValue(removed.promise); vi.spyOn(api, "updateEntry").mockResolvedValue({ id: "accepted refreshed edit" });
   vi.mocked(client.listEntriesWalk).mockResolvedValue([initial]); const { ViewBoundary } = await import("../src/ErrorBoundary"), root = await render(<ViewBoundary resetKey="history"><HistoryView /></ViewBoundary>); await flush(); await press(root, t("history.deleteRecording")); await beginEdit(root, "Updated recorded writing"); vi.mocked(client.listEntriesWalk).mockReturnValue(refresh.promise); await press(root, t("history.saveEdit")); await flush(); expect(textOf(root)).toContain(t("common.loading"));
-  await act(async () => { removed.resolve(null); }); await flush(); expect(textOf(root)).not.toContain(t("app.crashTitle")); expect(root.root.findAllByType("article")).toHaveLength(0); await act(async () => { refresh.resolve([]); }); await flush(); expect(textOf(root)).toContain(t("history.empty"));
+  await act(async () => { removed.resolve(null); }); await flush(); expect(textOf(root)).not.toContain(t("app.crashTitle")); expect(root.root.findAllByType("article")).toHaveLength(0); expect(textOf(root)).toContain(t("common.loading")); expect(textOf(root)).not.toContain(t("history.empty")); await act(async () => { refresh.resolve([]); }); await flush(); expect(textOf(root)).toContain(t("history.empty"));
+});
+
+it("keeps a replacement recording playing when deletion of the previous recording finishes", async () => {
+  const deletion = deferred<null>();
+  vi.spyOn(api, "deleteAudioAttachment").mockReturnValue(deletion.promise);
+  vi.spyOn(api, "fetchAudioAttachment").mockImplementation(async (id) => {
+    const entryId = id === "audio-recorded" ? "recorded" : "other";
+    const encrypted = await encryptAudio(reference, owner, entryId, new Uint8Array([2, 4, 6]));
+    return { ...attachment(encrypted.blobB64), id, client_entry_id: entryId };
+  });
+  vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:initial-recording").mockReturnValueOnce("blob:replacement-recording");
+  const root = await mount([
+    await row("recorded", "Recording to remove", 1, undefined, "2026-11-01"),
+    await row("other", "Replacement recording", 1, undefined, "2026-11-01"),
+  ]);
+  const [first, second] = root.root.findAllByType("article");
+  const pressRecording = async (article: typeof first, label: string) => {
+    const button = article!.findAllByType("button").find((node) => textOfNode(node) === label)!;
+    await act(async () => { button.props.onClick(); });
+    await flush();
+  };
+  await pressRecording(first, t("history.playRecording"));
+  expect(first!.findByType("audio").props.src).toBe("blob:initial-recording");
+  await pressRecording(first, t("history.deleteRecording"));
+  await pressRecording(second, t("history.playRecording"));
+  expect(second!.findByType("audio").props.src).toBe("blob:replacement-recording");
+
+  await act(async () => { deletion.resolve(null); });
+  await flush();
+
+  expect(first!.findAllByType("audio")).toHaveLength(0);
+  expect(second!.findByType("audio").props.src).toBe("blob:replacement-recording");
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:initial-recording");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:replacement-recording");
 });
 
 it("does not consume the session crisis throttle when the actual read completes after its edit owner retires", async () => {
@@ -469,6 +557,74 @@ it("does not restore an independently erased binding into the actual global mirr
   finally { await act(async () => { pending.resolve(); }); await flush(); }
   expect(await versions.entryV2Bindings(owner, reference)).toEqual(new Set()); expect(textOf(root)).not.toContain(removedId);
 });
+it("protects an independently erased version binding from a competing edit response that arrives after retirement", async () => {
+  const slot = `mindpattern.entryV2Bound.${owner}`;
+  const removedId = "binding-erased-after-conflict";
+  const reply = deferred<void>();
+  const initial = await row("record-with-conflict", "Current authentic writing before conflict");
+  const competing = await row(initial.client_entry_id, "Later authentic writing", 3);
+  await versions.noteV2BoundBatch(owner, reference, new Set([removedId]));
+  const root = await mount([initial]);
+  resetEntryVersionMirrors();
+  const read = kv.getItem.bind(kv);
+  let retired = false, erasing = false;
+  vi.spyOn(kv, "getItem").mockImplementation(async (key) => {
+    const value = await read(key);
+    if (key === slot && retired && !erasing) await reply.promise;
+    return value;
+  });
+  vi.spyOn(api, "updateEntry").mockRejectedValue(new ApiError(409, "Competing revision", "version_conflict"));
+  vi.spyOn(api, "getEntry").mockImplementation(async () => {
+    clearSession();
+    retired = true;
+    return competing;
+  });
+  try {
+    await beginEdit(root, "My draft waiting for conflict resolution");
+    await press(root, t("history.saveEdit"));
+    await flush();
+    expect(retired).toBe(true);
+    erasing = true;
+    await versions.forgetEntryVersion(owner, reference, removedId);
+  } finally {
+    await act(async () => { reply.resolve(); });
+    await flush();
+  }
+  expect(await versions.entryV2Bindings(owner, reference)).not.toContain(removedId);
+  expect(textOf(root)).not.toContain(t("history.conflictTitle"));
+});
+
+it("does not acquire a competing entry's native plaintext after the binding read retires the editor", async () => {
+  const hiddenText = "Competing plaintext reserved for the active editor";
+  const initial = await row("competing-binding-read", "Current authentic writing");
+  const competing = await row(initial.client_entry_id, hiddenText, 3);
+  const root = await mount([initial]);
+  const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+  const read = kv.getItem.bind(kv);
+  const observed: ArrayBuffer[] = [];
+  let reloadingConflict = false, retired = false;
+  vi.spyOn(api, "updateEntry").mockRejectedValue(new ApiError(409, "Competing revision", "version_conflict"));
+  vi.spyOn(api, "getEntry").mockImplementation(async () => { reloadingConflict = true; return competing; });
+  vi.spyOn(kv, "getItem").mockImplementation(async (key) => {
+    const result = await read(key);
+    if (key === `mindpattern.entryV2Bound.${owner}` && reloadingConflict) { clearSession(); retired = true; }
+    return result;
+  });
+  vi.spyOn(crypto.subtle, "decrypt").mockImplementation(async (...args) => {
+    const plaintext = await decrypt(...args);
+    if (new TextDecoder().decode(plaintext).includes(hiddenText)) observed.push(plaintext);
+    return plaintext;
+  });
+
+  await beginEdit(root, "Still private draft");
+  await press(root, t("history.saveEdit"));
+  await flush();
+
+  expect(retired).toBe(true);
+  expect(observed).toHaveLength(0);
+  expect(textOf(root)).not.toContain(hiddenText);
+});
+
 it("releases its real edit key immediately after a retired translation failure without admitting a fresh unavailable native encryption", async () => {
   const initial = await row("retired-translation-key", "Saved voice writing", 2, { inputMode: "voice", transcriptLang: "en", englishText: "Saved translated writing" }), gate = deferred<void>(), real = crypto.subtle.encrypt.bind(crypto.subtle);
   const root = await mount([initial]); vi.spyOn(api, "translateText").mockImplementation(async () => { clearSession(); throw new ApiError(503, "retired translation unavailable"); });

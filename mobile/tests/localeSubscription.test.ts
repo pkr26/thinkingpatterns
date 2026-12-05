@@ -17,6 +17,24 @@ it("releases the exact framework listener when its reader is disposed", async ()
   unsubscribe(); setLocale("en"); expect(observed).toEqual(["es"]);
 });
 
+it("dispatches one framework notification for an effective language change", async () => {
+  vi.resetModules();
+  const { setLocale, useLocale } = await import("../src/strings");
+  setLocale("en");
+  expect(useLocale()).toBe("en");
+  const observed: string[] = [];
+  const unsubscribe = framework.subscribe!(() => { observed.push(framework.snapshot!()); });
+
+  try {
+    setLocale("es");
+    setLocale("es");
+    expect(observed).toEqual(["es"]);
+  } finally {
+    unsubscribe();
+    setLocale("en");
+  }
+});
+
 it("keeps another reader subscribed when one reader is disposed", async () => {
   vi.resetModules(); const { setLocale, useLocale } = await import("../src/strings");
   setLocale("en"); useLocale(); let retired = false;

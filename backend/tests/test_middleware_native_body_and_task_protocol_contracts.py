@@ -11,6 +11,33 @@ from app.main import _guard_is_healthy
 from app.middleware import HardeningMiddleware
 
 
+async def test_ownership_probe_closes_admission_when_its_two_second_deadline_expires(monkeypatch):
+    from app import main
+
+    deadlines, purged = [], []
+
+    async def report_expired(probe, *, timeout):
+        probe.close()
+        deadlines.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(
+        main, "asyncio", SimpleNamespace(wait_for=report_expired, current_task=asyncio.current_task)
+    )
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            guard_healthy=True,
+            guard_connection=object(),
+            guard_check_lock=asyncio.Lock(),
+            key_store=SimpleNamespace(destroy_all=lambda: purged.append(True)),
+            request_tasks=set(),
+        ),
+    )
+    assert await _guard_is_healthy(app) is False
+    assert app.state.guard_healthy is False
+    assert deadlines == [2] and purged == [True]
+
+
 def test_asgi_downstream_receives_the_original_chunked_body_and_declared_task_custody():
     async def exercise():
         for path in ("/api/v1/echo", "/healthz", "/readyz"):

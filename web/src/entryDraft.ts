@@ -85,14 +85,18 @@ function parseDraft(raw: string | null): EntryDraft | null {
 /** Seal the draft under the data key. An empty draft clears the slot (the
  *  caller never wants a stale draft resurrected over an emptied editor). */
 export async function saveActiveDraft(dataKey: Bytes, userId: string, draft: EntryDraft): Promise<void> {
-  const keyCopy=new Uint8Array(dataKey);
+  const empty = draftIsEmpty(draft);
   const payload = new TextEncoder().encode(JSON.stringify(draft));
+  const keyCopy = new Uint8Array(dataKey);
   try {
     const permitPromise = kv.captureWritePermit(userId,keyCopy);
     // Enqueue before awaiting the captured permit so a clear cannot overtake.
     const queued = chained(userId, async () => {
       const permit=await permitPromise;
-      if(draftIsEmpty(draft)){await kv.removeItem(key(userId),permit);return;}
+      if (empty) {
+        await kv.removeItem(key(userId), permit);
+        return;
+      }
       const blob = await encrypt(keyCopy, payload, buildAad("draft", userId));
       await kv.setItem(key(userId), toBase64(blob),permit);
     });
@@ -111,7 +115,7 @@ export async function loadActiveDraft(dataKey: Bytes, userId: string): Promise<E
   const pending = slotChains.get(userId);
   if (pending) await pending;
   const raw = await kv.getItem(key(userId));
-  if (!raw) return null;
+  if (raw === null) return null;
   let plaintext: Bytes | null = null;
   try {
     plaintext = await decrypt(dataKey, fromBase64(raw), buildAad("draft", userId));

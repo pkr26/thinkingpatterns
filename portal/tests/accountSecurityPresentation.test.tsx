@@ -35,7 +35,7 @@ vi.mock("../src/crypto", async importOriginal => {
   };
 });
 const { PatientsView } = await import("../src/views/PatientsView");
-const { api } = await import("../src/api");
+const { api, clearSession, setSession } = await import("../src/api");
 const cryptography = await import("../src/crypto");
 const platform = await import("../src/platform");
 const session = { username: "drportal", userId: "therapist-presentation", noteKey: new Uint8Array(32), noteKeyV2: new Uint8Array(32), privateKey: {} as CryptoKey, publicKeyB64: "P".repeat(124) };
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.mocked(api.pairingSas).mockReset().mockResolvedValue({ sas: "123456", wrap_key_fingerprint: "0123456789abcdef", expires_in: 900 });
   vi.mocked(api.accessLog).mockReset().mockResolvedValue([{ at: "2026-09-30T12:00:00Z", action: "patient_insights", patient_name: "patienta" }, { at: "2026-09-29T12:00:00Z", action: "rotate_wrap_key", patient_name: null }]);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { clearSession(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it("preserves the honest empty access-history result after a successful request",async()=>{
  vi.mocked(api.accessLog).mockResolvedValueOnce([]);const root=await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={vi.fn()} onSignOut={vi.fn()} />);await flush();await press(root,"Load access history");await flush();expect(textOf(root)).toContain("No recorded actions yet.");
@@ -414,4 +414,98 @@ it("clears unsent account credentials, rotation approval, and late clipboard fee
   expect(textOf(root)).not.toContain("copied to clipboard");
   expect(textOf(root)).not.toContain("6-digit code from the app");
   expect(textOf(root)).toContain("Set up authenticator");
+  await typeInto(root, "Current password (to authorize setup)", "replacement-setup-credential");
+  await press(root, "Set up authenticator");
+  await flush();
+  expect(textOf(root)).toContain("Copy secret");
+  expect(textOf(root)).not.toContain("copied to clipboard");
+});
+
+it("shows only the clipboard result for the current authenticator setup after replacing the previous one", async () => {
+  const next = "KRSXG5DSNFXGOIDB";
+  let finishPrevious!: () => void;
+  const writeText = vi.fn<(value: string) => Promise<void>>()
+    .mockImplementationOnce(() => new Promise(resolve => { finishPrevious = resolve; }))
+    .mockRejectedValueOnce(new Error("The browser denied the current clipboard write"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const root = await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />);
+  const startSetup = async () => {
+    await press(root, "Show account security");
+    await typeInto(root, "Current password (to authorize setup)", "current-password");
+    await press(root, "Set up authenticator");
+    await flush();
+  };
+
+  try {
+    await startSetup();
+    await press(root, "Copy secret");
+    expect(writeText).toHaveBeenNthCalledWith(1, fixtures.secret);
+    await press(root, "Hide account security");
+    vi.mocked(api.totpSetup).mockResolvedValueOnce({ secret_base32: next, otpauth_uri: `otpauth://totp/Fathom:drportal?secret=${next}` });
+    await startSetup();
+    await press(root, "Copy secret");
+    expect(writeText).toHaveBeenNthCalledWith(2, next);
+    expect(textOf(root)).toContain("could not copy the secret — select the text and copy it manually.");
+
+    await act(async () => { finishPrevious(); });
+    expect(textOf(root)).toContain("could not copy the secret — select the text and copy it manually.");
+    expect(textOf(root)).not.toContain("secret copied to clipboard.");
+  } finally {
+    finishPrevious?.();
+    await flush();
+  }
+});
+
+it.each(["enable", "disable"] as const)("keeps the replacement clinician authenticated after the previous account's %s response completes", async action => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const sessionsEnded = vi.fn();
+  const profile = { username: session.username, display_name: "Previous clinician", wrap_pub_key: session.publicKeyB64, wrap_key_blob: "sealed", totp_enabled: action === "disable" };
+  vi.mocked(api.me).mockResolvedValueOnce(profile);
+  if (action === "enable") {
+    vi.mocked(api.totpEnable).mockImplementationOnce(async () => {
+      await pending;
+      return { session: { ...enrolledSession, token: "retired-elevated-bearer" }, backup_codes: fixtures.codes };
+    });
+  } else {
+    vi.mocked(api.totpDisable).mockImplementationOnce(async () => { await pending; return null; });
+  }
+  setSession("previous-bearer", "http://localhost:5173");
+  const view = (displayName: string, custody: typeof session) =>
+    <PatientsView displayName={displayName} session={custody} onOpen={() => {}} onSignOut={() => {}} onSessionsEnded={sessionsEnded} />;
+  const root = await render(view("Previous clinician", session));
+  try {
+    await press(root, "Show account security");
+    await flush();
+    if (action === "enable") {
+      await typeInto(root, "Current password (to authorize setup)", "previous-password");
+      await press(root, "Set up authenticator");
+      await typeInto(root, "Current password (to authorize setup)", "previous-password");
+      await typeInto(root, "6-digit code from the app", "123456");
+      await press(root, "Enable two-factor");
+      expect(api.totpEnable).toHaveBeenCalledOnce();
+    } else {
+      await typeInto(root, "Current password (to disable two-factor)", "previous-password");
+      await typeInto(root, "6-digit code (to disable two-factor)", "123456");
+      await press(root, "Disable two-factor");
+      expect(api.totpDisable).toHaveBeenCalledOnce();
+    }
+
+    setSession("replacement-bearer", "http://localhost:5173");
+    await act(async () => root.update(view("Current clinician", { ...session, userId: "replacement-clinician" })));
+    await act(async () => { release(); });
+    expect(textOf(root)).toContain("Current clinician");
+    expect(textOf(root)).not.toContain(fixtures.codes[0]);
+    expect(sessionsEnded).not.toHaveBeenCalled();
+
+    const check = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer replacement-bearer");
+      return new Response(null, { status: 200, headers: { "X-Share-Voice": "false" } });
+    });
+    vi.stubGlobal("fetch", check);
+    await expect(api.checkPatientSharing("readable-current-patient")).resolves.toBe(false);
+    expect(check).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => { release(); });
+  }
 });

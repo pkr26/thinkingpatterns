@@ -2,7 +2,8 @@ import { act, useState } from "react";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PatternsView, type PatternPayload } from "../src/views/Patterns";
-import { api, sessionAbortSignal, setSession, setSessionExpiredHandler } from "../src/api/client";
+import { api, clearSession, sessionAbortSignal, setSession, setSessionExpiredHandler } from "../src/api/client";
+import { ViewBoundary } from "../src/ErrorBoundary";
 import { encrypt, toBase64 } from "../src/crypto/core";
 import { buildAad } from "../src/crypto/aad";
 import { kv, StorageCommitError, newWriteGeneration, resetKvConnectionForTests, setKvBackendForTests, writeGenerationKey } from "../src/kvstore";
@@ -68,6 +69,21 @@ it.each(["en", "es"] as const)("renders authored methods, lifecycle, disclosure 
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
 });
 
+it.each([
+  ["en", "sign in again", "archived"],
+  ["es", "vuelva a iniciar sesión", "archivado"],
+] as const)("shows actionable unreadable-analysis guidance and the archived lifecycle in %s", async (locale, recovery, archived) => {
+  __setLocaleForTests(locale);
+  server(() => jsonResponse({ phase: "insight", active_days: 8, blob: "AAAA" }));
+  const unreadable = await ready();
+  expect(textOf(unreadable)).toContain(recovery);
+  await act(async () => unreadable.unmount());
+
+  server(() => response([pattern("topic", { pattern_state: "archived", is_new: false })]));
+  const restored = await ready();
+  expect(textOf(restored)).toContain(archived);
+});
+
 it.each([0, 1, 3, 12])("renders %i encrypted local mood days with accessible data", async count => {
   for (let i = 0; i < count; i++) await recordMood(key(), OWNER, `2026-09-${String(i + 1).padStart(2, "0")}`, [-1, 0, .8][i % 3]!);
   // Observe the real renderer's duplicate-sibling-key diagnostic. All
@@ -98,12 +114,83 @@ it("offers the refresh shortcut after a single saved writing day", async () => {
   expect(openQuestion).toHaveBeenCalledOnce();
 });
 
+it("withholds the pattern refresh shortcut until the first writing day", async () => {
+  server(() => jsonResponse({ phase: "baseline", active_days: 0, days_remaining: 30, streak: 0, blob: null }));
+  const root = await render(<PatternsView onCrisis={() => {}} onOpenQuestion={() => {}} />);
+  await settle(15, 3);
+  expect(textOf(root)).toContain(t("insights.writingDayMany", { count: 0 }));
+  expect(textOf(root)).not.toContain(t("insights.openRefresh"));
+});
+
 it("shows the first device-local mood check-in when the analysis server is offline", async () => {
   await recordMood(key(), OWNER, "2026-09-01", 0.8);
   server(() => { throw new TypeError("network unavailable"); });
   const root = await ready();
   expect(textOf(root)).toContain(t("insights.offlineWeb"));
   expect(root.root.findAllByType("rect")).toHaveLength(1);
+});
+
+it("keeps a failed device mood read from displaying a fabricated trend point", async () => {
+  const read = kv.getItem.bind(kv);
+  const observer = vi.spyOn(kv, "getItem").mockImplementation(async slot => {
+    if (slot === `mindpattern.moodlog.${OWNER}`) throw new Error("Device mood history is unreadable");
+    return read(slot);
+  });
+  server(() => jsonResponse({ phase: "baseline", active_days: 1, days_remaining: 0, streak: 1, blob: null }));
+  const root = await ready();
+  try {
+    expect(textOf(root)).toContain(t("insights.writingDayOne", { count: 1 }));
+    expect(root.root.findAllByType("rect")).toHaveLength(0);
+    expect(root.root.findAllByType("tbody")).toHaveLength(0);
+    expect(root.root.findAll((node) => typeof node.props.className === "string" && node.props.className.startsWith("skeleton"))).toHaveLength(0);
+  } finally {
+    observer.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["mindpattern.patternMutes.v1.", "mindpattern.feedback."])("renders authenticated patterns after an unavailable local preference read from %s", async (prefix) => {
+  const read = kv.getItem.bind(kv);
+  const failed = vi.spyOn(kv, "getItem").mockImplementation(async (slot) => {
+    if (slot === `${prefix}${OWNER}`) throw new Error("Local pattern preference temporarily unavailable");
+    return read(slot);
+  });
+  const authored = pattern("temporal");
+  server(() => response([authored]));
+  const root = await render(<ViewBoundary resetKey="patterns"><PatternsView onCrisis={() => {}} /></ViewBoundary>);
+  try {
+    await settle(15, 3);
+    expect(textOf(root)).toContain(authored.label);
+    expect(textOf(root)).not.toContain(t("app.crashTitle"));
+  } finally { failed.mockRestore(); }
+});
+
+it.each(["active", "retired"] as const)("waits for encrypted local mute preferences before deciding which verified patterns are visible for an %s key", async (state) => {
+  const realRead = kv.getItem.bind(kv);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  const reading = vi.spyOn(kv, "getItem").mockImplementation(async (slot) => {
+    if (slot === `mindpattern.patternMutes.v1.${OWNER}`) await blocked;
+    return realRead(slot);
+  });
+  const authored = pattern("link");
+  server(() => response([authored]));
+  const root = await render(<ViewBoundary resetKey="patterns"><PatternsView onCrisis={() => {}} /></ViewBoundary>);
+  try {
+    await settle(15, 3);
+    const pendingUi = textOf(root);
+    expect(pendingUi).toContain(t("insights.writingDayMany", { count: 8 }));
+    expect(pendingUi).not.toContain(t("app.crashTitle"));
+    expect(pendingUi).not.toContain(t("insights.noneYetWeb"));
+    expect(pendingUi).not.toContain(authored.label);
+    if (state === "retired") vault.unlock({ authKey: key(), dataKey: key().fill(83) }, OWNER);
+  } finally {
+    release();
+    await settle(15, 3);
+    reading.mockRestore();
+  }
+  if (state === "active") expect(textOf(root)).toContain(authored.label);
+  else expect(textOf(root)).not.toContain(authored.label);
 });
 
 it("centers a neutral mood marker on the chart baseline", async () => {
@@ -168,6 +255,18 @@ it("honors backend mutes and preserves a queued unmute across a fresh view", asy
   expect(textOf(reopened)).not.toContain(sensitive.label);
 });
 
+it("honors authenticated legacy mute flags without offering an action that requires an identifier", async () => {
+  const hidden = { ...pattern("topic"), detail: { muted: true } };
+  const shown = { ...pattern("temporal"), detail: { muted: false } };
+  server(() => response([hidden, shown]));
+  const root = await ready();
+  expect(textOf(root)).toContain(t("insights.mutedCountOne", { count: 1 }));
+  expect(textOf(root)).toContain(shown.label);
+  expect(textOf(root)).not.toContain(hidden.label);
+  expect(textOf(root)).not.toContain(t("insights.unmuteLabel", { label: hidden.label }));
+  expect(isDisabled(root, t("insights.muteVerbWeb"))).toBe(true);
+});
+
 it("uses a confirmed remote unmute over an old browser mute while preserving a pending choice", async () => {
   const row = pattern("topic", { muted: true });
   const pid = row.detail.pattern_pid!;
@@ -196,6 +295,54 @@ it("uses a confirmed remote unmute over an old browser mute while preserving a p
   expect(reopened.root.findAllByType("details")).toHaveLength(1);
 });
 
+it.each(["bearer", "owner", "data key"] as const)("does not persist cross-device mute feedback after the original %s retires", async (retired) => {
+  server(() => response([pattern("topic")]));
+  const root = await ready();
+  const slot = `mindpattern.patternMutes.v1.${OWNER}`;
+  const feedback = `mindpattern.feedback.${OWNER}`;
+  const original = kv.setItem.bind(kv);
+  let writeReached = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const store = vi.spyOn(kv, "setItem").mockImplementation(async (...args) => {
+    await original(...args);
+    if (args[0] === slot) { writeReached = true; await held; }
+  });
+  try {
+    await press(root, t("insights.muteVerbWeb"));
+    await vi.waitFor(() => expect(writeReached).toBe(true));
+    expect(await kv.getItem(slot)).not.toBeNull();
+    if (retired === "bearer") {
+      clearSession();
+    } else if (retired === "owner") {
+      const sameKey = vault.get().dataKey;
+      vault.unlock({ authKey: key(), dataKey: sameKey }, "different-pattern-mute-owner");
+    } else {
+      vault.unlock({ authKey: key(), dataKey: key().fill(83) }, OWNER);
+    }
+  } finally {
+    release();
+    await settle(15, 3);
+    store.mockRestore();
+  }
+  expect(await kv.getItem(feedback)).toBeNull();
+});
+
+it("does not publish a reconciled writing-day summary after its vault key is replaced", async () => {
+  const reconcile = syncService.reconcile;
+  const retirement = vi.spyOn(syncService, "reconcile").mockImplementation(async () => {
+    const result = await reconcile();
+    vault.unlock({ authKey: key(), dataKey: key().fill(83) }, OWNER);
+    return result;
+  });
+  try {
+    server(() => response([pattern("temporally-retired")]));
+    const root = await ready();
+    expect(textOf(root)).not.toContain(t("insights.writingDayMany", { count: 8 }));
+    expect(textOf(root)).not.toContain("A repeated temporally-retired observation");
+  } finally { retirement.mockRestore(); }
+});
+
 it("renders a verified minimal analysis without inventing a pattern card or repeating the threshold notice", async () => {
   await recordThresholdNotice(OWNER); server(() => response([], "insight", false));
   const root = await ready();
@@ -203,6 +350,18 @@ it("renders a verified minimal analysis without inventing a pattern card or repe
   expect(textOf(root)).toContain(t("insights.noneYetWeb"));
   expect(textOf(root)).not.toContain(t("insights.thresholdNotice"));
   expect(publicSurface(root.toJSON())).toMatchSnapshot();
+});
+
+it("persists the first threshold notice only after the verified analysis is displayed", async () => {
+  server(() => response([pattern("topic")]));
+  expect(await thresholdService.thresholdNoticeShown(OWNER)).toBe(false);
+  const root = await ready();
+  try {
+    expect(textOf(root)).toContain(t("insights.thresholdNotice"));
+    await vi.waitFor(async () => expect(await thresholdService.thresholdNoticeShown(OWNER)).toBe(true));
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
 
 it.each(["offline", "server", "unknown", "tampered"])("renders the public %s failure without leaking transport content", async mode => {
@@ -230,10 +389,54 @@ it("a visible legacy pattern without a persistent pid cannot create a mute or fe
 });
 
 it("a locked live chart does not persist a new mute", async () => {
-  server(() => response([pattern("topic")])); const root = await ready();
-  vault.lock(); await press(root, "Mute"); await settle(15, 2);
-  expect(textOf(root)).toContain(t("insights.seenOne", { count: 1 }));
-  expect(await kv.getItem(`mindpattern.patternMutes.v1.${OWNER}`)).toBeNull();
+  server(() => response([pattern("topic")]));
+  const root = await ready();
+  const failures: unknown[] = [];
+  const observe = (reason: unknown) => { failures.push(reason); };
+  process.prependListener("unhandledRejection", observe);
+  try {
+    vault.lock();
+    await press(root, "Mute");
+    await settle(15, 2);
+    expect(failures).toEqual([]);
+    expect(textOf(root)).toContain(t("insights.seenOne", { count: 1 }));
+    expect(await kv.getItem(`mindpattern.patternMutes.v1.${OWNER}`)).toBeNull();
+  } finally {
+    process.removeListener("unhandledRejection", observe);
+    await act(async () => root.unmount());
+  }
+});
+
+it("finishes a saved local mute quietly when its vault locks before feedback recording", async () => {
+  server(() => response([pattern("topic")]));
+  const root = await ready();
+  const write = muteService.writeMutedPids;
+  let stored = false;
+  let finish!: () => void;
+  const delivery = new Promise<void>(resolve => { finish = resolve; });
+  const observingWrite = vi.spyOn(muteService, "writeMutedPids").mockImplementation(async (...args) => {
+    await write(...args);
+    stored = true;
+    await delivery;
+  });
+  const failures: unknown[] = [];
+  const observe = (reason: unknown) => { failures.push(reason); };
+  process.prependListener("unhandledRejection", observe);
+  try {
+    await press(root, "Mute");
+    await vi.waitFor(() => expect(stored).toBe(true));
+    vault.lock();
+    await act(async () => { finish(); });
+    await settle(6, 2);
+    expect(failures).toEqual([]);
+    expect(await readMutedPids(key(), OWNER)).toEqual(new Set(["pid:topic"]));
+    expect(await buildFeedbackBlob(key(), OWNER)).toBeNull();
+  } finally {
+    finish();
+    observingWrite.mockRestore();
+    process.removeListener("unhandledRejection", observe);
+    await act(async () => root.unmount());
+  }
 });
 
 it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])("unknown authenticated kind and lifecycle %s use the declared fallback", async token => {

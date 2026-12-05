@@ -1106,19 +1106,33 @@ async def rekey(
                             session.add(pending)
                             await session.commit()
                             await store.put(key, reencrypted[0][1])
-                            current = await session.get(
-                                AudioAttachment, attachment.id, populate_existing=True
+                            # A storage relocation can preserve the object key.
+                            swapped = await session.scalar(
+                                update(AudioAttachment)
+                                .execution_options(synchronize_session=False)
+                                .where(
+                                    AudioAttachment.id == attachment.id,
+                                    AudioAttachment.user_id == fresh_user.id,
+                                    AudioAttachment.client_entry_id == attachment.client_entry_id,
+                                    AudioAttachment.backend == attachment.backend,
+                                    AudioAttachment.storage_key == attachment.storage_key,
+                                    AudioAttachment.storage_locator == attachment.storage_locator,
+                                    AudioAttachment.content_version == attachment.content_version,
+                                )
+                                .values(
+                                    storage_key=key,
+                                    storage_locator=locator,
+                                    size_bytes=len(reencrypted[0][1]),
+                                )
+                                .returning(AudioAttachment.id)
                             )
-                            if current is None or current.storage_key != attachment.storage_key:
+                            if swapped is None:
                                 raise ApiError(
                                     status_code=409,
                                     detail="audio changed during rekey",
                                     code="conflict",
                                 )
-                            audio_storage.enqueue_audio_delete(session, current, store=store)
-                            current.storage_key = key
-                            current.storage_locator = locator
-                            current.size_bytes = len(reencrypted[0][1])
+                            audio_storage.enqueue_audio_delete(session, attachment, store=store)
                             await session.delete(pending)
                             await session.commit()
 

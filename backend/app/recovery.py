@@ -295,24 +295,36 @@ async def _restore_receipts(session: AsyncSession, receipts, *, verify_only: boo
 
 
 async def _reconcile_erasures(session: AsyncSession, settings, erasures: Erasures) -> None:
-    from .models import User
+    from .models import AccountDeletionJob, User
     from .services.account_deletion import purge_one_account_page, stage_account_deletion
     from .services.audio_store import drain_audio_deletions
 
     ids = erasures.erased_owner_ids
+    already_staged = select(AccountDeletionJob.user_id).where(
+        AccountDeletionJob.user_id == User.id
+    ).exists()
     for offset in range(0, len(ids), 500):
         users = await session.scalars(
-            select(User).where(User.id.in_(ids[offset : offset + 500]), User.is_active.is_(True))
+            select(User).where(User.id.in_(ids[offset : offset + 500]), ~already_staged)
         )
         for user in users:
             stage_account_deletion(session, user)
         await session.commit()
+    stalled_owners: set[str | None] = set()
     for _ in range(1000):
         progress = await purge_one_account_page(session, settings)
         await session.commit()
         removed = await drain_audio_deletions(session, settings)
-        if not removed and (not progress.backlog or not progress.rows_deleted):
+        if not removed and not progress.backlog:
             break
+        if removed or progress.rows_deleted:
+            stalled_owners.clear()
+        elif progress.user_id in stalled_owners:
+            # The purge worker rotates jobs by last attempt, so a second
+            # stalled pass means the remaining work must wait for a retry.
+            break
+        else:
+            stalled_owners.add(progress.user_id)
     await _check_erasures(session, erasures)
 
 

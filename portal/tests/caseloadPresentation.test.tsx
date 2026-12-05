@@ -464,3 +464,63 @@ it("discards completed triage results when a refreshed roster no longer contains
   expect(textOf(root)).not.toContain("Former patient");
   expect(textOf(root)).not.toContain("has a sensitive card");
 });
+
+it("withdraws the previous sensitivity summary as soon as a later retry replaces the same patient's roster row", async () => {
+  type Roster = Awaited<ReturnType<typeof api.patients>>;
+  type Summary = Awaited<ReturnType<typeof provider.decryptCaseloadSummary>>;
+  const earlier = row("same-patient", "Earlier patient label", "2026-09-02");
+  const current = row(earlier.user_id, "Current patient label", "2026-09-03", { summary_blob: "replacement-summary" });
+  let publishRoster!: (rows: Roster) => void;
+  let publishSummary!: (summary: Summary) => void;
+  const currentRoster = new Promise<Roster>(resolve => { publishRoster = resolve; });
+  const currentSummary = new Promise<Summary>(resolve => { publishSummary = resolve; });
+  vi.mocked(api.patients)
+    .mockRejectedValueOnce(new Error("roster unavailable"))
+    .mockResolvedValueOnce([earlier])
+    .mockReturnValueOnce(currentRoster);
+  const lastSummary = { patterns: 1, sensitive: true, newest: null, forDate: "2026-09-28" };
+  const replacement = { patterns: 2, sensitive: false, newest: null, forDate: "2026-09-29" };
+  provider.decryptCaseloadSummary.mockImplementation(async (_key, _public, _ephemeral, blob) =>
+    blob === current.summary_blob ? currentSummary : lastSummary);
+  const root = await render(<PatientsView displayName="Dr. Portal" session={session} onOpen={() => {}} onSignOut={() => {}} />);
+
+  try {
+    await act(() => {
+      const retry = root.root.findAllByType("button").find(button => button.props.children === "Retry loading patients");
+      expect(retry).toBeDefined();
+      retry!.props.onClick();
+      retry!.props.onClick();
+    });
+    expect(textOf(root)).toContain("Earlier patient label");
+    expect(textOf(root)).toContain("has a sensitive card");
+
+    await act(async () => { publishRoster([current]); });
+    expect(textOf(root)).toContain("Current patient label");
+    expect(textOf(root)).not.toContain("Earlier patient label");
+    expect(textOf(root)).not.toContain("has a sensitive card");
+    expect(textOf(root)).not.toContain("1 pattern as of");
+
+    await act(async () => { publishSummary(replacement); });
+    expect(textOf(root)).toContain("2 patterns as of");
+    expect(textOf(root)).not.toContain("has a sensitive card");
+  } finally {
+    await act(async () => { publishRoster([current]); publishSummary(replacement); });
+  }
+});
+
+it("keeps an unavailable scan row behind patients with current triage information", async () => {
+  vi.mocked(api.patientInsights).mockImplementation(async id => {
+    if (id === "b") throw new Error("Cannot reach this patient's current summary");
+    return { phase: "insight", active_days: 45, streak: 3, days_remaining: 0, blob: "sealed", state_seq: 7 };
+  });
+  const root = await caseload();
+  await press(root, "Scan caseload for triage");
+  await press(root, "Start the triage scan");
+  await flush(12);
+  await act(async () => root.root.findByType("select").props.onChange({ target: { value: "triage" } }));
+
+  const orderedPatients = root.root.findAllByType("strong")
+    .filter(node => node.props.className === "patient-name")
+    .map(node => node.children.join(""));
+  expect(orderedPatients.slice(0, 3)).toEqual(["Zulu", "Middle", "Alpha"]);
+});

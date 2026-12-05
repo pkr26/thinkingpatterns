@@ -21,7 +21,6 @@ import { requestAccountDownload, localStore, randomBytes } from "../platform";
 import { applyLanguagePref, getLanguagePref, t, type LanguagePref } from "../strings";
 import { displayError } from "../errors";
 import { kv } from "../kvstore";
-import { vault } from "../vault";
 import { freshStepUp } from "../reauth";
 import { stageLocalErasure, confirmLocalErasure } from "../localErasure";
 import { rotationSalt, rotationDataKey, stageLocalRotation, resumeLocalRotation, type RotationCredential } from "../localRotation";
@@ -81,7 +80,7 @@ type PendingSensitiveAction =
       operation: PatientOperation;
     }
   | { kind: ProviderConsentKind; enabled: false; operation: PatientOperation }
-  | { kind: "delete" };
+  | { kind: "delete"; operation: PatientOperation };
 
 function reviewedConsentPolicy(
   kind: ProviderConsentKind,
@@ -106,7 +105,8 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   const [languagePref, setLanguagePref] = useState<LanguagePref>(() => getLanguagePref());
   // The opt-in check-in cadence: null = not yet read from the per-account slot; the interval
   // control renders only while the reminder is on.
-  const [cadence, setCadence] = useState<MeasureCadencePref | null>(null);
+  const [cadenceRecord, setCadenceRecord] = useState<{ preference: MeasureCadencePref; operation: PatientOperation } | null>(null);
+  const cadence = cadenceRecord?.preference ?? null;
   const [cadenceReadFailed, setCadenceReadFailed] = useState(false);
   const [llm, setLlm] = useState<ProviderConsent | null>(null);
   // Voice journaling consent: same shape/standing as the LLM toggle it sits beside — available
@@ -153,6 +153,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   const [status, setStatus] = useState<string | null>(null);
   const generation = useRef(0);
   const accessGeneration = useRef(0);
+  const sensitiveConfirmationInFlight = useRef(false);
 
   const requireSchemeRetry = (): void => {
     setKeyScheme(null);
@@ -265,7 +266,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
       setRejected(rejected?.length ?? 0);
       setQueueEvictions(losses ? losses.rejected + losses.quarantine : 0);
       setQueueInventoryFailed(queued === null || rejected === null || losses === null);
-      setCadence(cadence);
+      setCadenceRecord(cadence === null ? null : { preference: cadence, operation });
       setCadenceReadFailed(cadence === null);
     }
     if (!current()) return;
@@ -319,10 +320,9 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
    *  immediately, with no server round trip. Toggling ON keeps the
    *  already-chosen interval (4 weeks until the patient picks one). */
   const chooseCadence = (pref: MeasureCadencePref): void => {
-    const owner = vault.ownerUserId();
-    if (!owner) return;
-    setCadence(pref);
-    void writeMeasureCadence(owner, pref);
+    if (!cadenceRecord?.operation.current()) return;
+    setCadenceRecord({ ...cadenceRecord, preference: pref });
+    void writeMeasureCadence(cadenceRecord.operation.owner, pref);
   };
 
   const reviewedLlm = reviewedConsentPolicy("llm", llm);
@@ -543,6 +543,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
           if (!result?.credential_rotated || result.operation_id !== credential.operation_id) throw new Error("The server did not confirm the atomic credential change. Its encrypted checkpoint is retained.");
           serverMovedToNewKey = true; break;
         } catch (error) {
+          if (!operation.viewCurrent()) return;
           const retryable = !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
           // A worker can consume its one-use sessions and commit a batch before the response
           // goes missing. A refusal of the spent sessions cannot resolve that earlier attempt.
@@ -568,6 +569,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         t("settings.rotateSuccessNotice"),
       );
     } catch (err) {
+      if (!operation.viewCurrent()) return;
       if (err instanceof ApiError && err.code === "rekey_key_mismatch") {
         props.onLockdown("Stored data could not be authenticated for this key change. Encrypted checkpoints are retained. Resolve the interrupted change before writing again.");
         return;
@@ -739,6 +741,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
     dataKey.set(operation.keys.dataKey);
     try {
       const { salt } = await auth.saltFor(username);
+      if (!operation.current()) return;
       saltBytes = fromBase64(salt);
       const envelope = await api.keyEnvelope().catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 404) return { key_scheme: "v1", kdf_params: null };
@@ -842,21 +845,23 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
   };
 
   const requestDeleteAccount = (): void => {
-    if (!vault.isUnlocked()) return;
+    const operation = beginOperation();
+    if (!operation) return;
     if (deleteText.trim().toUpperCase() !== "DELETE") {
       setError(t("settings.deleteTypeDelete"));
       return;
     }
     setError("");
     setReauthPassword("");
-    setPendingSensitive({ kind: "delete" });
+    setPendingSensitive({ kind: "delete", operation });
   };
 
   const confirmSensitiveAction = async (): Promise<void> => {
     const pending = pendingSensitive;
-    if (!pending || busy) return;
-    const operation = pending.kind === "delete" ? beginOperation() : pending.operation;
-    if (!operation?.current()) return;
+    if (!pending || busy || sensitiveConfirmationInFlight.current) return;
+    const operation = pending.operation;
+    if (!operation.current()) return;
+    sensitiveConfirmationInFlight.current = true;
     setBusy(true);
     setError("");
     const owner = operation.owner;
@@ -939,6 +944,7 @@ export function SettingsView(props: { onLockdown: (notice: string) => void; onOp
         setError(t("settings.deleteFailed"));
       }
     } finally {
+      sensitiveConfirmationInFlight.current = false;
       setReauthPassword("");
       setBusy(false);
     }

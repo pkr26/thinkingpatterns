@@ -2144,10 +2144,16 @@ def _parse_iso(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     try:
-        date.fromisoformat(value)
+        return date.fromisoformat(value).isoformat()
     except ValueError:
         return None
-    return value
+
+
+def _stored_dates(raw: Any, limit: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    days = {_parse_iso(value) for value in raw}
+    return sorted(day for day in days if day is not None)[-limit:]
 
 
 def _stored_from_dict(raw: Any, pid: str) -> StoredPattern | None:
@@ -2160,21 +2166,18 @@ def _stored_from_dict(raw: Any, pid: str) -> StoredPattern | None:
     # Retain unrecognized pattern kinds for continuity while keeping them out of the active
     # lifecycle.
     kind_is_known = kind in KNOWN_PATTERN_KINDS
-    iso_or_none = lambda v: _parse_iso(v)  # noqa: E731
-    qualification_days = (
-        sorted({d for d in raw.get("qualification_days", []) if _parse_iso(d)})
-        if isinstance(raw.get("qualification_days"), list)
-        else []
-    )
-    evidence_dates = (
-        sorted({d for d in raw.get("evidence_dates", []) if _parse_iso(d)})
-        if isinstance(raw.get("evidence_dates"), list)
-        else []
-    )
     detail_raw = raw.get("detail")
     feedback_raw = raw.get("feedback")
     detail: dict[Any, Any] = dict(detail_raw) if isinstance(detail_raw, dict) else {}
-    feedback: dict[Any, Any] = dict(feedback_raw) if isinstance(feedback_raw, dict) else {}
+    feedback = (
+        {
+            key: min(99, count)
+            for key, count in feedback_raw.items()
+            if isinstance(key, str) and type(count) is int and count >= 0
+        }
+        if isinstance(feedback_raw, dict)
+        else {}
+    )
     state = raw.get("state")
     if not isinstance(state, str) or state not in SURFACED_STATES + ("candidate", "archived"):
         state = "candidate"
@@ -2184,20 +2187,20 @@ def _stored_from_dict(raw: Any, pid: str) -> StoredPattern | None:
         occurrences = int(raw.get("occurrences", 0) or 0)
         if occurrences < 0:
             occurrences = 0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None  # a corrupt record must degrade to amnesia, not a 500
     return StoredPattern(
         pid=pid,
         kind=kind,
         label=label[:200],
-        first_seen=iso_or_none(raw.get("first_seen")) or "1970-01-01",
-        last_seen=iso_or_none(raw.get("last_seen")) or "1970-01-01",
-        first_qualified=iso_or_none(raw.get("first_qualified")) or "",
-        last_qualified=iso_or_none(raw.get("last_qualified")) or "",
+        first_seen=_parse_iso(raw.get("first_seen")) or "1970-01-01",
+        last_seen=_parse_iso(raw.get("last_seen")) or "1970-01-01",
+        first_qualified=_parse_iso(raw.get("first_qualified")) or "",
+        last_qualified=_parse_iso(raw.get("last_qualified")) or "",
         occurrences=occurrences,
         state=state,
-        qualification_days=qualification_days[-QUALIFICATION_DAYS_CAP:],
-        evidence_dates=evidence_dates[-EVIDENCE_DATES_CAP:],
+        qualification_days=_stored_dates(raw.get("qualification_days"), QUALIFICATION_DAYS_CAP),
+        evidence_dates=_stored_dates(raw.get("evidence_dates"), EVIDENCE_DATES_CAP),
         feedback=feedback,
         detail=detail,
     )
@@ -2304,11 +2307,8 @@ def _decay_strength(evidence: list[date], today: date) -> float:
     return min(1.0, weight / EVIDENCE_FULL)
 
 
-# Common-word homographs that are also given/month names ("I may go",
-# "the bill arrived", "sue the clinic", "in June"). They stay ELIGIBLE as
-# candidates (a journal can genuinely be about Bill or May), but their
-# mentions must be CAPITALIZED — case-insensitive matching counted every
-# modal verb and invoice as a person-day.
+# Common words and months can also be given names. Their lowercase forms
+# never count as person evidence.
 _NAME_HOMOGRAPHS = frozenset(
     {
         "may",
@@ -2334,15 +2334,34 @@ _NAME_HOMOGRAPHS = frozenset(
         "august",
     }
 )
+# Words the engine already recognizes and calendar months need a clear
+# person reference. "I met June" can name someone. "I travel in June"
+# supplies calendar evidence only.
+_NAMES_REQUIRING_CONTEXT = (_NAME_HOMOGRAPHS & _KNOWN_TOKENS) | {"jan", "may"}
+_PERSON_CONTACT_WORDS = frozenset(
+    {
+        "asked",
+        "called",
+        "greeted",
+        "invited",
+        "met",
+        "saw",
+        "see",
+        "texted",
+        "thanked",
+        "told",
+        "visited",
+    }
+)
+_PERSON_CONTACT_PATTERN = r"\b(?i:" + "|".join(sorted(_PERSON_CONTACT_WORDS)) + r")\s+"
 
 
 def _mentions_name(text: str, name: str) -> bool:
-    """Word-boundary mention of a person candidate. Case-insensitive for
-    real names; homograph names ("may", "bill") match only their
-    CAPITALIZED form, so "I may go tomorrow" is not a May mention."""
+    """Match a person candidate, requiring capitalization and context for ambiguous names."""
     if name in _NAME_HOMOGRAPHS:
         capital = name[0].upper() + name[1:]
-        return re.search(rf"\b{re.escape(capital)}\b", text) is not None
+        prefix = _PERSON_CONTACT_PATTERN if name in _NAMES_REQUIRING_CONTEXT else r"\b"
+        return re.search(rf"{prefix}{re.escape(capital)}\b", text) is not None
     return re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
 
 
@@ -2372,9 +2391,8 @@ def _person_candidates(window: list[JournalEntry]) -> set[str]:
     A candidate is either a mid-sentence capitalized token (sentence
     initials are excluded — first token of the entry AND the first token
     after a . ! ? terminator — they are just ordinary sentence starts)
-    whose lowercase form the engine does not already know (not a
-    lexicon/theme/stopword word), or the word after "my" when that bigram
-    recurs. Both must clear PERSON_MIN_DISTINCT_DAYS across
+    outside the usual vocabulary or a known name in a phrase such as "met
+    June". Candidates must clear PERSON_MIN_DISTINCT_DAYS across
     PERSON_MIN_TOTAL_MENTIONS.
     """
     counts: dict[str, int] = {}
@@ -2392,7 +2410,10 @@ def _person_candidates(window: list[JournalEntry]) -> set[str]:
             # journals make every fragment start look like a name).
             if i == 0 or raw[i - 1].endswith((".", "!", "?")):
                 continue
-            if low in _KNOWN_TOKENS or theme_for(low) is not None:
+            if low in _NAMES_REQUIRING_CONTEXT:
+                if raw[i - 1].lower() not in _PERSON_CONTACT_WORDS:
+                    continue
+            elif low in _KNOWN_TOKENS or theme_for(low) is not None:
                 continue
             # A mid-sentence capitalized alpha token is a plausible person
             # mention; "my <relation>" is only one of its spellings, so the
@@ -3747,18 +3768,19 @@ _SEMANTIC_DETAIL_KEYS = {
 PHRASE_KINDS = frozenset({"rumination", "recurring_phrase"})
 
 
+def _phrase_shingles(detail: dict) -> list[set[str]]:
+    variants = detail.get("variants")
+    texts = [detail.get("phrase_anchor")]
+    if isinstance(variants, list):
+        texts.extend(variants)
+    return [phrase_miner.shingles(text.split()) for text in texts if isinstance(text, str) and text]
+
+
 def _phrase_alias_pid(signal: _Signal, patterns: dict[str, StoredPattern]) -> str:
     """Reuse a stored phrase pattern ID when cluster overlap identifies an anchor
     outside the current window.
     """
-    incoming = [
-        phrase_miner.shingles(text.split())
-        for text in [
-            signal.detail.get("phrase_anchor", ""),
-            *signal.detail.get("variants", []),
-        ]
-        if text
-    ]
+    incoming = _phrase_shingles(signal.detail)
     if not incoming:
         return signal.pid
     best_pid: str | None = None
@@ -3766,14 +3788,7 @@ def _phrase_alias_pid(signal: _Signal, patterns: dict[str, StoredPattern]) -> st
     for record in patterns.values():
         if record.kind not in PHRASE_KINDS:
             continue
-        stored = [
-            phrase_miner.shingles(text.split())
-            for text in [
-                record.detail.get("phrase_anchor", ""),
-                *record.detail.get("variants", []),
-            ]
-            if text
-        ]
+        stored = _phrase_shingles(record.detail)
         for left in incoming:
             for right in stored:
                 if not left or not right:
@@ -3854,21 +3869,24 @@ def _merge_lifecycle(store: dict, qualified: list[_Signal], today: date) -> None
             elif record.state == "candidate":
                 record.state = "archived"
             base_pid = signal.pid
-            # Reuse the matching semantic fork so repeated recomputes cannot mint another
-            # ID for the same change.
+            # Older forks can expire before later forks. Search all remaining
+            # IDs and prefer the earliest matching fork.
             semantic_key = _SEMANTIC_DETAIL_KEYS.get(signal.kind)
             reuse: StoredPattern | None = None
             if semantic_key is not None:
                 target = signal.detail.get(semantic_key)
-                suffix = 2
-                while (candidate := patterns.get(f"{base_pid}~{suffix}")) is not None:
-                    if (
-                        candidate.kind == signal.kind
+                fork_pid = re.compile(rf"{re.escape(base_pid)}~(?:[2-9]|[1-9][0-9]+)")
+                reuse = min(
+                    (
+                        candidate
+                        for pid, candidate in patterns.items()
+                        if fork_pid.fullmatch(pid)
+                        and candidate.kind == signal.kind
                         and candidate.detail.get(semantic_key) == target
-                    ):
-                        reuse = candidate
-                        break
-                    suffix += 1
+                    ),
+                    key=lambda candidate: (len(candidate.pid), candidate.pid),
+                    default=None,
+                )
             if reuse is not None:
                 signal.pid = reuse.pid
                 record = reuse

@@ -154,7 +154,7 @@ it("preserves both deleted entries when a native version read resolves after two
   });
   const stale = knownEntryVersion(USER, KEY, first);
   try {
-    await started;
+    await Promise.race([started, stale.then(() => { throw new Error("Native version read was never admitted"); })]);
     await forgetEntryVersion(USER, KEY, first);
     await forgetEntryVersion(USER, KEY, second);
     release();
@@ -176,15 +176,31 @@ it("loads an authenticated replacement receipt after a full reset of an account 
   await observeEntryVersions(USER, KEY, [{ clientEntryId: id, contentVersion: 7 }]);
   await forgetEntryVersion(USER, KEY, id);
   await forgetAllEntryVersions(USER);
-  expect(await knownEntryVersion(USER, KEY, id)).toBeNull();
 
-  // A restored native account store supplies a new authenticated receipt.
-  const replacement = Buffer.from(JSON.stringify({ [id]: 2 }));
-  const blob = encrypt(KEY, replacement, buildAad("entry-versions", USER));
-  await storage.setItem(accountStorageKey.entryVersions(USER), blob.toString("base64"));
-  expect(await knownEntryVersion(USER, KEY, id)).toBe(2);
-  expect(await observeEntryVersions(USER, KEY, [{ clientEntryId: id, contentVersion: 1 }]))
-    .toEqual({ rolledBack: [id], advanced: false });
+  const get = Map.prototype.get;
+  const postResetReads = new WeakMap<Promise<unknown>, number>();
+  const nativeReadBudget = vi.spyOn(Map.prototype, "get").mockImplementation(function (this: Map<unknown, unknown>, key) {
+    const value = get.call(this, key);
+    if (key === USER && value instanceof Promise) {
+      const count = (postResetReads.get(value) ?? 0) + 1;
+      if (count > 3) throw new Error("a completed account reset repeatedly blocked the replacement read");
+      postResetReads.set(value, count);
+    }
+    return value;
+  });
+  try {
+    expect(await knownEntryVersion(USER, KEY, id)).toBeNull();
+
+    // A restored native account store supplies a new authenticated receipt.
+    const replacement = Buffer.from(JSON.stringify({ [id]: 2 }));
+    const blob = encrypt(KEY, replacement, buildAad("entry-versions", USER));
+    await storage.setItem(accountStorageKey.entryVersions(USER), blob.toString("base64"));
+    expect(await knownEntryVersion(USER, KEY, id)).toBe(2);
+    expect(await observeEntryVersions(USER, KEY, [{ clientEntryId: id, contentVersion: 1 }]))
+      .toEqual({ rolledBack: [id], advanced: false });
+  } finally {
+    nativeReadBudget.mockRestore();
+  }
 });
 
 it("a superseded deletion cannot restore an old AAD requirement after the native reset completes", async () => {

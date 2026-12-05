@@ -591,7 +591,11 @@ async def test_recompute_therapist_summaries_are_real_ecies_json_with_permission
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("count", [100, 101, 102])
-async def test_recompute_summary_cardinality_has_exact_inclusive_limit(recompute_db, count):
+async def test_recompute_summary_cardinality_has_exact_inclusive_limit(
+    recompute_db, monkeypatch, count
+):
+    from sqlalchemy import event
+
     db = recompute_db
     for i in range(count):
         identifier = f"{i + 200:032x}"
@@ -607,6 +611,27 @@ async def test_recompute_summary_cardinality_has_exact_inclusive_limit(recompute
             )
         )
     await db.session.commit()
+    fetched = []
+
+    def observe(execution):
+        if execution.is_select and (
+            execution.statement.column_descriptions[0]["entity"] is Consent
+        ):
+            batch = execution.invoke_statement().freeze()
+            fetched.append(len(batch.data))
+            return batch()
+        return None
+
+    @asynccontextmanager
+    async def observed_session():
+        async with db.factory() as session:
+            event.listen(session.sync_session, "do_orm_execute", observe)
+            try:
+                yield session
+            finally:
+                event.remove(session.sync_session, "do_orm_execute", observe)
+
+    monkeypatch.setattr(db.request.app.state, "sessionmaker", observed_session)
     if count == 100:
         assert (await call(db)).patterns_stored == 3
     else:
@@ -616,6 +641,7 @@ async def test_recompute_summary_cardinality_has_exact_inclusive_limit(recompute
             failure, 413, "active sharing exceeds the supported summary size", "payload_too_large"
         )
         assert await stored(db) == []
+    assert fetched == [min(count, 101)]
     assert db.key_store.popped == bytearray(32)
 
 

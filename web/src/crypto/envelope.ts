@@ -173,15 +173,13 @@ export async function wrapDataKey(
   if (dataKey.length !== KEY_SIZE) throw new Error(`data_key must be ${KEY_SIZE} bytes`);
   if (kek.length !== KEY_SIZE) throw new Error(`kek must be ${KEY_SIZE} bytes`);
   const aad = envelopeAad(username, kdfParams);
-  if (nonce !== undefined) {
-    try {
-      return await encryptWithFixedNonce(kek, dataKey, nonce, aad);
-    } finally {
-      zeroize(aad);
-    }
-  }
-  const fresh = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(NONCE_SIZE)) as Bytes);
+  let fresh: Bytes | null = null;
   try {
+    if (nonce !== undefined) {
+      return await encryptWithFixedNonce(kek, dataKey, nonce, aad);
+    }
+    fresh = new Uint8Array(new ArrayBuffer(NONCE_SIZE)) as Bytes;
+    globalThis.crypto.getRandomValues(fresh);
     return await encryptWithFixedNonce(kek, dataKey, fresh, aad);
   } finally {
     zeroize(fresh, aad);
@@ -221,9 +219,10 @@ export async function createRegistrationEnvelope(
   username: string,
   kdfParams: KdfParams = KDF_PARAMS_DEFAULT,
 ): Promise<{ dataKey: Bytes; kdfParams: KdfParams; wrappedDataKeyB64: string }> {
-  const dataKey = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(KEY_SIZE)) as Bytes);
+  const dataKey = new Uint8Array(new ArrayBuffer(KEY_SIZE)) as Bytes;
   let kek: Bytes | null = null;
   try {
+    globalThis.crypto.getRandomValues(dataKey);
     kek = await envelopeKek(masterKey, salt);
     const wrapped = await wrapDataKey(dataKey, kek, username, kdfParams);
     return { dataKey, kdfParams, wrappedDataKeyB64: toBase64(wrapped) };

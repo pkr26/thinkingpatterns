@@ -164,6 +164,26 @@ async def _authenticate_user(
     *,
     allow_previous_epoch: bool = False,
 ) -> User:
+    user = await _authenticate_snapshot(request, authorization, session, allow_previous_epoch)
+    # Return the database connection after the auth reads. Commit keeps the
+    # loaded attributes usable for the handler without an implicit async query.
+    try:
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        session.expire_all()
+        # Account, credential and revocation state may have changed while the
+        # first transaction failed. Reapply every check to the refreshed state.
+        user = await _authenticate_snapshot(request, authorization, session, allow_previous_epoch)
+    return user
+
+
+async def _authenticate_snapshot(
+    request: Request,
+    authorization: str | None,
+    session: AsyncSession,
+    allow_previous_epoch: bool,
+) -> User:
     # Every failure is the same flat 401: distinguishing expired / bad
     # signature / unknown user / revoked-token only helps token-lifecycle
     # probing.
@@ -274,19 +294,6 @@ async def _authenticate_user(
                 detail="complete the pending key rotation before writing",
                 code="rekey_in_progress",
             )
-    # End the auth read transaction immediately: the session stays usable
-    # (the next query auto-begins), but the pooled connection is NOT pinned
-    # open for the rest of the request — a recompute holds no transaction
-    # across its seconds of analysis (Postgres pool pressure). Commit, not
-    # rollback: rollback would EXPIRE the user object's attributes, and the
-    # first later access would hit the DB synchronously (MissingGreenlet
-    # under asyncio). Committing a read-only transaction cannot legitimately
-    # fail; if it ever does, re-load so callers still get a usable object.
-    try:
-        await session.commit()
-    except Exception:
-        await session.rollback()
-        user = await session.get(User, payload["uid"]) or user
     return user
 
 

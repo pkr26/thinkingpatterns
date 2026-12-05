@@ -81,6 +81,7 @@ export function EntryView(props: {
   const textRevision = useRef(0);
   const setText = (value: string): void => { textRevision.current++; setTextState(value); };
   const [pendingTranscript, setPendingTranscript] = useState<string | null>(null);
+  const saving = useRef(false);
   const [moodPick, setMoodPick] = useState<number | null>(null);
   const [energyPick, setEnergyPick] = useState<number | null>(null);
   const [sleepPick, setSleepPick] = useState<number | null>(null);
@@ -394,7 +395,7 @@ export function EntryView(props: {
   };
 
   const save = async (): Promise<void> => {
-    if (pendingTranscript !== null) return;
+    if (saving.current || pendingTranscript !== null) return;
     const operation = beginOperation();
     if (!draftReady) { setError(t("entry.draftFailed")); return; }
     if (!text.trim() && moodPick === null && energyPick === null && sleepPick === null && tags.length === 0) {
@@ -418,27 +419,21 @@ export function EntryView(props: {
     }
     const submitted = JSON.stringify(draftRef.current);
     const date = localDateISO();
-    // The crisis dialog tier runs PRE-encryption, on what was just typed: the resource prompt must
-    // precede any encrypt/send call. Throttled to once per (account, calendar day) — LOW c, mobile
-    // crisisDialog parity: a prompt on every draft trains dismissal. The stamp records BEFORE the
-    // prompt so sequential saves cannot double-fire; it is session-scoped in memory only, so a
-    // reload fails toward showing.
-    if (detectCrisisLanguage(text) && !crisisPrompt) {
-      const shownToday = await crisisDialogShownOn(owner, date).catch(() => false);
-      if (!operation.current()) return;
-      if (!shownToday) {
-        await recordCrisisDialogShown(owner, date).catch(() => undefined);
-        if (!operation.current()) return;
-        setCrisisPrompt(true);
-      }
-      // Already acknowledged today (or the stamp is unreadable): the save
-      // proceeds without re-prompting.
-    }
+    saving.current = true;
     setBusy(true);
     setError("");
     try {
-      // Immediate re-check inside the try: a lock during the crisis-tier awaits must not turn
-      // vault.get() into an unhandled rejection.
+      // Admit one save before the support check so an overlapping activation cannot write a second entry.
+      // The once-per-day resource prompt precedes encryption and sending.
+      if (detectCrisisLanguage(text) && !crisisPrompt) {
+        const shownToday = await crisisDialogShownOn(owner, date).catch(() => false);
+        if (!operation.current()) return;
+        if (!shownToday) {
+          await recordCrisisDialogShown(owner, date).catch(() => undefined);
+          if (!operation.current()) return;
+          setCrisisPrompt(true);
+        }
+      }
       if (!operation.current()) return;
       const keys = operation.keys;
       const entryDate = date;
@@ -533,7 +528,11 @@ export function EntryView(props: {
         // Queue cleanup before any more asynchronous work. The editor is
         // available for a new draft while a kept recording uploads; a clear
         // queued after that upload could erase the newer autosaved writing.
-        if (unchanged && draftHydrated.current) await clearActiveDraft(owner,writePermit).catch(err => setDraftStatus(displayError(err, t("entry.draftFailed"))));
+        if (unchanged && draftHydrated.current) {
+          await clearActiveDraft(owner, writePermit).catch(err => {
+            if (operation.current()) setDraftStatus(displayError(err, t("entry.draftFailed")));
+          });
+        }
         if (!operation.current()) return;
         // Keep recorded audio queued when a transport failure interrupts its upload.
         if (voice) {
@@ -555,6 +554,7 @@ export function EntryView(props: {
     } catch (err) {
       if (operation.current()) setError(displayError(err, t("entry.couldNotSave")));
     } finally {
+      saving.current = false;
       if (operation.viewCurrent()) {
         setBusy(false);
         if (!vault.isUnlocked()) setError(t("common.sessionLocked"));
@@ -570,6 +570,7 @@ export function EntryView(props: {
    * happening. A pending voice session (take + transcript) dies with it.
    */
   const discard = (): void => {
+    const operation = beginOperation();
     setText("");
     setMoodPick(null);
     setEnergyPick(null);
@@ -578,8 +579,13 @@ export function EntryView(props: {
     setCrisisPrompt(false);
     setDraftRestored(false);
     discardVoice();
-    const owner = vault.ownerUserId();
-    if (owner && vault.isUnlocked()) void kv.captureWritePermit(owner,vault.get().dataKey).then(permit=>clearActiveDraft(owner,permit)).catch(err=>setDraftStatus(displayError(err,t("entry.draftFailed"))));
+    if (operation) {
+      void kv.captureWritePermit(operation.owner, operation.keys.dataKey).then(permit => {
+        if (operation.current()) return clearActiveDraft(operation.owner, permit);
+      }).catch(err => {
+        if (operation.current()) setDraftStatus(displayError(err, t("entry.draftFailed")));
+      });
+    }
   };
 
   const now = new Date();

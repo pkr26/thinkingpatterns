@@ -16,28 +16,38 @@ function storageKey(userId: string): string {
   return `${STORAGE_PREFIX}${userId}`;
 }
 
+async function readStoredGeneration(userId: string): Promise<number> {
+  const raw = await kv.getItem(storageKey(userId));
+  const parsed = raw === null ? NaN : Number(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+async function pinGeneration(userId: string, generation: number): Promise<number> {
+  return withLock(`mindpattern-stateSeq.${userId}`, async () => {
+    const stored = await readStoredGeneration(userId);
+    const highWater = Math.max(generation, memoryMirror.get(userId) ?? 0, stored);
+    memoryMirror.set(userId, highWater);
+    if (stored < highWater) await kv.setItem(storageKey(userId), String(highWater));
+    return highWater;
+  });
+}
+
 async function loadHighWater(userId: string): Promise<number> {
-  const mirrored = memoryMirror.get(userId);
   let stored = 0;
   let storageReadable = true;
   try {
-    const raw = await kv.getItem(storageKey(userId));
-    const parsed = raw == null ? NaN : Number(raw);
-    if (Number.isFinite(parsed)) {
-      stored = parsed;
-    }
+    stored = await readStoredGeneration(userId);
   } catch {
     // Device storage unavailable: the in-memory mirror is the fallback
     // authority; 0 means "no mark this session".
     storageReadable = false;
   }
-  const highWater = Math.max(mirrored ?? 0, stored);
+  const highWater = Math.max(memoryMirror.get(userId) ?? 0, stored);
   if (highWater > 0) {
     memoryMirror.set(userId, highWater);
-    // Self-heal: a persisted mark that reads BELOW the session's mirror was tampered with or
-    // restored from a stale backup — rewrite it so the defense survives the next process start too.
+    // Repair a stale durable mark under the same lock used to advance it across tabs.
     if (storageReadable && stored < highWater) {
-      await kv.setItem(storageKey(userId), String(highWater));
+      return pinGeneration(userId, highWater);
     }
   }
   return highWater;
@@ -48,7 +58,7 @@ export async function checkAnalysisGeneration(
   payloadSeq: number | undefined,
   echoedSeq: number | undefined,
 ): Promise<void> {
-  const highWater = await loadHighWater(userId);
+  const highWater = Math.max(await loadHighWater(userId), memoryMirror.get(userId) ?? 0);
   if (!Number.isFinite(payloadSeq) || !Number.isFinite(echoedSeq)) {
     // Fail closed once ANY mark exists: a server that previously served numbered generations cannot
     // legitimately go back to unnumbered ones. No mark yet — old server, baseline account, fresh
@@ -68,17 +78,7 @@ export async function checkAnalysisGeneration(
   }
   if (payload > highWater) {
     memoryMirror.set(userId, payload);
-    // The durable mark must be monotonic ACROSS TABS too: a plain setItem let tab B write an older
-    // value over a newer one tab A had just persisted. The Web Lock serializes the
-    // read-compare-write, and the compare refuses to move the mark backwards — a sibling that raced
-    // ahead wins.
-    await withLock(`mindpattern-stateSeq.${userId}`, async () => {
-      const raw = await kv.getItem(storageKey(userId));
-      const stored = raw == null ? NaN : Number(raw);
-      if (!Number.isFinite(stored) || stored < payload) {
-        await kv.setItem(storageKey(userId), String(payload));
-      }
-    });
+    await pinGeneration(userId, payload);
   }
 }
 

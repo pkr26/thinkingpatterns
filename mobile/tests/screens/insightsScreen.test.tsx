@@ -1166,6 +1166,15 @@ describe("sparklineSummary", () => {
     expect(sparklineSummary([day(0.4)])).toBe("One day recorded. Mood: positive.");
     expect(sparklineSummary([])).toBe("Mood trend: steady over 0 days, latest neutral");
   });
+
+  it.each([[0.15, "positive"], [-0.15, "negative"]] as const)(
+    "announces a change of %s as steady at the boundary",
+    async (difference, latest) => {
+      const { sparklineSummary } = await import("../../src/screens/InsightsScreen");
+      const values = [0, 0, difference, difference].map(value => ({ date: "2026-09-01", value }));
+      expect(sparklineSummary(values)).toBe(`Mood trend: steady over 4 days, latest ${latest}`);
+    },
+  );
 });
 
 describe("effectSizeWords", () => {

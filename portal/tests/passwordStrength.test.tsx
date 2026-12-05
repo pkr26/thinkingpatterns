@@ -8,6 +8,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { PasswordStrengthMeter } from "../src/ui";
 import { passwordPolicyError, passwordStrength } from "../src/views/LoginView";
+
+it("enforces registration length, accepts three classes, and refuses a repeated passphrase", () => {
+  expect(passwordPolicyError("Aa012345678")).toBe("Use at least 12 characters.");
+  expect(passwordPolicyError("LettersCode12")).toBe("");
+  expect(passwordPolicyError("Z".repeat(16))).toContain("avoid repeated characters");
+});
 import { render, textOf, press, typeInto } from "./helpers/rtr";
 import { LoginView } from "../src/views/LoginView";
 

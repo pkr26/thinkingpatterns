@@ -1,3 +1,5 @@
+import { Session } from "node:inspector/promises";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { act, StrictMode, Suspense, startTransition, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useRecorder, type UseRecorder, pickRecorderMime, normalizeMime } from "../src/audio/recorder";
@@ -150,7 +152,7 @@ it("can acquire the microphone after the application's StrictMode effect cleanup
   const root = await render(<StrictMode><Probe /></StrictMode>);
   await act(async () => current.start());
   expect(current.state).toBe("recording"); expect(calls).toBe(1);
-  await act(async () => current.stop()); expect(current.recording).not.toBeNull();
+  await act(async () => { recorder.ondataavailable?.({ data: new Blob(["voice"]) }); current.stop(); }); expect(current.recording).not.toBeNull();
   await act(async () => root.unmount());
 });
 it("clears an error on reset and uses the latest translated permission message after a render", async () => {
@@ -234,7 +236,7 @@ it("retires a microphone request from the first StrictMode effect before its rep
 it("releases the level meter and elapsed clock when the browser ends the recorded stream itself", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] }); vi.setSystemTime(0);
   const root = await render(<Probe />); await act(async () => current.start()); sample = 160; await frame(); expect(current.level).toBeGreaterThan(0);
-  await act(async () => recorder.streamEnded()); expect(current.state).toBe("stopped"); expect(current.level).toBe(0); expect(close).toHaveBeenCalledOnce(); expect(frames.size).toBe(0);
+  await act(async () => { recorder.ondataavailable?.({ data: new Blob(["voice"]) }); recorder.streamEnded(); }); expect(current.state).toBe("stopped"); expect(current.level).toBe(0); expect(close).toHaveBeenCalledOnce(); expect(frames.size).toBe(0);
   await act(async () => vi.advanceTimersByTime(2500)); expect(current.elapsedSeconds).toBe(0); await act(async () => root.unmount());
 });
 it("does not let a queued stop event from the previous take finish its replacement", async () => {
@@ -280,7 +282,7 @@ it("shows a symmetric bounded live sound level and disposes the audio context, f
 it("continues recording when the optional level meter fails", async () => {
   win.AudioContext = class { close = close; createMediaStreamSource(): never { throw new Error("meter unavailable"); } };
   const root = await render(<Probe />); await act(async () => current.start()); expect(current.state).toBe("recording"); expect(current.error).toBeNull(); expect(current.level).toBe(0);
-  await act(async () => current.stop()); expect(current.state).toBe("stopped"); expect(tracks[0]!.stop).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalledOnce(); await act(async () => root.unmount());
+  await act(async () => { recorder.ondataavailable?.({ data: new Blob(["voice"]) }); current.stop(); }); expect(current.state).toBe("stopped"); expect(tracks[0]!.stop).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalledOnce(); await act(async () => root.unmount());
 });
 
 // The browser queues recorder inactivation after all tracks end. Explicit
@@ -361,6 +363,95 @@ it("retained idle stop cannot stop a later active recording", async () => {
     expect(recorder.state).toBe("recording");
   } finally {
     await act(async () => current.reset());
+  }
+});
+
+it("does not let a retained Stop callback finish a replacement take", async () => {
+  await render(<Probe />);
+  await act(async () => current.start());
+  const retiredStop = current.stop;
+  await act(async () => current.reset());
+  await act(async () => current.start());
+
+  await act(async () => retiredStop());
+  expect(current.state).toBe("recording");
+  expect(recorder.state).toBe("recording");
+  expect(tracks[1]?.stop).not.toHaveBeenCalled();
+  await act(async () => current.reset());
+});
+
+it.each(["manual stop", "browser error", "browser stream ending"] as const)("releases the mic without delivering an empty take after %s", async (reason) => {
+  await render(<Probe />);
+  await act(async () => current.start());
+  await act(async () => {
+    recorder.ondataavailable?.({ data: new Blob() });
+    if (reason === "manual stop") current.stop();
+    else if (reason === "browser error") recorder.onerror?.();
+    else recorder.streamEnded();
+  });
+  expect(current.recording).toBeNull();
+  expect(current.error).toBe("Recording failed");
+  expect(current.state).toBe("idle");
+  expect(tracks[0]?.stop).toHaveBeenCalledOnce();
+  await act(async () => current.start());
+  expect(current.state).toBe("recording");
+});
+
+it("clears the preceding take and timer when the replacement take has no bytes", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  await render(<Probe />);
+  await act(async () => current.start());
+  await act(async () => { recorder.ondataavailable?.({ data: new Blob(["first voice take"]) }); current.stop(); });
+  expect(await current.recording?.blob.text()).toBe("first voice take");
+  await act(async () => current.start());
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(current.elapsedSeconds).toBe(2);
+  await act(async () => current.stop());
+  expect(current.recording).toBeNull();
+  expect(current.elapsedSeconds).toBe(0);
+});
+
+it("does not let an idle callback stop the microphone as its permission request finishes", async () => {
+  let deliver!: (stream: MediaStream) => void;
+  pending = () => new Promise(resolve => { deliver = resolve; });
+  const root = await render(<Probe />);
+  let start!: Promise<void>;
+  await act(async () => { start = current.start(); });
+  await act(async () => root.update(<Probe denied="Microphone denied" />));
+  expect(current.state).toBe("idle");
+  const idleStop = current.stop;
+  const track = { stop: vi.fn() };
+  await act(async () => { deliver({ getTracks: () => [track] } as unknown as MediaStream); await start; });
+  expect(current.state).toBe("recording");
+  await act(async () => idleStop());
+  expect(recorder.state).toBe("recording");
+  expect(track.stop).not.toHaveBeenCalled();
+});
+
+it.each(["keep", "discard"] as const)("releases the individual microphone chunks after choosing to %s a take", async (choice) => {
+  await render(<Probe />);
+  await act(async () => current.start());
+  let original: WeakRef<Blob> | undefined;
+  await act(async () => {
+    const chunk = new Blob(["private recording bytes"]);
+    original = new WeakRef(chunk);
+    recorder.ondataavailable?.({ data: chunk });
+  });
+  const inspector = new Session();
+  inspector.connect();
+  try {
+    await nextTurn();
+    await inspector.post("HeapProfiler.collectGarbage");
+    expect(original?.deref()).toBeDefined();
+    await act(async () => { if (choice === "keep") current.stop(); else current.reset(); });
+    expect(await current.recording?.blob.text()).toBe(choice === "keep" ? "private recording bytes" : undefined);
+    const unowned = new WeakRef({});
+    await nextTurn();
+    await inspector.post("HeapProfiler.collectGarbage");
+    expect(unowned.deref()).toBeUndefined();
+    expect(original?.deref()).toBeUndefined();
+  } finally {
+    inspector.disconnect();
   }
 });
 

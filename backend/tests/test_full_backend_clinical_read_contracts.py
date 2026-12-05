@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI, Response
-from sqlalchemy import Select, select
+from sqlalchemy import Select, event, inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api import therapist
@@ -284,17 +284,33 @@ async def test_clinician_action_history_keeps_deleted_patients_and_exact_tie_cur
     ]
     db.session.add_all(rows)
     await db.session.commit()
+    fetched = []
+
+    def observe(execution):
+        if execution.is_select and (
+            execution.statement.column_descriptions[0]["entity"] is AccessLog
+        ):
+            batch = execution.invoke_statement().freeze()
+            fetched.append(len(batch.data))
+            return batch()
+        return None
+
+    event.listen(db.session.sync_session, "do_orm_execute", observe)
     first = Response()
-    out = await therapist.read_own_access_log(first, db.other, db.session, 2, None)
-    assert [r.action for r in out] == ["event-5", "event-4"]
-    assert [r.patient_name for r in out] == [OWNER, None]
-    cursor = f"{(NOW - timedelta(seconds=1)).isoformat()}|{4:032x}"
-    assert first.headers["X-Next-Cursor"] == cursor
-    second = Response()
-    out = await therapist.read_own_access_log(second, db.other, db.session, 2, cursor)
-    assert [r.action for r in out] == ["event-3", "event-2"]
-    assert [r.patient_name for r in out] == [OWNER, None]
-    assert "X-Next-Cursor" not in second.headers
+    try:
+        out = await therapist.read_own_access_log(first, db.other, db.session, 2, None)
+        assert [r.action for r in out] == ["event-5", "event-4"]
+        assert [r.patient_name for r in out] == [OWNER, None]
+        cursor = f"{(NOW - timedelta(seconds=1)).isoformat()}|{4:032x}"
+        assert first.headers["X-Next-Cursor"] == cursor
+        second = Response()
+        out = await therapist.read_own_access_log(second, db.other, db.session, 2, cursor)
+        assert [r.action for r in out] == ["event-3", "event-2"]
+        assert [r.patient_name for r in out] == [OWNER, None]
+        assert "X-Next-Cursor" not in second.headers
+    finally:
+        event.remove(db.session.sync_session, "do_orm_execute", observe)
+    assert fetched == [3, 2]
 
 
 async def chart_rows(db, kind, sizes=(28, 60, 28)):
@@ -347,6 +363,23 @@ async def test_private_chart_pages_preserve_bytes_order_revision_and_empty_audit
     out = await read_chart(db, kind, response, limit=3, budget=28)
     assert [(r.id, r.blob) for r in out] == [(rows[0].id, b64(rows[0].blob))]
     assert response.headers["X-Next-Offset"] == "1"
+
+
+async def test_clinical_entries_reject_a_stale_page_revision_before_recording_access(sharing_db):
+    db = sharing_db
+    await seed_consent(db)
+    await chart_rows(db, "entries")
+
+    with pytest.raises(ApiError) as failure:
+        await read_chart(db, "entries", Response(), revision="4")
+    envelope(
+        failure,
+        409,
+        "entries changed while paging; retry the request",
+        "collection_changed",
+        {"X-Entries-Revision": "5"},
+    )
+    assert not db.audit
 
 
 @pytest.mark.asyncio
@@ -622,6 +655,9 @@ async def test_clinical_insights_keep_the_authoritative_sequence_without_leaking
     sharing_db, has_latest, phase
 ):
     db = sharing_db
+    db.owner.insight_reset_seq = 4
+    db.other.insight_reset_seq = 9
+    await db.session.commit()
     await seed_consent(db)
     if phase == "insight":
         await chart_rows(db, "entries")
@@ -633,7 +669,7 @@ async def test_clinical_insights_keep_the_authoritative_sequence_without_leaking
     out = await therapist.read_patient_insights(db.request, OWNER, db.other, db.session)
     assert out.phase == phase
     assert out.blob == (b64(BLOB) if has_latest and phase == "insight" else None)
-    assert out.state_seq == (7 if has_latest else 0)
+    assert out.state_seq == (7 if has_latest else 4)
     assert [(r["user_id"], r["action"]) for r in db.audit] == [(OWNER, "read_insights")]
 
 
@@ -827,7 +863,7 @@ async def test_clinician_registration_real_unique_race_returns_the_safe_conflict
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("count", [100, 101])
+@pytest.mark.parametrize("count", [100, 101, 102])
 async def test_replacement_identity_revokes_exact_native_caseload_and_refuses_overflow(
     sharing_db, monkeypatch, count
 ):
@@ -863,12 +899,30 @@ async def test_replacement_identity_revokes_exact_native_caseload_and_refuses_ov
     body = WrapKeyRotateRequest(
         wrap_pub_key=new_key, wrap_key_blob=b64(BLOB), expected_custody_version=3
     )
-    if count == 101:
-        with pytest.raises(ApiError) as failure:
-            await therapist.rotate_wrap_key(body, db.request, db.other, db.session, b64(AUTH_KEY))
+    if count > 100:
+        fetched = []
+
+        def observe(execution):
+            if execution.is_select and (
+                execution.statement.column_descriptions[0]["entity"] is Consent
+            ):
+                batch = execution.invoke_statement().freeze()
+                fetched.append(len(batch.data))
+                return batch()
+            return None
+
+        event.listen(db.session.sync_session, "do_orm_execute", observe)
+        try:
+            with pytest.raises(ApiError) as failure:
+                await therapist.rotate_wrap_key(
+                    body, db.request, db.other, db.session, b64(AUTH_KEY)
+                )
+        finally:
+            event.remove(db.session.sync_session, "do_orm_execute", observe)
         envelope(
             failure, 413, "active sharing exceeds the supported rotation size", "payload_too_large"
         )
+        assert fetched == [101]
         assert db.audit == []
     else:
         await therapist.rotate_wrap_key(body, db.request, db.other, db.session, b64(AUTH_KEY))
@@ -1187,7 +1241,7 @@ async def test_chart_exact_terminal_page_does_not_invent_a_continuation(sharing_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["entries", "measures", "insights", "audio"])
+@pytest.mark.parametrize("operation", ["entries", "measures", "insights", "audio", "sharing"])
 async def test_oversized_patient_identifier_refuses_without_waiting_for_clinical_resources(
     sharing_db, operation
 ):
@@ -1197,6 +1251,8 @@ async def test_oversized_patient_identifier_refuses_without_waiting_for_clinical
         call = read_chart(db, operation, Response(), revision=None, patient="a" * 33)
     elif operation == "insights":
         call = therapist.read_patient_insights(db.request, "a" * 33, db.other, db.session)
+    elif operation == "sharing":
+        call = therapist.check_patient_sharing("a" * 33, db.other, db.session)
     else:
         call = therapist.read_patient_audio("a" * 33, "missing", db.request, db.other, db.session)
     async with therapist.sharing_locks.hold(therapist.sharing_therapist_lock_key(OTHER)):
@@ -1211,6 +1267,28 @@ async def test_oversized_patient_identifier_refuses_without_waiting_for_clinical
             if not task.done():
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("share_voice", [False, True])
+async def test_chart_sharing_check_loads_only_the_active_grant_scope(sharing_db, share_voice):
+    db = sharing_db
+    relationship = await seed_consent(db, share_voice=share_voice)
+    db.session.expunge(relationship)
+    fetched = []
+
+    def observe_load(_session, instance):
+        if isinstance(instance, Consent):
+            fetched.append(instance)
+
+    event.listen(db.session.sync_session, "loaded_as_persistent", observe_load)
+    try:
+        response = await therapist.check_patient_sharing(OWNER, db.other, db.session)
+        assert (response.status_code, response.body) == (204, b"")
+        assert response.headers["X-Share-Voice"] == ("true" if share_voice else "false")
+        assert [row.id for row in fetched] == [relationship.id]
+        assert {"wrapped_key", "ephemeral_pub", "summary_blob"} <= inspect(fetched[0]).unloaded
+    finally:
+        event.remove(db.session.sync_session, "loaded_as_persistent", observe_load)
 
 
 @pytest.mark.asyncio

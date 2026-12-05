@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api import auth, consents, therapist
@@ -356,6 +356,7 @@ async def test_issued_token_claims_match_account_purpose_epoch_and_mfa_state(
         2,
         "therapist" if role == "therapist" else "patient",
     )
+    assert "mfa" not in claims
     assert (
         result.role == role
         and result.key_scheme == "v1"
@@ -518,6 +519,7 @@ async def test_recovery_login_consumes_exact_enrollment_and_returns_authoritativ
     assert db.destroyed == [OWNER]
     await db.session.refresh(db.owner)
     assert db.owner.token_epoch == 3
+    assert [event["action"] for event in db.audit] == ["recovery_login"]
 
 
 @pytest.mark.parametrize(
@@ -916,6 +918,29 @@ async def test_pairing_lookup_all_dead_or_unusable_credentials_are_flat_not_foun
             PairingLookupRequest(code=db.code), db.request, db.owner, db.session
         )
     envelope(failure, 404, "pairing code not found", "not_found")
+
+
+@pytest.mark.parametrize("state", ["unreadable_key", "expired", "replaced_key"])
+async def test_both_pairing_reads_refuse_unusable_stored_credentials(sharing_db, state):
+    from app.schemas import PairingLookupRequest
+
+    db = sharing_db
+    if state == "unreadable_key":
+        db.other.wrap_pub_key = "unreadable"
+    row = await seed_pairing(db, expires=NOW if state == "expired" else None)
+    if state == "replaced_key":
+        row.recipient_key = "retired"
+        await db.session.commit()
+
+    with pytest.raises(ApiError) as patient_failure:
+        await consents.lookup_pairing(
+            PairingLookupRequest(code=db.code), db.request, db.owner, db.session
+        )
+    envelope(patient_failure, 404, "pairing code not found", "not_found")
+    with pytest.raises(ApiError) as clinician_failure:
+        await therapist.pairing_sas(db.request, db.other, db.session, OWNER, db.code)
+    envelope(clinician_failure, 404, "pairing code not found", "not_found")
+    assert row.consumed_at is None
 
 
 async def test_consent_grant_consumes_once_and_resets_scopes_on_same_retained_relationship(
@@ -1498,6 +1523,66 @@ async def test_note_quota_counts_live_and_history_once_and_accepts_exact_boundar
             )
         envelope(failure, 413, "note storage quota reached (total size)", "blob_quota_exceeded")
     await therapist._assert_note_quota(db.session, OWNER, OTHER, 28, is_new=True)
+
+
+@pytest.mark.parametrize("has_note", [False, True])
+async def test_note_quota_has_no_phantom_bytes_in_empty_chart_aggregates(sharing_db, has_note):
+    from app.models import TherapistNote
+
+    db = sharing_db
+    budget = therapist.MAX_NOTE_BYTES_PER_PATIENT
+    if has_note:
+        db.session.add(
+            TherapistNote(
+                id="note-without-history",
+                therapist_id=OTHER,
+                user_id=OWNER,
+                client_note_id="note-without-history",
+                blob=BLOB,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await db.session.commit()
+        budget -= len(BLOB)
+
+    await therapist._assert_note_quota(db.session, OTHER, OWNER, budget, is_new=True)
+    with pytest.raises(ApiError) as failure:
+        await therapist._assert_note_quota(db.session, OTHER, OWNER, budget + 1, is_new=True)
+    envelope(failure, 413, "note storage quota reached (total size)", "blob_quota_exceeded")
+
+
+async def test_clinical_note_create_rejects_short_opaque_ciphertext(sharing_db):
+    from app.schemas import NoteCreateRequest
+
+    db = sharing_db
+    await seed_consent(db)
+    short = b64(b"x" * (therapist.MIN_BLOB_SIZE - 1))
+    with pytest.raises(ApiError) as failure:
+        await therapist.create_note(
+            NoteCreateRequest(client_note_id="short-ciphertext", blob=short),
+            OWNER,
+            db.other,
+            db.session,
+        )
+    envelope(failure, 422, f"blob must be at least {therapist.MIN_BLOB_SIZE} bytes", "validation_error")
+
+
+async def test_pairing_sas_without_the_code_never_queries_codes(sharing_db, monkeypatch):
+    db = sharing_db
+    original = db.session.execute
+    code_queries = []
+
+    async def observe(statement, *args, **kwargs):
+        if "pairing_codes" in str(statement):
+            code_queries.append(statement)
+        return await original(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db.session, "execute", observe)
+    with pytest.raises(ApiError) as failure:
+        await therapist.pairing_sas(db.request, db.other, db.session, OWNER, None)
+    envelope(failure, 404, "pairing code not found", "not_found")
+    assert code_queries == []
 
 
 async def test_registration_conflict_budget_is_per_name_and_does_not_deny_a_free_name(
@@ -3501,6 +3586,117 @@ async def note_rekey_db(sharing_db, monkeypatch):
     yield db
 
 
+@pytest.mark.parametrize(
+    "collection,inactive",
+    [
+        ("consents", False),
+        ("patients", False),
+        ("notes", False),
+        ("revisions", False),
+        ("consents", True),
+        ("patients", True),
+    ],
+)
+async def test_sharing_and_clinical_reads_bound_native_continuations(
+    note_rekey_db, collection, inactive
+):
+    from fastapi import Response
+    from sqlalchemy import event
+
+    from app.models import Consent, TherapistNote, TherapistNoteRevision
+    from tests.test_full_backend_collection_contracts import account
+
+    db = note_rekey_db
+    model = {
+        "consents": Consent,
+        "patients": Consent,
+        "notes": TherapistNote,
+        "revisions": TherapistNoteRevision,
+    }[collection]
+    for index in range(2):
+        identifier = f"continuation-{index}"
+        if collection in {"consents", "patients"}:
+            role = "therapist" if collection == "consents" else "user"
+            counterpart = account(identifier, role=role)
+            counterpart.is_active = not inactive
+            db.session.add(counterpart)
+            await db.session.flush()
+            patient_id = OWNER if collection == "consents" else counterpart.id
+            therapist_id = counterpart.id if collection == "consents" else OTHER
+            db.session.add(
+                Consent(
+                    id=identifier,
+                    user_id=patient_id,
+                    therapist_id=therapist_id,
+                    status="active",
+                    disclosure=consents.SHARING_DISCLOSURE_VERSION,
+                    granted_at=NOW,
+                )
+            )
+        elif collection == "notes":
+            db.session.add(
+                TherapistNote(
+                    id=identifier,
+                    therapist_id=OTHER,
+                    user_id=OWNER,
+                    client_note_id=identifier,
+                    blob=BLOB,
+                    created_at=NOW,
+                    updated_at=NOW,
+                )
+            )
+        else:
+            db.session.add(
+                TherapistNoteRevision(
+                    id=identifier,
+                    note_id=db.note.id,
+                    therapist_id=OTHER,
+                    blob=BLOB,
+                    created_at=NOW,
+                )
+            )
+    await db.session.commit()
+    samples = []
+
+    def observe(execution):
+        if execution.is_select:
+            columns = execution.statement.column_descriptions
+            if columns[0].get("entity") is model and (
+                columns[0]["expr"] is model.id if inactive else len(columns) == 2
+            ):
+                batch = execution.invoke_statement().freeze()
+                samples.append(len(batch.data))
+                return batch()
+        return None
+
+    response = Response()
+    reads = {
+        "consents": lambda: consents.list_consents(response, db.owner, db.session, 1, 0, None),
+        "patients": lambda: therapist.list_patients(
+            db.request, response, db.other, db.session, 1, 0, None
+        ),
+        "notes": lambda: therapist.list_notes(
+            OWNER, response, db.other, db.session, 0, 1, None, "7"
+        ),
+        "revisions": lambda: therapist.read_note_revisions(
+            db.note.id, response, db.other, db.session, 0, 1, None, "7"
+        ),
+    }
+    event.listen(db.session.sync_session, "do_orm_execute", observe)
+    try:
+        if inactive:
+            with pytest.raises(ApiError) as failure:
+                await reads[collection]()
+            assert failure.value.status_code == 409
+            assert failure.value.code == "collection_changed"
+        else:
+            assert len(await reads[collection]()) == 1
+            assert response.headers["X-Next-Offset"] == "1"
+    finally:
+        event.remove(db.session.sync_session, "do_orm_execute", observe)
+    assert samples == ([1] if inactive else ([2, 1] if collection == "patients" else [2]))
+
+
 async def test_note_rekey_preserves_identity_history_and_versions_fence_snapshots(note_rekey_db):
     from app.models import TherapistNoteRevision
 
@@ -3512,6 +3708,9 @@ async def test_note_rekey_preserves_identity_history_and_versions_fence_snapshot
         and db.note.pattern_pid == "temporal:work"
         and db.note.client_note_id == "rekeyed-note"
     )
+    await db.session.refresh(db.note, attribute_names=["migration_source_blob"])
+    assert db.note.migration_source_blob == BLOB
+    assert db.note.migration_key_id == hashlib.sha256(base64.b64decode(db.spki)).hexdigest()
     assert db.revision.blob == BLOB and db.revision.note_id == db.note.id
     await db.session.refresh(db.revision, attribute_names=["migrated_blob"])
     assert db.revision.migrated_blob == b"r" * len(BLOB)
@@ -3520,6 +3719,48 @@ async def test_note_rekey_preserves_identity_history_and_versions_fence_snapshot
     assert db.audit == [
         dict(actor_id=OTHER, actor_role="therapist", user_id=OWNER, action="rekey_notes")
     ]
+
+
+async def test_note_migration_charges_copied_bytes_without_adding_rows(note_rekey_db, monkeypatch):
+    from app.schemas import NoteCreateRequest
+
+    db = note_rekey_db
+
+    def unavailable(_value):
+        raise NotImplementedError("this SQLite version has no octet_length")
+
+    async with db.engine.begin() as connection:
+        await connection.run_sync(
+            lambda connection: connection.connection.create_function("octet_length", 1, unavailable)
+        )
+
+    monkeypatch.setattr(therapist, "MAX_NOTES_PER_PATIENT", 2)
+    monkeypatch.setattr(therapist, "MAX_NOTE_BYTES_PER_PATIENT", 4 * len(BLOB) - 1)
+
+    with pytest.raises(ApiError) as migration_failure:
+        await therapist.rekey_notes(db.request, db.rekey_body, db.other, db.session, b64(AUTH_KEY))
+    envelope(
+        migration_failure, 413, "note storage quota reached (total size)", "blob_quota_exceeded"
+    )
+    await db.session.rollback()
+    await db.session.refresh(db.other)
+    await db.session.refresh(db.note)
+    assert not db.audit and db.note.version == 3
+
+    monkeypatch.setattr(therapist, "MAX_NOTE_BYTES_PER_PATIENT", 4 * len(BLOB))
+    await therapist.rekey_notes(db.request, db.rekey_body, db.other, db.session, b64(AUTH_KEY))
+    assert db.note.version == 4
+
+    monkeypatch.setattr(therapist, "MAX_NOTES_PER_PATIENT", 3)
+    monkeypatch.setattr(therapist, "MAX_NOTE_BYTES_PER_PATIENT", 5 * len(BLOB) - 1)
+    with pytest.raises(ApiError) as write_failure:
+        await therapist.create_note(
+            NoteCreateRequest(client_note_id="new-note", blob=b64(BLOB)),
+            OWNER,
+            db.other,
+            db.session,
+        )
+    envelope(write_failure, 413, "note storage quota reached (total size)", "blob_quota_exceeded")
 
 
 @pytest.mark.parametrize(
@@ -3623,6 +3864,36 @@ async def test_registration_database_unique_race_rolls_back_and_keeps_exact_conf
     assert not db.destroyed and not db.audit
 
 
+async def test_registration_storage_error_does_not_count_as_username_conflict(
+    authentication_db, monkeypatch
+):
+    db = authentication_db
+    await db.session.execute(
+        text(
+            "CREATE TEMP TABLE registration_audit_probe (value integer, "
+            "CONSTRAINT unique_audit_state CHECK (value > 0))"
+        )
+    )
+    await db.session.commit()
+
+    async def fail_audit(session, **kwargs):
+        await session.execute(text("INSERT INTO registration_audit_probe VALUES (0)"))
+
+    monkeypatch.setattr(auth, "append_access_log", fail_audit)
+    body = RegisterRequest(
+        username="retryable-name",
+        salt=b64(b"s" * 16),
+        verifier=b64(AUTH_KEY),
+        age_attestation="minimum_age_confirmed_v1",
+    )
+    with pytest.raises(IntegrityError) as failure:
+        await auth.register(body, db.request, db.session)
+
+    assert failure.value.orig.sqlite_errorname == "SQLITE_CONSTRAINT_CHECK"
+    assert await db.session.scalar(select(User.id).where(User.username == body.username)) is None
+    assert db.request.app.state.rate_counter.check("register-name:retryable-name", 60).count == 0
+
+
 async def test_logout_accepts_real_bearer_header_and_retires_its_durable_token(authentication_db):
     db = authentication_db
     issued = auth._issue(db.request, db.owner)
@@ -3665,6 +3936,36 @@ async def test_consent_grant_expired_pairing_is_flat_at_both_database_reads(
     assert not db.audit
 
 
+async def test_consent_grant_checks_pairing_expiration_at_the_atomic_claim(sharing_db, monkeypatch):
+    from datetime import timedelta
+
+    from app.schemas import ConsentGrantRequest
+
+    db = sharing_db
+    expires = NOW + timedelta(seconds=17)
+    code = await seed_pairing(db, expires=expires)
+    clock = iter([NOW, NOW, expires])
+    monkeypatch.setattr(consents, "utcnow", lambda: next(clock))
+
+    with pytest.raises(ApiError) as failure:
+        await consents.grant_consent(
+            ConsentGrantRequest(
+                code=db.code,
+                disclosure=consents.SHARING_DISCLOSURE_VERSION,
+                ephemeral_pub=db.spki,
+                wrapped_key=b64(BLOB),
+            ),
+            db.request,
+            db.owner,
+            db.session,
+            "credential",
+            None,
+        )
+    envelope(failure, 404, "pairing code not found", "not_found")
+    await db.session.refresh(code)
+    assert code.consumed_at is None and not db.audit and not await consent_events(db)
+
+
 def test_clinician_pairing_sas_public_patient_identifier_bounds():
     app = FastAPI()
     app.include_router(therapist.router)
@@ -3691,6 +3992,106 @@ async def test_clinical_terminal_page_at_exact_row_limit_has_no_continuation(
         assert [r.id for r in rows] == [db.note.id]
     assert response.headers["X-Notes-Revision"] == "7"
     assert "X-Next-Offset" not in response.headers
+
+
+@pytest.mark.parametrize("operation", ["list", "update", "rekey"])
+async def test_clinical_note_operations_use_one_authoritative_patient_chart(
+    note_rekey_db, monkeypatch, operation
+):
+    from contextlib import asynccontextmanager
+
+    from fastapi import Response
+
+    from app.models import TherapistNote
+    from app.schemas import NoteUpdateRequest
+    from tests.test_full_backend_collection_contracts import account
+
+    db = note_rekey_db
+    db.session.add(account("f" * 32))
+    await db.session.commit()
+    execution = db.session.execute
+    actual_guard = therapist._note_chart_guard
+    chart_fences = []
+    joined_rows = []
+
+    @asynccontextmanager
+    async def watch_guard(session, user, patient_id):
+        assert not session.in_transaction()
+        chart_fences.append(patient_id)
+        async with actual_guard(session, user, patient_id):
+            yield
+
+    async def count_join_rows(statement, *args, **kwargs):
+        result = await execution(statement, *args, **kwargs)
+        if (
+            statement.is_select
+            and statement.column_descriptions[0].get("entity") is TherapistNote
+            and "JOIN users " in str(statement)
+        ):
+            snapshot = result.freeze()
+            joined_rows.append(len(snapshot.data))
+            return snapshot()
+        return result
+
+    monkeypatch.setattr(therapist, "_note_chart_guard", watch_guard)
+    monkeypatch.setattr(db.session, "execute", count_join_rows)
+    if operation == "list":
+        rows = await therapist.list_notes(
+            OWNER, Response(), db.other, db.session, 0, 1, None, "7"
+        )
+        assert [row.id for row in rows] == [db.note.id]
+        assert chart_fences == [OWNER]
+    elif operation == "update":
+        note = await therapist.update_note(
+            NoteUpdateRequest(blob=b64(BLOB), base_version=3), db.note.id, db.other, db.session
+        )
+        assert note.id == db.note.id and note.version == 3
+        assert chart_fences == [OWNER]
+        assert joined_rows == [1, 1]
+    else:
+        await therapist.rekey_notes(
+            db.request, db.rekey_body, db.other, db.session, b64(AUTH_KEY)
+        )
+        assert joined_rows == [1, 1]
+        await db.session.refresh(db.note)
+        assert db.note.version == 4
+
+
+async def test_clinical_notes_preserve_independent_overflow_shards(sharing_db, monkeypatch):
+    from app.db import build_sessionmaker
+    from tests.test_full_backend_collection_contracts import account
+
+    db = sharing_db
+    first = "f" * 32
+    independent = "0" * 31 + "1"
+    db.session.add_all([account(first, role="therapist"), account(independent, role="therapist")])
+    await db.session.commit()
+    registry = UserLocks(max_keys=1)
+    monkeypatch.setattr(therapist, "_note_locks", registry)
+    release = asyncio.Event()
+    tasks = []
+
+    async def hold_chart(identifier, entered):
+        async with build_sessionmaker(db.engine)() as session:
+            clinician = await session.get(User, identifier)
+            await session.commit()
+            async with therapist._notes_guard(session, clinician):
+                await session.commit()
+                entered.set()
+                await release.wait()
+
+    try:
+        # Once the first clinician fills the dedicated registry, the next
+        # two registered IDs use different overflow shards in the notes
+        # namespace. Neither active chart should stall the other.
+        for identifier, overflow in ((first, 0), (OTHER, 1), (independent, 2)):
+            entered = asyncio.Event()
+            tasks.append(asyncio.create_task(hold_chart(identifier, entered)))
+            await asyncio.wait_for(entered.wait(), timeout=1)
+            assert registry.total_overflow_refs() == overflow
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=3)
 
 
 @pytest.mark.parametrize("history", [False, True])
@@ -3756,7 +4157,7 @@ async def test_note_removed_while_queued_returns_flat_not_found(
     assert not db.audit
 
 
-@pytest.mark.parametrize("change", ["device_version", "retired_patient"])
+@pytest.mark.parametrize("change", ["device_version", "revision_size", "retired_patient"])
 async def test_note_rekey_rechecks_patient_and_device_version_after_preflight(
     note_rekey_db, monkeypatch, change
 ):
@@ -3784,6 +4185,12 @@ async def test_note_rekey_rechecks_patient_and_device_version_after_preflight(
                     .where(TherapistNoteRevision.id == revision_id)
                     .values(blob=b"h" * len(BLOB))
                 )
+            elif change == "revision_size":
+                await writer.execute(
+                    update(TherapistNoteRevision)
+                    .where(TherapistNoteRevision.id == revision_id)
+                    .values(blob=b"h" * (len(BLOB) + 1))
+                )
             else:
                 await writer.execute(update(User).where(User.id == OWNER).values(is_active=False))
             await writer.commit()
@@ -3805,9 +4212,29 @@ async def test_note_rekey_rechecks_patient_and_device_version_after_preflight(
         await db.session.refresh(db.revision)
         assert db.note.version == 4 and db.note.blob == b"w" * len(BLOB)
         assert db.revision.blob == b"h" * len(BLOB)
+    elif change == "revision_size":
+        envelope(failure, 409, "revision changed; refetch", "version_conflict")
+        await db.session.refresh(db.note)
+        await db.session.refresh(db.revision)
+        assert db.note.version == 3 and db.note.blob == BLOB
+        assert db.revision.blob == b"h" * (len(BLOB) + 1)
     else:
         envelope(failure, 404, "note not found", "not_found")
     assert not db.audit
+
+
+async def test_note_rekey_refuses_an_unavailable_revision_before_editing(note_rekey_db):
+    db = note_rekey_db
+    item = db.rekey_body.items[0]
+    proposed = item.revision_blobs[0].model_copy(update={"revision_id": "unknown-revision"})
+    body = db.rekey_body.model_copy(
+        update={"items": [item.model_copy(update={"revision_blobs": [proposed]})]}
+    )
+    with pytest.raises(ApiError) as failure:
+        await therapist.rekey_notes(db.request, body, db.other, db.session, b64(AUTH_KEY))
+    envelope(failure, 404, "note revision not found", "not_found")
+    await db.session.refresh(db.note)
+    assert db.note.version == 3 and db.note.blob == BLOB and not db.audit
 
 
 @pytest.mark.parametrize("operation", ["update", "delete"])

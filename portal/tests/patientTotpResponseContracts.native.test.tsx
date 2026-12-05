@@ -1,7 +1,7 @@
 import { generateKeyPairSync, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PatientsView } from "../src/views/PatientsView";
-import { clearSession, setSession } from "../src/api";
+import { api, clearSession, setSession } from "../src/api";
 import { flush, press, render, textOf, typeInto } from "./helpers/rtr";
 
 beforeEach(() => { vi.useRealTimers(); clearSession(); window.localStorage.clear(); window.sessionStorage.clear(); });
@@ -21,10 +21,14 @@ it("keeps a successful authenticator enrollment usable when its accepted respons
   const publicKeyB64 = pair.publicKey.export({ format: "der", type: "spki" }).toString("base64");
   master.fill(0); verifierBytes.fill(0); privateDer.fill(0);
   let enabled = false;
+  const profileBearers: Array<string | null> = [];
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname;
     if (path === "/api/v1/therapist/patients") return Response.json([]);
-    if (path === "/api/v1/therapist/me") return Response.json({ username, display_name: "Dr. Native TOTP", wrap_pub_key: publicKeyB64, wrap_key_blob: "unused-current-profile", totp_enabled: enabled });
+    if (path === "/api/v1/therapist/me") {
+      profileBearers.push(new Headers(init?.headers).get("Authorization"));
+      return Response.json({ username, display_name: "Dr. Native TOTP", wrap_pub_key: publicKeyB64, wrap_key_blob: "unused-current-profile", totp_enabled: enabled });
+    }
     if (path === "/api/v1/auth/salt") return Response.json({ salt: salt.toString("base64") });
     const body = JSON.parse(String(init?.body));
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer native-totp-response");
@@ -45,4 +49,6 @@ it("keeps a successful authenticator enrollment usable when its accepted respons
   expect(enabled).toBe(true);
   expect(textOf(root)).toContain("Disable two-factor");
   expect(textOf(root)).not.toContain("could not enable two-factor");
+  await expect(api.me()).resolves.toMatchObject({ username, totp_enabled: true });
+  expect(profileBearers).toEqual(["Bearer native-totp-response", "Bearer elevated-native"]);
 }, 15_000);

@@ -51,11 +51,15 @@ function parsePrefs(raw: string | null): ReminderPrefs | null {
   }
 }
 
+async function readReminderPrefs(userId: string): Promise<ReminderPrefs> {
+  return parsePrefs(await AsyncStorage.getItem(key(userId))) ?? { ...DEFAULT_REMINDER_PREFS };
+}
+
 /** The stored preference, or the disabled default when absent/corrupt.
  *  Never throws — Settings and the onboarding row read this on mount. */
 export async function getReminderPrefs(userId: string): Promise<ReminderPrefs> {
   try {
-    return parsePrefs(await AsyncStorage.getItem(key(userId))) ?? { ...DEFAULT_REMINDER_PREFS };
+    return await readReminderPrefs(userId);
   } catch {
     return { ...DEFAULT_REMINDER_PREFS };
   }
@@ -63,7 +67,7 @@ export async function getReminderPrefs(userId: string): Promise<ReminderPrefs> {
 
 async function updatePrefs(userId: string, patch: Partial<ReminderPrefs>): Promise<void> {
   await commitReminderPreferenceWrite(userId, async check => {
-    const prefs = await getReminderPrefs(userId);
+    const prefs = await readReminderPrefs(userId);
     check();
     await AsyncStorage.setItem(key(userId), JSON.stringify({ ...prefs, ...patch }));
   });

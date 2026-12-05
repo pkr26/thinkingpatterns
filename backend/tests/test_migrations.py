@@ -809,7 +809,7 @@ def test_analysis_reset_migration_only_retires_results_older_than_every_entry(
     command.upgrade(cfg, "d4b36f7c28a1")
     engine = create_engine(f"sqlite:///{db_file}")
     with engine.begin() as conn:
-        for owner in ("restarted", "tie", "mixed", "empty", "clinician"):
+        for owner in ("restarted", "tie", "mixed", "empty", "offset", "clinician"):
             conn.exec_driver_sql(
                 """INSERT INTO users (id, username, salt, verifier, scrypt_salt, created_at,
                 is_active, token_epoch, llm_consent) VALUES (?, ?, 's', ?, ?, ?, 1, 1, 0)""",
@@ -833,6 +833,16 @@ def test_analysis_reset_migration_only_retires_results_older_than_every_entry(
                 wrapped_key, summary_blob) VALUES (?, ?, 'clinician', 'active', 'full', ?, ?, ?)""",
                 (owner, owner, "2026-01-01 00:00:00", b"grant", b"summary"),
             )
+        conn.exec_driver_sql(
+            "INSERT INTO entries (id, user_id, client_entry_id, blob, entry_date, received_at) "
+            "VALUES ('offset-entry', 'offset', 'offset', ?, '2026-01-01', '2026-01-04T01:00:00+02:00')",
+            (b"authored",),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO insights (id, user_id, kind, blob, created_at, state_seq) "
+            "VALUES ('offset-insight', 'offset', 'brain', ?, '2026-01-04 00:00:00', 7)",
+            (b"derived",),
+        )
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         assert dict(conn.exec_driver_sql("SELECT id, insight_reset_seq FROM users").all()) == {
@@ -840,6 +850,7 @@ def test_analysis_reset_migration_only_retires_results_older_than_every_entry(
             "tie": 0,
             "mixed": 0,
             "empty": 0,
+            "offset": 0,
             "clinician": 0,
         }
         assert dict(
@@ -848,12 +859,13 @@ def test_analysis_reset_migration_only_retires_results_older_than_every_entry(
             "tie": 3,
             "mixed": 3,
             "empty": 3,
+            "offset": 1,
         }
         assert (
             conn.exec_driver_sql(
                 "SELECT count(*) FROM entries WHERE blob = ?", (b"authored",)
             ).scalar_one()
-            == 5
+            == 6
         )
         assert conn.exec_driver_sql(
             "SELECT wrapped_key, summary_blob FROM consents WHERE user_id = 'restarted'"

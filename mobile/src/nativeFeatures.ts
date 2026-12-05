@@ -18,7 +18,7 @@ import {
   nextMeasureReminderFireTime,
 } from "./measureReminders";
 import { t } from "./strings";
-import { queueNotificationRoute } from "./notificationRoute";
+import { queueNotificationRoute, screenForNotificationId } from "./notificationRoute";
 import { assertNotificationOwner, beginNotificationUpdate, runOwnedNotification, runNotificationCancellation, type NotificationOwner, type ReminderKind } from "./notificationOwnership";
 
 export interface NativeCapability {
@@ -315,12 +315,11 @@ export async function migrateOrphanedReminderNotifications(userId: string, suppl
       const mod = await probeAsync("@notifee/react-native");
       assertNotificationOwner(owner);
       const api = notifeeFrom(mod);
-      if (api !== null) {
-        await api.cancelAllNotifications();
-        assertNotificationOwner(owner);
-        if (!await restoreSibling(mod, api, owner, "daily")) return;
-        if (!await restoreSibling(mod, api, owner, "measure")) return;
-      }
+      if (api === null) return;
+      await api.cancelAllNotifications();
+      assertNotificationOwner(owner);
+      if (!await restoreSibling(mod, api, owner, "daily")) return;
+      if (!await restoreSibling(mod, api, owner, "measure")) return;
       assertNotificationOwner(owner);
       await AsyncStorage.setItem(REMINDER_MIGRATION_V2_KEY, "1");
       assertNotificationOwner(owner);
@@ -361,6 +360,7 @@ export async function startNotificationPressRouting(): Promise<(() => void) | nu
   if (typeof api.onForegroundEvent !== "function") return null;
   if (typeof api.getInitialNotification !== "function") return null;
   let disposed = false;
+  let routedForegroundTap = false;
   try {
     const enums = mod as { EventType?: { PRESS?: number } };
     const pressType = enums.EventType?.PRESS ?? FALLBACK_EVENT_TYPE_PRESS;
@@ -368,10 +368,14 @@ export async function startNotificationPressRouting(): Promise<(() => void) | nu
     // it resolves after the navigator has mounted, and the QUEUE is what
     // hands it across, not this promise).
     void api.getInitialNotification().then((initial) => {
-      if (!disposed) queueNotificationRoute(initial?.notification?.id);
+      if (!disposed && !routedForegroundTap) queueNotificationRoute(initial?.notification?.id);
     }).catch(() => {});
     const unsubscribe = api.onForegroundEvent((event) => {
-      if (!disposed && event.type === pressType) queueNotificationRoute(event.detail?.notification?.id);
+      if (disposed || event.type !== pressType) return;
+      const id = event.detail?.notification?.id;
+      if (screenForNotificationId(id) === null) return;
+      routedForegroundTap = true;
+      queueNotificationRoute(id);
     });
     return () => { disposed = true; unsubscribe(); };
   } catch {

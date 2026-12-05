@@ -91,24 +91,45 @@ export async function confirmLocalErasure(owner: string): Promise<void> {
   });
 }
 
-export async function pendingLocalErasures(): Promise<ErasureTombstone[]> {
-  const rows = [];
+async function readErasureCheckpoints(): Promise<{ rows: ErasureTombstone[]; errors: unknown[] }> {
+  const rows: ErasureTombstone[] = [];
+  const errors: unknown[] = [];
   for (const id of (await kv.keys()).filter(key => key.startsWith(ERASURE_KEY_PREFIX))) {
-    const raw = await kv.getItem(id);
-    if (raw !== null)
-      rows.push(parseErasureTombstone(raw, id));
+    try {
+      const raw = await kv.getItem(id);
+      if (raw !== null)
+        rows.push(parseErasureTombstone(raw, id));
+    } catch (error) {
+      errors.push(error);
+    }
   }
+  return { rows, errors };
+}
+
+export async function pendingLocalErasures(): Promise<ErasureTombstone[]> {
+  const { rows, errors } = await readErasureCheckpoints();
+  if (errors.length > 0) throw errors[0];
   return rows;
 }
 
 export async function resumeConfirmedErasures(): Promise<ErasureTombstone[]> {
-  const initial = await pendingLocalErasures();
-  if (!initial.some(row => row.remoteConfirmed))
-    return initial;
+  const initial = await readErasureCheckpoints();
+  if (!initial.rows.some(row => row.remoteConfirmed)) {
+    if (initial.errors.length > 0) throw initial.errors[0];
+    return initial.rows;
+  }
   return withLock('account-erasure', async () => {
-    for (const row of await pendingLocalErasures())
-      if (row.remoteConfirmed)
+    const { rows, errors } = await readErasureCheckpoints();
+    for (const row of rows) {
+      if (!row.remoteConfirmed) continue;
+      try {
         await eraseLocalAccountData(row);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    // Keep the error visible for retry after processing every other confirmed owner in this batch.
+    if (errors.length > 0) throw errors[0];
     return pendingLocalErasures();
   });
 }

@@ -1,12 +1,154 @@
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {getEventListeners} from "node:events";
-import {ApiError,api,auth,clearSession,detailToMessage,listEntriesWalk,normalizeApiBaseUrl,sessionAbortSignal,setSession,setSessionExpiredHandler} from "../src/api/client";
+import {ApiError,api,auth,clearSession,detailToMessage,hasSession,listEntriesWalk,normalizeApiBaseUrl,sessionAbortSignal,setSession,setSessionExpiredHandler} from "../src/api/client";
 import {installSession,jsonResponse,resetTestState,stubFetch} from "./helpers/api";
 
 beforeEach(()=>{resetTestState();installSession();});
 afterEach(()=>{clearSession();setSessionExpiredHandler(null);vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
 const settle=async()=>{for(let n=0;n<60;n++)await Promise.resolve();};
 function observe<T>(promise:Promise<T>){const result:{settled:boolean;value?:T;error?:unknown}={settled:false};void promise.then(value=>{result.value=value;result.settled=true;},error=>{result.error=error;result.settled=true;});return result;}
+
+it("reports whether the web client currently has an active session", () => {
+  expect(hasSession()).toBe(true);
+  clearSession();
+  expect(hasSession()).toBe(false);
+});
+
+it.each(["public", "authenticated"] as const)("completes delivered %s response headers and JSON before any deadline", async flow => {
+  vi.useFakeTimers();
+  const expected = { available: true };
+  stubFetch(() => jsonResponse(expected));
+  const result = observe(flow === "public" ? auth.meta() : api.meta());
+  try {
+    await settle();
+    expect(result).toMatchObject({ settled: true, value: expected });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.clearAllTimers();
+  }
+});
+
+it("finishes the public request when the network rejects before headers", async () => {
+  vi.useFakeTimers();
+  stubFetch(() => Promise.reject(new TypeError("connection was refused")));
+  const result = observe(auth.meta());
+  try {
+    await settle();
+    expect(result).toMatchObject({ settled: true, error: { status: 0 } });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.clearAllTimers();
+  }
+});
+
+it("delivers an ordinary native download and closes its stream when the host reaches EOF", async () => {
+  vi.useFakeTimers();
+  stubFetch(() => new Response("account download"));
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    const response = observe(api.exportAccountRaw());
+    await settle();
+    expect(response).toMatchObject({ settled: true });
+    expect(response.value?.body).toBeDefined();
+    reader = response.value!.body!.getReader();
+
+    const content = observe(reader.read());
+    await settle();
+    expect(content).toMatchObject({ settled: true, value: { done: false } });
+    expect(new TextDecoder().decode(content.value?.value)).toBe("account download");
+
+    const eof = observe(reader.read());
+    await settle();
+    expect(eof).toMatchObject({ settled: true, value: { done: true } });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    void reader?.cancel().catch(() => undefined);
+    vi.clearAllTimers();
+  }
+});
+
+it("relays a native download's stream error to its reader", async () => {
+  vi.useFakeTimers();
+  let source!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({ start(controller) { source = controller; } });
+  stubFetch(() => new Response(stream));
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    const response = observe(api.exportAccountRaw());
+    await settle();
+    expect(response).toMatchObject({ settled: true });
+    reader = response.value!.body!.getReader();
+    const reading = observe(reader.read());
+    source.error(new Error("download producer stopped"));
+
+    await settle();
+    expect(reading).toMatchObject({ settled: true, error: { message: "download producer stopped" } });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    void reader?.cancel().catch(() => undefined);
+    vi.clearAllTimers();
+  }
+});
+
+it("discards bodyless headers received after the owning request is canceled", async () => {
+  let deliver!: (response: Response) => void;
+  const headers = new Promise<Response>(resolve => { deliver = resolve; });
+  const unhandled: unknown[] = [];
+  const capture = (error: unknown) => { unhandled.push(error); };
+  process.on("unhandledRejection", capture);
+  stubFetch(() => headers);
+  try {
+    const outcome = observe(api.meta());
+    await settle();
+    clearSession();
+    await settle();
+    expect(outcome).toMatchObject({ settled: true, error: { message: "session ended" } });
+
+    deliver(new Response(null, { status: 204 }));
+    await new Promise<void>(resolve => { setImmediate(resolve); });
+    expect(unhandled).toEqual([]);
+  } finally {
+    deliver(new Response(null, { status: 204 }));
+    process.removeListener("unhandledRejection", capture);
+  }
+});
+
+it.each(["metadata", "export"] as const)("reports a retired %s request when the native body is released with the headers", async kind => {
+  const response = new Response(null, { status: 204 });
+  Object.defineProperty(response, "body", {
+    get() {
+      clearSession();
+      return null;
+    },
+  });
+  stubFetch(() => response);
+  const request = kind === "metadata" ? api.meta() : api.exportAccountRaw();
+  await expect(request).rejects.toMatchObject({ status: 0, message: "session ended" });
+});
+
+it("cancels a native body when the session retires before the download reader is attached", async () => {
+  const cancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({ cancel });
+  const response = new Response(stream);
+  Object.defineProperty(response, "body", {
+    get() {
+      clearSession();
+      return stream;
+    },
+  });
+  stubFetch(() => response);
+  await expect(api.exportAccountRaw()).rejects.toMatchObject({ status: 0, message: "session ended" });
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("accepts a short collection revision even when it starts with a high digit", async () => {
+  const fetch = stubFetch(url => {
+    expect(new URL(url).searchParams.get("expected_revision")).toBe("99");
+    return jsonResponse([], { headers: { "X-Entries-Revision": "99" } });
+  });
+  await expect(api.listEntriesPage({ expectedRevision: "99" })).resolves.toMatchObject({ entries: [], revision: "99" });
+  expect(fetch).toHaveBeenCalledOnce();
+});
 
 it.each(["public","logout"])("preserves a native %s body read failure",async flow=>{
   const fault=new Error("connection lost during response");let source!:ReadableStreamDefaultController<Uint8Array>;

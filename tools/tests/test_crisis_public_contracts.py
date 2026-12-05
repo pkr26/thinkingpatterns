@@ -1,9 +1,4 @@
-"""Replay released cross-platform decisions through the two consumer APIs.
-
-The shared corpus also contains intermediate normalization representations.
-These tests use only its explicit dialog/suppression decisions. Changing a
-regex spelling or an internal variant cannot fail this contract by itself.
-"""
+"""Replay released decisions and the public normalization form used by clients."""
 
 from __future__ import annotations
 
@@ -19,20 +14,12 @@ ROWS_PER_SHARD = 256
 
 
 @lru_cache(maxsize=1)
-def released_rows():
+def released_corpus():
     with gzip.open(ROOT / "shared/frontend_crisis_behavior.json.gz", "rt") as stream:
-        return json.load(stream)["rows"]
+        return json.load(stream)
 
 
-@pytest.mark.parametrize(
-    "shard", range((len(released_rows()) + ROWS_PER_SHARD - 1) // ROWS_PER_SHARD)
-)
-def test_released_crisis_decisions_through_both_public_tiers(monkeypatch, shard):
-    monkeypatch.syspath_prepend(str(ROOT / "backend"))
-    # Import inside the call: an unavailable consumer module is an observed
-    # runtime failure rather than a collection failure credited as a kill.
-    from app.services import crisis
-
+def bound_normalizer_progress(crisis, monkeypatch):
     class BoundedSubstitution:
         def __init__(self, expression):
             self.expression = expression
@@ -51,13 +38,42 @@ def test_released_crisis_decisions_through_both_public_tiers(monkeypatch, shard)
         substitutions.append(expression)
         monkeypatch.setattr(crisis, name, expression)
 
-    start = shard * ROWS_PER_SHARD
-    rows = released_rows()[start : start + ROWS_PER_SHARD]
-    for text, dialog, suppress in rows:
+    def reset():
         for expression in substitutions:
             expression.calls = 0
+
+    return reset
+
+
+@pytest.mark.parametrize(
+    "shard", range((len(released_corpus()["rows"]) + ROWS_PER_SHARD - 1) // ROWS_PER_SHARD)
+)
+def test_released_crisis_decisions_through_both_public_tiers(monkeypatch, shard):
+    monkeypatch.syspath_prepend(str(ROOT / "backend"))
+    from app.services import crisis
+
+    reset_budget = bound_normalizer_progress(crisis, monkeypatch)
+    start = shard * ROWS_PER_SHARD
+    rows = released_corpus()["rows"][start : start + ROWS_PER_SHARD]
+    for text, dialog, suppress in rows:
+        reset_budget()
         observed = (crisis.matches_dialog(text), crisis.matches_suppress(text))
         assert observed == (dialog, suppress), (text, observed, (dialog, suppress))
+
+
+@pytest.mark.parametrize(
+    "shard", range((len(released_corpus()["normalize"]) + ROWS_PER_SHARD - 1) // ROWS_PER_SHARD)
+)
+def test_released_crisis_normalization_stays_compatible_with_clients(monkeypatch, shard):
+    monkeypatch.syspath_prepend(str(ROOT / "backend"))
+    from app.services import crisis
+
+    reset_budget = bound_normalizer_progress(crisis, monkeypatch)
+    start = shard * ROWS_PER_SHARD
+    rows = released_corpus()["normalize"][start : start + ROWS_PER_SHARD]
+    for text, normalized in rows:
+        reset_budget()
+        assert crisis.normalize_crisis_text(text) == normalized
 
 
 @pytest.mark.parametrize(
@@ -188,29 +204,25 @@ def test_public_crisis_normalizer_preserves_plain_journal_text(monkeypatch):
     assert normalize_crisis_text("hello") == "hello"
     assert normalize_crisis_text("") == ""
     assert normalize_crisis_text("х") == "x"
+    assert normalize_crisis_text("5topped by the café") == "stopped by the cafe"
+    assert normalize_crisis_text("A\ufe104 paper") == "a4 paper"
+
+
+def test_unbroken_cuttingboard_stays_outside_both_crisis_tiers(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "backend"))
+    from app.services import crisis
+
+    text = "I used the cuttingboard to slice a lemon."
+
+    assert crisis.matches_dialog(text) is False
+    assert crisis.matches_suppress(text) is False
 
 
 def test_finite_crisis_public_decisions_make_progress(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "backend"))
     from app.services import crisis
 
-    class BoundedSubstitution:
-        def __init__(self, expression):
-            self.expression = expression
-            self.calls = 0
-
-        def sub(self, *args, **kwargs):
-            self.calls += 1
-            assert self.calls <= 256, (
-                "finite public crisis decision stopped making progress"
-            )
-            return self.expression.sub(*args, **kwargs)
-
-    substitutions = []
-    for name in ("_LEET_RE", "_LEET_EDGE_RE", "_LEET_TRAIL_RE"):
-        expression = BoundedSubstitution(getattr(crisis, name))
-        substitutions.append(expression)
-        monkeypatch.setattr(crisis, name, expression)
+    reset_budget = bound_normalizer_progress(crisis, monkeypatch)
     for text, expected in (
         ("ordinary journal", (False, False)),
         ("su1c1de", (True, True)),
@@ -221,7 +233,6 @@ def test_finite_crisis_public_decisions_make_progress(monkeypatch):
         ("I want to d13", (True, True)),
         ("h a n g myself", (True, True)),
     ):
-        for expression in substitutions:
-            expression.calls = 0
+        reset_budget()
         observed = (crisis.matches_dialog(text), crisis.matches_suppress(text))
         assert observed == expected, (text, observed, expected)

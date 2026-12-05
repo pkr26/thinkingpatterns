@@ -45,7 +45,7 @@ import {
   hasBiometricUnlock,
 } from "../biometricUnlock";
 import { vault } from "../vault";
-import { localWriteScopeEpoch } from "../localWriteGuard";
+import { localWriteOriginEpoch, localWriteScopeEpoch } from "../localWriteGuard";
 import { useSession } from "../store";
 import { verifyPasswordForVault, isVerificationFailedError, isSessionExpiredError } from "../reauth";
 import { rotatePassword } from "../rotation";
@@ -165,6 +165,11 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   // the client may dispatch a verifier or wrapped data key.
   const sensitiveRequestCurrent = (operation: SensitiveOwnership): boolean => {
     try { assertSensitiveOwnership(operation); return true; } catch { return false; }
+  };
+  const openPasswordAction = (action: NonNullable<PendingAction>, operation: SensitiveOwnership) => {
+    if (sensitiveSubmission.current || !sensitiveRequestCurrent(operation)) return;
+    setPassword("");
+    setPending(action);
   };
 
   const refreshProviderMetadata = async (currentScope: () => boolean) => {
@@ -447,26 +452,35 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   };
 
   const deleteAccountOnServer = async (verifierB64: string, operation: SensitiveOwnership) => {
+    const originEpoch = localWriteOriginEpoch();
     try {
       assertSensitiveOwnership(operation);
       const origin = await getBaseUrl(); assertSensitiveOwnership(operation);
       const userId = await api.getUserId(); assertSensitiveOwnership(operation);
       const username = await api.getUsername(); assertSensitiveOwnership(operation);
-      if (userId !== operation.owner) throw new Error(tr("common.sessionDamagedTitle"));
+      if (!userId || userId !== operation.owner) throw new Error(tr("common.sessionDamagedTitle"));
       await api.deleteAccount(verifierB64, () => sensitiveRequestCurrent(operation));
       assertSensitiveOwnership(operation);
       vault.lock();
-      let failures: string[] = [];
-      if (userId) failures = await eraseDeletedAccountLocals(userId, username, { origin }).catch(() => ["device cleanup"]);
+      const failures = await eraseDeletedAccountLocals(userId, username, { origin }).catch(() => ["device cleanup"]);
       // Erasure retires the credential tuple immediately and advances the
       // local scope. Publish the matching logged-out UI even when a later
       // native cleanup task failed and left a retry checkpoint.
+      const completionScope = localWriteScopeEpoch();
       const survivingOwner = await api.getUserId().catch(() => null);
+      if (completionScope !== localWriteScopeEpoch() || originEpoch !== localWriteOriginEpoch()) return;
       if (survivingOwner !== null && survivingOwner !== userId) return;
-      await signOut().catch(async () => {
+      try {
+        await signOut();
+      } catch {
+        if (originEpoch !== localWriteOriginEpoch()) return;
         failures.push("session cleanup");
-        await api.clearSession().catch(() => {});
-      });
+        try {
+          await api.retireDeletedSession(userId);
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "stale_operation") return;
+        }
+      }
       Alert.alert(tr("settings.deletedTitle"), tr("settings.deletedBody") +
         (failures.length ? `\n\n${tr("settings.localCleanupIncomplete")}` : ""));
     } catch (err) {
@@ -620,7 +634,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
     touchActivity();
     const operation = captureSensitiveOwnership();
     const userId = await api.getUserId().catch(() => null);
-    if (!ownsSensitiveScope(operation) || !userId || userId !== operation.owner) return;
+    if (!sensitiveRequestCurrent(operation) || !userId || userId !== operation.owner) return;
     if (!on) {
       try {
         await disableBiometricUnlock(userId);
@@ -638,7 +652,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
       {
         text: tr("settings.bioEnable"),
         // Require the typed password before persisting a biometric data-key wrap.
-        onPress: () => setPending({ kind: "bio" }),
+        onPress: () => openPasswordAction({ kind: "bio" }, operation),
       },
     ]);
   };
@@ -777,21 +791,25 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
   };
 
   const deleteEverything = () => {
+    const operation = renderedSensitiveOwnership;
+    if (!sensitiveRequestCurrent(operation)) return;
     Alert.alert(tr("settings.deleteAllTitle"), tr("settings.deleteAllBody"), [
       { text: tr("common.cancel"), style: "cancel" },
       {
         text: tr("common.continue"),
         style: "destructive",
-        onPress: () =>
+        onPress: () => {
+          if (!sensitiveRequestCurrent(operation)) return;
           Alert.alert(tr("common.finalConfirmation"), tr("settings.deleteAllFinalBody"), [
             { text: tr("common.cancel"), style: "cancel" },
             // The password prompt below IS the real confirmation.
             {
               text: tr("settings.continueToPassword"),
               style: "destructive",
-              onPress: () => setPending({ kind: "delete" }),
+              onPress: () => openPasswordAction({ kind: "delete" }, operation),
             },
-          ]),
+          ]);
+        },
       },
     ]);
   };
@@ -1259,18 +1277,20 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
             <GhostButton
               label={recoveryEnabled ? tr("settings.recoveryReplace") : tr("settings.recoveryCreate")}
               onPress={() => {
+                const operation = renderedSensitiveOwnership;
+                if (!sensitiveRequestCurrent(operation)) return;
                 if (recoveryEnabled) Alert.alert(tr("settings.recoveryTitle"), tr("settings.recoveryReplaceWarning"), [
                   { text: tr("common.cancel"), style: "cancel" },
-                  { text: tr("settings.recoveryReplace"), onPress: () => setPending({ kind: "recovery-create" }) },
+                  { text: tr("settings.recoveryReplace"), onPress: () => openPasswordAction({ kind: "recovery-create" }, operation) },
                 ]);
-                else setPending({ kind: "recovery-create" });
+                else openPasswordAction({ kind: "recovery-create" }, operation);
               }}
               disabled={busy}
             />
             {recoveryEnabled === true && (
               <GhostButton
                 label={tr("settings.recoveryRemove")}
-                onPress={() => setPending({ kind: "recovery-remove" })}
+                onPress={() => openPasswordAction({ kind: "recovery-remove" }, renderedSensitiveOwnership)}
                 disabled={busy}
               />
             )}
@@ -1548,7 +1568,7 @@ export function SettingsScreen({ navigation }: { navigation: any }): React.JSX.E
           <PrimaryButton
             label={tr("settings.upgradeButton")}
             disabled={busy}
-            onPress={() => setPending({ kind: "upgrade" })}
+            onPress={() => openPasswordAction({ kind: "upgrade" }, renderedSensitiveOwnership)}
             accessibilityLabel={tr("settings.upgradeButton")}
           />
         </View>

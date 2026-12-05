@@ -268,14 +268,14 @@ def sanitize_pattern(item: object, corpus_texts: list[str]) -> Pattern | None:
         if isinstance(occurrences_raw, bool):
             raise TypeError
         occurrences = max(0, min(int(occurrences_raw), MAX_OCCURRENCES))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         occurrences = 0
     try:
         confidence = float(item.get("confidence", 0.5))
         if not math.isfinite(confidence):
             raise ValueError
         confidence = min(1.0, max(0.0, confidence))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         confidence = 0.5
     detail_raw = item.get("detail", {})
     detail: dict = {}
@@ -288,7 +288,7 @@ def sanitize_pattern(item: object, corpus_texts: list[str]) -> Pattern | None:
         for numeric, (lo, hi) in _NUMERIC_BOUNDS.items():
             try:
                 value = float(detail_raw[numeric])
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             # Non-finite floats (NaN/Infinity parse fine in Python json)
             # are dropped entirely: json.dumps would emit bare Infinity /

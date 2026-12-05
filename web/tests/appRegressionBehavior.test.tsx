@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { api, hasSession, setSession } from "../src/api/client";
+import { api, clearSession, hasSession, setSession } from "../src/api/client";
 import { vault } from "../src/vault";
 import { preserveActiveDraft } from "../src/entryDraft";
 import { preserveSafetyPlan } from "../src/safetyPlan";
@@ -10,7 +10,7 @@ import { reconcile } from "../src/sync";
 import { applyLanguagePref, t } from "../src/strings";
 import { hasLocalRotation, resumeLocalRotation } from "../src/localRotation";
 import { confirmLocalErasure, confirmRemoteLocalErasure, pendingLocalErasures, resumeConfirmedErasures } from "../src/localErasure";
-import { hasSeenOnboarding, markOnboardingSeen } from "../src/views/Onboarding";
+import { clearOnboardingSeen, hasSeenOnboarding, markOnboardingSeen } from "../src/views/Onboarding";
 import { kv, newWriteGeneration, setKvBackendForTests, writeGenerationKey } from "../src/kvstore";
 import { resetTestState, jsonResponse, stubFetch } from "./helpers/api";
 import { flush, press, render, textOf, textOfNode } from "./helpers/rtr";
@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   keyByte: 5,
   loginOwner: "shell-owner",
   loginName: "alice",
+  offerRefresh: false,
 }));
 vi.mock("../src/views/LoginView", async () => {
   const React = await import("react");
@@ -56,7 +57,7 @@ vi.mock("../src/views/Entry", async () => {
     React.createElement("button", { onClick: onCrisis }, "Entry help")) };
 });
 vi.mock("../src/views/History", () => ({ HistoryView: () => <p>History screen</p> }));
-vi.mock("../src/views/Patterns", () => ({ PatternsView: ({ onCrisis }: any) => <><p>Patterns screen</p><button onClick={onCrisis}>Patterns help</button></> }));
+vi.mock("../src/views/Patterns", () => ({ PatternsView: ({ onCrisis, onOpenQuestion }: any) => <><p>Patterns screen</p><button onClick={onCrisis}>Patterns help</button>{state.offerRefresh && <button onClick={onOpenQuestion}>Go to pattern refresh</button>}</> }));
 vi.mock("../src/views/Question", () => ({ QuestionView: ({ onRefreshed }: any) => <><p>Question screen</p><button onClick={() => onRefreshed("Question refreshed")}>Refresh question</button></> }));
 vi.mock("../src/views/Measures", () => ({ MeasuresView: ({ onCrisis }: any) => <><p>Measures screen</p><button onClick={onCrisis}>Measures help</button></> }));
 vi.mock("../src/views/SafetyPlan", () => ({ SafetyPlanView: ({ onCrisis }: any) => <><p>Safety plan screen</p><button onClick={onCrisis}>Plan help</button></> }));
@@ -87,7 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.seen = true; state.failures = []; state.erasures = []; state.pending = []; state.hooks = {};
   state.keyByte=5;
-  state.loginOwner="shell-owner";state.loginName="alice";
+  state.loginOwner="shell-owner";state.loginName="alice";state.offerRefresh=false;
   vi.mocked(hasLocalRotation).mockReset().mockResolvedValue(false);
   vi.mocked(resumeLocalRotation).mockReset().mockResolvedValue(undefined);
   vi.mocked(hasSeenOnboarding).mockReset().mockImplementation(async()=>state.seen);
@@ -109,6 +110,21 @@ async function signedIn() {
 async function more(root: Awaited<ReturnType<typeof signedIn>>, destination: string) {
   await press(root, "More"); await press(root, destination); await flush(10);
 }
+
+it("opens the journal question from the Patterns refresh action", async () => {
+  state.offerRefresh = true;
+  const root = await signedIn();
+  try {
+    await press(root, "Patterns");
+    await flush(10);
+    await press(root, "Go to pattern refresh");
+    await flush(10);
+    expect(textOf(root)).toContain("Question screen");
+    expect(window.location.hash).toBe("#/question");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 it("routes all primary and overflow destinations, preserves both editors, and exposes both navigation surfaces", async () => {
   const root = await signedIn();
@@ -616,6 +632,182 @@ it("routes browser history events and removes their handlers after sign-out", as
   expect(hasSession()).toBe(false); expect(vault.isUnlocked()).toBe(false);
   await act(async () => { window.location.hash = "#/share"; window.dispatchEvent({ type: "hashchange" } as Event); });
   expect(textOf(root)).toContain("Sign in"); expect(textOf(root)).not.toContain("Share screen");
+});
+
+it("ignores a history event delivered while sign-out is retiring the route", async () => {
+  const root = await signedIn();
+  await press(root, "More");
+  const signOut = root.root.findAllByProps({ role: "menuitem" })
+    .find(node => textOfNode(node) === "Sign out (this device)");
+  expect(signOut).toBeDefined();
+  let finishCleanup!: () => void;
+  vi.mocked(clearOnboardingSeen).mockImplementationOnce(() => new Promise(resolve => { finishCleanup = resolve; }));
+
+  await act(async () => {
+    signOut!.props.onClick();
+    window.location.hash = "#/history";
+    window.dispatchEvent({ type: "popstate" } as Event);
+  });
+  await flush(10);
+  const whileCleaning = root.root.findAllByType("nav").length;
+  await act(async () => { finishCleanup(); });
+  await flush(10);
+
+  expect(whileCleaning).toBe(0);
+  expect(root.root.findAllByType("nav")).toHaveLength(0);
+  expect(textOf(root)).toContain("Sign in");
+  expect(textOf(root)).not.toContain("History screen");
+});
+
+it("clears the old account’s reconciliation notice before the next account opens the journal", async () => {
+  const root = await signedIn();
+  vi.mocked(reconcile).mockResolvedValueOnce({ kind: "error", message: "The first account could not refresh" });
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  await flush(10);
+  expect(textOf(root)).toContain("The first account could not refresh");
+
+  await act(async () => { state.hooks.idle!("idle"); });
+  state.loginOwner = "replacement-owner";
+  state.loginName = "bob";
+  await press(root, "Sign in");
+  await flush(15);
+
+  expect(textOf(root)).toContain("Signed in as bob");
+  expect(textOf(root)).not.toContain("The first account could not refresh");
+});
+
+it("clears a deleted account’s reconciliation notice before the next account signs in", async () => {
+  const root = await signedIn();
+  vi.mocked(reconcile).mockResolvedValueOnce({ kind: "error", message: "Previous owner’s analysis stopped refreshing" });
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  await flush(10);
+  expect(textOf(root)).toContain("Previous owner’s analysis stopped refreshing");
+
+  stubFetch(() => jsonResponse({ detail: "deleted", code: "account_deleted" }, { status: 410 }));
+  await act(async () => { await api.meta().catch(() => {}); });
+  expect(textOf(root)).toContain("Sign in");
+  stubFetch(() => jsonResponse({}));
+  state.loginOwner = "replacement-owner";
+  state.loginName = "bob";
+  await press(root, "Sign in");
+  await flush(15);
+
+  expect(textOf(root)).toContain("Signed in as bob");
+  expect(textOf(root)).not.toContain("Previous owner’s analysis stopped refreshing");
+});
+
+it("keeps a replacement session open when an earlier reconciliation publishes a rotation", async () => {
+  const root = await signedIn();
+  let finishReconcile!: (outcome: Awaited<ReturnType<typeof reconcile>>) => void;
+  vi.mocked(reconcile).mockImplementationOnce(() => new Promise(resolve => { finishReconcile = resolve; }));
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  await act(async () => { state.hooks.idle!("idle"); });
+  state.loginOwner = "replacement-owner";
+  state.loginName = "bob";
+  await press(root, "Sign in");
+  await flush(15);
+  expect(textOf(root)).toContain("Signed in as bob");
+
+  await act(async () => { finishReconcile({ kind: "credentialRotated" }); });
+  await flush(10);
+
+  expect(vault.ownerUserId()).toBe("replacement-owner");
+  expect(textOf(root)).toContain("Signed in as bob");
+});
+
+it("keeps the live vault when a reconciliation outlives its App mount", async () => {
+  const root = await signedIn();
+  let finishReconcile!: (outcome: Awaited<ReturnType<typeof reconcile>>) => void;
+  vi.mocked(reconcile).mockImplementationOnce(() => new Promise(resolve => { finishReconcile = resolve; }));
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  await act(async () => { root.unmount(); });
+  expect(vault.ownerUserId()).toBe("shell-owner");
+
+  await act(async () => { finishReconcile({ kind: "credentialRotated" }); });
+
+  expect(vault.ownerUserId()).toBe("shell-owner");
+  expect(hasSession()).toBe(true);
+});
+
+it("ignores a rotation completed under a superseded bearer before the shell rerenders", async () => {
+  const root = await signedIn();
+  let finishReconcile!: (outcome: Awaited<ReturnType<typeof reconcile>>) => void;
+  vi.mocked(reconcile).mockImplementationOnce(() => new Promise(resolve => { finishReconcile = resolve; }));
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  setSession("new-bearer", "shell-owner", "alice");
+
+  await act(async () => { finishReconcile({ kind: "credentialRotated" }); });
+
+  expect(vault.ownerUserId()).toBe("shell-owner");
+  expect(textOf(root)).toContain("Signed in as alice");
+});
+
+it("skips a queued connectivity notification if the bearer has already retired", async () => {
+  await signedIn();
+  vi.mocked(reconcile).mockClear();
+  clearSession();
+  await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+  expect(reconcile).not.toHaveBeenCalled();
+});
+
+it("keeps the privacy route session active with the compact navigation only", async () => {
+  const root = await signedIn();
+  await more(root, "Privacy");
+
+  expect(textOf(root)).toContain("Privacy screen");
+  expect(root.root.findAllByType("nav")).toHaveLength(1);
+  expect(state.hooks.hidden).toBeTypeOf("function");
+  expect(state.hooks.bfcache).toBeTypeOf("function");
+  await act(async () => { state.hooks.hidden!("hidden"); });
+  expect(textOf(root)).toContain("Sign in");
+  expect(root.root.findAllByType("nav")).toHaveLength(0);
+});
+
+it.each(["popstate", "hashchange"])("keeps first-run onboarding active during a %s event after a prior account locked", async event => {
+  const root = await signedIn();
+  await act(async () => { state.hooks.idle!("idle"); });
+  state.loginOwner = "replacement-owner";
+  state.loginName = "bob";
+  state.seen = false;
+  await press(root, "Sign in");
+  await flush(15);
+  expect(textOf(root)).toContain("Finish introduction");
+
+  await act(async () => {
+    window.location.hash = "#/history";
+    window.dispatchEvent({ type: event } as Event);
+  });
+  await flush(10);
+
+  expect(textOf(root)).toContain("Finish introduction");
+  expect(textOf(root)).not.toContain("History screen");
+});
+
+it("waits for login adoption before pulling analysis from connectivity events", async () => {
+  let finishLookup!: (hasRotation: boolean) => void;
+  vi.mocked(hasLocalRotation).mockImplementationOnce(() => new Promise(resolve => { finishLookup = resolve; }));
+  const root = await signedIn();
+  expect(hasSession()).toBe(true);
+  expect(textOf(root)).toContain("Sign in");
+  vi.mocked(reconcile).mockClear();
+
+  try {
+    await act(async () => { window.dispatchEvent({ type: "online" } as Event); });
+    expect(reconcile).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => { finishLookup(false); });
+    await flush(15);
+  }
+});
+
+it("removes its focus reconciliation listener when the App unmounts", async () => {
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  const root = await signedIn();
+  await act(async () => { root.unmount(); });
+  expect(hasSession()).toBe(true);
+  vi.mocked(reconcile).mockClear();
+  await act(async () => { window.dispatchEvent({ type: "visibilitychange" } as Event); });
+  expect(reconcile).not.toHaveBeenCalled();
 });
 
 it("applies first-run introduction and localized navigation live", async () => {

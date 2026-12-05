@@ -17,6 +17,7 @@ import {
   type SafetyPlan,
 } from "../src/safetyPlan";
 import { setKvBackendForTests, type KvBackend } from "../src/kvstore";
+import { t } from "../src/strings";
 import { vault } from "../src/vault";
 import { resetTestState } from "./helpers/api";
 import { press, render, settle, textOf, textOfNode, typeArea } from "./helpers/rtr";
@@ -83,6 +84,128 @@ it("keeps a pending safety-plan restore with the vault that started it", async (
     load.mockRestore();
     await act(async () => root.unmount());
     vault.lock();
+  }
+});
+
+it.each([
+  ["different account", "lock-time preservation"],
+  ["different account", "explicit save"],
+  ["different account reusing a key buffer", "lock-time preservation"],
+  ["same account with a new key", "lock-time preservation"],
+] as const)("keeps the replacement account's plan separate from a retired editor with %s during %s", async (replacement, action) => {
+  resetTestState();
+  setKvBackendForTests(memoryBackend());
+  const successor = replacement === "same account with a new key" ? USER : "replacement-plan-owner";
+  const sharedBuffer = replacement === "different account reusing a key buffer";
+  const originalKey = new Uint8Array(new ArrayBuffer(32)).fill(4);
+  const successorKey = new Uint8Array(new ArrayBuffer(32)).fill(sharedBuffer ? 0 : 7);
+  const successorPlan = { ...PLAN, coping: "The replacement account's own writing" };
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: originalKey }, USER);
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  try {
+    await settle(8, 3);
+    expect(textOf(root)).not.toContain(t("plan.retryRestore"));
+    await typeArea(root, t("plan.coping"), "Unsaved writing from the original account");
+    vault.unlock({ authKey: new Uint8Array(32).fill(6), dataKey: sharedBuffer ? originalKey : successorKey.slice() }, successor);
+    await saveSafetyPlan(successorKey, successor, successorPlan);
+    if (action === "lock-time preservation") await safetyPlan.preserveSafetyPlan();
+    else {
+      await press(root, t("plan.save"));
+      await settle(10, 3);
+    }
+    expect(await loadSafetyPlan(successorKey, successor)).toEqual(successorPlan);
+    expect(textOf(root)).not.toContain(t("plan.savedNote"));
+  } finally {
+    await act(async () => root.unmount());
+    resetTestState();
+  }
+});
+
+it("keeps a retired restore retry from reading a replacement account through the old editor", async () => {
+  resetTestState();
+  setKvBackendForTests(memoryBackend());
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: new Uint8Array(32).fill(4) }, USER);
+  let release!: () => void;
+  const delivery = new Promise<void>(resolve => { release = resolve; });
+  const read = safetyPlan.loadSafetyPlan;
+  const loads = vi.spyOn(safetyPlan, "loadSafetyPlan").mockImplementation(async (...args) => {
+    const result = await read(...args);
+    await delivery;
+    return result;
+  });
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  try {
+    expect(loads.mock.calls.map(([, owner]) => owner)).toEqual([USER]);
+    vault.unlock({ authKey: new Uint8Array(32).fill(6), dataKey: new Uint8Array(32).fill(7) }, "replacement-plan-owner");
+    await press(root, t("plan.retryRestore"));
+    expect(loads.mock.calls.map(([, owner]) => owner)).toEqual([USER]);
+  } finally {
+    await act(async () => { release(); });
+    loads.mockRestore();
+    await act(async () => root.unmount());
+    resetTestState();
+  }
+});
+
+it("keeps a late device storage failure out of the replacement account's editor status", async () => {
+  resetTestState();
+  const backend = memoryBackend();
+  setKvBackendForTests(backend);
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: new Uint8Array(32).fill(4) }, USER);
+  let reachedStorage = false;
+  let release!: () => void;
+  const delivery = new Promise<void>(resolve => { release = resolve; });
+  const write = vi.spyOn(backend, "setItem").mockImplementation(async () => {
+    reachedStorage = true;
+    await delivery;
+    throw new Error("The device refused the previous plan write");
+  });
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  try {
+    await settle(8, 3);
+    await typeArea(root, t("plan.coping"), "A save waiting on device storage");
+    await press(root, t("plan.save"));
+    await vi.waitFor(() => expect(reachedStorage).toBe(true), { timeout: 1_500, interval: 10 });
+    vault.unlock({ authKey: new Uint8Array(32).fill(6), dataKey: new Uint8Array(32).fill(7) }, "replacement-plan-owner");
+    await act(async () => { release(); });
+    await settle(4, 3);
+    expect(root.root.findAllByType("div").filter(node => node.props.role === "alert")).toHaveLength(0);
+  } finally {
+    release();
+    write.mockRestore();
+    await act(async () => root.unmount());
+    resetTestState();
+  }
+});
+
+it("keeps a completed save from announcing success after its editor loses the original vault", async () => {
+  resetTestState();
+  setKvBackendForTests(memoryBackend());
+  vault.unlock({ authKey: new Uint8Array(32).fill(3), dataKey: new Uint8Array(32).fill(4) }, USER);
+  let persisted = false;
+  let deliver!: () => void;
+  const response = new Promise<void>(resolve => { deliver = resolve; });
+  const originalSave = safetyPlan.saveSafetyPlan;
+  const save = vi.spyOn(safetyPlan, "saveSafetyPlan").mockImplementation(async (...args) => {
+    await originalSave(...args);
+    persisted = true;
+    await response;
+  });
+  const root = await render(<SafetyPlanView onCrisis={() => undefined} />);
+  try {
+    await settle(8, 3);
+    await typeArea(root, t("plan.coping"), "Writing admitted under its original vault");
+    await press(root, t("plan.save"));
+    await vi.waitFor(() => expect(persisted).toBe(true), { timeout: 1_500, interval: 10 });
+    vault.unlock({ authKey: new Uint8Array(32).fill(6), dataKey: new Uint8Array(32).fill(7) }, "replacement-plan-owner");
+    await act(async () => { deliver(); });
+    expect(textOf(root)).not.toContain(t("plan.savedNote"));
+    expect((await loadSafetyPlan(new Uint8Array(32).fill(4), USER))?.coping).toBe("Writing admitted under its original vault");
+  } finally {
+    deliver();
+    save.mockRestore();
+    await act(async () => root.unmount());
+    resetTestState();
   }
 });
 

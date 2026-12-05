@@ -16,14 +16,14 @@ import storage from "./helpers/storageMock";
 import * as keychain from "./helpers/keychainMock";
 const USER = "a".repeat(32), OTHER = "b".repeat(32), KEY = Buffer.alloc(32, 4), DATA = Buffer.alloc(32, 7), PASSWORD = "a new Native recovery password";
 function hkdf(key: Buffer, salt: Buffer, label: string) { return Buffer.from(crypto.hkdfSync("sha256", key, salt, label, 32)); }
-function sealed(scheme: "v1" | "v2") {
+function sealed(scheme: "v1" | "v2", owner = USER) {
   const kek = hkdf(KEY, Buffer.alloc(32), scheme === "v1" ? "mindpattern/recovery/v1" : "mindpattern/recovery-seal/v2"), nonce = Buffer.alloc(12, 9);
-  const cipher = crypto.createCipheriv("aes-256-gcm", kek, nonce); cipher.setAAD(Buffer.from(JSON.stringify(["recovery", USER, "data-key"])));
+  const cipher = crypto.createCipheriv("aes-256-gcm", kek, nonce); cipher.setAAD(Buffer.from(JSON.stringify(["recovery", owner, "data-key"])));
   return Buffer.concat([nonce, cipher.update(DATA), cipher.final(), cipher.getAuthTag()]).toString("base64");
 }
 const PREPARED_SEALS = { v1: sealed("v1"), v2: sealed("v2") };
 let scheme: "v1" | "v2", canonical: unknown, processing: unknown, resetStatus: number, recoveryStatus: number, resets: number;
-let reportedScheme: unknown, cachedBody: Record<string, unknown> | undefined;
+let reportedScheme: unknown, cachedBody: Record<string, unknown> | undefined, recoveryOwner: string;
 let inNativeServer = false;
 let boundary: ((path: string) => Promise<void>) | undefined;
 let nativeCompletion: ((path: string) => void) | undefined;
@@ -34,7 +34,7 @@ function kit(selected: "v1" | "v2" = scheme) { return `mindpattern-recovery:${se
 function deliverNativeEvent(turns: number, event: () => void): void { if (turns === 0) event(); else queueMicrotask(() => deliverNativeEvent(turns - 1, event)); }
 beforeEach(async () => {
   vi.restoreAllMocks(); storage.__reset(); keychain.__reset(); runTestControl(setSecureStoreBackend, null); runTestControl(__resetLocalKeyLifecycleForTests); vault.lock(); await api.clearSession();
-  scheme = "v2"; canonical = "alice"; processing = "native-processing"; resetStatus = 200; recoveryStatus = 200; reportedScheme = "v2"; resets = 0; cachedBody = undefined; boundary = undefined; nativeCompletion = undefined;
+  scheme = "v2"; canonical = "alice"; processing = "native-processing"; resetStatus = 200; recoveryStatus = 200; reportedScheme = "v2"; resets = 0; cachedBody = undefined; recoveryOwner = USER; boundary = undefined; nativeCompletion = undefined;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     inNativeServer = true;
     try {
@@ -42,7 +42,7 @@ beforeEach(async () => {
     if (path.endsWith("/auth/recover")) {
       status = recoveryStatus;
       if (body.username !== "alice" || body.verifier !== proof() || body.scheme !== scheme) status = 401;
-      value = status === 200 ? { token: "recovered native bearer", user_id: USER, role: "user", key_scheme: "v2", recovery_scheme: reportedScheme, username: canonical, recovery_wrapped_data_key: PREPARED_SEALS[scheme] }
+      value = status === 200 ? { token: "recovered native bearer", user_id: recoveryOwner, role: "user", key_scheme: "v2", recovery_scheme: reportedScheme, username: canonical, recovery_wrapped_data_key: recoveryOwner === USER ? PREPARED_SEALS[scheme] : sealed(scheme, recoveryOwner) }
         : { error: { code: "invalid_credentials", message: "Recovery proof rejected" } };
     } else if (path.endsWith("/processing/sessions")) {
       status = body.data_key === DATA.toString("base64") ? 200 : 403;
@@ -71,7 +71,7 @@ afterEach(async () => { for (const release of releases.splice(0)) release(); vi.
 
 it.each(["v1", "v2"] as const)("a Native %s kit installs the recovered key and a usable password envelope", async selected => {
   scheme = selected; reportedScheme = selected;
-  const result = await recoverAccountWithKey("  alice  ", ` \n ${kit()} \n`, PASSWORD, "v2");
+  const result = await recoverAccountWithKey("  alice  ", ` \n ${kit()} \n`, PASSWORD, "v2").catch((error: unknown) => error);
   expect(result).toMatchObject({ userId: USER, username: "alice", dataKey: DATA, localCacheReady: true }); expect(resets).toBe(1); expect(await api.isLoggedIn()).toBe(true);
   expect(await api.getCachedSalt("alice")).toBe(cachedBody!.new_salt);
   expect(await api.getCachedKeyEnvelope("alice")).toMatchObject({ scheme: "v2", saltB64: cachedBody!.new_salt, wrappedB64: cachedBody!.wrapped_data_key });
@@ -84,6 +84,17 @@ it.each([null, undefined, "", 0, false, {}, []])("native processing token %j can
 });
 it("a Native authentication refusal does not install recovery credentials", async () => {
   recoveryStatus = 401; await expect(recoverAccountWithKey("alice", kit(), PASSWORD, "v2")).rejects.toMatchObject({ status: 401 }); expect(await api.isLoggedIn()).toBe(false); expect(resets).toBe(0);
+});
+
+it("keeps the prior credential when native recovery cannot admit its returned account", async () => {
+  await api.setSession("established bearer", OTHER, "bob");
+  recoveryOwner = "malformed account identifier";
+
+  await expect(recoverAccountWithKey("alice", kit(), PASSWORD, "v2")).rejects.toThrow("invalid account id");
+  expect(await api.getUserId()).toBe(OTHER);
+  expect(await api.getUsername()).toBe("bob");
+  expect(await api.isLoggedIn()).toBe(true);
+  expect(resets).toBe(0);
 });
 it.each([undefined, null, "v1", "future"]) ("a Native recovery scheme %j cannot silently reinterpret a v2 kit", async value => {
   reportedScheme = value; await expect(recoverAccountWithKey("alice", kit(), PASSWORD, "v2")).rejects.toThrow("recovery scheme does not match"); expect(resets).toBe(0); expect(await api.isLoggedIn()).toBe(false);
@@ -179,6 +190,45 @@ it.each(["recovery", "processing", "reset"] as const)("a retired UI cannot use a
   expect(await observed).toMatchObject({ code: "stale_operation" }); expect(resets).toBe(phase === "reset" ? 1 : 0);
   for (const key of owned) expect(key).toEqual(Buffer.alloc(32));
 });
+
+it.each(["/auth/recover", "/processing/sessions", "/account/recovery/password"] as const)("does not dispatch native %s after the recovery screen retires", async route => {
+  let active = true;
+  let recoveredCredentialsReady = false;
+  let processingReady = false;
+  const register = api.setSession;
+  vi.spyOn(api, "setSession").mockImplementation(async (...args) => {
+    await register(...args);
+    recoveredCredentialsReady = true;
+  });
+  nativeCompletion = path => { if (path.endsWith("/processing/sessions")) processingReady = true; };
+  const held = gate();
+  const read = storage.getItem.bind(storage);
+  let waiting = true;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    const atRoute = route === "/auth/recover" || (route === "/processing/sessions" ? recoveredCredentialsReady : processingReady);
+    if (waiting && slot === "@mindpattern/base_url" && atRoute) {
+      waiting = false;
+      await held.run();
+    }
+    return value;
+  });
+  const transport = vi.spyOn(globalThis, "fetch");
+  const observed = recoverAccountWithKey("alice", kit(), PASSWORD, "v2", { stillCurrent: () => active }).catch(error => error);
+  try {
+    await vi.waitFor(() => expect(held.entered()).toBe(true));
+    active = false;
+    held.release();
+    expect(await observed).toMatchObject({ code: "stale_operation" });
+    expect(transport.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith(route))).toBe(false);
+    expect(resets).toBe(0);
+    expect(await api.isLoggedIn()).toBe(false);
+  } finally {
+    held.release();
+    await observed;
+  }
+});
+
 it("a retired Native recovery response preserves retirement when the crypto provider becomes unavailable", async () => {
   let active = true;
   const held = gate(), decipher = engine.createDecipheriv.bind(engine);

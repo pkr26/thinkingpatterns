@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import reference from "./fixtures/statistical-public-output.json";
 
 function agrees(actual: number, expected: number, context: string, tolerance = 1e-12) {
@@ -23,4 +23,19 @@ it("computes measurable correlations, sample dispersion, and normal/Fisher tails
   for (const [recent, recentCount, earlier, earlierCount, expected] of reference.fisher) {
     agrees(fisherZDifferenceP(recent!, recentCount!, earlier!, earlierCount!), expected!, `fisher(${JSON.stringify([recent, recentCount, earlier, earlierCount])})`, 1e-9);
   }
+});
+
+it("uses the bounded near-zero series at the inclusive magnitude boundary", async () => {
+  const { erfc } = await import("../src/brain/stats");
+  const exp = vi.spyOn(Math, "exp");
+  let result: number;
+  let exponentialCalls: number;
+  try {
+    result = erfc(2);
+    exponentialCalls = exp.mock.calls.length;
+  } finally {
+    exp.mockRestore();
+  }
+  expect(result).toBeCloseTo(0.0046777349810472645, 12);
+  expect(exponentialCalls).toBe(0);
 });

@@ -83,3 +83,15 @@ afterEach(async () => { vi.useRealTimers(); for (const release of releases.splic
 it("a Native focus bridge after an earlier passive effect preserves the latest committed input and its encrypted backup",async()=>{
  let navigation!:ReturnType<typeof useNativeNavigationEvents>;function NativeEditor(){navigation=useNativeNavigationEvents();return <ThemeProvider><EntryScreen navigation={{navigate:()=>{},...navigation.create("entry")}}/></ThemeProvider>;}await act(async()=>{root=ReactTestRenderer.create(<NativeEditor/>);});await flush();await vi.waitFor(()=>expect(words()).not.toContain(tr("entry.deviceDraft.loading")));await flush();const schedule=nativeFrameScheduler;const first="The prior Native text has committed but its passive mirror is pending",latest="The latest Native input must survive a delayed prior passive mirror",question="The actual question bridge words";nativeInputChange(editor().props,first);for(let i=0;i<20;i++)await Promise.resolve();schedule.unstable_flushUntilNextPaint();expect(editor().props.value).toBe(first);nativeInputChange(editor().props,latest);for(let i=0;i<20;i++)await Promise.resolve();schedule.unstable_flushUntilNextPaint();expect(editor().props.value).toBe(latest);stashDraft(USER,question);navigation.emit({type:"focus",target:"entry"});for(let i=0;i<20;i++)await Promise.resolve();schedule.unstable_flushAllWithoutAsserting();await act(async()=>{});expect(editor().props.value).toBe(latest+"\n\n"+question);await act(async()=>emitAppState("background"));await waitJournalDraftWrites();expect((await loadJournalDraft(KEY,await journalDraftScope(USER)))!.draft.text).toBe(latest+"\n\n"+question);
 });
+
+it("shows native text that arrives in the first committed editor frame", async () => {
+  const navigation = { navigate: () => {}, addListener: () => () => {} };
+  root = ReactTestRenderer.create(<ThemeProvider><EntryScreen navigation={navigation} /></ThemeProvider>);
+  nativeFrameScheduler.unstable_flushUntilNextPaint();
+  const first = "The first visible native editor accepts an immediate input";
+  nativeInputChange(editor().props, first);
+  nativeFrameScheduler.unstable_flushUntilNextPaint();
+  expect(editor().props.value).toBe(first);
+  nativeFrameScheduler.unstable_flushAllWithoutAsserting();
+  await act(async () => {});
+});

@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAad } from "../src/crypto/aad";
 import { decrypt, encrypt, toBase64 } from "../src/crypto/core";
@@ -50,6 +51,66 @@ async function installRecord(value: unknown): Promise<string> {
 }
 
 describe("encrypted draft public storage contract", () => {
+  it("refuses an empty stored ciphertext without treating the draft as absent", async () => {
+    expect(await loadActiveDraft(dataKey, owner)).toBeNull();
+    await kv.setItem(slot, "");
+    await expect(loadActiveDraft(dataKey, owner)).rejects.toBeInstanceOf(StorageReadError);
+    expect(await kv.getItem(slot)).toBe("");
+  });
+
+  it("keeps the originally admitted empty draft decision while storage admits the write", async () => {
+    await saveActiveDraft(dataKey, owner, valid);
+    const draft = { ...valid, text: "", tags: [] };
+    const saving = saveActiveDraft(dataKey, owner, draft);
+    draft.text = "Writing entered after this operation began";
+    await saving;
+    expect(await loadActiveDraft(dataKey, owner)).toBeNull();
+  });
+
+  it("keeps a queued seal attached when its preceding seal finishes", async () => {
+    const realEncrypt = vi.mocked(encrypt).getMockImplementation()!;
+    let beginSecond!: () => void;
+    let releaseSecond!: () => void;
+    const started = new Promise<void>(resolve => { beginSecond = resolve; });
+    const blocked = new Promise<void>(resolve => { releaseSecond = resolve; });
+    vi.mocked(encrypt).mockImplementationOnce(realEncrypt).mockImplementationOnce(async (...args) => {
+      beginSecond();
+      await blocked;
+      return realEncrypt(...args);
+    });
+    const first = saveActiveDraft(dataKey, owner, valid);
+    const second = saveActiveDraft(dataKey, owner, { ...valid, text: "The queued draft" });
+    let clear: Promise<void> | undefined;
+    try {
+      expect(await Promise.race([started.then(() => "encrypting"), second.then(() => "settled")])).toBe("encrypting");
+      await first;
+      let cleared = false;
+      clear = clearActiveDraft(owner).then(() => { cleared = true; });
+      await setImmediate();
+      expect(cleared).toBe(false);
+      releaseSecond();
+      await Promise.all([second, clear]);
+      expect(await loadActiveDraft(dataKey, owner)).toBeNull();
+    } finally {
+      releaseSecond();
+      await Promise.allSettled([first, second, clear]);
+    }
+  });
+
+  it("releases the completed account draft lane after its last queued write", async () => {
+    const writes = vi.spyOn(Map.prototype, "set");
+    try {
+      await saveActiveDraft(dataKey, owner, valid);
+      await setImmediate();
+      const index = writes.mock.calls.findIndex(([key, value]) => key === owner && value instanceof Promise);
+      const lane = writes.mock.contexts[index] as Map<string, unknown> | undefined;
+      expect(lane).toBeDefined();
+      expect(lane?.has(owner)).toBe(false);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
   it.each([
     { mood: 0 }, { energy: 0 }, { sleep: 0 }, { tags: ["work"] },
   ])("retains a structured check-in even when its text is blank: %j", async (fields) => {

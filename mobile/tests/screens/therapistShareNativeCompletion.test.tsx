@@ -85,6 +85,7 @@ describe("Native therapist sharing completion",()=>{
    await mount();
    expect(read).toHaveBeenCalledOnce();
    expect(text()).not.toContain(tr("share.notSharingNote"));
+   expect(text()).not.toContain(tr("share.listFailedNote"));
    await act(async () => deliver([]));
    expect(text()).toContain(tr("share.notSharingNote"));
   } finally { deliver([]); await flush(); }
@@ -104,6 +105,278 @@ describe("Native therapist sharing completion",()=>{
    expect(read).toHaveBeenCalledTimes(2);
    expect(text()).toContain(tr("share.notSharingNote"));
   } finally { deliver([]); await flush(); }
+ });
+ it("does not use a previous account's sharing policy before its replacement policy arrives", async () => {
+  await mount();
+  expect(text()).toContain(tr("share.sharingNowLabel"));
+  let deliver!: (value: Awaited<ReturnType<typeof api.meta>>) => void;
+  const policyReceipt = new Promise<Awaited<ReturnType<typeof api.meta>>>(resolve => { deliver = resolve; });
+  vi.spyOn(api, "meta").mockReturnValue(policyReceipt);
+  try {
+   await act(async () => { await api.setSession("replacement native bearer", "e".repeat(32), "replacement-patient"); });
+   await flush();
+   expect(text()).not.toContain(tr("share.sharingNowLabel"));
+   expect(text()).not.toContain(tr("share.listFailedNote"));
+  } finally {
+   await act(async () => { deliver({ sharing_available: false } as Awaited<ReturnType<typeof api.meta>>); });
+   await flush();
+  }
+  expect(text()).toContain(tr("share.unavailableTitle"));
+ });
+ it.each(["typed password", "queued confirmation"] as const)("retires a prior pairing and its %s when the session scope changes", async stage => {
+  await mount();
+  await lookup();
+  await press("Share with Dr. Native");
+  const buttons = Alert.alert.mock.lastCall?.[2] as Array<{ text: string; onPress?: () => void }>;
+  const accept = buttons.find(button => button.text === "Fingerprints match — continue")?.onPress;
+  expect(accept).toBeTypeOf("function");
+  if (stage === "typed password") {
+   await act(async () => accept?.());
+   await fill("password", PASSWORD);
+  }
+
+  await act(async () => { await api.setSession("replacement native bearer", "f".repeat(32), "replacement-patient"); });
+  await flush();
+  if (stage === "queued confirmation") await act(async () => accept?.());
+
+  const fields = root!.root.findAllByType(TextInput);
+  expect(fields.find(node => node.props.placeholder === "password")).toBeUndefined();
+  expect(fields.find(node => node.props.placeholder === "e.g. 7X2KQM4N")?.props.value).toBe("");
+  expect(text()).not.toContain("Dr. Native");
+ });
+ it("requires another lookup when the user edits a pairing code while its receipt is pending", async () => {
+  await mount();
+  let release!: () => void;
+  const receipt = new Promise<void>(resolve => { release = resolve; });
+  nativeGate = path => path.endsWith("/pairing/lookup") ? receipt : Promise.resolve();
+  try {
+   await lookup();
+   await fill("e.g. 7X2KQM4N", "8X2KQM4N");
+   await act(async () => release());
+   await flush();
+
+   expect(text()).not.toContain("Dr. Native");
+   await press("Find my therapist");
+   expect(text()).toContain("Dr. Native");
+  } finally { release(); await flush(); }
+ });
+ it("does not reopen a verified pairing after it was canceled", async () => {
+  await mount();
+  await lookup();
+  const reopen = button("Share with Dr. Native").props.onPress as () => void;
+  await press("Share with Dr. Native");
+  const buttons = Alert.alert.mock.lastCall?.[2] as Array<{ text: string; onPress?: () => void }>;
+  const accept = buttons.find(button => button.text === "Fingerprints match — continue")?.onPress;
+  const reject = buttons.find(button => button.text === tr("share.fingerprintsDontMatch"))?.onPress;
+  expect(accept).toBeTypeOf("function");
+  expect(reject).toBeTypeOf("function");
+
+  await press(tr("common.cancel"));
+  Alert.alert.mockClear();
+  await act(async () => reopen());
+  await act(async () => reject?.());
+  await act(async () => accept?.());
+
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(text()).not.toContain("Dr. Native");
+  expect(root!.root.findAllByType(TextInput).some(node => node.props.placeholder === "password")).toBe(false);
+ });
+ it.each([false, true])("keeps a verified pairing only if a queued text edit keeps the same code (%s)", async same => {
+  await mount();
+  const field = root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "e.g. 7X2KQM4N");
+  const deliver = field?.props.onChangeText;
+  expect(deliver).toBeTypeOf("function");
+  await lookup();
+  expect(text()).toContain("Dr. Native");
+
+  await act(async () => deliver(same ? "\n7X2KQM4N\t" : "8X2KQM4N"));
+
+  if (same) expect(text()).toContain("Dr. Native");
+  else expect(text()).not.toContain("Dr. Native");
+ });
+ it("discards a queued lookup press once its native text input has changed", async () => {
+  await mount();
+  const pairing = vi.spyOn(api, "pairingLookup");
+  await fill("e.g. 7X2KQM4N", "7X2KQM4N");
+  const previous = button(tr("share.findTherapist")).props.onPress as () => void;
+  await fill("e.g. 7X2KQM4N", "8X2KQM4N");
+
+  await act(async () => previous());
+
+  expect(pairing).not.toHaveBeenCalled();
+  await press(tr("share.findTherapist"));
+  expect(pairing).toHaveBeenCalledExactlyOnceWith("8X2KQM4N");
+ });
+ it("clears a selected pairing when the vault has locked before an ordinary scope refresh", async () => {
+  await mount();
+  await grantCard();
+  await fill("password", PASSWORD);
+
+  await act(async () => { vault.lock(); await setBaseUrl(await getBaseUrl()); });
+  await flush();
+
+  expect(text()).not.toContain("Dr. Native");
+  expect(root!.root.findAllByType(TextInput).some(node => node.props.placeholder === "password")).toBe(false);
+ });
+ it("ignores an earlier account's queued native pairing input after scope retirement", async () => {
+  await mount();
+  const findField = () => root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "e.g. 7X2KQM4N");
+  const retiredEdit = findField()?.props.onChangeText;
+  expect(retiredEdit).toBeTypeOf("function");
+  await act(async () => { await api.setSession("replacement native bearer", "b".repeat(32), "replacement-patient"); });
+  await flush();
+
+  await act(async () => retiredEdit("7X2KQM4N"));
+
+  expect(findField()?.props.value).toBe("");
+ });
+ it.each(["session", "view"] as const)("retires an unused native Stop sharing dialog with its %s", async retired => {
+  consents = [consent()];
+  await showSharing(true);
+  await press(tr("share.stopSharing"));
+  const buttons = Alert.alert.mock.lastCall?.[2] as Array<{ text: string; onPress?: () => void }>;
+  const accept = buttons.find(button => button.text === tr("share.stopSharing"))?.onPress;
+  expect(accept).toBeTypeOf("function");
+  if (retired === "session") {
+   await act(async () => { await api.setSession("replacement native bearer", "f".repeat(32), "replacement-patient"); });
+  } else {
+   await showSharing(false);
+   await showSharing(true);
+  }
+
+  await act(async () => accept?.());
+
+  expect(root!.root.findAllByType(TextInput).some(node => node.props.placeholder === "password")).toBe(false);
+ });
+ it("removes an old sharing-policy subscription when Activity hides the screen", async () => {
+  const meta = vi.spyOn(api, "meta");
+  await showSharing(true);
+  await showSharing(false);
+  await showSharing(true);
+  const before = meta.mock.calls.length;
+
+  await act(async () => { await api.setSession("replacement native bearer", USER, "native-patient"); });
+  await flush();
+
+  expect(meta).toHaveBeenCalledTimes(before + 1);
+ });
+ it.each(["disabled", "unreachable"] as const)("does not show a stale list failure after becoming available from %s", async previous => {
+  policy = previous !== "disabled";
+  metaUnavailable = previous === "unreachable";
+  await showSharing(true);
+  await showSharing(false);
+  let deliver!: (value: Consent[]) => void;
+  const pending = new Promise<Consent[]>(resolve => { deliver = resolve; });
+  const consentsCall = vi.spyOn(api, "listConsents").mockReturnValue(pending);
+  try {
+   policy = true;
+   await showSharing(true);
+   expect(consentsCall).toHaveBeenCalledOnce();
+
+   expect(text()).toContain(tr("share.sharingNowLabel"));
+   expect(text()).not.toContain(tr("share.listFailedNote"));
+   expect(text()).not.toContain(tr("share.stopped"));
+  } finally { await act(async () => deliver([])); await flush(); }
+ });
+ it("clears an unused typed password while preserving a still-owned confirmation across a same-origin save", async () => {
+  await mount();
+  await grantCard();
+  await fill("password", PASSWORD);
+
+  await act(async () => { await setBaseUrl(await getBaseUrl()); });
+  await flush();
+
+  const field = root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "password");
+  expect(field?.props.value).toBe("");
+ });
+ it.each(["listed", "failed"] as const)("waits for the new account's sharing list after a prior %s list", async previous => {
+  consents = [consent(CONSENT, "Previous account therapist")];
+  const read = vi.spyOn(api, "listConsents");
+  if (previous === "failed") read.mockRejectedValueOnce(new Error("Previous list unavailable"));
+  await mount();
+  expect(text()).toContain(previous === "failed" ? tr("share.listFailedNote") : "Previous account therapist");
+  let deliver!: (value: Consent[]) => void;
+  const next = new Promise<Consent[]>(resolve => { deliver = resolve; });
+  read.mockReturnValue(next);
+  try {
+   await act(async () => { await api.setSession("replacement native bearer", "e".repeat(32), "replacement-patient"); });
+   await flush();
+
+   expect(text()).toContain(tr("share.sharingNowLabel"));
+   expect(text()).not.toContain("Previous account therapist");
+   expect(text()).not.toContain(tr("share.listFailedNote"));
+   expect(text()).not.toContain(tr("share.stopped"));
+  } finally { await act(async () => deliver([])); await flush(); }
+ });
+ it("withholds the verified-empty message when the sharing policy disallows sharing", async () => {
+  policy = false;
+  await mount();
+
+  expect(text()).toContain(tr("share.unavailableTitle"));
+  expect(text()).not.toContain(tr("share.notSharingNote"));
+ });
+ it("does not load consents when the sharing route retires before the policy receipt arrives", async () => {
+  let deliver!: (value: Awaited<ReturnType<typeof api.meta>>) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof api.meta>>>(resolve => { deliver = resolve; });
+  vi.spyOn(api, "meta").mockReturnValue(pending);
+  const read = vi.spyOn(api, "listConsents");
+  await showSharing(true);
+  try {
+   await showSharing(false);
+   await act(async () => { deliver({ sharing_available: true, sharing_disclosure_version: SHARING_DISCLOSURE_VERSION } as Awaited<ReturnType<typeof api.meta>>); });
+   await flush();
+
+   expect(read).not.toHaveBeenCalled();
+  } finally {
+   deliver({ sharing_available: false } as Awaited<ReturnType<typeof api.meta>>);
+   await flush();
+  }
+ });
+ it("keeps fresh pairing input when a retired native Cancel arrives", async () => {
+  await mount();
+  await lookup();
+  const cancel = button(tr("common.cancel")).props.onPress as () => void;
+  await act(async () => { await api.setSession("replacement native bearer", "f".repeat(32), "replacement-patient"); });
+  await flush();
+  await fill("e.g. 7X2KQM4N", "8X2KQM4N");
+
+  await act(async () => cancel());
+
+  expect(root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "e.g. 7X2KQM4N")?.props.value).toBe("8X2KQM4N");
+ });
+ it("leaves the retained password confirmation empty when a pre-retirement native edit arrives", async () => {
+  await mount();
+  await grantCard();
+  const findPassword = () => root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "password");
+  const oldEdit = findPassword()?.props.onChangeText;
+  expect(oldEdit).toBeTypeOf("function");
+  await act(async () => { await setBaseUrl(await getBaseUrl()); });
+  await flush();
+
+  await act(async () => oldEdit(PASSWORD));
+
+  expect(findPassword()?.props.value).toBe("");
+ });
+ it("restores the pairing placeholder after a new scope when only whitespace was typed", async () => {
+  await mount();
+  await fill("e.g. 7X2KQM4N", " \t ");
+
+  await act(async () => { await setBaseUrl(await getBaseUrl()); });
+  await flush();
+
+  const field = root!.root.findAllByType(TextInput).find(node => node.props.placeholder === "e.g. 7X2KQM4N");
+  expect(field?.props.value).toBe("");
+ });
+ it("hides an open confirmation if refreshed server metadata changes the disclosure", async () => {
+  await mount();
+  await grantCard();
+  disclosure = "retired-disclosure";
+
+  await act(async () => { await setBaseUrl(await getBaseUrl()); });
+  await flush();
+
+  expect(text()).toContain(tr("share.termsUpdatedTitle"));
+  expect(root!.root.findAllByType(TextInput).some(node => node.props.placeholder === "password")).toBe(false);
  });
  it("retains the newer consent refresh when an earlier same-account receipt finishes after a grant", async () => {
   let deliver!: (value: Consent[]) => void;

@@ -718,6 +718,46 @@ exports[`preserves bounded authenticator or recovery input "ABCDEFGHIJ" > second
               "Your password never leaves this page: the server stores only a hash of a derived key, and your sharing key is decryptable only with your password.""
 `;
 
+exports[`preserves bounded authenticator or recovery input "ABCDEFGHIJK" > second-factor input and verification gate 1`] = `
+"<main className="login-main">
+  <div className="login-wrap">
+    <h1 className="login-title">
+      "Fathom · Therapist portal"
+    <section className="card">
+      <h2 className="card__title">
+        "Sign in"
+      <form className="login-form">
+        <div className="field">
+          <label className="field__label" htmlFor="field-association-1">
+            "Username"
+          <input autoComplete="username" className="input" id="field-association-1" placeholder="dromega" type="text" value="drportal">
+        <div className="field">
+          <label className="field__label" htmlFor="field-association-2">
+            "Password"
+          <span className="field__row">
+            <input autoComplete="current-password" className="input" id="field-association-2" type="password" value="Strong!pass123">
+            <button className="btn btn--ghost btn--small" disabled=false type="button">
+              "Show password"
+        <div className="field">
+          <label className="field__label" htmlFor="field-association-3">
+            "Authenticator code (or recovery code)"
+          <input autoComplete="one-time-code" className="input" id="field-association-3" placeholder="123456" type="text" value="ABCDEFGHIJ">
+        <p className="note">
+          "Server: this portal's own secure origin. It cannot be changed from the sign-in screen."
+        <div className="banner banner--error" role="alert">
+          "Enter the 6-digit code from your authenticator app — or one of your recovery codes."
+        <button className="btn" disabled=false type="submit">
+          "Verify code"
+        <button className="btn btn--small" disabled=false type="button">
+          "Create a therapist account instead"
+        <details className="disclose">
+          <summary>
+            "How your password is protected"
+          <div className="disclose__body">
+            <p className="note note--muted">
+              "Your password never leaves this page: the server stores only a hash of a derived key, and your sharing key is decryptable only with your password.""
+`;
+
 exports[`preserves bounded authenticator or recovery input "abc1234567" > second-factor input and verification gate 1`] = `
 "<main className="login-main">
   <div className="login-wrap">

@@ -159,13 +159,23 @@ export async function saveSafetyPlanDraft(dataKey: Buffer, userId: string, plan:
   } finally { keyCopy.fill(0); plaintext.fill(0); }
 }
 export async function loadSafetyPlanDraft(dataKey: Buffer, userId: string): Promise<SafetyPlan | null> {
-  const keyCopy = Buffer.from(dataKey); let plaintext: Buffer | null = null;
+  const keyCopy = Buffer.from(dataKey);
+  let plaintext: Buffer | null = null;
   try {
-    const raw = await AsyncStorage.getItem(draftKey(userId)); if (!raw) return null;
-    plaintext = decrypt(keyCopy, Buffer.from(raw, "base64"), buildAad("safety-plan-draft", userId));
-    return parsePlan(plaintext.toString("utf8"));
-  } catch { return null; }
-  finally { keyCopy.fill(0); plaintext?.fill(0); }
+    const raw = await AsyncStorage.getItem(draftKey(userId));
+    if (!raw) return null;
+    try {
+      plaintext = decrypt(keyCopy, Buffer.from(raw, "base64"), buildAad("safety-plan-draft", userId));
+      return parsePlan(plaintext.toString("utf8"));
+    } catch {
+      return null;
+    }
+  } catch {
+    throw new SafetyPlanReadError();
+  } finally {
+    keyCopy.fill(0);
+    plaintext?.fill(0);
+  }
 }
 export async function clearSafetyPlanDraft(userId: string, source?: LocalWritePermit): Promise<void> {
   const permit = captureOpaqueLocalWritePermit(userId, source);

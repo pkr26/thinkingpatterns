@@ -146,7 +146,8 @@ async def migrate(connection, *, quarantined=False):
         # An unchanged Compose deployment can rerun completed one-shot jobs
         # while the prior API still owns the service lock. Existing grants
         # already serve that release. A real upgrade requires a quiet database.
-        if await connection.fetchval("SELECT pg_try_advisory_xact_lock(727273)"):
+        owns_database = await connection.fetchval("SELECT pg_try_advisory_xact_lock(727273)")
+        if owns_database:
             process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "alembic", "upgrade", "head"
             )
@@ -161,6 +162,8 @@ async def migrate(connection, *, quarantined=False):
             != SCHEMA_HEAD
         ):
             raise RuntimeError("deployment schema does not match the release")
+        if not owns_database:
+            return
         await connection.execute("SET LOCAL lock_timeout = '15s'")
         for table in APP_TABLES:
             name = _identifier(table)

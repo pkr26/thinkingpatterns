@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, auth, listEntriesWalk, MINIMUM_AGE_ATTESTATION } from "../src/api/client";
+import { api, auth, clearSession, listEntriesWalk, MINIMUM_AGE_ATTESTATION } from "../src/api/client";
 import { installSession, jsonResponse, resetTestState, stubFetch } from "./helpers/api";
 
 beforeEach(() => { resetTestState(); installSession(); });
@@ -16,6 +16,40 @@ interface Operation {
 
 const consent = "a".repeat(32);
 const rotation = { operation_id: "11111111-1111-4111-8111-111111111111", new_salt: "salt", new_verifier: "new" };
+const accessRow = { at: "2026-10-01T12:00:00Z", action: "journal_view", actor: "therapist", actor_name: "Dr. Example" };
+
+it.each(["at", "action", "actor", "actor_name"] as const)("refuses an access-log page with a nontext %s", async field => {
+  stubFetch(() => jsonResponse([{ ...accessRow, [field]: 17 }]));
+  await expect(api.accessLogPage()).rejects.toMatchObject({ message: "Invalid access history response" });
+});
+
+it("keeps named and unnamed actors in a valid access-log page", async () => {
+  const rows = [accessRow, { ...accessRow, actor_name: null }];
+  stubFetch(() => jsonResponse(rows));
+  expect(await api.accessLogPage()).toEqual({ rows, nextCursor: null });
+});
+
+it("propagates an unavailable entries collection even if the response carries a changed-collection code", async () => {
+  const transport = stubFetch(() => jsonResponse({ code: "collection_changed", detail: "Collection temporarily unavailable" }, { status: 503 }));
+  await expect(listEntriesWalk()).rejects.toMatchObject({ status: 503, code: "collection_changed" });
+  expect(transport).toHaveBeenCalledOnce();
+});
+
+it("rejects a retired export and cancels its body when response headers arrive just before sign-out", async () => {
+  const cancelled = vi.fn();
+  const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+  let deliver!: (response: Response) => void;
+  stubFetch(() => new Promise<Response>((resolve) => { deliver = resolve; }));
+  const exported = api.exportAccountRaw();
+  const rejected = expect(exported).rejects.toMatchObject({ status: 0, message: "session ended" });
+
+  deliver(new Response(body));
+  queueMicrotask(clearSession);
+
+  await rejected;
+  expect(cancelled).toHaveBeenCalledOnce();
+});
+
 const operations: Operation[] = [
   { name: "bootstrap metadata", verb: "GET", path: "/meta", invoke: () => auth.meta(), anonymous: true },
   { name: "salt lookup", verb: "POST", path: "/auth/salt", invoke: () => auth.saltFor("alice"), anonymous: true },

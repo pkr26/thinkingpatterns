@@ -4,6 +4,7 @@ import * as nativeVolume from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
+import { Platform } from "react-native";
 import { api,DEFAULT_BASE_URL,canonicalOrigin } from "../src/api/client";
 import { vault } from "../src/vault";
 import { secureStore,setSecureStoreBackend } from "../src/secureStore";
@@ -205,6 +206,40 @@ it("accepts the exact authentic legacy Native byte bound and rejects an oversize
 it.each(["missing","legacy replacement"])("refuses the retained native removal revision for a %s descriptor",async kind=>{const blob=await keep(),row=await descriptor();if(kind==="missing")await storage.removeItem(slot("recording"));else await storage.setItem(slot("recording"),JSON.stringify({blobB64:blob,mime:"audio/m4a",durationSeconds:4,queuedAt:123,revision:row.revision}));const retained=await storage.getItem(slot("recording"));await expect(removeSavedAudio(USER,"recording",row.revision)).rejects.toThrow("The saved recording changed; refresh before removing it");expect(await storage.getItem(slot("recording"))).toBe(retained);expect(fs.__hasFile(row.uri)).toBe(true);});
 it("reports the unavailable Native persistent-directory capability before attempting a recording save",async()=>{vi.spyOn(fs,"documentDirectory","get").mockReturnValue(null as any);const mkdir=fs.makeDirectoryAsync.getMockImplementation()!;fs.makeDirectoryAsync.mockImplementation(async(uri,...options)=>{if(!uri.startsWith("file://"))throw new Error("Native directory URI is invalid");return mkdir(uri,...options);});await expect(keep()).rejects.toThrow("Persistent recording storage is unavailable");expect(await listSavedAudio(USER)).toEqual([]);});
 
+it.each(["recording", "account"])("retires durable %s audio when its temporary-cache cleanup cannot run", async kind => {
+  await keep();
+  const row = await descriptor();
+  const legacyExport = `${fs.documentDirectory}mindpattern-audio/${scope}/exports/${Buffer.from("recording").toString("base64url")}.json`;
+  fs.__seedFile(legacyExport);
+  vi.spyOn(fs, "cacheDirectory", "get").mockReturnValue(null as unknown as string);
+
+  const removing = kind === "recording" ? removeSavedAudio(USER, "recording", row.revision) : clearAudioQueue(USER);
+  await expect(removing).rejects.toThrow("Temporary sharing storage is unavailable");
+  expect(fs.__hasFile(row.uri)).toBe(false);
+  expect(fs.__hasFile(legacyExport)).toBe(false);
+  expect(await storage.getItem(slot("recording"))).toBeNull();
+});
+
+it("keeps the Android picker receipt until its lease expires after the share sheet returns", async () => {
+  const originalPlatform = Platform.OS;
+  Object.assign(Platform, { OS: "android" });
+  vi.useFakeTimers();
+  try {
+    await keep();
+    await exportSavedAudio(USER, "recording");
+    const exported = sharing.shareAsync.mock.calls[0]![0];
+    expect(fs.__hasFile(exported)).toBe(true);
+    expect(await audioQueueCount(USER)).toBe(1);
+    await vi.advanceTimersByTimeAsync(3_599_999);
+    expect(fs.__hasFile(exported)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fs.__hasFile(exported)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+    Object.assign(Platform, { OS: originalPlatform });
+  }
+});
+
 it("uses an explicit Native queue-status owner while another authenticated account has no recordings",async()=>{await keep();await api.setSession("other-bearer",OTHER,"bob");expect(await audioQueueStatus(USER)).toEqual({total:1,needsAttention:0});});
 it("returns exact ownerless Native queue receipts without manufacturing erasure storage",async()=>{await api.clearSession();const before=await storage.getAllKeys();expect(await audioQueueStatus()).toEqual({total:0,needsAttention:0});expect(await flushAudioQueue()).toBe(0);await clearAudioQueue();expect(await storage.getAllKeys()).toEqual(before);});
 it("completes a canceled Native page inventory without consulting unavailable retired voice descriptors",async()=>{
@@ -275,7 +310,7 @@ it("finishes canceled Native legacy-envelope export before an unavailable old sa
  try{releaseHttp();await new Promise<void>(resolve=>setImmediate(resolve));await new Promise<void>(resolve=>setImmediate(resolve));expect(settled).toBe(true);expect((await pending).message).toBe("Recording export was cancelled by account cleanup");expect(sharing.shareAsync.mock.calls).toEqual([]);}finally{retired=false;releaseHttp();releaseSalt();await pending;}
 });
 it.each(["before joining","after joining"])("finishes canceled Native export %s the physical recording mutex",async phase=>{
- await keep();await cacheEnvelope("alice",{scheme:"v1",saltB64:SALT.toString("base64"),kdfParams:null,wrappedB64:null});let releaseWrite:()=>void=()=>{},releaseSharing:()=>void=()=>{},releaseDirectory:()=>void=()=>{},writeReady!:()=>void,sharingReady!:()=>void,blocked=false;const writing=new Promise<void>(resolve=>{writeReady=resolve;}),capability=new Promise<void>(resolve=>{sharingReady=resolve;});fs.writeAsStringAsync.mockImplementation(async(...args)=>{await native.write(...args);if(args[0].endsWith(".enc")){writeReady();await new Promise<void>(resolve=>{releaseWrite=resolve;});}});const saving=keep("independent").catch(error=>error);await Promise.race([writing,saving]);sharing.isAvailableAsync.mockImplementation(async()=>{sharingReady();if(phase==="before joining")await new Promise<void>(resolve=>{releaseSharing=resolve;});return true;});fs.makeDirectoryAsync.mockImplementation(async(...args)=>{if(blocked&&args[0].endsWith("exports/"))await new Promise<void>(resolve=>{releaseDirectory=resolve;});return native.mkdir(...args);});let settled=false;const pending=exportSavedAudio(USER,"recording").catch(error=>error).then(value=>{settled=true;return value;});await Promise.race([capability,pending]);await new Promise<void>(resolve=>setImmediate(resolve));abortInFlightAudioFlush();blocked=true;
+ await keep();await cacheEnvelope("alice",{scheme:"v1",saltB64:SALT.toString("base64"),kdfParams:null,wrappedB64:null});let releaseWrite:()=>void=()=>{},releaseSharing:()=>void=()=>{},releaseDirectory:()=>void=()=>{},writeReady!:()=>void,sharingReady!:()=>void,blocked=false;const writing=new Promise<void>(resolve=>{writeReady=resolve;}),capability=new Promise<void>(resolve=>{sharingReady=resolve;});fs.writeAsStringAsync.mockImplementation(async(...args)=>{await native.write(...args);if(args[0].endsWith(".enc")){writeReady();await new Promise<void>(resolve=>{releaseWrite=resolve;});}});const saving=keep("independent").catch(error=>error);await Promise.race([writing,saving]);sharing.isAvailableAsync.mockImplementation(async()=>{sharingReady();if(phase==="before joining")await new Promise<void>(resolve=>{releaseSharing=resolve;});return true;});fs.makeDirectoryAsync.mockImplementation(async(...args)=>{if(blocked&&args[0].startsWith(fs.cacheDirectory))await new Promise<void>(resolve=>{releaseDirectory=resolve;});return native.mkdir(...args);});let settled=false;const pending=exportSavedAudio(USER,"recording").catch(error=>error).then(value=>{settled=true;return value;});await Promise.race([capability,pending]);await new Promise<void>(resolve=>setImmediate(resolve));abortInFlightAudioFlush();blocked=true;
  try{if(phase==="before joining"){releaseSharing();await new Promise<void>(resolve=>setImmediate(resolve));await new Promise<void>(resolve=>setImmediate(resolve));expect(settled).toBe(true);}releaseWrite();await saving;await new Promise<void>(resolve=>setImmediate(resolve));await new Promise<void>(resolve=>setImmediate(resolve));expect(settled).toBe(true);expect((await pending).message).toBe("Recording export was cancelled by account cleanup");expect(sharing.shareAsync.mock.calls).toEqual([]);expect(await audioQueueCount(USER)).toBe(1);}finally{blocked=false;releaseWrite();releaseSharing();releaseDirectory();await saving;await pending;}
 });
 it("finishes a Native upload whose physical credential backend now belongs to another account before querying the old origin",async()=>{
@@ -300,4 +335,73 @@ it.each([200,409])("settles canceled Native HTTP %s cleanup after a marker deliv
 });
 it.each([200,409])("preserves canceled Native HTTP %s recording metadata after its acknowledgement descriptor delivery",async code=>{
  await keep();const row=await descriptor();status=code;const read=storage.getItem,transport=fetch;let first=true,acknowledged=false,release:()=>void=()=>{},ready!:()=>void;const started=new Promise<void>(resolve=>{ready=resolve;});vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{const value=await transport(url,init);if(new URL(url).pathname.endsWith("/audio/attachments"))acknowledged=true;return value;});vi.spyOn(storage,"getItem").mockImplementation(async key=>{const value=await read(key);if(first&&acknowledged&&key===slot("recording")){first=false;ready();await new Promise<void>(resolve=>{release=resolve;});}return value;});const pending=flushAudioQueue();await Promise.race([started,pending]);abortInFlightAudioFlush();try{release();expect(await pending).toBe(0);expect(await descriptor()).toEqual(row);expect(fs.__hasFile(row.uri)).toBe(true);}finally{release();await pending;}
+});
+
+it("requires the current saved recording revision before deleting its native ciphertext", async () => {
+  await keep();
+  const earlier = await descriptor();
+  const currentBlob = await keep();
+  const current = await descriptor();
+
+  await expect(removeSavedAudio(USER, "recording", earlier.revision))
+    .rejects.toThrow("The saved recording changed; refresh before removing it");
+  expect(await descriptor()).toEqual(current);
+  expect(await fs.readAsStringAsync(current.uri)).toBe(currentBlob);
+});
+
+it("uses a freshly fetched envelope to export a recording when only an older salt is cached", async () => {
+  const blob = await keep();
+  const recentSalt = Buffer.alloc(16, 31).toString("base64");
+  envelopeStatus = 200;
+  envelope = { key_scheme: "v1", salt: recentSalt, kdf_params: null, wrapped_data_key: null };
+
+  await exportSavedAudio(USER, "recording");
+  expect(JSON.parse(sharedContents)).toMatchObject({
+    salt: recentSalt,
+    key_scheme: "v1",
+    audio: [{ client_entry_id: "recording", blob }],
+  });
+});
+
+it("preserves the native cache error when an export could not allocate any share file", async () => {
+  await keep();
+  fs.makeDirectoryAsync.mockRejectedValueOnce(new Error("Native share cache is read-only"));
+  fs.deleteAsync.mockImplementation(async (uri, options) => {
+    if (!uri.startsWith(fs.cacheDirectory) && !uri.startsWith(fs.documentDirectory)) {
+      throw new Error("Native deletion requires a file on an app volume");
+    }
+    await native.remove(uri, options);
+  });
+
+  await expect(exportSavedAudio(USER, "recording")).rejects.toThrow("Native share cache is read-only");
+  expect(sharing.shareAsync).not.toHaveBeenCalled();
+  expect(await audioQueueCount(USER)).toBe(1);
+});
+
+it("retires a staged export when the account cancels during its native write receipt", async () => {
+  await keep();
+  let notify!: (uri: string) => void;
+  let release!: () => void;
+  const staged = new Promise<string>(resolve => { notify = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  fs.writeAsStringAsync.mockImplementation(async (uri, contents) => {
+    await native.write(uri, contents);
+    notify(uri);
+    await held;
+  });
+  const exporting = exportSavedAudio(USER, "recording");
+  const outcome = exporting.catch(error => error);
+  try {
+    const uri = await Promise.race([staged, outcome.then(() => { throw new Error("Native export write was never admitted"); })]);
+    expect(fs.__hasFile(uri)).toBe(true);
+    abortInFlightAudioFlush();
+    release();
+    await expect(exporting).rejects.toThrow("Recording export was cancelled by account cleanup");
+    expect(sharing.shareAsync).not.toHaveBeenCalled();
+    expect(fs.__hasFile(uri)).toBe(false);
+    expect(await audioQueueCount(USER)).toBe(1);
+  } finally {
+    release();
+    await outcome;
+  }
 });

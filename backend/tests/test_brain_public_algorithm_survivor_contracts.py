@@ -907,10 +907,12 @@ def test_a_saved_thoughts_accepted_opaque_identifier_does_not_restart_weekday_re
     # The journal genuinely continues under a Thursday work schedule.
     # The new claim earns fresh evidence across separate weeks; an
     # unrelated accepted thought identifier cannot keep restarting its clock.
-    assert any(
-        p.kind == "temporal" and p.label == "work" and p.detail["day"] == "Thursday"
+    (new_claim,) = [
+        p
         for p in result.surfaced
-    )
+        if p.kind == "temporal" and p.label == "work" and p.detail["day"] == "Thursday"
+    ]
+    assert new_claim.detail["pattern_pid"] == "temporal:work~2"
 
 
 def test_native_text_roundoff_keeps_earlier_mood_evidence_available_for_replication():

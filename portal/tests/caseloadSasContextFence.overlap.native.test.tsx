@@ -11,6 +11,7 @@ import { App } from "../src/App";
 import * as api from "../src/api";
 import * as cryptography from "../src/crypto";
 import { flush, press, render, textOf, textOfNode, typeInto } from "./helpers/rtr";
+import { expectPublicObservation } from "./helpers/publicObservation";
 
 const USERNAME = "synthetic_sas_context", PASSWORD = "correct horse battery staple", SALT = "AAECAwQFBgcICQoLDA0ODw==";
 const OWNER = "0123456789abcdef0123456789abcdef", PATIENT_A = "fedcba9876543210fedcba9876543210", PATIENT_B = "11111111111111111111111111111111";
@@ -41,15 +42,6 @@ async function finite<T>(name: string, original: Promise<T>): Promise<T> {
   try { return await Promise.race([original, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`ExecutionError: owned producer did not complete: ${name}`)), 15_000); })]); }
   finally { if (timer) clearTimeout(timer); }
 }
-async function completed(name: string, ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (!ready()) {
-    if (Date.now() >= deadline) throw new Error(`ExecutionError: public completion not observed: ${name}`);
-    await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 10)); });
-  }
-  await flush();
-}
-
 type Transport = { server: Server; originals: Promise<Response>[]; pending: ServerResponse[]; release: (onlyIndex?: number) => void; retire: () => Promise<void> };
 let root: ReactTestRenderer | undefined, owned: Transport | undefined;
 async function transport(account: ReturnType<typeof fixture>, scenario: Scenario, witness: Witness): Promise<Transport> {
@@ -131,16 +123,33 @@ it.each(CASES)("actual authenticated SAS tuple %s retires only the current compa
     vi.spyOn(cryptography, "serverWrapKeyFingerprint").mockImplementation((...args) => {
       const original = realFingerprint(...args); originalFingerprints.push(original);  return original;
     });
+    const pairingView = () => {
+      if (witness.transportFaults.length) throw new Error(witness.transportFaults[0]);
+      const buttons = root!.root.findAllByType("button");
+      return {
+        text: textOf(root!),
+        buttons: buttons.map(textOfNode),
+        enabled: buttons.filter(button => button.props.disabled !== true).map(textOfNode),
+        code: root!.root.findAll(node => node.props["data-testid"] === "pairing-code").map(textOfNode),
+        sas: root!.root.findAll(node => node.props["data-testid"] === "pairing-sas").map(textOfNode),
+        pending: current!.pending.length,
+        caseloadRequested: witness.requests.some(row => row.path === "/api/v1/therapist/patients"),
+      };
+    };
     root = await render(<App />); await typeInto(root, "Username", USERNAME); await typeInto(root, "Password", PASSWORD); await press(root, "Sign in");
-    await completed("password-only refusal and required MFA", () => root!.root.findAllByType("button").some(node => textOfNode(node) === "Verify code"));
-    if (api.hasSession() || witness.requests.some(row => row.path === "/api/v1/therapist/me")) throw new Error("SetupError: password-only request adopted identity before MFA");
+    await expectPublicObservation("Password-only sign-in shows the required MFA action", pairingView, view => view.buttons.includes("Verify code"));
+    expect(api.hasSession()).toBe(false);
+    expect(witness.requests.some(row => row.path === "/api/v1/therapist/me")).toBe(false);
     await typeInto(root, "Authenticator code (or recovery code)", "123456"); await press(root, "Verify code");
-    await completed("native protected caseload and actual pairing controls", () => witness.requests.some(row => row.path === "/api/v1/therapist/patients") && root!.root.findAllByType("button").some(node => textOfNode(node) === "Generate pairing code"));
-    await press(root, "Generate pairing code"); await completed("first public code", () => root!.root.findAll(node => node.props["data-testid"] === "pairing-code").some(node => textOfNode(node) === CODE_A));
+    await expectPublicObservation("Verified sign-in requests the caseload and opens pairing", pairingView, view =>
+      view.caseloadRequested && view.enabled.includes("Generate pairing code"));
+    await press(root, "Generate pairing code");
+    await expectPublicObservation("The service's first pairing code is visible", pairingView, view => view.code.includes(CODE_A));
     await typeInto(root, "Patient's account id (shown in their app)", PATIENT_A); await press(root, "Show verification code");
-    await completed("first native SAS request held", () => current!.pending.length === 1 && originalSas.length === 1);
+    await expectPublicObservation("Showing verification submits its first SAS request", pairingView, view => view.pending === 1 && originalSas.length === 1);
     if (scenario === "old-success-after-new-code" || scenario === "old-404-after-new-code" || scenario === "overlapping-current-request-keeps-busy") {
-      await press(root, "Generate pairing code"); await completed("new code producer complete before old SAS response", () => root!.root.findAll(node => node.props["data-testid"] === "pairing-code").some(node => textOfNode(node) === CODE_B));
+      await press(root, "Generate pairing code");
+      await expectPublicObservation("The replacement pairing code appears while the old SAS response waits", pairingView, view => view.code.includes(CODE_B));
     } else if (scenario === "old-success-after-patient-edit") { await typeInto(root, "Patient's account id (shown in their app)", PATIENT_B);  }
     if (scenario === "overlapping-current-request-keeps-busy") {
       // New code has completed publicly; original may fail this finite
@@ -149,7 +158,7 @@ it.each(CASES)("actual authenticated SAS tuple %s retires only the current compa
       expect(root.root.findAllByType("button").filter(node => textOfNode(node) === "Show verification code" && node.props.disabled !== true)).toHaveLength(1);
 
       await press(root, "Show verification code");
-      await completed("second current native SAS request held", () => current!.pending.length === 2 && originalSas.length === 2);
+      await expectPublicObservation("The replacement code can request its own verification", pairingView, view => view.pending === 2 && originalSas.length === 2);
       current.release(0);
       await act(async () => { await finite("old public SAS settles while current request remains held", Promise.allSettled(originalSas.slice(0, 1))); }); await flush(8);
       const heldCurrentResponse = current.pending[1];
@@ -162,7 +171,10 @@ it.each(CASES)("actual authenticated SAS tuple %s retires only the current compa
     await act(async () => { await finite("unchanged public SAS API Promise", Promise.allSettled(originalSas)); }); await flush(8);
     await act(async () => { try { await finite("unchanged native local fingerprint", Promise.all(originalFingerprints)); } catch (error) { throw new Error(`SetupError: local fingerprint producer failed: ${String(error)}`); } }); await flush(8);
     if (scenario === "completed-success-after-patient-edit" || scenario === "unchanged-positive-control" || scenario === "overlapping-current-request-keeps-busy") {
-      await completed("positive current SAS and native local fingerprint completion", () => root!.root.findAll(node => node.props["data-testid"] === "pairing-sas").some(node => textOfNode(node) === (scenario === "overlapping-current-request-keeps-busy" ? SAS_B : SAS_A)) && originalFingerprints.length === 1 && !textOf(root!).includes("could not compute the fingerprint"));
+      const expectedSas = scenario === "overlapping-current-request-keeps-busy" ? SAS_B : SAS_A;
+      await expectPublicObservation("The current verification shows its SAS and verified local fingerprint", pairingView, view =>
+        view.sas.includes(expectedSas) && view.text.includes(`key id ${account.fingerprint}`) && !view.text.includes("could not compute the fingerprint"));
+      expect(originalFingerprints).toHaveLength(1);
       if (scenario === "completed-success-after-patient-edit") { await typeInto(root, "Patient's account id (shown in their app)", PATIENT_B);  }
     }
     await finite("native fetch producers settled", Promise.allSettled(current.originals)); await flush(8);

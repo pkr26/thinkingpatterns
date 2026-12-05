@@ -160,6 +160,34 @@ it("a delayed native local mismatch is retired while the visible retry floor is 
 it("native username loss yields account recovery rather than a password verdict", async () => {
   await secureStore.removeItem("@mindpattern/username"); expect(await verifyPasswordForVault(PASSWORD)).toEqual({ ok: false, reason: "no-account" });
 });
+
+it("verifies a known native key without reading before the beginning of the secret buffer", async () => {
+  const authKey = new Proxy(Buffer.from(AUTH), {
+    get(target, property) {
+      if (typeof property === "string" && /^-\d+$/.test(property)) {
+        throw new Error("Password comparison read before the beginning of the native key");
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  vault.unlock({ masterKey: Buffer.from(MASTER), authKey, dataKey: Buffer.from(DATA) }, USER);
+  await expect(verifyPasswordForVault(PASSWORD)).resolves.toEqual({ ok: true, verifierB64: AUTH.toString("base64") });
+});
+
+it("delivers a local native password mismatch after the configured wait", async () => {
+  const derivation = vi.spyOn(engine, "pbkdf2").mockImplementation((_password, _salt, _iterations, _length, _digest, callback) => {
+    callback(null, Buffer.alloc(32, 9));
+  });
+  vi.useFakeTimers();
+  let result: Awaited<ReturnType<typeof verifyPasswordForVault>> | undefined;
+  void verifyPasswordForVault("ordinary invalid password").then(value => { result = value; });
+
+  await vi.waitFor(() => expect(derivation).toHaveBeenCalledOnce());
+  expect(result).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(result).toEqual({ ok: false, reason: "wrong-password" });
+});
 it("unavailable native salt transport reports an offline proof", async () => {
   await api.clearCachedSalt("alice"); rejectTransport = true; expect(await verifyPasswordForVault(PASSWORD)).toEqual({ ok: false, reason: "offline" });
 });

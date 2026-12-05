@@ -9,6 +9,34 @@ const deferred = () => { let resolve!: () => void; const promise = new Promise<v
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
 beforeEach(() => { runTestControl(__resetLocalKeyLifecycleForTests); });
 
+it.each([undefined, user])("retires settled writes from the %s drain without repeating native work", async owner => {
+  const release = deferred();
+  const allSettled = Promise.allSettled.bind(Promise);
+  let drainRounds = 0;
+  const budget = vi.spyOn(Promise, "allSettled").mockImplementation(pending => {
+    if (++drainRounds > 3) return Promise.reject(new Error("the same native commit was drained repeatedly"));
+    return allSettled(pending);
+  });
+  const writing = commitLocalWrite(captureLocalWritePermit(user, key), () => release.promise);
+  let completed = false;
+  const drain = waitLocalWriteCommits(owner).then(
+    () => { completed = true; return "drained"; },
+    error => { completed = true; return error; },
+  );
+  try {
+    await turn();
+    expect(completed).toBe(false);
+    release.resolve();
+    await writing;
+    expect(await drain).toBe("drained");
+    expect(drainRounds).toBe(1);
+  } finally {
+    budget.mockRestore();
+    release.resolve();
+    await allSettled([writing, drain]);
+  }
+});
+
 it("hydrates a newly authenticated owner and preserves permits on a repeat read of the same owner", async () => {
   const before = captureLocalWritePermit(user, key); hydrateLocalSessionOwner(user);
   expect(() => assertLocalWritePermit(before)).toThrow("retired");

@@ -111,7 +111,7 @@ export function encryptEntry(
       }
     : base;
   const extras = originalPayload ? Object.fromEntries(Object.entries(originalPayload).filter(([field]) => !ENTRY_FIELDS.has(field))) : {};
-const plaintext = Buffer.from(JSON.stringify({ ...extras, ...payload }), "utf8");
+  const plaintext = Buffer.from(JSON.stringify({ ...extras, ...payload }), "utf8");
   const aad =
     contentVersion !== undefined && Number.isSafeInteger(contentVersion) && contentVersion >= 1
       ? buildAad("entry", userId, clientEntryId, String(contentVersion))
@@ -156,28 +156,28 @@ export function decryptEntry(
   } = {},
 ): EntryPayload {
   const blob = Buffer.from(blobB64, "base64");
-  let plaintext: Buffer;
-  if (contentVersion !== undefined && Number.isSafeInteger(contentVersion) && contentVersion >= 1) {
-    try {
-      plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId, String(contentVersion)));
-      opts.onV2Bound?.();
-    } catch (v2Error) {
-      if (opts.forbidLegacyAad) throw v2Error;
-      plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
-    }
-  } else {
-    if (opts.forbidLegacyAad) {
+  let plaintext: Buffer | undefined;
+  try {
+    if (contentVersion !== undefined && Number.isSafeInteger(contentVersion) && contentVersion >= 1) {
+      try {
+        plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId, String(contentVersion)));
+      } catch (v2Error) {
+        if (opts.forbidLegacyAad) throw v2Error;
+      }
+      if (plaintext !== undefined) opts.onV2Bound?.();
+    } else if (opts.forbidLegacyAad) {
       throw new Error("Missing or invalid content version for a version-bound entry");
     }
-    plaintext = decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
+    plaintext ??= decrypt(keys.dataKey, blob, buildAad("entry", userId, clientEntryId));
+    const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };
+    // The AEAD authenticates these bytes, while the version guard checks the payload shape.
+    if (!ENTRY_PAYLOAD_VERSIONS.includes(payload.v as number)) {
+      throw new Error(`unsupported entry payload version: ${String(payload.v)}`);
+    }
+    return payload as EntryPayload;
+  } finally {
+    zeroize(plaintext);
   }
-  const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };
-  // Same guard as decryptInsights — the AEAD bound the bytes to this account/entry, but nothing
-  // else vouches for the version field.
-  if (!ENTRY_PAYLOAD_VERSIONS.includes(payload.v as number)) {
-    throw new Error(`unsupported entry payload version: ${String(payload.v)}`);
-  }
-  return payload as EntryPayload;
 }
 
 /** The only insights payload schema this client understands (the backend
@@ -198,22 +198,30 @@ export interface InsightsPayload {
 
 export function decryptInsights(keys: Pick<Keys, "dataKey">, userId: string, blobB64: string): InsightsPayload {
   const plaintext = decrypt(keys.dataKey, Buffer.from(blobB64, "base64"), buildAad("insights", userId, "patterns"));
-  const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };
-  if (payload.v !== INSIGHTS_PAYLOAD_VERSION) {
-    throw new Error(`unsupported insights payload version: ${String(payload.v)}`);
+  try {
+    const payload = JSON.parse(plaintext.toString("utf8")) as { v?: unknown };
+    if (payload.v !== INSIGHTS_PAYLOAD_VERSION) {
+      throw new Error(`unsupported insights payload version: ${String(payload.v)}`);
+    }
+    return payload as unknown as InsightsPayload;
+  } finally {
+    zeroize(plaintext);
   }
-  return payload as unknown as InsightsPayload;
 }
 
 export function decryptQuestion(keys: Pick<Keys, "dataKey">, userId: string, forDate: string, blobB64: string) {
   const plaintext = decrypt(keys.dataKey, Buffer.from(blobB64, "base64"), buildAad("question", userId, forDate));
-  return JSON.parse(plaintext.toString("utf8")) as {
-    for_date: string;
-    question: string;
-    /** The pattern behind the question, when it came from one (routing
-     *  for the "did this land?" feedback taps). */
-    pattern_pid?: string;
-  };
+  try {
+    return JSON.parse(plaintext.toString("utf8")) as {
+      for_date: string;
+      question: string;
+      /** The pattern behind the question, when it came from one (routing
+       *  for the "did this land?" feedback taps). */
+      pattern_pid?: string;
+    };
+  } finally {
+    zeroize(plaintext);
+  }
 }
 
 export { zeroize };

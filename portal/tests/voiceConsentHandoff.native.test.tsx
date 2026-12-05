@@ -13,6 +13,7 @@ import { drainPortalDraftWritesForTests } from "../src/noteDrafts";
 import { resetKvConnectionForTests, setKvBackendForTests } from "../src/kvstore";
 import { PatientView } from "../src/views/PatientView";
 import { authenticatedFixture, OWNER, PASSWORD, USERNAME } from "./helpers/prospectiveNativeChart";
+import { expectPublicObservation } from "./helpers/publicObservation";
 
 // jsdom is an installed provider. The explicit Node host keeps WebCrypto and
 // BufferSource objects in their actual Node realm while supplying genuine DOM.
@@ -130,11 +131,22 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
     const deadline = Date.now() + 15_000;
     while (!predicate()) { if (faults.length) throw new Error("SetupError: owned native HTTP fault", { cause: faults[0] }); if (Date.now() >= deadline) throw new Error(`SetupError: actual native audio producer did not complete: ${label}`); await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); }); }
   }
+  const visibleChart = () => {
+    if (faults.length) throw new Error("SetupError: owned native HTTP fault", { cause: faults[0] });
+    return container.textContent ?? "";
+  };
+  const seeEvidence = async () => {
+    const button = [...container.querySelectorAll("button")].find(node => node.textContent === "See the evidence");
+    expect(button, "The authenticated chart offers its evidence control").toBeDefined();
+    expect(button!.disabled, "The evidence control accepts input").toBe(false);
+    await act(async () => button!.click());
+  };
   try {
     await act(async () => root.render(<Chart row={account.patient} queueInput={false} />));
-    await complete("authenticated patterns", () => (container.textContent ?? "").includes("See the evidence"));
-    if (!keyless) await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "See the evidence")!.click());
-    await complete("authenticated bounded chart before consent handoff", () => (container.textContent ?? "").includes(keyless ? "See the evidence" : "Authenticated audio evidence") && (container.textContent ?? "").includes("Authenticated handoff note 999"));
+    await expectPublicObservation("The authenticated patterns show an evidence control", visibleChart, view => view.includes("See the evidence"));
+    if (!keyless) await seeEvidence();
+    await expectPublicObservation("The authenticated chart displays its last note and consent evidence", visibleChart,
+      view => view.includes(keyless ? "See the evidence" : "Authenticated audio evidence") && view.includes("Authenticated handoff note 999"));
     await drain();
     let admitted = false;
     for (let attempt = 0; attempt < 10 && !admitted; attempt++) {
@@ -149,9 +161,11 @@ it.each(cases)("a post-commit native consent task preserves $name", async ({ not
       if (!admitted) {
         releaseInsight(); holdReplacementInsights = false; await drain();
         await act(async () => root.render(<Chart row={account.patient} queueInput={false} />));
-        await complete("authenticated chart restored after unadmitted native task", () => (container.textContent ?? "").includes("See the evidence") && (container.textContent ?? "").includes("Authenticated handoff note 999"));
-        if (!keyless) await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "See the evidence")!.click());
-        await complete("public evidence restored before another native handoff", () => (container.textContent ?? "").includes(keyless ? "See the evidence" : "Authenticated audio evidence"));
+        await expectPublicObservation("The restored chart displays its last note and evidence control", visibleChart,
+          view => view.includes("See the evidence") && view.includes("Authenticated handoff note 999"));
+        if (!keyless) await seeEvidence();
+        await expectPublicObservation("The restored chart displays its consent evidence", visibleChart,
+          view => view.includes(keyless ? "See the evidence" : "Authenticated audio evidence"));
         await drain();
       }
     }

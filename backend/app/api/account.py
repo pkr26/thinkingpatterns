@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import AsyncIterator, Callable
 from datetime import date as date_type, datetime, timezone
 
 import anyio
@@ -28,6 +29,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import Receive, Scope, Send
 
 from ..cache import check_keyed_limit_without_count, make_rate_limiter, record_keyed_failure
 from ..db import rowcount as db_rowcount
@@ -390,6 +392,19 @@ async def download_export(
     return response
 
 
+class _ExportResponse(StreamingResponse):
+    def __init__(self, content: AsyncIterator[str], release_slot: Callable[[], None]) -> None:
+        super().__init__(content, media_type="application/json")
+        self._release_slot = release_slot
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # The connection can close before Starlette first enters the body iterator.
+            self._release_slot()
+
+
 @router.get(
     "/export",
     # Dedicated tight bucket (default 5/min): one export streams up to the
@@ -427,8 +442,7 @@ async def export_account(
     acquired_export_slot = False
     # Starlette runs a StreamingResponse's generator in a different task from
     # the endpoint.  Use an explicit borrower instead of the implicit current
-    # task so the generator can reliably release the admission slot on normal
-    # completion, cancellation, or a disconnected client.
+    # task so either the iterator or the response can release it.
     export_borrower = object()
     if export_limiter is not None:
         try:
@@ -441,6 +455,12 @@ async def export_account(
                 code="service_unavailable",
                 headers={"Retry-After": "1"},
             ) from None
+
+    def release_export_slot() -> None:
+        nonlocal acquired_export_slot
+        if acquired_export_slot and export_limiter is not None:
+            export_limiter.release_on_behalf_of(export_borrower)
+            acquired_export_slot = False
 
     try:
         # Capture metadata and an export cutoff in one SHORT transaction.
@@ -584,8 +604,7 @@ async def export_account(
         )
         await session.commit()
     except BaseException:
-        if acquired_export_slot and export_limiter is not None:
-            export_limiter.release_on_behalf_of(export_borrower)
+        release_export_slot()
         raise
 
     sessionmaker = request.app.state.sessionmaker
@@ -1186,10 +1205,9 @@ async def export_account(
                 await check_export_snapshot(final_session)
             yield "]}"
         finally:
-            if acquired_export_slot and export_limiter is not None:
-                export_limiter.release_on_behalf_of(export_borrower)
+            release_export_slot()
 
-    return StreamingResponse(bundle(), media_type="application/json")
+    return _ExportResponse(bundle(), release_export_slot)
 
 
 def _consent_response(user: User, settings) -> LlmConsentResponse:

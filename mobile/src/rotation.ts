@@ -297,26 +297,9 @@ async function rotatePasswordV2(input: {
       };
     }
 
-    // v2.4. re-login (the epoch bump killed every bearer)
-    try {
-      const session = await scope.run(() => api.login(username, newKeys!.authKey.toString("base64")));
-      await scope.adoptSession(session, username);
-    } catch (err) {
-      scope.assert();
-      // Server-side the password HAS changed: the honest next step is a
-      // fresh sign-in with it. Cache what the next unlock needs FIRST so
-      // this device is not stranded behind a stale envelope.
-      await scope.bestEffort(() => api.cacheSalt(username, newSalt.toString("base64")));
-      await scope.bestEffort(() => cacheEnvelope(username, {
-        scheme: "v2",
-        saltB64: newSalt.toString("base64"),
-        kdfParams: params,
-        wrappedB64,
-      }));
-      scope.lock(); // the old auth key is dead; the data key is unchanged but unreachable until re-login
-      await scope.bestEffort(() => scope.localCommit(() => disableBiometricUnlock(userId)));
-      return { ok: false, stage: "relogin", reason: err instanceof ApiError ? "server" : "offline" };
-    }
+    // The server has committed. Save what the next unlock needs while this
+    // attempt still owns the account. Publishing the replacement bearer can
+    // fail and retire this scope before it can update the unlock cache.
     await scope.bestEffort(() => api.cacheSalt(username, newSalt.toString("base64")));
     await scope.bestEffort(() => cacheEnvelope(username, {
       scheme: "v2",
@@ -324,6 +307,17 @@ async function rotatePasswordV2(input: {
       kdfParams: params,
       wrappedB64,
     }));
+
+    // v2.4. re-login (the epoch bump killed every bearer)
+    try {
+      const session = await scope.run(() => api.login(username, newKeys!.authKey.toString("base64")));
+      await scope.adoptSession(session, username);
+    } catch (err) {
+      scope.assert();
+      scope.lock(); // the old auth key is dead; the data key is unchanged but unreachable until re-login
+      await scope.bestEffort(() => scope.localCommit(() => disableBiometricUnlock(userId)));
+      return { ok: false, stage: "relogin", reason: err instanceof ApiError ? "server" : "offline" };
+    }
 
     // v2.5. keep the session: same data key, new auth key The vault's data key is STILL CORRECT
     // (that is the point of v2), so unlike the v1 flow there is nothing to lock or re-derive. Only
@@ -516,6 +510,9 @@ async function rotatePasswordOwned(input: {
     try {
       await scope.run(() => markLocalRekeyPhase(userId, "credential"));
       await scope.run(() => resumeLocalRekey(userId, newKeys!.dataKey));
+      // The local rekey now requires the new salt. Retiring the old proof or
+      // publishing the bearer may still fail, so preserve the salt first.
+      await scope.bestEffort(() => api.cacheSalt(username, newSaltB64));
       await scope.localCommit(() => clearUnlockProof(userId));
     } catch (err) {
       scope.assert();
@@ -528,7 +525,6 @@ async function rotatePasswordOwned(input: {
       await scope.adoptSession(session, username);
     } catch (err) {
       scope.assert();
-      await scope.bestEffort(() => api.cacheSalt(username, newSaltB64));
       return { ok: false, stage: "relogin", reason: err instanceof ApiError ? "server" : "offline" };
     }
     // Sharing wraps were committed in the same transaction and guarded
@@ -537,9 +533,6 @@ async function rotatePasswordOwned(input: {
     const rewrapped = Number.isSafeInteger(result.consents_rewrapped) && result.consents_rewrapped >= 0 && result.consents_rewrapped <= body.consent_wraps.length
       ? result.consents_rewrapped : body.consent_wraps.length;
 
-    // A salt-cache write is best effort. Its failure cannot interrupt vault cleanup after the
-    // server has already rotated the keys.
-    await scope.bestEffort(() => api.cacheSalt(username, newSaltB64));
     // Full completion: the pending rotation salt has done its job.
     await scope.localCommit(() => clearPendingSalt(userId));
 

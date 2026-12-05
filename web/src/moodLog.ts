@@ -114,7 +114,10 @@ export async function recordMood(
             : prior?.energy;
       const day: MoodDay = cleanEnergy === undefined ? { date, value: clean } : { date, value: clean, energy: cleanEnergy };
       if (existing >= 0) days[existing] = day;
-      else days.push(day);
+      else {
+        days.push(day);
+        days.sort((a, b) => a.date.localeCompare(b.date));
+      }
       await write(keyCopy, userId, days,permit);
     });
   } finally {

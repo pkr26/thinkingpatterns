@@ -57,6 +57,24 @@ describe("reminder preference round-trip", () => {
     expect(await getReminderPrefs("user-1")).toEqual({ enabled: false, hour: 20, minute: 0 });
   });
 
+  it.each([[0, 0], [23, 59]])("persists the offered clock boundary %s:%s", async (hour, minute) => {
+    await setReminderTime("user-1", hour, minute);
+    await setReminderEnabled("user-1", true);
+    expect(await getReminderPrefs("user-1")).toEqual({ enabled: true, hour, minute });
+    expect(JSON.parse((await storage.getItem(KEY_USER1))!)).toEqual({ enabled: true, hour, minute });
+  });
+
+  it.each([[-1, 30], [24, 30], [8.5, 30], [9, -1], [9, 60], [9, 30.5]])(
+    "leaves the stored reminder unchanged when refusing %s:%s",
+    async (hour, minute) => {
+      await setReminderTime("user-1", 7, 45);
+      await setReminderEnabled("user-1", true);
+      const previous = await storage.getItem(KEY_USER1);
+      await setReminderTime("user-1", hour, minute);
+      expect(await storage.getItem(KEY_USER1)).toBe(previous);
+    },
+  );
+
   it("records are per account — one account's reminder is not another's", async () => {
     await setReminderEnabled("user-1", true);
     await setReminderTime("user-2", 7, 15);
@@ -72,8 +90,11 @@ describe("hostile or corrupt storage reads fail toward the disabled default", ()
     ["non-object json", "\"just a string\""],
     ["wrong-typed fields", JSON.stringify({ enabled: "yes", hour: 20, minute: 0 })],
     ["hostile hour", JSON.stringify({ enabled: true, hour: 99, minute: 0 })],
+    ["negative hour", JSON.stringify({ enabled: true, hour: -1, minute: 0 })],
     ["hostile negative minute", JSON.stringify({ enabled: true, hour: 8, minute: -5 })],
+    ["late minute", JSON.stringify({ enabled: true, hour: 8, minute: 60 })],
     ["fractional hour", JSON.stringify({ enabled: true, hour: 8.5, minute: 0 })],
+    ["fractional minute", JSON.stringify({ enabled: true, hour: 8, minute: 30.5 })],
     ["missing fields", JSON.stringify({ enabled: true })],
   ])("%s reads as the default", async (_label, raw) => {
     await storage.setItem(KEY_USER1, raw);
@@ -89,6 +110,25 @@ describe("hostile or corrupt storage reads fail toward the disabled default", ()
       await expect(getReminderPrefs("user-1")).resolves.toEqual({ enabled: false, hour: 20, minute: 0 });
     } finally {
       storage.getItem = original;
+    }
+  });
+
+  it.each(["enabled", "time"] as const)("preserves the saved daily reminder when changing %s during a read outage", async field => {
+    await setReminderTime("user-1", 7, 45);
+    await setReminderEnabled("user-1", true);
+    const originalRead = storage.getItem.bind(storage);
+    const previous = await originalRead(KEY_USER1);
+    const readFailure = new Error("The native reminder preference could not be read");
+    const read = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === KEY_USER1) throw readFailure;
+      return originalRead(key);
+    });
+    try {
+      const updating = field === "enabled" ? setReminderEnabled("user-1", false) : setReminderTime("user-1", 8, 30);
+      expect(await updating.catch((error: unknown) => error)).toBe(readFailure);
+      expect(await originalRead(KEY_USER1)).toBe(previous);
+    } finally {
+      read.mockRestore();
     }
   });
 });

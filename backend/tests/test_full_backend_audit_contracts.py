@@ -357,9 +357,10 @@ def test_journal_index_orders_heads_detects_conflicts_and_closes(tmp_path):
         index.apply_entries([(OWNER, 5, HASH, MAC, AT)])
 
 
-def test_journal_corruption_and_missing_io_are_fail_closed(tmp_path, caplog):
+@pytest.mark.parametrize("bad_line", [b"bad evidence", b"\xff"])
+def test_journal_corruption_and_missing_io_are_fail_closed(tmp_path, caplog, bad_line):
     journal = tmp_path / "journal"
-    journal.write_text("\n" + "bad evidence\n" + "\n" + journal_line())
+    journal.write_bytes(b"\n" + bad_line + b"\n\n" + journal_line().encode("utf-8"))
     evidence = _audit.read_journal_evidence(str(journal))
     assert evidence == {
         OWNER: _audit.JournalEvidence(1, HASH, MAC, STAMP, False),

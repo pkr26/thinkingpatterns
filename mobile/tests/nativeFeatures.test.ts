@@ -457,19 +457,22 @@ describe("one-time orphan-id migration (L-9, 2026-09-28)", () => {
     expect(await storageForSiblings.getItem("@mindpattern/reminder.migration.v2.done")).toBe("1");
   });
 
-  it("a build without the notification module commits the flag — nothing to sweep, never re-probed", async () => {
+  it("leaves orphan cleanup pending until the notification provider becomes usable", async () => {
     const notifee = (await import("@notifee/react-native")) as unknown as {
       default: Record<string, unknown>;
     };
     const original = notifee.default.requestPermission;
     delete notifee.default.requestPermission;
     try {
-      await syncReminderSchedule("user-1");
+      expect(await syncReminderSchedule("user-1")).toBe(false);
       expect(cancelAllNotifications).not.toHaveBeenCalled();
-      expect(await storageForSiblings.getItem("@mindpattern/reminder.migration.v2.done")).toBe("1");
+      expect(await storageForSiblings.getItem("@mindpattern/reminder.migration.v2.done")).toBeNull();
     } finally {
       notifee.default.requestPermission = original;
     }
+    expect(await syncReminderSchedule("user-1")).toBe(true);
+    expect(cancelAllNotifications).toHaveBeenCalledTimes(1);
+    expect(await storageForSiblings.getItem("@mindpattern/reminder.migration.v2.done")).toBe("1");
   });
 
   it("a sweep that fails mid-way leaves the flag UNSET — the next resync retries it", async () => {

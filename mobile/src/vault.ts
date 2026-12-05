@@ -39,6 +39,7 @@ let ownerUserId: string | null = null;
 let writesSuspended = false;
 // Opaque identity for the installed vault generation; it never contains key bytes.
 let dataKeyGeneration = Symbol("vault-data-key-generation");
+let lastUnlockedDataKeyGeneration: symbol | null = null;
 
 export const vault = {
   /** Unlock with the account these keys were derived for. The id is what
@@ -52,6 +53,7 @@ export const vault = {
     ownerUserId = userId ?? null;
     writesSuspended = opts.writeSuspended === true;
     dataKeyGeneration = Symbol("vault-data-key-generation");
+    lastUnlockedDataKeyGeneration = dataKeyGeneration;
     notify();
   },
   get(): SessionKeys {
@@ -66,6 +68,8 @@ export const vault = {
   },
   canReauthenticate(): boolean { return current !== null; },
   dataKeyGeneration(): symbol { return dataKeyGeneration; },
+  /** An editor may salvage the most recently unlocked draft even after lock. */
+  isLastUnlockedDataKeyGeneration(generation: symbol): boolean { return generation === lastUnlockedDataKeyGeneration; },
   /** The account id the unlocked keys belong to, or null if unknown
    *  (legacy callers) — key-shipping code must treat null as unverified. */
   ownerUserId(): string | null {

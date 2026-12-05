@@ -6,7 +6,7 @@
  * their original derivation. Transient key material is erased on failure.
  * Registration records an affirmative age attestation without a birth date.
  */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError, api, auth, clearSession, MINIMUM_AGE_ATTESTATION, sessionAbortSignal, setSession, type TokenResponse } from "../api/client";
 import { displayError } from "../errors";
 import { deriveMasterKey, fromBase64, toBase64, zeroize, KDF_ITERATIONS, type Bytes } from "../crypto/core";
@@ -167,6 +167,7 @@ async function adoptEnvelopeDataKey(
   keys: PatientKeys,
   saltB64: string,
   username: string,
+  ownsSession: () => boolean,
 ): Promise<EnvelopeAdoption> {
   try {
     const envelope = await api.keyEnvelope();
@@ -181,7 +182,7 @@ async function adoptEnvelopeDataKey(
     const params = validateKdfParams(envelope.kdf_params);
     if (params.algorithm !== "pbkdf2-sha256") {
       zeroize(keys.authKey, keys.dataKey, keys.masterKey);
-      vault.lock();
+      if (ownsSession()) vault.lock();
       return "unsupported-params";
     }
     const salt = fromBase64(saltB64);
@@ -205,7 +206,7 @@ async function adoptEnvelopeDataKey(
     return "ok";
   } catch {
     zeroize(keys.authKey, keys.dataKey, keys.masterKey);
-    vault.lock();
+    if (ownsSession()) vault.lock();
     return "failed";
   }
 }
@@ -222,6 +223,17 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const viewLifetime = useRef<object | null>(null);
+  const temporarySession = useRef<AbortSignal | null>(null);
+  useLayoutEffect(() => {
+    viewLifetime.current = {};
+    return () => {
+      viewLifetime.current = null;
+      const signal = temporarySession.current;
+      temporarySession.current = null;
+      if (signal !== null && sessionAbortSignal() === signal) clearSession();
+    };
+  }, []);
 
   const switchMode = (next: "signin" | "register"): void => {
     setMode(next);
@@ -246,6 +258,8 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
   };
 
   const submit = async (): Promise<void> => {
+    const view = viewLifetime.current;
+    if (view === null) return;
     setError("");
     if (!USERNAME_PATTERN.test(username)) {
       setError(t("login.usernameRuleWeb"));
@@ -271,14 +285,23 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
       setError(t("login.enterPwWeb"));
       return;
     }
+    const startingSession = sessionAbortSignal();
+    const ownsView = () => viewLifetime.current === view;
+    const retired = Symbol();
+    const assertCurrent = () => {
+      if (!ownsView() || sessionAbortSignal() !== startingSession) throw retired;
+    };
     setBusy(true);
     try {
       if (mode === "signin") {
         const { salt } = await auth.saltFor(username);
+        assertCurrent();
         const keys = await derivePatientKeys(await deriveMasterKey(password, fromBase64(salt)));
         let token: TokenResponse;
         try {
+          assertCurrent();
           token = await auth.login(username, toBase64(keys.authKey));
+          assertCurrent();
           validateTokenResponse(token);
         } catch (err) {
           zeroize(keys.authKey, keys.dataKey, keys.masterKey);
@@ -288,7 +311,15 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
         // adopting it. Legacy accounts use the derived key.
         if (token.key_scheme === "v2") {
           setSession(token.token, token.user_id, username, token.expires_in);
-          const adoption = await adoptEnvelopeDataKey(password, keys, salt, username);
+          const temporary = sessionAbortSignal();
+          temporarySession.current = temporary;
+          const ownsSession = () => ownsView() && !!temporary && !temporary.aborted && sessionAbortSignal() === temporary;
+          const adoption = await adoptEnvelopeDataKey(password, keys, salt, username, ownsSession);
+          if (temporarySession.current === temporary) temporarySession.current = null;
+          if (!ownsSession()) {
+            zeroize(keys.authKey, keys.dataKey, keys.masterKey);
+            return;
+          }
           if (adoption !== "ok") {
             clearSession();
             setError(t(adoption === "unsupported-params" ? "login.kdfUnsupportedWeb" : "login.envelopeUnlockWeb"));
@@ -318,10 +349,12 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
           // the random key anyway would seal every entry under a key no unlock path can ever
           // reproduce. The login path's documented ambiguity defense, mirrored here.
           keys.dataKey = envelope.dataKey;
+          assertCurrent();
           token = await auth.register(username, saltB64, toBase64(keys.authKey), MINIMUM_AGE_ATTESTATION, {
             kdfParams: envelope.kdfParams as unknown as Record<string, unknown>,
             wrappedDataKeyB64: envelope.wrappedDataKeyB64,
           });
+          assertCurrent();
           validateTokenResponse(token);
           if (token.key_scheme === "v2") {
             zeroize(derivedDataKey); // the derived label is dead weight now
@@ -343,9 +376,9 @@ export function LoginView(props: { onSuccess: (success: LoginSuccess) => void | 
         }
       }
     } catch (err) {
-      setError(describeError(err));
+      if (ownsView() && err !== retired) setError(describeError(err));
     } finally {
-      setBusy(false);
+      if (ownsView()) setBusy(false);
     }
   };
 

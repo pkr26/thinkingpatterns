@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,102 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 def backend_imports(monkeypatch):
     monkeypatch.syspath_prepend(str(BACKEND))
     monkeypatch.setenv("MINDPATTERN_ENV", "development")
+
+
+@pytest.mark.asyncio
+async def test_lifespan_disposes_pool_when_database_ownership_is_refused(tmp_path, monkeypatch):
+    from app import main
+    from app.config import Settings
+
+    monkeypatch.setenv("MINDPATTERN_LOCK_DIR", str(tmp_path / "locks"))
+    app = main.create_app(Settings(environment="development", database_url="sqlite+aiosqlite://"))
+    engine = app.state.engine
+    original_dispose = engine.dispose
+    original_guard = main.singleprocess.single_process_guard
+    cleanup = []
+
+    @contextmanager
+    def track_guard(*args):
+        try:
+            with original_guard(*args):
+                yield
+        finally:
+            cleanup.append("local guard released")
+
+    async def refuse(candidate):
+        assert candidate is engine
+        async with candidate.connect():
+            raise RuntimeError("database ownership is already held")
+
+    async def track_disposal(candidate):
+        assert candidate is engine
+        await original_dispose()
+        cleanup.append("pool disposed")
+
+    monkeypatch.setattr(main, "_acquire_cross_host_guard", refuse)
+    monkeypatch.setattr(main.singleprocess, "single_process_guard", track_guard)
+    monkeypatch.setattr(type(engine), "dispose", track_disposal)
+    try:
+        with pytest.raises(RuntimeError, match="database ownership is already held"):
+            async with app.router.lifespan_context(app):
+                pytest.fail("application came online without ownership")
+        assert cleanup == ["pool disposed", "local guard released"]
+    finally:
+        await original_dispose()
+
+
+@pytest.mark.asyncio
+async def test_lifespan_runs_journal_recovery_until_shutdown(tmp_path, monkeypatch):
+    from app import main
+    from app.config import Settings
+
+    monkeypatch.setenv("MINDPATTERN_LOCK_DIR", str(tmp_path / "locks"))
+    journal = tmp_path / "audit.journal"
+    journal.touch()
+    settings = Settings(
+        environment="development",
+        database_url="sqlite+aiosqlite://",
+        audit_journal_path=str(journal),
+    )
+    started, finished = asyncio.Event(), asyncio.Event()
+
+    async def watch_retries(application):
+        assert application.state.settings.audit_journal_path == str(journal)
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(main, "_retry_audit_journal", watch_retries)
+    app = main.create_app(settings)
+    async with app.router.lifespan_context(app):
+        await asyncio.wait_for(started.wait(), 2)
+
+    assert finished.is_set()
+
+
+@pytest.mark.asyncio
+async def test_new_app_maintenance_starts_with_idle_schedule(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import main
+    from app.config import Settings
+
+    app = main.create_app(Settings(environment="development", database_url="sqlite+aiosqlite://"))
+    delays = []
+
+    async def stop_at_first_wait(delay):
+        delays.append(delay)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(main, "asyncio", SimpleNamespace(sleep=stop_at_first_wait))
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await main._access_log_retention_sweep(app)
+    finally:
+        await app.state.engine.dispose()
+    assert delays == [86_400]
 
 
 @pytest.mark.parametrize("failure", ["none", "init", "hydrate", "prune", "purge"])

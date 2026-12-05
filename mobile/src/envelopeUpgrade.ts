@@ -51,6 +51,10 @@ export async function upgradeKeyProtection(input: {
   try {
   const permit = captureLocalWritePermit(userId, original.dataKey);
   const assertCurrent = () => { assertOwner(); assertLocalWritePermit(permit); };
+  const current = () => {
+    try { assertCurrent(); return true; }
+    catch { return false; }
+  };
 
 
   // 1. password proof
@@ -138,9 +142,9 @@ export async function upgradeKeyProtection(input: {
   // 4. possession proof + upload
   try {
     assertCurrent();
-    const session = await api.openProcessingSession(dataKeyCopy.toString("base64"), permit);
+    const session = await api.openProcessingSession(dataKeyCopy.toString("base64"), permit, current);
     assertCurrent();
-    await api.upgradeKeyEnvelope(params, wrappedB64, String(session.session_token), verifierB64);
+    await api.upgradeKeyEnvelope(params, wrappedB64, String(session.session_token), verifierB64, current);
     assertCurrent();
   } catch (err) {
     if (err instanceof ApiError && err.code === "envelope_key_mismatch") {

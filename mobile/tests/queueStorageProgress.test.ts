@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import storage from "./helpers/storageMock";
 import { api, ApiError } from "../src/api/client";
-import { abortInFlightFlush, enqueue, flushQueue, queueLength, rejectedEntries } from "../src/offlineQueue";
+import { __resetLocalKeyLifecycleForTests, changeLocalSessionOwner } from "../src/localWriteGuard";
+import { abortInFlightFlush, enqueue, flushQueue, queueLength, rejectedEntries, requeueRejected } from "../src/offlineQueue";
+import { runTestControl } from "./helpers/testControl";
 const USER = "11111111111111111111111111111111";
 const entry = (id: string, blobB64 = "opaque encrypted writing") => ({ userId: USER, clientEntryId: id, entryDate: "2026-10-05", blobB64 });
 beforeEach(() => { storage.__reset(); abortInFlightFlush(); vi.spyOn(api, "getUserId").mockResolvedValue(USER); });
@@ -87,7 +89,6 @@ it("reports an aborted full-queue admission as abandoned and preserves its exact
 });
 
 it("an aborted recovery write preserves its rejected copy and reports no acknowledged move", async () => {
-  const { requeueRejected } = await import("../src/offlineQueue");
   const { queue, rejected } = await slots();
   await storage.removeItem(queue);
   const original = JSON.stringify({ v: 1, items: [entry("retained-recovery")] });
@@ -107,4 +108,113 @@ it("an aborted recovery write preserves its rejected copy and reports no acknowl
     expect(await recovering).toBe(0);
     expect(await storage.getItem(rejected)).toBe(original);
   } finally { release(); await recovering; }
+});
+
+it.each(["before scope", "in queue", "owner changed"])("a queued recovery stops without touching storage after retirement: %s", async phase => {
+  if (phase === "owner changed") changeLocalSessionOwner(USER);
+  const { queue, rejected } = await slots();
+  const previousQueue = await storage.getItem(queue);
+  const previousRejected = JSON.stringify({ v: 1, items: [entry("retired-recovery")] });
+  await storage.setItem(rejected, previousRejected);
+  const read = storage.getItem.bind(storage);
+  let release!: () => void;
+  let admit!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { admit = resolve; });
+  let firstRead = true;
+  let queueReads = 0;
+  vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === queue) queueReads += 1;
+    if (key === queue && firstRead) {
+      firstRead = false;
+      admit();
+      await held;
+    }
+    return read(key);
+  });
+  const reading = queueLength(USER);
+  let recovering: Promise<number> | undefined;
+  try {
+    expect(await Promise.race([entered.then(() => "held"), reading.then(() => "settled")])).toBe("held");
+    recovering = requeueRejected(USER);
+    if (phase !== "before scope") await new Promise<void>(resolve => setImmediate(resolve));
+    if (phase === "owner changed") changeLocalSessionOwner("replacement-session");
+    else abortInFlightFlush();
+    release();
+    if (phase === "owner changed") {
+      const refusal = await recovering.catch((error: unknown) => error);
+      expect(refusal).toMatchObject({ message: expect.stringContaining("local account/session changed") });
+    } else {
+      expect(await recovering).toBe(0);
+    }
+    expect(queueReads).toBe(1);
+    expect(await read(queue)).toBe(previousQueue);
+    expect(await read(rejected)).toBe(previousRejected);
+  } finally {
+    release();
+    await Promise.allSettled([reading, recovering]);
+    if (phase === "owner changed") runTestControl(__resetLocalKeyLifecycleForTests);
+  }
+});
+
+it.each(["queue", "owner"])("does not acknowledge recovered writing when the final receipt retires the %s", async retirement => {
+  changeLocalSessionOwner(USER);
+  try {
+    const { rejected } = await slots();
+    await storage.setItem(rejected, JSON.stringify({ v: 1, items: [entry("recovering")] }));
+    const remove = storage.removeItem.bind(storage);
+    vi.spyOn(storage, "removeItem").mockImplementation(async key => {
+      if (key === rejected) {
+        if (retirement === "queue") abortInFlightFlush();
+        else changeLocalSessionOwner("replacement-session");
+      }
+      await remove(key);
+    });
+    const result = await requeueRejected(USER).catch((error: unknown) => error);
+    if (retirement === "queue") expect(result).toBe(0);
+    else expect(result).toMatchObject({ message: expect.stringContaining("local account/session changed") });
+  } finally {
+    runTestControl(__resetLocalKeyLifecycleForTests);
+  }
+});
+
+it("uses the current signed-in owner when an older caller omits its account argument", async () => {
+  const { rejected } = await slots();
+  await storage.setItem(rejected, JSON.stringify({ v: 1, items: [entry("current-recovery")] }));
+  expect(await requeueRejected().catch((error: unknown) => error)).toBe(1);
+  expect(await rejectedEntries(USER)).toEqual([]);
+});
+
+it("does not acquire a replacement permit when implicit owner lookup was retired", async () => {
+  changeLocalSessionOwner(USER);
+  let receive!: (owner: string) => void;
+  let lookupEntered!: () => void;
+  const entered = new Promise<void>(resolve => { lookupEntered = resolve; });
+  vi.mocked(api.getUserId).mockImplementationOnce(() => new Promise(resolve => {
+    receive = resolve;
+    lookupEntered();
+  }));
+  const recovering = requeueRejected();
+  try {
+    expect(await Promise.race([entered.then(() => "started"), recovering.then(() => "settled")])).toBe("started");
+    abortInFlightFlush();
+    changeLocalSessionOwner("replacement-session");
+    receive(USER);
+    expect(await recovering.catch((error: unknown) => error)).toBe(0);
+  } finally {
+    receive?.(USER);
+    await Promise.allSettled([recovering]);
+    runTestControl(__resetLocalKeyLifecycleForTests);
+  }
+});
+
+it("requires a current account for implicit queue recovery", async () => {
+  changeLocalSessionOwner(null);
+  try {
+    vi.mocked(api.getUserId).mockResolvedValueOnce(null);
+    const refusal = await requeueRejected().catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ message: "cannot access an offline queue without an account id" });
+  } finally {
+    runTestControl(__resetLocalKeyLifecycleForTests);
+  }
 });

@@ -6,7 +6,7 @@ import asyncio
 import hmac
 import logging
 import random
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import anyio
 from fastapi import Depends, FastAPI, Request
@@ -56,8 +56,9 @@ async def _acquire_cross_host_guard(engine) -> AsyncConnection | None:
             # table. The CONNECTION stays open (out of the pool) for the
             # app lifetime; that part is deliberate.
             await conn.commit()
-    except Exception:
-        await conn.close()
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await conn.close()
         raise
     if not acquired:
         await conn.close()
@@ -925,7 +926,13 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         # Rate limits, account locks and processing keys live in this process. Hold the
         # deployment guard for the application lifetime.
-        with singleprocess.single_process_guard(settings.token_secret, settings.database_url):
+        async with AsyncExitStack() as resources:
+            try:
+                resources.enter_context(
+                    singleprocess.single_process_guard(settings.token_secret, settings.database_url)
+                )
+            finally:
+                resources.push_async_callback(app.state.engine.dispose)
             if settings.trust_proxy_headers:
                 config.logger.warning(
                     "MINDPATTERN_TRUST_PROXY_HEADERS is on: rate-limit identity "
@@ -939,6 +946,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             # Use a database session lock to enforce the same single-owner rule across
             # hosts.
             boot_guard_conn = await _acquire_cross_host_guard(app.state.engine)
+            resources.push_async_callback(_release_cross_host_guard, boot_guard_conn)
             app.state.guard_connection = boot_guard_conn
             app.state.guard_healthy = True
             guard_task = (
@@ -1027,8 +1035,6 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
                 from .api._audit import close_reusable_journal_evidence_index
 
                 close_reusable_journal_evidence_index()
-                await _release_cross_host_guard(boot_guard_conn)
-                await app.state.engine.dispose()
 
     app = FastAPI(
         title="Fathom API",

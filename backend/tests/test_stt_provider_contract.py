@@ -234,6 +234,22 @@ async def test_translation_posts_bounded_text_with_language_context(
     assert await stt.translate_to_english(settings, text, language) == "A quiet day."
 
 
+@pytest.mark.parametrize(("chars", "token_limit"), [(10, 512), (100_000, 4096)])
+async def test_translation_keeps_provider_token_budget_within_supported_bounds(
+    settings, monkeypatch, chars, token_limit
+):
+    settings.llm_url = "https://translation.example.test/v1"
+    transcript = "a" * chars
+
+    async def post(self, payload):
+        assert payload["max_tokens"] == token_limit
+        assert json.loads(payload["messages"][1]["content"])["text"] == transcript
+        return {"choices": [{"finish_reason": "stop", "message": {"content": "A quiet day."}}]}
+
+    monkeypatch.setattr(LLMAnalyzer, "_post_async", post)
+    assert await stt.translate_to_english(settings, transcript, "es") == "A quiet day."
+
+
 @pytest.mark.parametrize(
     ("padding", "accepted"),
     [pytest.param(" ", True, id="at-limit"), pytest.param("  ", False, id="over-limit")],

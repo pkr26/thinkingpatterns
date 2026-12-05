@@ -6,7 +6,7 @@
  * Crisis resources remain reachable from every state.
  */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { api, clearSession, setSessionExpiredHandler } from "./api/client";
+import { api, clearSession, sessionAbortSignal, setSessionExpiredHandler } from "./api/client";
 import { abortInFlightFlush, flushQueueOnReconnect } from "./offlineQueue";
 import { preserveActiveDraft } from "./entryDraft";
 import { preserveSafetyPlan } from "./safetyPlan";
@@ -151,6 +151,7 @@ export function App(): React.JSX.Element {
     clearSession();
     vault.lock();
     setUsername("");
+    setErrorNote(null);
     setView({ kind: "login", ...(notice ? { notice } : {}) });
   }, []);
 
@@ -175,6 +176,7 @@ export function App(): React.JSX.Element {
       clearSession();
       vault.lock();
       setUsername("");
+      setErrorNote(null);
       setView({ kind: "login", notice: noticeFor("deleted") });
       void confirmRemoteLocalErasure(context.userId).then(retryErasure).catch(async error => {
         setErasureError(error instanceof Error ? error.message : t("app.erasureIncomplete"));
@@ -193,6 +195,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (!inApp) return;
     const followHistory = (): void => {
+      if (!vault.isUnlocked()) return;
       void preserveActiveDraft().catch(() => undefined);
       void preserveSafetyPlan().catch(() => undefined);
       setView({ kind: readBrowserView() as View["kind"] });
@@ -250,10 +253,18 @@ export function App(): React.JSX.Element {
   }, [lockDown]);
   useEffect(() => {
     if (!sessionActive) return;
-    const offOnline = onWindowEvent("online", () => void reconcile().then(onReconcile).catch(() => undefined));
+    const reconcileCurrentSession = (): void => {
+      const signal = sessionAbortSignal();
+      if (!signal) return;
+      const generation = adoptionGeneration.current;
+      void reconcile().then(outcome => {
+        if (!signal.aborted && generation === adoptionGeneration.current) onReconcile(outcome);
+      }).catch(() => undefined);
+    };
+    const offOnline = onWindowEvent("online", reconcileCurrentSession);
     const offVisible = onWindowEvent("visibilitychange", () => {
       try {
-        if (document.visibilityState === "visible") void reconcile().then(onReconcile).catch(() => undefined);
+        if (document.visibilityState === "visible") reconcileCurrentSession();
       } catch {
         // No document (node runtime): focus reconciliation is browser-only.
       }

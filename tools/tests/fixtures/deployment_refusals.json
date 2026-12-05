@@ -289,7 +289,7 @@
       "analysis_blob_budget": 1024,
       "body_buffer_concurrency": 1
     },
-    "diagnostic": "analysis_blob_budget must be >= max_body_bytes (the budget must fit at least one max-size entry)"
+    "diagnostic": "max_body_bytes must be <= 67108864"
   },
   {
     "name": "audit_mac_key_version=0",

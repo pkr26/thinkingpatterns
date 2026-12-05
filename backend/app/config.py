@@ -177,6 +177,7 @@ def _validate_cors_origins(origins: list[str], environment: str) -> None:
     either defeat that boundary or silently fail to match browser Origin
     headers.  A development-only exact loopback HTTP origin is useful for
     local Vite work; every other origin must be HTTPS.
+    Browser origins use a lowercase scheme and host and omit the default port.
     """
 
     for origin in origins:
@@ -185,7 +186,7 @@ def _validate_cors_origins(origins: list[str], environment: str) -> None:
             # Accessing .port makes malformed authorities such as :abc a
             # deterministic boot failure instead of a surprising runtime
             # CORS mismatch.
-            _ = parsed.port
+            port = parsed.port
         except ValueError as exc:
             raise RuntimeError(f"cors_origins contains invalid origin {origin!r}") from exc
         is_dev_loopback = (
@@ -195,13 +196,10 @@ def _validate_cors_origins(origins: list[str], environment: str) -> None:
         )
         if (
             not parsed.hostname
-            or parsed.username
-            or parsed.password
-            or parsed.params
-            or parsed.query
-            or parsed.fragment
-            or parsed.path
+            or parsed.username is not None
             or (parsed.scheme != "https" and not is_dev_loopback)
+            or port == (443 if parsed.scheme == "https" else 80)
+            or origin != f"{parsed.scheme}://{parsed.netloc.lower()}"
         ):
             raise RuntimeError(
                 "cors_origins must contain exact https:// origins (or exact "
@@ -704,6 +702,8 @@ class Settings:
             raise RuntimeError("audio_sweep_interval_seconds must be <= 86400")
         if not 1.0 <= self.stt_timeout_seconds <= 600.0:
             raise RuntimeError("stt_timeout_seconds must be between 1 and 600 seconds")
+        if self.max_body_bytes > MAX_BODY_BYTES:
+            raise RuntimeError(f"max_body_bytes must be <= {MAX_BODY_BYTES}")
         # An analysis budget above the storage quota is misconfiguration
         # (it must BOUND recompute memory below the quota), and 64 MiB of
         # ciphertext is already 8x the 2M-char text analysis budget.
@@ -719,8 +719,6 @@ class Settings:
             raise RuntimeError(f"max_entries_per_user must be <= {MAX_ENTRIES_PER_USER}")
         if self.max_user_blob_bytes > MAX_USER_BLOB_BYTES:
             raise RuntimeError("max_user_blob_bytes must be <= 8 GiB")
-        if self.max_body_bytes > MAX_BODY_BYTES:
-            raise RuntimeError(f"max_body_bytes must be <= {MAX_BODY_BYTES}")
         if not 1 <= self.audit_mac_key_version <= 2**31 - 1:
             raise RuntimeError("MINDPATTERN_AUDIT_MAC_KEY_VERSION must be between 1 and 2147483647")
         explicit_mac = self.audit_mac_secret_explicit.strip()

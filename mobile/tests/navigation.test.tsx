@@ -360,6 +360,22 @@ describe("AppNavigator", () => {
   });
 });
 
+it("names each mounted navigator shell for React diagnostics", async () => {
+  const { default: TestRenderer } = await import("react-test-renderer");
+  await recordOnboardingSeen("user-1");
+  sessionState = { authStatus: "loggedIn", unlocked: true, activeDays: 30, unlockDays: 30 };
+  let root: import("react-test-renderer").ReactTestRenderer | undefined;
+  try {
+    await act(async () => { root = TestRenderer.create(<AppNavigator />); });
+    for (const name of ["History", "Insights", "Question", "Settings"]) {
+      const screen = root!.root.findAll(node => node.props?.name === name)[0];
+      expect(screen?.props.component?.displayName).toBe(`MainShell(${name})`);
+    }
+  } finally {
+    if (root) await act(async () => root!.unmount());
+  }
+});
+
 it("opens the queued check-in as the initial route on a signed-in cold start before navigation is ready", async () => {
   const { queueNotificationRoute, takePendingNotificationRoute } = await import("../src/notificationRoute");
   const { navigationRef } = await import("../src/navigation");

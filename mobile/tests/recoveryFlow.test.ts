@@ -38,6 +38,7 @@ import {
 } from "../src/crypto/recovery";
 import { ApiError as ApiErrorCtor } from "../src/api/client";
 import { api } from "../src/api/client";
+import { changeLocalSessionOwner } from "../src/localWriteGuard";
 
 const mockedApi = vi.mocked(api);
 
@@ -135,7 +136,7 @@ describe("recoverAccountWithKey (the full flow)", () => {
     // The recovery session was stored BEFORE any dependent call.
     expect(mockedApi.setSession).toHaveBeenCalledWith("tok", "user-77", "someuser", { stillCurrent: expect.any(Function) });
     // Possession: the processing session carried the RECOVERED data key.
-    expect(mockedApi.openProcessingSession).toHaveBeenCalledWith(dataKey.toString("base64"));
+    expect(mockedApi.openProcessingSession).toHaveBeenCalledWith(dataKey.toString("base64"), undefined, expect.any(Function));
     // The reset proof was the DERIVED verifier, and the envelope swapped.
     const reset = mockedApi.resetPasswordWithRecovery!.mock.calls[0]!;
     expect(reset[0]).toBe(recoveryVerifierKeyV2(recoveryKey).toString("base64"));
@@ -157,7 +158,7 @@ describe("recoverAccountWithKey (the full flow)", () => {
     mockedApi.recoverLogin!.mockResolvedValue({ token: "tok", user_id: "legacy-user", recovery_scheme: "v1", recovery_wrapped_data_key: sealDataKeyForRecovery(key, dataKey, "legacy-user").toString("base64") } as never);
     const outcome = await recoverAccountWithKey("someuser", recoveryKeyToB64(key), "a brand new passphrase", "v1");
     expect(outcome.dataKey).toEqual(dataKey);
-    expect(mockedApi.recoverLogin).toHaveBeenCalledExactlyOnceWith("someuser", recoveryKeyToB64(key), "v1");
+    expect(mockedApi.recoverLogin).toHaveBeenCalledExactlyOnceWith("someuser", recoveryKeyToB64(key), "v1", expect.any(Function));
     expect(mockedApi.resetPasswordWithRecovery!.mock.calls[0]![0]).toBe(recoveryKeyToB64(key));
     expect(mockedApi.resetPasswordWithRecovery!.mock.calls[0]![2]).toBe("pst-1");
   });
@@ -205,7 +206,10 @@ describe("recoverAccountWithKey (the full flow)", () => {
     const { recoverAccountWithKey } = await import("../src/recoveryFlow");
     const key = generateRecoveryKey();
     mockedApi.recoverLogin!.mockResolvedValue({ token: "tok", user_id: "user-1", recovery_scheme: "v2", recovery_wrapped_data_key: sealDataKeyForRecoveryV2(key, Buffer.alloc(32, 7), "user-1").toString("base64") } as never);
-    mockedApi.setSession!.mockRejectedValueOnce(new Error("secure storage unavailable"));
+    mockedApi.setSession!.mockImplementationOnce(async () => {
+      changeLocalSessionOwner("user-1");
+      throw new Error("secure storage unavailable");
+    });
     await expect(recoverAccountWithKey("someuser", recoveryKitText(key), "new passphrase", "v2")).rejects.toThrow("secure storage unavailable");
     expect(mockedApi.clearSession).toHaveBeenCalledOnce();
     expect(mockedApi.resetPasswordWithRecovery).not.toHaveBeenCalled();

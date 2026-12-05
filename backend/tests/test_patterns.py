@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import get_type_hints
 
 import pytest
 
@@ -33,6 +34,15 @@ def make_sunday_work_corpus(weeks=5):
         entries.append(JournalEntry(text=WORK_ANXIOUS, entry_date=sunday(week)))
         entries.append(JournalEntry(text=CALM_DAY, entry_date=weekday(week)))
     return entries
+
+
+def test_journal_entry_schema_exposes_optional_measurements():
+    hints = get_type_hints(JournalEntry)
+
+    assert hints["sentiment"] == float | None
+    assert hints["energy"] == float | None
+    assert hints["sleep_quality"] == int | None
+    assert hints["tod"] == str | None
 
 
 class TestSentiment:

@@ -27,7 +27,7 @@ from ..cache import (
     record_keyed_failure,
 )
 from ..config import DEFAULT_SCRYPT_N
-from ..db import rowcount as db_rowcount
+from ..db import is_unique_violation, rowcount as db_rowcount
 from ..deps import ApiError, get_session, require_user
 from ..locks import lifecycle_locks
 from ..models import KEY_SCHEME_V1, KEY_SCHEME_V2, ROLE_THERAPIST, TotpBackupCode, User, utcnow
@@ -352,6 +352,8 @@ async def register(
         # Two concurrent registrations of the same username: the unique
         # index is the authority, the pre-check above is just fast-path UX.
         await session.rollback()
+        if not is_unique_violation(exc):
+            raise
         record_keyed_failure(request, username_key, settings.auth_rate_window)
         raise ApiError(status_code=409, detail="username already taken", code="conflict") from exc
     return response

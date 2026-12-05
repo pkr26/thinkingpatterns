@@ -7,12 +7,13 @@ import { createServer } from "node:http";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { act, Profiler } from "react";
 import RTR, { type ReactTestRenderer } from "react-test-renderer";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { App } from "../../src/App";
 import { ApiError, api, clearSession, hasSession } from "../../src/api";
 import * as portalCrypto from "../../src/crypto";
 import { drainPortalDraftWritesForTests } from "../../src/noteDrafts";
 import { kv, resetKvConnectionForTests, setKvBackendForTests, StorageReadError } from "../../src/kvstore";
+import { expectPublicObservation } from "./publicObservation";
 
 export const USERNAME = "synthetic_portal_public_gap", PASSWORD = "correct horse battery staple";
 export const OWNER = "0123456789abcdef0123456789abcdef", PATIENT = "fedcba9876543210fedcba9876543210";
@@ -224,11 +225,13 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
     firstNotesFinished = true; clean();
   }
   const button = (label: string) => {
-    const found = root?.root.findAllByType("button").find(node => nodeText(node) === label);
-    if (!found) throw setup(`public button missing: ${label}`); return found;
+    const buttons = root?.root.findAllByType("button") ?? [];
+    expect(buttons.map(nodeText), "public button labels").toContain(label);
+    return buttons.find(node => nodeText(node) === label)!;
   };
   const press = async (label: string) => {
-    const node = button(label); if (node.props.disabled) throw setup(`public button disabled: ${label}`);
+    const node = button(label);
+    expect(node.props.disabled === true, `public button is enabled: ${label}`).toBe(false);
     await act(async () => { if (node.props.type === "submit") {
       let parent = node.parent; while (parent && parent.type !== "form") parent = parent.parent;
       if (!parent) throw setup("native submit lacks its public form"); parent.props.onSubmit({ preventDefault() {} });
@@ -236,12 +239,19 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
   };
   async function input(label: string, value: string) {
     const field = root?.root.findAllByType("input").find(node => root!.root.findAllByType("label").some(owner => owner.props.htmlFor === node.props.id && nodeText(owner).includes(label)));
-    if (!field || field.props.disabled) throw setup(`public input unavailable: ${label}`);
-    await act(async () => field.props.onChange({ target: { value } }));
+    expect(field, `public input exists: ${label}`).toBeDefined();
+    expect(field?.props.disabled === true, `public input is enabled: ${label}`).toBe(false);
+    await act(async () => field!.props.onChange({ target: { value } }));
   }
   const composer = () => {
     const node = root?.root.findAllByType("textarea").find(field => String(field.props.placeholder).startsWith("Note about this"));
     if (!node) throw setup("public note composer missing"); return node;
+  };
+  const observeText = async (description: string, matches: (view: string) => boolean) => {
+    await expectPublicObservation(description, () => {
+      clean();
+      return text();
+    }, matches);
   };
   async function strictDrain(label: string, originals: Promise<unknown>[]) {
     const settled = await finite(label, Promise.allSettled(originals));
@@ -804,13 +814,30 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
     });
     await input("Username", USERNAME); await input("Password", PASSWORD); await press("Sign in");
     if (options.nullBackupCodesMfa) {
-      await completed("public mandatory enrollment", () => text().includes("Set up two-factor authentication to continue") && text().includes("JBSWY3DPEHPK3PXP"));
+      await observeText("Mandatory two-factor enrollment displays its issued setup key", view =>
+        view.includes("Set up two-factor authentication to continue") && view.includes("JBSWY3DPEHPK3PXP"));
     } else {
-    await completed("public required MFA", () => text().includes("Verify code"));
-    if (hasSession()) throw setup("password-only login adopted owner before MFA");
-    await input("Authenticator code (or recovery code)", "123456"); await press("Verify code"); await completed("public authenticated caseload", () => hasSession() && text().includes("Synthetic native public patient"));
-    await press("Open patterns"); await completed("public chart/notes", () => options.retiredEditConflict ? text().includes(SAVED_NOTE) && text().includes("Retry loading this patient") : options.retiredNotesPagination || options.retiredMeasures || options.retiredInitialNotesDecrypt || options.retiredSinglePageNotes ? text().includes("Retry loading this patient") : text().includes("See the evidence") && (options.retryEvidence || options.gcRetry ? text().includes("Retry loading this patient") : text().includes(SAVED_NOTE)));
-    await completed("public encrypted draft settles", () => options.failFirstDraftRead ? text().includes("Local encrypted records could not be read") : composer().props.value === SAVED_DRAFT);
+    await observeText("The mandatory authenticator prompt is visible", view => view.includes("Verify code"));
+    expect(hasSession(), "A password-only login does not create a session").toBe(false);
+    await input("Authenticator code (or recovery code)", "123456"); await press("Verify code");
+    await observeText("The authenticated caseload shows the synthetic patient", view => view.includes("Synthetic native public patient"));
+    expect(hasSession()).toBe(true);
+    await press("Open patterns");
+    await observeText("The patient chart displays its notes and current sharing state", view => {
+      const awaitingRetry = view.includes("Retry loading this patient");
+      if (options.retiredEditConflict) return view.includes(SAVED_NOTE) && awaitingRetry;
+      if (options.retiredNotesPagination || options.retiredMeasures || options.retiredInitialNotesDecrypt || options.retiredSinglePageNotes) return awaitingRetry;
+      return view.includes("See the evidence") && (options.retryEvidence || options.gcRetry ? awaitingRetry : view.includes(SAVED_NOTE));
+    });
+    if (options.failFirstDraftRead) {
+      await observeText("The chart reports its refused local encrypted draft read", view =>
+        view.includes("Local encrypted records could not be read"));
+    } else {
+      await expectPublicObservation("Opening the chart restores the saved encrypted draft", () => {
+        clean();
+        return composer().props.value;
+      }, value => value === SAVED_DRAFT);
+    }
     if (options.failFirstDraftRead && !expectedReadRefusalObserved) throw setup("public draft refusal lacked its exact authored native read abort");
     }
     return { text, button, press, input, composer, requests, patchBodies, mfaEnableBodies, urls, keyUnwrapResults, audioCiphertextDecryptAdmissions, root: () => root!, account, clean, completed, retire,
@@ -947,7 +974,7 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
           const after = [noteOriginals.length, noteDecrypts.length, fetches.length, handlers.length, bodyOriginals.length, nativeOriginals.length, decrypts.length, storageOriginals.length, publicKeyUnwraps.length];
           if (census.every((count, index) => count === after[index])) break;
         }
-        if (!noteDecrypts.some(value => value.blob === account.target.blob && value.settled)
+        if (!noteDecrypts.some(value => value.blob === account.notes[0]!.blob && value.settled)
           || !noteDecrypts.some(value => value.blob === account.winning.blob && value.settled)) throw setup("initial and replacement original authenticated note producers did not settle");
         initialNoteDrainFinished = true; clean();
       },
@@ -996,7 +1023,10 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
       async notesFirstPageArrives() { await completed("actual held native notes first page", () => firstNotesArrived && releaseFirstNotes !== undefined); },
       finishHeldNotesFirstPage,
       retiredNoteDispatches: () => retiredNoteDispatches,
-      async evidence() { await press("See the evidence"); await completed("public authenticated audio evidence", () => text().includes("Authenticated audio evidence") && text().includes("play recording")); },
+      async evidence() {
+        await press("See the evidence");
+        await observeText("The decrypted evidence displays its recording control", view => view.includes("Authenticated audio evidence") && view.includes("play recording"));
+      },
       async finishAudio() {
         if (!audioOriginals[0]) throw setup("public audio original Promise not observed"); releaseAudio?.();
         await finite("exact original public patientAudio settlement", audioOriginals[0]);
@@ -1010,8 +1040,21 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
         await strictDrain("original native body and cryptographic work", [...bodyOriginals, ...nativeOriginals, ...decrypts]);
         await strictDrain("original native Blob reads", reads); clean();
       },
-      async audioArrives() { await completed("actual held native HTTP audio request", () => audioArrived && releaseAudio !== undefined); },
-      async audioVisible() { await completed("actual public audio and independently matching Blob digest", () => root!.root.findAllByType("audio").length === 1 && [...urls.values()].some(record => record.active && record.digest === account.audioDigest)); },
+      async audioArrives() {
+        await expectPublicObservation("Playing the recording requests its authenticated audio from the service", () => {
+          clean();
+          return { arrived: audioArrived, responseHeld: releaseAudio !== undefined };
+        }, state => state.arrived && state.responseHeld);
+      },
+      async audioVisible() {
+        await expectPublicObservation("The audio player displays the independently authenticated recording", () => {
+          clean();
+          return root!.root.findAllByType("audio").map(node => {
+            const recording = urls.get(String(node.props.src));
+            return recording?.active ? recording.digest : undefined;
+          });
+        }, recordings => recordings.length === 1 && recordings[0] === account.audioDigest);
+      },
       retiredEditNoteDispatches: () => retiredEditNoteDispatches,
       async retiredEditArrives() {
         if (options.retiredEditConflict === "before-refetch") await completed("actual held original PATCH409 response", () => editPatchArrived && releaseEditPatch !== undefined);
@@ -1034,10 +1077,24 @@ export async function openNativeChart(options: { failFirstDraftRead?: boolean; h
       },
       async editTarget() {
         if (account.notes.length > 2) { const search = root!.root.findAllByType("input").find(node => node.props.placeholder === "Search notes…"); if (!search) throw setup("public notes filter missing"); await act(async () => search.props.onChange({ target: { value: SAVED_NOTE } })); }
-        await press("Edit"); const area = root!.root.findAllByType("textarea").find(node => node.props.placeholder === "Editing note…"); if (!area) throw setup("public note edit field missing"); await act(async () => area.props.onChange({ target: { value: MINE } }));
+        await press("Edit");
+        const areas = root!.root.findAllByType("textarea");
+        expect(areas.map(node => node.props.placeholder), "the authenticated note editor is visible").toContain("Editing note…");
+        const area = areas.find(node => node.props.placeholder === "Editing note…")!;
+        await act(async () => area.props.onChange({ target: { value: MINE } }));
         const search = root!.root.findAllByType("input").find(node => node.props.placeholder === "Search notes…");
         if (search) await act(async () => search.props.onChange({ target: { value: "" } }));
       },
     };
-  } catch (error) { try { await retire(); } catch (cleanup) { throw setup("fixture setup and cleanup failed", { error, cleanup }); } throw error; }
+  } catch (error) {
+    try {
+      await retire();
+    } catch (cleanup) {
+      if (!(error instanceof Error) || error.name !== "AssertionError") {
+        throw setup("fixture setup and cleanup failed", { error, cleanup });
+      }
+      error.cause = cleanup;
+    }
+    throw error;
+  }
 }

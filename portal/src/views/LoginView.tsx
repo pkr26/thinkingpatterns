@@ -109,12 +109,17 @@ function friendlyRegistrationError(err: unknown): string {
   return "Registration failed — check the form and try again.";
 }
 
-export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenResponse, baseUrl: string) => void | Promise<void> }): React.JSX.Element {
+export function LoginView(props: {
+  onReady: (keys: PortalKeys, token: TokenResponse, baseUrl: string) => void | Promise<void>;
+  isCurrent?: () => boolean;
+}): React.JSX.Element {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // A lock can retire this form before React commits the replacement view.
+  const ownsSession = () => mounted.current && (props.isCurrent?.() ?? true);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -207,7 +212,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       );
       // A retired form no longer owns the shared bearer slot or a handoff.
       // Revoke its own late token without touching a replacement session.
-      if (!mounted.current) {
+      if (!ownsSession()) {
         void auth.logoutBearer(baseUrl, token.token).catch(() => undefined);
         return;
       }
@@ -224,7 +229,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       };
       if (token.mfa_enrollment_required === true) {
         const setup = await api.totpSetup(verifier);
-        if (!mounted.current) {
+        if (!ownsSession()) {
           void auth.logoutBearer(baseUrl, token.token).catch(() => undefined);
           return;
         }
@@ -269,7 +274,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       if (!transferred) {
         wipeKeys(portalKeys);
         wipeKeys(derivedKeys);
-        if (mounted.current) clearSession();
+        if (ownsSession()) clearSession();
       }
       setBusy(false);
     }
@@ -330,7 +335,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       const token = enrollmentToken.trim()
         ? await auth.registerTherapist(baseUrl, registration, enrollmentToken)
         : await auth.registerTherapist(baseUrl, registration);
-      if (!mounted.current) {
+      if (!ownsSession()) {
         void auth.logoutBearer(baseUrl, token.token).catch(() => undefined);
         return;
       }
@@ -340,7 +345,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       };
       if (token.mfa_enrollment_required === true) {
         const setup = await api.totpSetup(verifier);
-        if (!mounted.current) {
+        if (!ownsSession()) {
           void auth.logoutBearer(baseUrl, token.token).catch(() => undefined);
           return;
         }
@@ -370,7 +375,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       if (!transferred) {
         wipeKeys(portalKeys);
         wipeKeys(derivedKeys);
-        if (mounted.current) clearSession();
+        if (ownsSession()) clearSession();
       }
       setBusy(false);
     }
@@ -384,7 +389,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
       const result = await api.totpEnable(mfaEnrollment.verifier, mfaCode);
       // The verifier and setup secret/URI have completed their only job.
       // Drop them before the backup-code acknowledgement screen remains up.
-      if (!mounted.current) {
+      if (!ownsSession()) {
         void auth.logoutBearer(mfaEnrollment.baseUrl, result.session.token).catch(() => undefined);
         return;
       }
@@ -399,7 +404,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
   };
 
   const finishRequiredMfa = async (): Promise<void> => {
-    if (!mfaEnrollment?.backupCodes || busy) return;
+    if (!mfaEnrollment?.backupCodes || busy || !ownsSession()) return;
     setBusy(true);
     setError("");
     try {
@@ -412,7 +417,7 @@ export function LoginView(props: { onReady: (keys: PortalKeys, token: TokenRespo
     } catch {
       void auth.logoutBearer(mfaEnrollment.baseUrl, mfaEnrollment.token.token).catch(() => undefined);
       wipeKeys(mfaEnrollment.keys);
-      clearSession();
+      if (ownsSession()) clearSession();
       // Keep only the one-time backup codes visible until the clinician
       // acknowledges them; every credential/setup secret and live key is
       // retired immediately after the failed handoff.

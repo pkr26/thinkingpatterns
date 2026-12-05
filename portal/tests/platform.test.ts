@@ -1,5 +1,6 @@
 /** The platform seam: origin + localStorage/sessionStorage access degrade
  *  safely when the DOM is absent or storage is hostile. */
+import { resolveObjectURL } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyToClipboard, currentOrigin, downloadTextFile, localStore, printPage, randomBytes, sessionStore, visitAnchorStore } from "../src/platform";
 
@@ -62,11 +63,38 @@ it("continues namespace cleanup past an empty slot reported by a changing host s
   }finally{vi.unstubAllGlobals();}
 });
 
-it("allocates no retained download blob when the host has no document",()=>{
-  const live=new Set<Blob>();
-  vi.stubGlobal("document",undefined);
-  vi.stubGlobal("URL",{createObjectURL:(blob:Blob)=>{live.add(blob);return "blob:undeliverable";},revokeObjectURL:()=>{live.clear();}});
-  try{downloadTextFile("codes.txt","sensitive one-time codes");expect(live.size).toBe(0);}finally{vi.unstubAllGlobals();}
+it("skips allocating a recovery-code Blob when the host has no download document", () => {
+  const allocate = vi.spyOn(URL, "createObjectURL");
+  vi.stubGlobal("document", undefined);
+  try {
+    downloadTextFile("codes.txt", "sensitive one-time codes");
+    expect(allocate).not.toHaveBeenCalled();
+  } finally {
+    allocate.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("releases the recovery-code Blob when the browser blocks the download", () => {
+  let availableAtClick = false;
+  const anchor = {
+    href: "",
+    download: "",
+    click() {
+      availableAtClick = resolveObjectURL(this.href) !== undefined;
+      throw new DOMException("Download blocked", "NotAllowedError");
+    },
+  };
+  vi.stubGlobal("document", { createElement: () => anchor });
+  try {
+    expect(() => downloadTextFile("codes.txt", "synthetic recovery codes")).not.toThrow();
+    expect(anchor.href).toMatch(/^blob:/);
+    expect(availableAtClick).toBe(true);
+    expect(resolveObjectURL(anchor.href)).toBeUndefined();
+  } finally {
+    URL.revokeObjectURL(anchor.href);
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("platform seam", () => {
@@ -98,6 +126,15 @@ describe("platform seam", () => {
     expect(localStore.get("k")).toBeNull();
     localStore.set("k", "v");
     (globalThis as { window?: unknown }).window = realWindow;
+  });
+
+  it("reports an unavailable session stamp when the browser denies the storage property", () => {
+    vi.stubGlobal("window", { get sessionStorage() { throw new DOMException("Session storage denied", "SecurityError"); } });
+    try {
+      expect(sessionStore.get("mindpattern.lastVisit.clinician.patient")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("stores values when storage works", () => {

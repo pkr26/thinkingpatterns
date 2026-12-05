@@ -906,23 +906,28 @@ async def test_processing_session_requires_data_key(client):
     assert "Field required" in r.json()["detail"]
 
 
-async def test_require_user_commit_failure_recovers_user(monkeypatch):
+@pytest.mark.parametrize("removed", [False, True], ids=["still-active", "removed"])
+async def test_require_user_commit_failure_recovers_user(removed):
     user = User(id="u-flaky", is_active=True, token_epoch=1)
+    refreshed = None if removed else User(id=user.id, is_active=True, token_epoch=1)
 
     class FlakySession:
         def __init__(self):
-            self._gets = [user, None]  # the re-fetch after rollback misses
+            self._users = iter((user, refreshed))
 
         async def execute(self, statement):
             return SimpleNamespace(first=lambda: None)
 
         async def get(self, model, pk):
-            return self._gets.pop(0)
+            return next(self._users) if model is User else None
 
         async def commit(self):
             raise RuntimeError("pool hiccup")
 
         async def rollback(self):
+            pass
+
+        def expire_all(self):
             pass
 
     secret = "flaky-session-secret"
@@ -939,8 +944,12 @@ async def test_require_user_commit_failure_recovers_user(monkeypatch):
             )
         )
     )
-    result = await require_user(request, f"Bearer {token}", FlakySession())
-    assert result is user, "a failed commit must keep the authenticated user usable"
+    if removed:
+        with pytest.raises(ApiError) as refusal:
+            await require_user(request, f"Bearer {token}", FlakySession())
+        assert refusal.value.status_code == 401
+    else:
+        assert await require_user(request, f"Bearer {token}", FlakySession()) is refreshed
 
 
 def test_main_logger_channel_name():

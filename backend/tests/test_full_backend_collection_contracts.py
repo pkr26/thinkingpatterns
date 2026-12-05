@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI, Response
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api import audio, consents, entries, measures
@@ -25,7 +25,7 @@ from app.config import Settings
 from app.db import build_engine, build_sessionmaker
 from app.deps import ApiError, get_session, require_regular_user
 from app.locks import UserLocks
-from app.models import AudioAttachment, AudioDeletion, Base, Entry, Measure, User
+from app.models import AudioAttachment, AudioDeletion, Base, Consent, Entry, Insight, Measure, User
 from app.schemas import (
     AudioAttachmentCreate,
     AudioTranscriptionRequest,
@@ -91,6 +91,21 @@ def envelope(failure, status, detail, code, headers=None):
         code,
         headers,
     )
+
+
+def database_rows_for_projection(session, *columns):
+    row_counts = []
+
+    @event.listens_for(session.sync_session, "do_orm_execute")
+    def capture_result(state):
+        result = state.invoke_statement()
+        if state.is_select and tuple(result.keys()) == columns:
+            frozen = result.freeze()
+            row_counts.append(len(frozen.data))
+            return frozen()
+        return result
+
+    return row_counts
 
 
 @pytest.mark.parametrize("revision", ["6", "7"])
@@ -442,6 +457,171 @@ async def test_entry_create_edit_and_delete_keep_counters_versions_and_other_own
         envelope(failure, 404, "entry not found", "not_found")
 
 
+@pytest.mark.parametrize("previous_sequence", [None, 11])
+async def test_first_entry_retires_only_its_own_legacy_analysis(collection_db, previous_sequence):
+    db = collection_db
+    await entries.create_entry(
+        EntryCreate(client_entry_id="other-entry", blob=b64(BLOB), entry_date=TODAY),
+        db.request,
+        db.other,
+        db.session,
+    )
+    db.session.add(Insight(user_id=OTHER, kind="brain", blob=BLOB, state_seq=25))
+    if previous_sequence is not None:
+        db.session.add(Insight(user_id=OWNER, kind="brain", blob=BLOB, state_seq=previous_sequence))
+    await db.session.commit()
+
+    await entries.create_entry(
+        EntryCreate(client_entry_id="first-entry", blob=b64(BLOB), entry_date=TODAY),
+        db.request,
+        db.owner,
+        db.session,
+    )
+
+    await db.session.refresh(db.owner)
+    assert db.owner.insight_reset_seq == (0 if previous_sequence is None else previous_sequence + 1)
+    remaining = (await db.session.execute(select(Insight.user_id, Insight.state_seq))).all()
+    assert remaining == [(OTHER, 25)]
+
+
+@pytest.mark.parametrize("previous_sequence", [None, 11])
+async def test_deleting_last_entry_advances_only_its_analysis_generation(
+    collection_db, previous_sequence
+):
+    db = collection_db
+    for user in (db.owner, db.other):
+        await entries.create_entry(
+            EntryCreate(client_entry_id="last", blob=b64(BLOB), entry_date=TODAY),
+            db.request,
+            user,
+            db.session,
+        )
+    db.session.add(Insight(user_id=OTHER, kind="brain", blob=BLOB, state_seq=25))
+    if previous_sequence is not None:
+        db.session.add(Insight(user_id=OWNER, kind="brain", blob=BLOB, state_seq=previous_sequence))
+    await db.session.commit()
+
+    await entries.delete_entry("last", Response(), db.request, db.owner, db.session)
+
+    await db.session.refresh(db.owner)
+    await db.session.refresh(db.other)
+    assert db.owner.insight_reset_seq == (previous_sequence or 0) + 1
+    assert db.other.insight_reset_seq == 0
+    remaining = (await db.session.execute(select(Insight.user_id, Insight.state_seq))).all()
+    assert remaining == [(OTHER, 25)]
+
+
+async def test_creating_entry_keeps_analysis_if_imported_counter_misses_an_existing_row(collection_db):
+    db = collection_db
+    db.session.add_all([
+        Entry(user_id=OWNER, client_entry_id=entry_id, entry_date=TODAY, blob=BLOB)
+        for entry_id in ("imported-first", "imported-second")
+    ])
+    db.session.add(Insight(user_id=OWNER, kind="brain", blob=BLOB, state_seq=11))
+    await db.session.commit()
+    assert db.owner.entry_count == 0
+    existence_reads = database_rows_for_projection(db.session, "id")
+
+    await entries.create_entry(
+        EntryCreate(client_entry_id="new-entry", blob=b64(BLOB), entry_date=TODAY),
+        db.request,
+        db.owner,
+        db.session,
+    )
+
+    assert await db.session.scalar(select(Insight.state_seq).where(Insight.user_id == OWNER)) == 11
+    assert max(existence_reads) == 1
+
+
+async def test_deleting_last_entry_retires_the_shared_summary_and_advances_therapist_page(collection_db):
+    db = collection_db
+    await entries.create_entry(
+        EntryCreate(client_entry_id="last", blob=b64(BLOB), entry_date=TODAY),
+        db.request,
+        db.owner,
+        db.session,
+    )
+    db.other.role = "therapist"
+    db.other.patients_revision = 6
+    shared = Consent(
+        user_id=OWNER,
+        therapist_id=OTHER,
+        summary_blob=BLOB,
+        summary_eph_pub="wrapped-summary-key",
+        summary_updated_at=NOW,
+    )
+    db.session.add(shared)
+    await db.session.commit()
+
+    await entries.delete_entry("last", Response(), db.request, db.owner, db.session)
+
+    await db.session.refresh(shared)
+    await db.session.refresh(db.other)
+    assert (shared.summary_blob, shared.summary_eph_pub, shared.summary_updated_at) == (None, None, None)
+    assert db.other.patients_revision == 7
+
+
+async def test_entry_insert_conflict_from_the_database_keeps_counters_and_revision(collection_db):
+    db = collection_db
+
+    def add_duplicate(session, *_):
+        session.add(Entry(user_id=OWNER, client_entry_id="sync-id", entry_date=TODAY, blob=BLOB))
+
+    event.listen(db.session.sync_session, "before_flush", add_duplicate, once=True)
+    with pytest.raises(ApiError) as duplicate:
+        await entries.create_entry(
+            EntryCreate(client_entry_id="sync-id", blob=b64(BLOB), entry_date=TODAY),
+            db.request,
+            db.owner,
+            db.session,
+        )
+    envelope(duplicate, 409, "entry already exists", "conflict")
+    await db.session.refresh(db.owner)
+    assert (db.owner.entry_count, db.owner.entry_blob_bytes, db.owner.entries_revision) == (0, 0, 0)
+    assert await db.session.scalar(select(Entry.id).where(Entry.user_id == OWNER)) is None
+
+
+async def test_deleting_entries_debits_only_the_stored_size_including_empty_legacy_rows(collection_db):
+    db = collection_db
+    for entry_id, value in (("kept-first", BLOB), ("discarded", BLOB * 2), ("kept-second", BLOB * 3)):
+        await entries.create_entry(
+            EntryCreate(client_entry_id=entry_id, blob=b64(value), entry_date=TODAY),
+            db.request,
+            db.owner,
+            db.session,
+        )
+    existence_reads = database_rows_for_projection(db.session, "id")
+    await entries.delete_entry("discarded", Response(), db.request, db.owner, db.session)
+    await db.session.refresh(db.owner)
+    assert (db.owner.entry_count, db.owner.entry_blob_bytes) == (2, len(BLOB) * 4)
+
+    db.session.add(Entry(user_id=OWNER, client_entry_id="legacy-empty", entry_date=TODAY, blob=b""))
+    db.owner.entry_count += 1
+    await db.session.commit()
+    await entries.delete_entry("legacy-empty", Response(), db.request, db.owner, db.session)
+    await db.session.refresh(db.owner)
+    assert (db.owner.entry_count, db.owner.entry_blob_bytes) == (2, len(BLOB) * 4)
+    assert max(existence_reads) == 1
+
+
+async def test_replacing_an_empty_legacy_entry_can_use_the_entire_remaining_quota(collection_db):
+    db = collection_db
+    legacy = Entry(user_id=OWNER, client_entry_id="legacy-empty", entry_date=TODAY, blob=b"")
+    seal_entry_guard(legacy, db.settings, v2_bound=False)
+    db.session.add(legacy)
+    db.owner.entry_count = 1
+    db.settings.max_user_blob_bytes = len(BLOB)
+    await db.session.commit()
+    assert db.owner.entry_blob_bytes == 0
+
+    replacement = await entries.replace_entry(
+        "legacy-empty", EntryReplace(blob=b64(BLOB), entry_date=TODAY), db.request, db.owner, db.session
+    )
+    assert replacement.blob == b64(BLOB) and replacement.content_version == 2
+    await db.session.refresh(db.owner)
+    assert db.owner.entry_blob_bytes == len(BLOB)
+
+
 async def test_entry_edits_preserve_authenticated_aad_and_require_exact_successor(collection_db):
     db = collection_db
     row = Entry(
@@ -605,7 +785,7 @@ async def test_collection_pages_return_stable_owner_only_data_and_exact_continua
     collection_db, module, model, id_field, date_field, header
 ):
     db = collection_db
-    for index in range(3):
+    for index in range(4):
         row = model(
             id=str(index) * 32,
             user_id=OWNER,
@@ -624,6 +804,7 @@ async def test_collection_pages_return_stable_owner_only_data_and_exact_continua
         )
     )
     await db.session.commit()
+    metadata_reads = database_rows_for_projection(db.session, "id", "blob_bytes")
 
     async def listing(response, **changes):
         args = dict(
@@ -642,20 +823,21 @@ async def test_collection_pages_return_stable_owner_only_data_and_exact_continua
             **args
         )
 
-    expected = (
-        ["page-0", "page-1", "page-2"] if module is entries else ["page-2", "page-1", "page-0"]
-    )
+    expected = [f"page-{index}" for index in range(4)]
+    if module is measures:
+        expected.reverse()
     response = Response()
     page = await listing(response)
     assert [getattr(r, id_field) for r in page] == expected[:2]
     assert [r.blob for r in page] == [b64(BLOB)] * 2
     assert response.headers[header] == "0" and response.headers["X-Next-Offset"] == "2"
+    assert metadata_reads == [3]
     last = Response()
     result = await listing(last, offset=2)
     assert [getattr(r, id_field) for r in result] == expected[2:]
     assert "X-Next-Offset" not in last.headers
     empty = Response()
-    assert await listing(empty, offset=3) == []
+    assert await listing(empty, offset=4) == []
     exact = Response()
     result = await listing(exact, limit=3, page_bytes=len(BLOB) * 2)
     assert len(result) == 2 and exact.headers["X-Next-Offset"] == "2"
@@ -1113,9 +1295,15 @@ async def test_collection_routes_validate_boundary_parameters_and_preserve_delet
         "entry_replace",
         "entry_delete",
         "entry_list",
+        "entry_create_collection",
+        "entry_replace_collection",
+        "entry_delete_collection",
+        "entry_list_collection",
         "measure_create",
         "measure_list",
         "measure_delete",
+        "measure_create_collection",
+        "measure_delete_collection",
         "audio_transcribe",
         "audio_translate",
         "audio_upload",
@@ -1127,6 +1315,8 @@ async def test_lifecycle_operations_wait_for_account_fence_without_leaking_tasks
     collection_db, monkeypatch, operation
 ):
     db = collection_db
+    collection_only = operation.endswith("_collection")
+    operation = operation.removesuffix("_collection")
     entered = asyncio.Event()
     get = db.session.get
 
@@ -1217,7 +1407,17 @@ async def test_lifecycle_operations_wait_for_account_fence_without_leaking_tasks
 
     task = None
     try:
-        async with entries.lifecycle_locks.hold(f"llm-lifecycle:{OWNER}"):
+        collection, registry = (
+            ("measures", measures._user_locks)
+            if operation.startswith("measure_")
+            else ("entries", entries._user_locks)
+        )
+        fence = (
+            registry.hold(f"{collection}:{OWNER}")
+            if collection_only
+            else entries.lifecycle_locks.hold(f"llm-lifecycle:{OWNER}")
+        )
+        async with fence:
             task = asyncio.create_task(invoke())
             with pytest.raises(asyncio.TimeoutError):
                 await asyncio.wait_for(entered.wait(), timeout=0.05)

@@ -19,6 +19,18 @@ it.each(["dark", "light", "system", "invalid", "", null])("Native saved override
  if (stored !== null) await storage.setItem("@mindpattern/theme.mode", stored); await mount();
  expect(style()).toEqual({ color: stored === "dark" ? "#cfc7ba" : "#4d463d", backgroundColor: stored === "dark" ? "#211e1a" : "#f8f5ef", fontSize: 15, lineHeight: 21 });
 });
+it("a reconnected native theme provider honors the stored return to the system palette", async () => {
+  const view = (mode: "visible" | "hidden") => <React.Activity mode={mode}><ThemeProvider><Consumer /></ThemeProvider></React.Activity>;
+  await storage.setItem("@mindpattern/theme.mode", "dark");
+  await act(async () => { root = ReactTestRenderer.create(view("visible")); });
+  expect(style().backgroundColor).toBe("#211e1a");
+
+  await act(async () => root!.update(view("hidden")));
+  await storage.setItem("@mindpattern/theme.mode", "system");
+  await act(async () => root!.update(view("visible")));
+
+  expect(style().backgroundColor).toBe("#f8f5ef");
+});
 it.each(["dark", "light", "system"] as const)("Native selecting %s persists the override and publishes the current palette", async mode => {
  await mount(); await act(async () => choose(mode));
  expect(await storage.getItem("@mindpattern/theme.mode")).toBe(mode); expect(style().backgroundColor).toBe(mode === "dark" ? "#211e1a" : "#f8f5ef");

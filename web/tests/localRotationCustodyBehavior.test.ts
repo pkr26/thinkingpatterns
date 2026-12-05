@@ -1,8 +1,9 @@
 /** Exported migration + public storage/lock contracts, real browser crypto;
  * no rendered Login/Settings or actual IndexedDB-engine scheduling claim. */
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { kv,setKvBackendForTests } from "../src/kvstore";
-import { stageLocalRotation,resumeLocalRotation } from "../src/localRotation";
+import { rotationDataKey,rotationSalt,stageLocalRotation,resumeLocalRotation } from "../src/localRotation";
 import { knownEntryVersion,observeEntryVersions,resetEntryVersionMirrors } from "../src/entryVersions";
 import { decrypt,encrypt,fromBase64,toBase64 } from "../src/crypto/core";
 import { buildAad } from "../src/crypto/aad";
@@ -16,6 +17,51 @@ beforeEach(()=>{
 });
 afterEach(()=>{setKvBackendForTests(null);resetEntryVersionMirrors();vi.unstubAllGlobals();vi.restoreAllMocks();});
 function exclusiveBrowserLocks(){const tails=new Map<string,Promise<unknown>>();vi.stubGlobal("navigator",{locks:{request<T>(name:string,callback:()=>Promise<T>):Promise<T>{const run=(tails.get(name)??Promise.resolve()).then(callback,callback);tails.set(name,run.catch(()=>{}));return run;}}});}
+
+it.each(["salt", "seed"] as const)("two browser tabs reuse the same durable rotation %s", async (kind) => {
+  exclusiveBrowserLocks();
+  const slot = `mindpattern.rotation${kind === "salt" ? "Salt" : "Seed"}.${owner}`;
+  const set = kv.setItem.bind(kv);
+  let entered!: () => void;
+  let release!: () => void;
+  const firstWriteStarted = new Promise<void>(resolve => { entered = resolve; });
+  const firstWriteReady = new Promise<void>(resolve => { release = resolve; });
+  let holdFirst = true;
+  vi.spyOn(kv, "setItem").mockImplementation(async (key, value, permit) => {
+    if (key === slot && holdFirst) {
+      holdFirst = false;
+      entered();
+      await firstWriteReady;
+    }
+    await set(key, value, permit);
+  });
+  const prepare = () => kind === "salt" ? rotationSalt(owner, null) : rotationDataKey(owner, newKey);
+  const first = prepare();
+  let second: ReturnType<typeof prepare> | undefined;
+  try {
+    await Promise.race([firstWriteStarted, first]);
+    expect(holdFirst).toBe(false);
+    second = prepare();
+    await nextTurn();
+    release();
+    const [firstBytes, secondBytes] = await Promise.all([first, second]);
+    expect(secondBytes).toEqual(firstBytes);
+    expect(await prepare()).toEqual(firstBytes);
+  } finally {
+    release();
+    await Promise.allSettled(second === undefined ? [first] : [first, second]);
+  }
+});
+
+it.each(["salt", "seed", "checkpoint"] as const)("retains an unreadable empty rotation %s for recovery", async (kind) => {
+  const record = kind === "salt" ? "rotationSalt" : kind === "seed" ? "rotationSeed" : "localRotation";
+  const slot = `mindpattern.${record}.${owner}`;
+  physical.set(slot, "");
+  const work = kind === "salt" ? rotationSalt(owner, null) : kind === "seed" ? rotationDataKey(owner, newKey) : stageLocalRotation(owner, oldKey, newKey, credential);
+  expect(await work.catch(error => error)).toBeInstanceOf(Error);
+  expect(physical.get(slot)).toBe("");
+});
+
 it.each(["stage","resume"] as const)("%s waits for the shared browser migration lock",async operation=>{
  exclusiveBrowserLocks();if(operation==="resume")await stageLocalRotation(owner,oldKey,newKey,credential);
  let entered!:()=>void,release!:()=>void;const admitted=new Promise<void>(r=>{entered=r;}),receipt=new Promise<void>(r=>{release=r;});

@@ -14,7 +14,7 @@ exports[`drops a late unlock's keys after the browser restores and locks the tab
         <div className="field">
           <label className="field__label" htmlFor="field-association-1">
             "Username"
-          <input autoComplete="username" className="input" id="field-association-1" placeholder="dromega" type="text" value="drportal">
+          <input autoComplete="username" className="input" id="field-association-1" placeholder="dromega" type="text" value="">
         <div className="field">
           <label className="field__label" htmlFor="field-association-2">
             "Password"

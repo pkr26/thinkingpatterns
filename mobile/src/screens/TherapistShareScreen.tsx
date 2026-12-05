@@ -23,7 +23,7 @@ import { useTheme } from "../theme";
 import { PrimaryButton, GhostButton, CrisisHelpButton } from "../components/buttons";
 import { calmFallbackCopy } from "../components/errors";
 import { t as tr, dateLocaleTag } from "../strings";
-import { localWriteScopeEpoch, subscribeLocalWriteScope } from "../localWriteGuard";
+import { assertLocalWritesAllowed, localWriteScopeEpoch, subscribeLocalWriteScope } from "../localWriteGuard";
 
 type PendingAction =
   | { kind: "grant"; code: string; lookup: PairingLookup }
@@ -80,6 +80,8 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
   const viewLifetime = useRef(0);
   const refreshGeneration = useRef(0);
   const clearPasswordOnReveal = useRef(false);
+  const currentCode = useRef("");
+  const draftOwner = useRef<string | null>(null);
   const [consents, setConsents] = useState<ListedConsent[]>([]);
   /**
    * A FAILED consents load is "unknown", not "not sharing" — this screen is where a revoke gets
@@ -111,6 +113,23 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
    * is offered while true; existing consents and revoking stay fully available.
    */
   const [disclosureStale, setDisclosureStale] = useState(false);
+
+  const interactionScope = localWriteScopeEpoch();
+  const ownsInteraction = () => mounted.current && interactionScope === localWriteScopeEpoch();
+  const updateCode = useCallback((value: string) => {
+    if (value.trim() !== currentCode.current.trim()) setLookup(null);
+    currentCode.current = value;
+    setCode(value);
+    if (value.trim()) draftOwner.current = vault.ownerUserId();
+  }, []);
+  const onDialogDecision = (decide: () => void) => {
+    const lifetime = viewLifetime.current;
+    return () => {
+      if (!ownsInteraction() || lifetime !== viewLifetime.current) return;
+      draftOwner.current = vault.ownerUserId();
+      decide();
+    };
+  };
 
   const refresh = useCallback(() => {
     const generation = ++refreshGeneration.current, lifetime = viewLifetime.current;
@@ -170,6 +189,18 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
       setDisclosureStale(false);
       setConsents([]);
       setConsentsFailed(false);
+      setPassword("");
+      const owner = draftOwner.current;
+      let keepDraft = false;
+      if (owner !== null && owner === vault.ownerUserId()) {
+        try { assertLocalWritesAllowed(owner); keepDraft = true; } catch { /* The account retired. */ }
+      }
+      if (!keepDraft) {
+        draftOwner.current = null;
+        setLookup(null);
+        setPending(null);
+        updateCode("");
+      }
       refresh();
     });
     return () => {
@@ -177,19 +208,22 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
       mounted.current = false;
       viewLifetime.current += 1;
     };
-  }, [refresh]);
+  }, [refresh, updateCode]);
 
   const findTherapist = async () => {
-    if (!mounted.current || submitting.current || busy || sharingAvailable !== true || disclosureStale || !code.trim()) return;
-    const scope = localWriteScopeEpoch(), lifetime = viewLifetime.current;
+    const pairingCode = code.trim();
+    if (!ownsInteraction() || submitting.current || busy || sharingAvailable !== true || disclosureStale ||
+        !pairingCode || pairingCode !== currentCode.current.trim()) return;
+    const lifetime = viewLifetime.current;
+    const current = () => ownsInteraction() && lifetime === viewLifetime.current && pairingCode === currentCode.current.trim();
     submitting.current = true;
     setBusy(true);
     try {
-      const found = await api.pairingLookup(code.trim());
-      if (!mounted.current || lifetime !== viewLifetime.current || scope !== localWriteScopeEpoch()) return;
+      const found = await api.pairingLookup(pairingCode);
+      if (!current()) return;
       setLookup(found);
     } catch (err) {
-      if (!mounted.current || lifetime !== viewLifetime.current || scope !== localWriteScopeEpoch()) return;
+      if (!current()) return;
       if (isSessionExpiredError(err)) {
         Alert.alert(tr("common.sessionExpiredTitle"), tr("common.unlockAgainBody"));
       } else if (err instanceof ApiError && err.status === 404) {
@@ -209,7 +243,9 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
   };
 
   const confirmGrant = () => {
-    if (!lookup || disclosureStale || keyMismatch) return;
+    const pairingCode = code.trim();
+    const currentPairing = () => pairingCode === currentCode.current.trim();
+    if (!ownsInteraction() || !currentPairing() || !lookup || disclosureStale || keyMismatch) return;
     // Require an explicit fingerprint comparison on the confirmation step before sharing the key.
     const sas = validSas(lookup.sas);
     const sasLine = sas !== null ? `\n\n${tr("share.sasNote", { sas })}` : "";
@@ -223,24 +259,28 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         {
           text: tr("share.fingerprintsDontMatch"),
           style: "destructive",
-          onPress: () => Alert.alert(tr("share.mismatchTitle"), tr("share.mismatchBody")),
+          onPress: onDialogDecision(() => {
+            if (currentPairing()) Alert.alert(tr("share.mismatchTitle"), tr("share.mismatchBody"));
+          }),
         },
         {
           text: tr("share.fingerprintsMatch"),
-          onPress: () => setPending({ kind: "grant", code: code.trim(), lookup }),
+          onPress: onDialogDecision(() => {
+            if (currentPairing()) setPending({ kind: "grant", code: pairingCode, lookup });
+          }),
         },
       ],
     );
   };
 
   const askRevoke = (consent: ListedConsent) => {
-    if (busy) return;
+    if (!ownsInteraction() || busy) return;
     Alert.alert(tr("share.revokeTitle", { name: consent.display_name }), tr("share.revokeBody"), [
       { text: tr("common.cancel"), style: "cancel" },
       {
         text: tr("share.stopSharing"),
         style: "destructive",
-        onPress: () => setPending({ kind: "revoke", consentId: consent.id }),
+        onPress: onDialogDecision(() => setPending({ kind: "revoke", consentId: consent.id })),
       },
     ]);
   };
@@ -250,7 +290,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
    * every other scope change on a live grant (web's Share view calls the same endpoint).
    */
   const askShareVoice = (consent: ListedConsent, enabled: boolean) => {
-    if (busy) return;
+    if (!ownsInteraction() || busy) return;
     Alert.alert(
       tr("share.voiceTitle"),
       tr(enabled ? "share.voiceOnBody" : "share.voiceOffBody"),
@@ -258,8 +298,8 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
         { text: tr("common.cancel"), style: "cancel" },
         {
           text: tr("common.continue"),
-          onPress: () =>
-            setPending({ kind: "shareVoice", consentId: consent.id, enabled, name: consent.display_name }),
+          onPress: onDialogDecision(() =>
+            setPending({ kind: "shareVoice", consentId: consent.id, enabled, name: consent.display_name })),
         },
       ],
     );
@@ -269,15 +309,15 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
    *  typed password re-derives the vault's own auth key (the reauth.ts
    *  contract). */
   const confirmWithPassword = async () => {
-    if (!mounted.current || submitting.current || !pending || busy || !password || !vault.isUnlocked()) return;
+    if (!ownsInteraction() || submitting.current || !pending || busy || !password || !vault.isUnlocked()) return;
     if (pending.kind === "grant" && (sharingAvailable !== true || disclosureStale)) return;
     submitting.current = true;
-    const scope = localWriteScopeEpoch(), owner = vault.ownerUserId(), lifetime = viewLifetime.current;
+    const scope = interactionScope, owner = vault.ownerUserId(), lifetime = viewLifetime.current;
     const key = vault.isUnlocked() ? vault.get().dataKey : null;
     const current = () => mounted.current && lifetime === viewLifetime.current && scope === localWriteScopeEpoch() &&
       owner === vault.ownerUserId() && (key === null || (vault.isUnlocked() && vault.get().dataKey === key));
     setBusy(true);
-    const done = () => { setBusy(false); setPending(null); setPassword(""); setLookup(null); setCode(""); };
+    const done = () => { setBusy(false); setPending(null); setPassword(""); setLookup(null); updateCode(""); };
     const retry = () => { setBusy(false); setPassword(""); };
     try {
       const reauth = await verifyPasswordForVault(password);
@@ -487,7 +527,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
           <TextInput
             style={themed.input}
             value={code}
-            onChangeText={setCode}
+            onChangeText={value => { if (ownsInteraction()) updateCode(value); }}
             autoCapitalize="characters"
             placeholder={tr("share.codePlaceholder")}
             placeholderTextColor={t.colors.placeholder}
@@ -535,7 +575,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
           <GhostButton
             label={tr("common.cancel")}
             disabled={busy}
-            onPress={() => { setLookup(null); setCode(""); }}
+            onPress={() => { if (ownsInteraction()) updateCode(""); }}
           />
         </View>
       )}
@@ -555,7 +595,7 @@ export function TherapistShareScreen({ navigation }: { navigation: any }): React
             placeholderTextColor={t.colors.placeholder}
             secureTextEntry
             value={password}
-            onChangeText={setPassword}
+            onChangeText={value => { if (ownsInteraction()) setPassword(value); }}
             accessibilityLabel={tr("common.passwordConfirmA11y")}
             textContentType="password"
           />

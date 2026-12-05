@@ -8,6 +8,8 @@ origin, or a clinical interpretation of the returned measurements.
 
 from datetime import date, timedelta
 
+import pytest
+
 from app.services import brain
 from app.services.patterns import JournalEntry
 
@@ -82,3 +84,73 @@ def test_native_calendar_skip_lift_retains_the_exact_inclusive_boundary():
     assert card.detail["silences"] == 16
     assert card.detail["expected_silences"] == 9.6
     assert card.detail["share"] == 0.5
+
+
+@pytest.mark.parametrize("rare_saturdays", [0, 3])
+def test_native_gap_claim_reports_its_weekday_adjusted_expectation_and_probability(rare_saturdays):
+    today = date(2026, 12, 8)
+    first_monday = today - timedelta(days=176)
+    commute_days = {first_monday + timedelta(weeks=i) for i in range(10)}
+    skipped_tuesdays = {first_monday + timedelta(weeks=i, days=1) for i in range(1, 9)}
+    saturdays = {first_monday + timedelta(weeks=i, days=5) for i in range(rare_saturdays)}
+    commute_days.update(saturdays)
+    days = [first_monday + timedelta(days=offset) for offset in range(177)]
+    entries = [
+        JournalEntry(
+            "I wrote a few ordinary notes", day, tags=("commute",) if day in commute_days else ()
+        )
+        for day in days
+        if day not in skipped_tuesdays
+        and (not rare_saturdays or day.weekday() < 5 or day in saturdays)
+    ]
+
+    result = brain.update(brain.fresh_state(), entries, today)
+    claim = result.new_state["patterns"]["avoidance:commute"]
+
+    # The user's calendar contains 26 Mondays and 8 were followed by a gap.
+    # Ten Mondays carry the commute tag. The sparse calendar also tags
+    # three Saturdays, all of which were followed by a gap.
+    assert claim.detail["expected_silences"] == round(10 * 8 / 26 + rare_saturdays, 2)
+    assert claim.detail["p_value"] == 0.001912
+    assert claim.detail["silences"] == 8 + rare_saturdays
+
+
+def test_native_activity_variety_reports_calibrated_probability_to_six_places():
+    today = date(2026, 12, 6)
+    start = today - timedelta(days=55)
+    entries = []
+    for week in range(8):
+        recent = week >= 4
+        for day in range(7):
+            tags = ["walk"]
+            if day < (3 if recent else 1) + week % 2:
+                tags.append("read")
+            if recent and day < 1 + week % 2:
+                tags.append("sketch")
+            entry_date = start + timedelta(weeks=week, days=day)
+            entries.append(JournalEntry("", entry_date, tags=tuple(tags)))
+
+    result = brain.update(brain.fresh_state(), entries, today)
+    claim = result.new_state["patterns"]["diversity:activity_tags"]
+
+    assert claim.detail["entropy_earlier"] == 0.74
+    assert claim.detail["entropy_recent"] == 1.45
+    assert claim.detail["p_value"] == 0.006892
+
+
+def test_a_universal_next_day_gap_leaves_weekday_evidence_testable():
+    today = date(2026, 12, 8)
+    dates = [today - timedelta(days=3 * offset) for offset in reversed(range(30))]
+    gardening_days = set()
+    for weekday, count in ((0, 4), (1, 1), (5, 5)):
+        gardening_days.update([day for day in dates if day.weekday() == weekday][:count])
+    entries = [
+        JournalEntry("", day, tags=("gardening",) if day in gardening_days else ()) for day in dates
+    ]
+
+    result = brain.update(brain.fresh_state(), entries, today)
+    claim = result.new_state["patterns"]["temporal:gardening"]
+
+    assert claim.detail["day"] == "Saturday"
+    assert claim.detail["day_count"] == 5
+    assert claim.detail["p_value"] == 0.015462

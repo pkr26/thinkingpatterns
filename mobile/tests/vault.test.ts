@@ -61,6 +61,15 @@ describe("vault", () => {
     expect(vault.get().authKey.equals(Buffer.alloc(32, 21))).toBe(true);
   });
 
+  it("retains reauthentication custody while refusing writes until a suspended vault is reopened", () => {
+    vault.unlock(keysOf(10), "a".repeat(32), { writeSuspended: true });
+    expect(vault.canReauthenticate()).toBe(true);
+    expect(vault.isUnlocked()).toBe(false);
+
+    vault.unlock(keysOf(20), "a".repeat(32));
+    expect(vault.isUnlocked()).toBe(true);
+  });
+
   it("lock zeroizes the current keys, clears state and notifies", () => {
     const keys = keysOf(30);
     vault.unlock(keys);

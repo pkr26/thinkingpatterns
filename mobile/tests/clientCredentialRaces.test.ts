@@ -8,7 +8,7 @@ import * as Keychain from "react-native-keychain";
 import * as keychainMock from "./helpers/keychainMock";
 import Module from "node:module";
 import * as fileSystem from "./helpers/expoFsMock";
-import { originBoundStorageInventory } from "../src/accountStorage";
+import { accountStorageKey, originBoundStorageInventory } from "../src/accountStorage";
 
 const USER = "dddddddddddddddddddddddddddddddd", OTHER = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 // Installed-client native credential names are inputs to the custody boundary.
@@ -29,6 +29,8 @@ it("retires a session when an installed base setting cannot be parsed as an orig
 
 it("retires an upgrade-era account's native key even when its owner inventory marker is absent", async () => {
   await api.setSession("old-token", USER, "alice");
+  await secureStore.removeItem(accountStorageKey.uiState(USER));
+  expect(await originBoundStorageInventory()).not.toContain(accountStorageKey.uiState(USER));
   const service = `com.mindpattern.biometric-unlock.v1.${USER}`;
   await Keychain.setGenericPassword(USER, Buffer.alloc(32, 7).toString("base64"), { service });
   await expect(setBaseUrl("https://new-trusted.example")).resolves.toBeNull();

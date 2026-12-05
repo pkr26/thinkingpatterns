@@ -5,7 +5,7 @@ import * as fs from "./helpers/expoFsMock";
 import { api, canonicalOrigin, DEFAULT_BASE_URL, OriginPinnedError } from "../src/api/client";
 import { secureStore, retireLegacyDeviceKey, setSecureStoreBackend } from "../src/secureStore";
 import { accountStorageKey } from "../src/accountStorage";
-import { crisisDialogShownOn, migrateLegacyDialogStates, recordCrisisDialogShown } from "../src/crisisDialog";
+import { crisisDialogShownOn, initializeDialogState, migrateLegacyDialogStates, recordCrisisDialogShown } from "../src/crisisDialog";
 import { scrubAudioShares } from "../src/audio/shareScratch";
 import { __resetLocalKeyLifecycleForTests } from "../src/localWriteGuard";
 
@@ -89,6 +89,168 @@ it("keeps both trigger values inside identically sized ciphertext and migrates h
   expect(await crisisDialogShownOn(owner, date, "phq9-item9")).toBe(true);
   expect(await storage.getItem(accountStorageKey.crisisJournal(owner))).toBeNull();
 });
+
+it.each([{ malformed: "prefix 2026-12-04" }, { malformed: "2026-12-04 suffix" }, { malformed: ["2026-12-04"] }])(
+  "keeps a malformed historical prompt date out of the combined preference (%j)",
+  async ({ malformed }) => {
+    const key = accountStorageKey.uiState(owner);
+    await secureStore.setItem(key, JSON.stringify({ journal: malformed, "phq9-item9": "2026-12-03" }));
+
+    await recordCrisisDialogShown(owner, "2026-12-05", "phq9-item9");
+    expect(JSON.parse((await secureStore.getItem(key))!)).toEqual({
+      journal: "0000-00-00",
+      "phq9-item9": "2026-12-05",
+    });
+  },
+);
+
+it("preserves existing per-trigger prompt dates when boot initializes local preferences", async () => {
+  const key = accountStorageKey.uiState(owner);
+  await recordCrisisDialogShown(owner, "2026-12-04", "journal");
+  await recordCrisisDialogShown(owner, "2026-12-03", "phq9-item9");
+  const installed = await storage.getItem(key);
+
+  await initializeDialogState(owner);
+  expect(await storage.getItem(key)).toBe(installed);
+  expect(await crisisDialogShownOn(owner, "2026-12-04", "journal")).toBe(true);
+  expect(await crisisDialogShownOn(owner, "2026-12-03", "phq9-item9")).toBe(true);
+});
+
+it("repairs a null historical prompt preference when a new trigger is recorded", async () => {
+  const key = accountStorageKey.uiState(owner);
+  const day = "2026-12-04";
+  await recordCrisisDialogShown(owner, day, "journal");
+  await secureStore.setItem(key, "null");
+  expect(await crisisDialogShownOn(owner, day, "journal")).toBe(false);
+
+  await recordCrisisDialogShown(owner, day, "phq9-item9");
+  expect(JSON.parse((await secureStore.getItem(key))!)).toEqual({ journal: "0000-00-00", "phq9-item9": day });
+});
+
+it("reads each legacy prompt trigger before a combined preference exists", async () => {
+  const journal = "2026-12-04", checkIn = "2026-12-05";
+  await secureStore.setItem(accountStorageKey.crisisJournal(owner), journal);
+  await secureStore.setItem(accountStorageKey.crisisItem9(owner), checkIn);
+
+  expect(await crisisDialogShownOn(owner, journal, "journal")).toBe(true);
+  expect(await crisisDialogShownOn(owner, checkIn, "phq9-item9")).toBe(true);
+  expect(await crisisDialogShownOn(owner, checkIn, "journal")).toBe(false);
+  expect(await crisisDialogShownOn(owner, journal, "phq9-item9")).toBe(false);
+  expect(await storage.getItem(accountStorageKey.uiState(owner))).toBeNull();
+});
+
+it("retires migrated legacy prompts and leaves another account's existing preference untouched", async () => {
+  const other = "b".repeat(32);
+  const currentDay = "2026-12-04", olderDay = "2026-12-03";
+  await recordCrisisDialogShown(owner, currentDay, "journal");
+  await recordCrisisDialogShown(other, currentDay, "phq9-item9");
+  const unrelated = await storage.getItem(accountStorageKey.uiState(other));
+  await secureStore.setItem(accountStorageKey.crisisJournal(owner), olderDay);
+  await secureStore.setItem(accountStorageKey.crisisItem9(owner), olderDay);
+
+  await migrateLegacyDialogStates();
+
+  expect(await crisisDialogShownOn(owner, currentDay, "journal")).toBe(true);
+  expect(await crisisDialogShownOn(owner, olderDay, "phq9-item9")).toBe(true);
+  expect(await storage.getItem(accountStorageKey.crisisJournal(owner))).toBeNull();
+  expect(await storage.getItem(accountStorageKey.crisisItem9(owner))).toBeNull();
+  expect(await storage.getItem(accountStorageKey.uiState(other))).toBe(unrelated);
+});
+
+it("migrates an installed prompt when another account's current preference is unreadable", async () => {
+  const day = "2026-12-04";
+  const unrelated = accountStorageKey.uiState("b".repeat(32));
+  await secureStore.setItem(unrelated, "unreadable historical preference");
+  await initializeDialogState(owner);
+  const legacy = accountStorageKey.crisisItem9(owner);
+  await secureStore.setItem(legacy, day);
+
+  await expect(migrateLegacyDialogStates()).resolves.toBeUndefined();
+  expect(await crisisDialogShownOn(owner, day, "phq9-item9")).toBe(true);
+  expect(await secureStore.getItem(legacy)).toBeNull();
+  expect(await secureStore.getItem(unrelated)).toBe("unreadable historical preference");
+});
+
+it("continues other installed prompt migrations after an account's legacy migration fails", async () => {
+  const day = "2026-12-04", other = "b".repeat(32);
+  const damaged = accountStorageKey.uiState(other);
+  const failedLegacy = accountStorageKey.crisisJournal(other);
+  const currentLegacy = accountStorageKey.crisisItem9(owner);
+  await secureStore.setItem(damaged, "unreadable historical preference");
+  await secureStore.setItem(failedLegacy, day);
+  await initializeDialogState(owner);
+  await secureStore.setItem(currentLegacy, day);
+
+  await expect(migrateLegacyDialogStates()).rejects.toBeInstanceOf(SyntaxError);
+  expect(await secureStore.getItem(damaged)).toBe("unreadable historical preference");
+  expect(await secureStore.getItem(failedLegacy)).toBe(day);
+  expect(await secureStore.getItem(currentLegacy)).toBeNull();
+  expect(await crisisDialogShownOn(owner, day, "phq9-item9")).toBe(true);
+});
+
+it("leaves both prompt records recoverable when legacy inventory cannot be verified", async () => {
+  const day = "2026-12-04";
+  await initializeDialogState(owner);
+  const combined = accountStorageKey.uiState(owner);
+  const legacy = accountStorageKey.crisisItem9(owner);
+  const before = await storage.getItem(combined);
+  await secureStore.setItem(legacy, day);
+  const read = storage.getItem;
+  const unavailable = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === accountStorageKey.crisisJournal(owner)) throw new Error("Legacy prompt inventory unavailable");
+    return read(key);
+  });
+
+  try {
+    await expect(migrateLegacyDialogStates()).rejects.toThrow("Legacy prompt inventory unavailable");
+  } finally {
+    unavailable.mockRestore();
+  }
+  expect(await storage.getItem(combined)).toBe(before);
+  expect(await secureStore.getItem(legacy)).toBe(day);
+});
+
+it("records a prompt even when a second native read of an absent legacy slot would fail", async () => {
+  const missing = accountStorageKey.crisisJournal(owner);
+  const read = storage.getItem;
+  let checked = false;
+  const unavailable = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === missing) {
+      if (checked) throw new Error("An absent historical slot cannot be opened");
+      checked = true;
+    }
+    return read(key);
+  });
+  const remove = vi.spyOn(storage, "multiRemove");
+  const day = "2026-12-04";
+  try {
+    await recordCrisisDialogShown(owner, day, "phq9-item9");
+  } finally {
+    unavailable.mockRestore();
+  }
+  expect(await secureStore.getItem(accountStorageKey.uiState(owner))).not.toBeNull();
+  expect(await crisisDialogShownOn(owner, day, "phq9-item9")).toBe(true);
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it("keeps the persisted combined preference when a legacy slot was retired during migration inventory", async () => {
+  const day = "2026-12-04";
+  await recordCrisisDialogShown(owner, day);
+  const combined = accountStorageKey.uiState(owner);
+  const legacy = accountStorageKey.crisisItem9(owner);
+  const before = await storage.getItem(combined);
+  await secureStore.setItem(legacy, day);
+  const keys = storage.getAllKeys;
+  vi.spyOn(storage, "getAllKeys").mockImplementationOnce(async () => {
+    const inventory = await keys();
+    await storage.removeItem(legacy);
+    return inventory;
+  });
+
+  await migrateLegacyDialogStates();
+  expect(await storage.getItem(combined)).toBe(before);
+});
+
 it("removes old share-sheet copies from Documents and preserves the durable encrypted take", async () => {
   const dir = fs.documentDirectory + "mindpattern-audio/scope/";
   const share = fs.cacheDirectory + "mindpattern-share/scope/" + "b".repeat(64) + "/123-" + "a".repeat(32) + ".json";

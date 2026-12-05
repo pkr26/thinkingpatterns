@@ -1,5 +1,5 @@
 import { storedBearer } from "./helpers/storedBearer";
-import React from "react";
+import React, { Activity } from "react";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import * as clientModule from "../src/api/client";
@@ -19,7 +19,7 @@ import { flushQueue } from "../src/offlineQueue";
 import { storeUnlockProof,unlockProofExists } from "../src/unlockProof";
 import { recordCrisisDialogShown,crisisDialogShownOn } from "../src/crisisDialog";
 import { setMeasureReminderEnabled,getMeasureReminderPrefs,recordMeasureCompleted,lastMeasureCompletedOn } from "../src/measureReminders";
-import { enableBiometricUnlock,hasBiometricUnlock } from "../src/biometricUnlock";
+import { enableBiometricUnlock,hasBiometricUnlock,initializeBiometricInstallation } from "../src/biometricUnlock";
 import { setReminderEnabled } from "../src/reminders";
 import { syncReminderSchedule } from "../src/reminderSync";
 import { enqueueAudio,audioQueueCount,flushAudioQueue } from "../src/audioQueue";
@@ -72,6 +72,80 @@ it.each([-1,NaN,Infinity,-Infinity,"12",null,undefined,{},[]])("retains known pr
 it("retains authoritative progress when native JSON contains an overflowing numeric exponent",async()=>{
  await mount();const transport=fetch;vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{if(new URL(url).pathname.endsWith("/insights")){const response=new Response('{"active_days":1e400}',{status:200});Object.defineProperty(response,"url",{value:url});return response;}return transport(url,init);});
  await act(async()=>session.refreshActiveDays());expect(state()).toMatchObject({days:5,known:true,loading:false});
+});
+
+it("accepts a one-day unlock threshold when a reconnected session receives fresh metadata", async () => {
+  const view = (mode: "visible" | "hidden") => <Activity mode={mode}><SessionProvider><Probe /></SessionProvider></Activity>;
+  root = await render(view("visible"));
+  await vi.waitFor(() => expect(state().unlockDays).toBe(45));
+
+  await act(async () => root!.update(view("hidden")));
+  serverUnlockDays = 1;
+  await act(async () => root!.update(view("visible")));
+
+  await vi.waitFor(() => expect(state().unlockDays).toBe(1));
+});
+
+it("retires plaintext audio exports left by an older install during native boot", async () => {
+  const legacyExport = `${files.documentDirectory}mindpattern-audio/retired-account/exports/old-recording.json`;
+  await files.writeAsStringAsync(legacyExport, "An older build's plaintext audio export");
+  expect((await files.getInfoAsync(legacyExport)).exists).toBe(true);
+
+  await mount();
+
+  expect((await files.getInfoAsync(legacyExport)).exists).toBe(false);
+});
+
+it("keeps the existing native measure reminder when a cold boot cannot identify the account", async () => {
+  await secureStore.removeItem("@mindpattern/user_id");
+  runTestControl(__resetLocalKeyLifecycleForTests);
+  const read = secureStore.getItem.bind(secureStore);
+  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => {
+    if (slot === "@mindpattern/token") throw new Error("Native credentials are temporarily unavailable");
+    return read(slot);
+  });
+  const notification = { timestamp: Date.now() + 60_000 };
+  notificationDevice.rows.set("mindpattern-measure-reminder", notification);
+
+  root = await render(<SessionProvider><Probe /></SessionProvider>);
+  await vi.waitFor(() => expect(state().auth).toBe("loggedOut"));
+  await act(async () => { await new Promise<void>(resolve => setImmediate(resolve)); });
+
+  expect(notificationDevice.rows.get("mindpattern-measure-reminder")).toEqual(notification);
+});
+
+it("does not adopt progress when the native owner slot becomes unavailable during the request", async () => {
+  await mount();
+  const transport = fetch;
+  let delivered!: () => void;
+  let release!: () => void;
+  const atResponse = new Promise<void>(resolve => { delivered = resolve; });
+  const resume = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const response = await transport(url, init);
+    if (new URL(url).pathname.endsWith("/insights")) {
+      delivered();
+      await resume;
+    }
+    return response;
+  });
+  serverDays = 37;
+  let pending!: Promise<void>;
+  await act(async () => {
+    pending = session.refreshActiveDays();
+    await atResponse;
+  });
+  try {
+    await secureStore.removeItem("@mindpattern/user_id");
+    await act(async () => {
+      release();
+      await pending;
+    });
+    expect(state()).toMatchObject({ days: 5, known: true, loading: false });
+  } finally {
+    release();
+    await pending;
+  }
 });
 it("finishes a current public progress read without changing its known count",async()=>{
  await mount();let read:Awaited<ReturnType<typeof session.beginProgressRead>>;await act(async()=>{read=await session.beginProgressRead();});expect(state()).toMatchObject({days:5,known:true,loading:true});await act(async()=>session.finishProgressRead(read!));expect(state()).toMatchObject({days:5,known:true,loading:false});
@@ -169,7 +243,12 @@ it("wipes plaintext and rendered progress on native server-origin retirement",as
  await mount();await act(async()=>session.markLoggedIn());stashDraft(USER,"old-origin plaintext");await act(async()=>setBaseUrl("https://another.native.test") as unknown as Promise<void>);stashDraft(USER,"abandoned old-origin plaintext");expect(peekDraft(USER)).toBeNull();expect(state()).toMatchObject({auth:"loggedOut",unlocked:false,days:0,known:false,loading:false});expect(await api.getUserId()).toBeNull();
 });
 it.each(["voice cleanup","erasure inventory"])("fails closed before session hydration after a native %s failure",async boundary=>{
- if(boundary==="voice cleanup")vi.spyOn(files,"deleteAsync").mockRejectedValue(new Error("native scratch disk unavailable"));else vi.spyOn(storage,"getAllKeys").mockRejectedValue(new Error("native erasure inventory unavailable"));
+ if (boundary === "voice cleanup") {
+   vi.spyOn(files, "deleteAsync").mockRejectedValue(new Error("native scratch disk unavailable"));
+ } else {
+   await initializeBiometricInstallation();
+   vi.spyOn(storage, "getAllKeys").mockRejectedValue(new Error("native erasure inventory unavailable"));
+ }
  root=await render(<SessionProvider><Probe/></SessionProvider>);await vi.waitFor(()=>expect(state()).toMatchObject({auth:"loggedOut",unlocked:false,erasure:true,known:false,loading:false}));
 });
 it("keeps native credential-read failure behind the logged-out gate during cold boot",async()=>{
@@ -215,7 +294,13 @@ it("keeps a replacement login when old native cold-start hydration finishes with
 });
 it.each(["voice scratch","erasure inventory"])("keeps a replacement login when old native boot %s fails",async boundary=>{
  let release!:()=>void,ready!:()=>void,first=true;const started=new Promise<void>(resolve=>{ready=resolve;});const wait=async()=>{if(!first)return;first=false;ready();await new Promise<void>(resolve=>{release=resolve;});throw new Error("retired native boot unavailable");};
- if(boundary==="voice scratch")files.deleteAsync.mockImplementation(async(uri,options)=>{await wait();return nativeDelete(uri,options);});else{const keys=storage.getAllKeys;vi.spyOn(storage,"getAllKeys").mockImplementation(async()=>{await wait();return keys();});}
+ if (boundary === "voice scratch") {
+   files.deleteAsync.mockImplementation(async (uri, options) => { await wait(); return nativeDelete(uri, options); });
+ } else {
+   await initializeBiometricInstallation();
+   const keys = storage.getAllKeys;
+   vi.spyOn(storage, "getAllKeys").mockImplementation(async () => { await wait(); return keys(); });
+ }
  root=await render(<SessionProvider><Probe/></SessionProvider>);await started;await act(async()=>session.markLoggedIn());try{await act(async()=>{release();for(let i=0;i<32;i++)await Promise.resolve();});expect(state()).toMatchObject({auth:"loggedIn",erasure:false});}finally{release();}
 });
 it.each(["new login","replacement credentials"])("keeps the current metadata gate when its old native response spans %s",async replacement=>{

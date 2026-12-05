@@ -125,6 +125,19 @@ describe("moodLog", () => {
     expect(moods[0].value).toBe(0.4);
   });
 
+  it("keeps 400 newer days after editing a journal entry outside the mood-history window", async () => {
+    const newer = Array.from({ length: 400 }, (_, index) => ({ date: day(index - 399), value: 0.25 }));
+    const payload = encrypt(keyA, Buffer.from(JSON.stringify(newer)), buildAad("moodlog", "u1"));
+    await storage.setItem("mindpattern.moodlog.u1", payload.toString("base64"));
+
+    await recordMood(keyA, "u1", day(-400), -0.5);
+
+    const retained = await recentMoods(keyA, "u1", 500);
+    expect(retained).toHaveLength(400);
+    expect(retained[0]).toEqual(newer[0]);
+    expect(retained[retained.length - 1]).toEqual(newer[newer.length - 1]);
+  });
+
   it("clamps out-of-range values", async () => {
     await recordMood(keyA, "u1", day(0), 7);
     const moods = await recentMoods(keyA, "u1", 30);

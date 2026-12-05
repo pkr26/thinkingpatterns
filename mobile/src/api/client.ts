@@ -14,6 +14,7 @@ import { initializeDialogState } from "../crisisDialog";
 import type { KdfParams } from "../crypto/keyEnvelope";
 import {
   changeLocalOrigin,
+  clearDeletedAccountFences,
   changeLocalSessionOwner,
   retireLocalSessionOwner,
   hydrateLocalSessionOwner,
@@ -448,6 +449,9 @@ export async function setBaseUrl(
     }
     assertCredentialEpoch(epoch);
     await AsyncStorage.setItem(BASE_URL_KEY, parsed.url);
+    // Account IDs belong to the selected server. Keep the old deletion
+    // fences until the new server URL has actually reached device storage.
+    if (originChanged) clearDeletedAccountFences();
     // Remove a legacy consent value rather than carrying a cleartext exception
     // forward into a later client version.
     assertCredentialEpoch(epoch);
@@ -1530,6 +1534,7 @@ export const api = {
     username: string,
     recoveryVerifierB64: string,
     scheme: "v1" | "v2",
+    stillCurrent?: () => boolean,
   ) =>
     // noBearer: like login, a 401 here means the recovery key was wrong —
     // the vault-lock hook must not fire on it. `scheme` says which
@@ -1540,7 +1545,7 @@ export const api = {
       `${API_PREFIX}/auth/recover`,
       { username, verifier: recoveryVerifierB64, scheme },
       {},
-      { sensitive: true, noBearer: true },
+      { sensitive: true, noBearer: true, stillCurrent },
     ),
   resetPasswordWithRecovery: (
     proofB64: string,
@@ -1551,13 +1556,14 @@ export const api = {
       wrapped_data_key: string;
     },
     processingToken: string,
+    stillCurrent?: () => boolean,
   ) =>
     request(
       "PUT",
       `${API_PREFIX}/account/recovery/password`,
       { proof: proofB64, ...body },
       { "X-Processing-Token": processingToken },
-      { sensitive: true },
+      { sensitive: true, stillCurrent },
     ),
   /** Revoke only this device’s bearer session. */
   logout: () => request("POST", `${API_PREFIX}/auth/logout`),
@@ -2280,6 +2286,7 @@ export const api = {
     wrappedDataKeyB64: string,
     processingToken: string,
     verifierB64: string,
+    stillCurrent?: () => boolean,
   ) =>
     request(
       "POST",
@@ -2289,7 +2296,7 @@ export const api = {
         "X-Processing-Token": processingToken,
         "X-Account-Verifier": verifierB64,
       },
-      { sensitive: true },
+      { sensitive: true, stillCurrent },
     ),
   /** Swap the wrapped data key of one ACTIVE grant after a rekey. */
   rewrapConsent: (

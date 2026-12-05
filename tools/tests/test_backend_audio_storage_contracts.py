@@ -383,14 +383,14 @@ def test_local_native_manifest_batches_skip_directories_and_remove_crash_stale_r
     # also verifies that matching directories never become manifest rows.
     # Enumeration order is provider-dependent, so keep both cases deterministic.
     actual_glob = Path.glob
+    scans = []
 
     def ordered_glob(path, pattern):
         results = actual_glob(path, pattern)
-        return (
-            iter(sorted(results))
-            if path == store.root and pattern == "audio/**/*.enc"
-            else results
-        )
+        if path == store.root and pattern == "audio/**/*.enc":
+            scans.append(path)
+            return iter(sorted(results))
+        return results
 
     monkeypatch.setattr(Path, "glob", ordered_glob)
     connect = module.sqlite3.connect
@@ -422,6 +422,9 @@ def test_local_native_manifest_batches_skip_directories_and_remove_crash_stale_r
     )
     page, cursor = asyncio.run(store.inventory_page(after_key=None, limit=500))
     assert len(page) == 500 and cursor == "audio/0499.enc"
+    tail, tail_cursor = asyncio.run(store.inventory_page(after_key=cursor, limit=500))
+    assert [row[0] for row in tail] == ["audio/0500.enc"] and tail_cursor is None
+    assert scans == [store.root]
     assert (
         max(batch_lengths) <= 500
         and sum(batch_lengths) == 501
@@ -487,12 +490,75 @@ def test_local_corruption_discards_all_owned_sidecars_and_os_failures_are_named(
         asyncio.run(store.delete("audio/a.enc"))
 
 
+@pytest.mark.parametrize("placement", ["same", "legacy", "moved"])
+def test_anonymous_audio_deletion_preserves_a_restored_recording(
+    monkeypatch, tmp_path, placement
+):
+    module = _storage(monkeypatch)
+    models = importlib.import_module("app.models")
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    settings = _settings(tmp_path)
+    store = module.get_audio_store_cached(settings)
+    locator = module.storage_locator(store)
+    live_store = (
+        module.LocalAudioStore(str(tmp_path / "replacement")) if placement == "moved" else store
+    )
+    retained = "audio/live.enc"
+    unreferenced = "audio/orphan.enc"
+
+    async def exercise(session, _sessions):
+        await store.put(retained, b"restored recording")
+        await store.put(unreferenced, b"orphaned recording")
+        if live_store is not store:
+            await live_store.put(retained, b"restored recording")
+        user = _user(models)
+        session.add(user)
+        session.add(
+            models.AudioAttachment(
+                id="restored",
+                user_id=user.id,
+                client_entry_id="restored-entry",
+                backend=store.backend,
+                storage_key=retained,
+                storage_locator=(
+                    None if placement == "legacy" else module.storage_locator(live_store)
+                ),
+                size_bytes=len(b"restored recording"),
+                mime_type="audio/mp4",
+                duration_seconds=1,
+                expires_at=NOW + timedelta(days=5),
+            )
+        )
+        for deletion_id, key in (("restore", retained), ("orphan", unreferenced)):
+            session.add(
+                models.AudioDeletion(
+                    id=deletion_id,
+                    owner_id=None,
+                    backend=store.backend,
+                    storage_key=key,
+                    storage_locator=locator,
+                    not_before=NOW,
+                )
+            )
+        await session.commit()
+        assert await module.drain_audio_deletions(session, settings) == 2
+        assert await live_store.get(retained) == b"restored recording"
+        if live_store is not store:
+            with pytest.raises(module.AudioStoreError, match="^object missing$"):
+                await store.get(retained)
+        with pytest.raises(module.AudioStoreError, match="^object missing$"):
+            await store.get(unreferenced)
+        assert await session.get(models.AudioAttachment, "restored") is not None
+
+    asyncio.run(_database(models, exercise))
+
+
 def test_successful_native_deletion_page_skips_lost_claims_and_filters_requested_ids(
     monkeypatch, tmp_path
 ):
     module = _storage(monkeypatch)
     models = importlib.import_module("app.models")
-    from sqlalchemy import func, select, update
+    from sqlalchemy import event, func, select, update
     from sqlalchemy.sql.dml import Update
 
     monkeypatch.setattr(module, "utcnow", lambda: NOW)
@@ -507,6 +573,13 @@ def test_successful_native_deletion_page_skips_lost_claims_and_filters_requested
     monkeypatch.setattr(module.LocalAudioStore, "delete", record_delete)
 
     async def exercise(session, sessions):
+        attachment_reads = []
+
+        @event.listens_for(session.bind.sync_engine, "before_cursor_execute")
+        def observe_attachment_read(conn, cursor, statement, parameters, context, many):
+            if "FROM audio_attachments" in statement:
+                attachment_reads.append(statement)
+
         session.add_all(
             [
                 models.AudioDeletion(
@@ -543,6 +616,7 @@ def test_successful_native_deletion_page_skips_lost_claims_and_filters_requested
 
         monkeypatch.setattr(session, "execute", concurrent_claim)
         assert await module.drain_audio_deletions(session, settings) == 49
+        assert not attachment_reads
         assert len(deleted) == 49 and "audio/patient/0.enc" not in deleted
         assert await session.scalar(select(func.count(models.AudioDeletion.id))) == 2
         assert (
@@ -914,8 +988,9 @@ def test_local_opaque_files_fetch_bounds_erasure_and_traversal(monkeypatch, tmp_
         asyncio.run(store.get(key))
 
 
+@pytest.mark.parametrize("corrupt_index", [False, True], ids=["valid-index", "corrupt-index"])
 def test_local_inventory_repairs_corruption_restart_orphans_and_changed_files(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, corrupt_index
 ):
     module = _storage(monkeypatch)
     store = module.LocalAudioStore(str(tmp_path))
@@ -942,7 +1017,10 @@ def test_local_inventory_repairs_corruption_restart_orphans_and_changed_files(
     # A process restart must discover an unindexed opaque object and repair a
     # corrupt derived index while preserving the actual recordings.
     (tmp_path / "audio/user/orphan.enc").write_bytes(b"orphan ciphertext")
-    store._manifest_path.write_bytes(b"corrupt derived index")
+    if corrupt_index:
+        store._manifest_path.write_bytes(b"corrupt derived index")
+    else:
+        store._manifest_path.chmod(0o644)
     restarted = module.LocalAudioStore(str(tmp_path))
     page, after = asyncio.run(
         restarted.inventory_page(after_key="audio/user/b.enc", limit=2)
@@ -951,6 +1029,7 @@ def test_local_inventory_repairs_corruption_restart_orphans_and_changed_files(
         "audio/user/c.enc",
         "audio/user/orphan.enc",
     ] and after is None
+    assert restarted._manifest_path.stat().st_mode & 0o777 == 0o600
     assert asyncio.run(restarted.get("audio/user/orphan.enc")) == b"orphan ciphertext"
     # Continuations inspect actual files rather than trusting cached mtimes.
     os.utime(

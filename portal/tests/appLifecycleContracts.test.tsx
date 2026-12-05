@@ -291,8 +291,139 @@ it.each(["session", "fallback"])("ends an in-progress %s unlock on a persisted p
  let release!:(value:Awaited<ReturnType<typeof api.me>>)=>void;vi.mocked(api.me).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));const root=await login();try{await act(async()=>window.dispatchEvent(Object.assign(new Event("pageshow"),{persisted:true})));await flush();expect(hasSession()).toBe(false);expect(textOf(root)).toContain("Restored from the browser cache — sign in again.");}finally{release({username:"drportal",display_name:"Dr. Portal",wrap_pub_key:"public",wrap_key_blob:"sealed"});await flush();}
 });
 
+it.each(["during restore", "after restore"])(
+  "retires a pending sign-in whose bearer arrives %s",
+  async delivery => {
+    const { auth } = await import("../src/api");
+    const late = deferred<Awaited<ReturnType<typeof auth.login>>>();
+    vi.mocked(auth.login).mockReturnValueOnce(late.promise);
+    const root = await login();
+    expect(auth.login).toHaveBeenCalledTimes(1);
+    expect(hasSession()).toBe(false);
+
+    const bearer = { token: "late-portal-bearer", user_id: "therapist-1", role: "therapist", expires_in: 900 } as const;
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      if (delivery === "during restore") late.resolve(bearer);
+    });
+    if (delivery === "after restore") {
+      expect(textOf(root)).toContain("Restored from the browser cache — sign in again.");
+      await act(async () => late.resolve(bearer));
+    }
+    await flush();
+
+    expect(hasSession()).toBe(false);
+    expect(textOf(root)).toContain("Restored from the browser cache — sign in again.");
+    expect(textOf(root)).not.toContain("Patients — Dr. Portal");
+    expect(api.me).not.toHaveBeenCalled();
+    expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), bearer.token);
+
+    await typeInto(root, "Username", "drportal");
+    await typeInto(root, "Password", "pw");
+    await press(root, "Sign in");
+    await flush();
+    expect(textOf(root)).toContain("Patients — Dr. Portal");
+  },
+);
+
+it("retires an MFA enrollment response that arrives after the portal locks", async () => {
+  const { auth } = await import("../src/api");
+  const late = deferred<Awaited<ReturnType<typeof api.totpEnable>>>();
+  vi.mocked(auth.login).mockResolvedValueOnce({
+    token: "pending-enrollment", user_id: "therapist-1", role: "therapist", expires_in: 900,
+    mfa_enrollment_required: true,
+  });
+  vi.mocked(api.totpEnable).mockReturnValueOnce(late.promise);
+  const root = await login();
+  expect(textOf(root)).toContain("Set up two-factor authentication to continue");
+  await typeInto(root, "Authenticator code", "123456");
+  await press(root, "Enable two-factor authentication");
+  expect(api.totpEnable).toHaveBeenCalledTimes(1);
+
+  const session = { ...enrolledSession, token: "late-enrolled-bearer" };
+  await act(async () => {
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    late.resolve({ session, backup_codes: ["ABCDE12345"] });
+  });
+  await flush();
+
+  expect(hasSession()).toBe(false);
+  expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), session.token);
+  expect(textOf(root)).toContain("Restored from the browser cache — sign in again.");
+  expect(textOf(root)).not.toContain("ABCDE12345");
+});
+
 it("tears down an unauthenticated fallback shell without touching unrelated durable records",async()=>{
  const original=window;vi.stubGlobal("window",{...original,sessionStorage:{setItem(){throw new Error("denied");},getItem:()=>null,removeItem:()=>{},length:0,key:()=>null}});window.localStorage.setItem("unrelated.application","keep");const root=await render(<App/>);await act(async()=>root.unmount());expect(window.localStorage.getItem("unrelated.application")).toBe("keep");
+});
+
+it("wipes live note keys when the authenticated portal unmounts", async () => {
+  const crypto = vi.mocked(await import("../src/crypto"));
+  const noteKey = new Uint8Array(32).fill(17);
+  const identityNoteKey = new Uint8Array(32).fill(23);
+  crypto.derivePortalKeys.mockResolvedValueOnce({
+    authKey: new Uint8Array(32), wrapKek: new Uint8Array(32), noteKey,
+  });
+  crypto.unlockWrapPrivateKeyWithNotesKey.mockResolvedValueOnce({
+    privateKey: { algorithm: { name: "ECDH" } } as unknown as CryptoKey,
+    noteKeyV2: identityNoteKey,
+  });
+  const root = await login();
+  expect(hasSession()).toBe(true);
+  expect(noteKey[0]).toBe(17);
+  expect(identityNoteKey[0]).toBe(23);
+  await act(async () => root.unmount());
+  expect(hasSession()).toBe(false);
+  expect(noteKey).toEqual(new Uint8Array(32));
+  expect(identityNoteKey).toEqual(new Uint8Array(32));
+});
+
+it("opens the matching chart when browser history selects the second patient", async () => {
+  const first = { user_id: "first-chart", username: "First chart", status: "revoked" as const,
+    granted_at: "2026-09-01T00:00:00Z", revoked_at: null, ephemeral_pub: null, wrapped_key: null };
+  const second = { ...first, user_id: "second-chart", username: "Second chart" };
+  const patients = vi.mocked(api.patients);
+  const original = patients.getMockImplementation()!;
+  patients.mockResolvedValue([first, second]);
+  try {
+    const root = await login();
+    await act(async () => {
+      window.location.hash = "#/patient/second-chart";
+      window.dispatchEvent(new Event("popstate"));
+    });
+    await flush();
+    expect(textOf(root)).toContain("Second chart");
+    expect(textOf(root)).not.toContain("First chart");
+    expect(textOf(root)).toContain("Back to patients");
+  } finally {
+    patients.mockImplementation(original);
+  }
+});
+
+it("leaves the sign-in form alone when no session has an inactivity deadline", async () => {
+  vi.useFakeTimers();
+  const root = await render(<App />);
+  await typeInto(root, "Username", "drportal");
+  await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000); });
+  expect(textOf(root)).not.toContain("Locked after inactivity");
+  expect(root.root.findAllByType("input").find(input => input.props.autoComplete === "username")?.props.value)
+    .toBe("drportal");
+});
+
+it.each(["keydown", "scroll"])("extends the active session when the clinician uses %s", async activity => {
+  vi.useFakeTimers();
+  const root = await login();
+  expect(hasSession()).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    window.dispatchEvent(new Event(activity));
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+  });
+  expect(hasSession()).toBe(true);
+  expect(textOf(root)).toContain("Patients — Dr. Portal");
+  await act(async () => { await vi.advanceTimersByTimeAsync(8 * 60_000); });
+  expect(hasSession()).toBe(false);
+  expect(textOf(root)).toContain("Locked after inactivity");
 });
 
 it.each(["opaque failure","local failure"])("retires the minted bearer and reports an unlock %s",async mode=>{

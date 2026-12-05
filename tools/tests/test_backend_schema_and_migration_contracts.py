@@ -14,7 +14,8 @@ import re
 import runpy
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+import time
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -208,6 +209,72 @@ def test_model_schema_and_row_defaults_match_the_deployed_contract(monkeypatch):
     assert cache_key is not None
 
 
+def test_storage_treats_timestamps_without_an_offset_as_utc(monkeypatch):
+    from sqlalchemy import Column, MetaData, Table, create_engine, select
+
+    class OffsetUnavailable(tzinfo):
+        def utcoffset(self, value):
+            return None
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    models = importlib.import_module("app.models")
+    metadata = MetaData()
+    timestamps = Table("timestamps", metadata, Column("created_at", models.UTCDateTime))
+    engine = create_engine("sqlite://")
+    value = datetime(2026, 1, 2, 12, 30, tzinfo=OffsetUnavailable())
+    expected = datetime(2026, 1, 2, 12, 30, tzinfo=timezone.utc)
+    try:
+        with monkeypatch.context() as local_timezone:
+            local_timezone.setenv("TZ", "EST5")
+            time.tzset()
+            with engine.begin() as connection:
+                metadata.create_all(connection)
+                connection.execute(timestamps.insert().values(created_at=value))
+                assert connection.scalar(select(timestamps.c.created_at)) == expected
+            assert models.UTCDateTime().process_result_value(value, engine.dialect) == expected
+    finally:
+        time.tzset()
+        engine.dispose()
+
+
+def test_orm_note_migration_ciphertext_loads_only_on_access(monkeypatch):
+    from sqlalchemy import create_engine, inspect
+    from sqlalchemy.orm import Session
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    models = importlib.import_module("app.models")
+    engine = create_engine("sqlite://")
+    try:
+        models.Base.metadata.create_all(engine)
+        with Session(engine) as session:
+            session.add_all(
+                [
+                    models.TherapistNote(
+                        id="note", therapist_id="therapist", user_id="patient",
+                        client_note_id="local-note", blob=b"active",
+                        migration_source_blob=b"migration source",
+                    ),
+                    models.TherapistNoteRevision(
+                        id="revision", note_id="note", therapist_id="therapist",
+                        blob=b"historical", migrated_blob=b"migration revision",
+                    ),
+                ]
+            )
+            session.commit()
+
+        with Session(engine) as session:
+            note = session.get(models.TherapistNote, "note")
+            revision = session.get(models.TherapistNoteRevision, "revision")
+            assert note.blob == b"active"
+            assert revision.blob == b"historical"
+            assert "migration_source_blob" in inspect(note).unloaded
+            assert "migrated_blob" in inspect(revision).unloaded
+            assert note.migration_source_blob == b"migration source"
+            assert revision.migrated_blob == b"migration revision"
+    finally:
+        engine.dispose()
+
+
 def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
     tmp_path, monkeypatch
 ):
@@ -262,6 +329,39 @@ def test_complete_migration_upgrade_and_downgrade_preserve_runtime_schema(
         reference.dispose()
 
 
+def test_audit_journal_downgrade_refuses_pending_evidence(tmp_path, monkeypatch):
+    import pytest
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    database = tmp_path / "audit-evidence.sqlite"
+    monkeypatch.setenv("MINDPATTERN_DB_URL", f"sqlite+aiosqlite:///{database}")
+    config = Config(str(BACKEND / "alembic.ini"))
+    command.upgrade(config, "c9e2a74b6d13")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO access_log (id,actor_id,actor_role,user_id,action,at,chain_seq) "
+                "VALUES ('event','owner','user','owner','login','2026-10-05',1)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO audit_journal_pending (user_id,chain_seq) VALUES ('owner',1)"
+            )
+
+        with pytest.raises(RuntimeError, match=r"^drain the independent audit journal before downgrade$"):
+            command.downgrade(config, "b8f2c4a6d9e1")
+
+        with engine.begin() as connection:
+            assert connection.exec_driver_sql("SELECT count(*) FROM audit_journal_pending").scalar_one() == 1
+            connection.exec_driver_sql("DELETE FROM audit_journal_pending")
+        command.downgrade(config, "b8f2c4a6d9e1")
+    finally:
+        engine.dispose()
+
+
 def test_clinical_downgrade_preserves_existing_migration_evidence(
     tmp_path, monkeypatch
 ):
@@ -304,7 +404,7 @@ def test_clinical_downgrade_preserves_existing_migration_evidence(
                 )
             )
             session.commit()
-        with pytest.raises(RuntimeError, match="discard clinical migration evidence"):
+        with pytest.raises(RuntimeError, match=r"^downgrade would discard clinical migration evidence$"):
             command.downgrade(config, "c9e2a74b6d13")
         with Session(engine) as session:
             assert session.execute(
@@ -629,6 +729,63 @@ def test_postgresql_migrations_preserve_types_defaults_and_all_constraints(monke
             asyncio.run(
                 administration(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
             )
+
+
+def test_database_integrity_classification_uses_live_driver_results(monkeypatch):
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import IntegrityError
+
+    monkeypatch.syspath_prepend(str(BACKEND))
+    db = importlib.import_module("app.db")
+
+    async def exercise(url):
+        engine = db.build_engine(url)
+        try:
+            async with engine.begin() as connection:
+                await connection.exec_driver_sql(
+                    "CREATE TEMP TABLE classifier_parent (id integer PRIMARY KEY)"
+                )
+                await connection.exec_driver_sql(
+                    "CREATE TEMP TABLE classifier_target ("
+                    "id integer PRIMARY KEY, value integer CONSTRAINT unique_value UNIQUE, "
+                    "parent integer REFERENCES classifier_parent(id), "
+                    'CONSTRAINT "unique foreign key state" CHECK (value > 0))'
+                )
+                await connection.exec_driver_sql("INSERT INTO classifier_parent VALUES (1)")
+                await connection.exec_driver_sql("INSERT INTO classifier_target VALUES (1, 1, 1)")
+
+                insert = text("INSERT INTO classifier_target VALUES (:id, :value, :parent)")
+                for values, expected in (
+                    ((1, 3, 1), (True, False)),
+                    ((2, 1, 1), (True, False)),
+                    ((3, 2, 2), (False, True)),
+                    ((4, 0, 1), (False, False)),
+                ):
+                    with pytest.raises(IntegrityError) as failure:
+                        async with connection.begin_nested():
+                            await connection.execute(
+                                insert, dict(zip(("id", "value", "parent"), values, strict=True))
+                            )
+                    assert (
+                        db.is_unique_violation(failure.value),
+                        db.is_foreign_key_violation(failure.value),
+                    ) == expected
+                    assert "SQL parameters hidden due to hide_parameters=True" in str(failure.value)
+                    failure.value.orig.args = ("database driver omitted the human-readable detail",)
+                    assert (
+                        db.is_unique_violation(failure.value),
+                        db.is_foreign_key_violation(failure.value),
+                    ) == expected
+        finally:
+            await engine.dispose()
+
+    asyncio.run(exercise("sqlite+aiosqlite://"))
+    if url := os.environ.get("SCHEMA_MUTATION_POSTGRES_URL"):
+        scoped = make_url(url)
+        assert scoped.drivername == "postgresql+asyncpg" and "test" in (scoped.database or "")
+        asyncio.run(exercise(scoped.set(database="postgres").render_as_string(hide_password=False)))
 
 
 def test_legacy_quota_backfill_counts_each_owners_opaque_data(

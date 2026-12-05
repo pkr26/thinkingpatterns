@@ -409,15 +409,17 @@ function toplevelLiteralLetters(pattern: string): number {
 }
 
 /** Match the concatenated tier against the marked token stream. */
-function concatPattern(pattern: string): string {
+function concatPattern(
+  pattern: string,
+  anchoredEndings: readonly string[] = CONCAT_ANCHORED_ENDINGS,
+): string {
   let src = pattern.split("\\s+").join("\\|?");
   src = src.split("\\b").join("");
   // The extendable-ending test runs on the PRE-interleave src: after
   // interleaving, the ending word is fragmented by \|? seams.
   const m = src.match(/([a-z]+)\)?$/);
   const lastWord = m?.[1];
-  const anchored =
-    lastWord !== undefined && CONCAT_ANCHORED_ENDINGS.some((e) => lastWord.endsWith(e));
+  const anchored = lastWord !== undefined && anchoredEndings.some((e) => lastWord.endsWith(e));
   if (toplevelLiteralLetters(pattern) > 4) {
     src = interleaveOptionalMarks(src);
   }
@@ -474,6 +476,9 @@ function dedupFold(text: string): string {
   return text.replace(DEDUP_RUNS, "$1");
 }
 
+// Ending guards use the same spelling as the folded patterns.
+const FOLDED_CONCAT_ANCHORED_ENDINGS = CONCAT_ANCHORED_ENDINGS.map(dedupFold);
+
 // The one pattern exempt from the folded tier: "off(?:ing)? myself" folds
 // to "of(?:ing)? myself", which matches ordinary prose ("ashamed of
 // myself", "tired of myself"). Its unfolded form keeps matching as
@@ -495,14 +500,14 @@ const SUPPRESS_FOLDED_PATTERNS: readonly RegExp[] = [
   .filter(isFoldable)
   .map((p) => new RegExp(dedupFold(p), "i"));
 const DIALOG_FOLDED_CONCAT_PATTERNS: readonly RegExp[] = CRISIS_DIALOG_PATTERNS.filter(isFoldable).map(
-  (p) => new RegExp(concatPattern(dedupFold(p)), "i"),
+  (p) => new RegExp(concatPattern(dedupFold(p), FOLDED_CONCAT_ANCHORED_ENDINGS), "i"),
 );
 const SUPPRESS_FOLDED_CONCAT_PATTERNS: readonly RegExp[] = [
   ...CRISIS_DIALOG_PATTERNS,
   ...CRISIS_SUPPRESS_EXTRA_PATTERNS,
 ]
   .filter(isFoldable)
-  .map((p) => new RegExp(concatPattern(dedupFold(p)), "i"));
+  .map((p) => new RegExp(concatPattern(dedupFold(p), FOLDED_CONCAT_ANCHORED_ENDINGS), "i"));
 
 // The benign compounds re-mask on the FOLDED text with their own folded
 // spellings ("awareness" -> "awarenes"): bare "suicide" is a dialog

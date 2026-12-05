@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accountStorageKey } from "../src/accountStorage";
 import storage from "./helpers/storageMock";
 
 const {
@@ -94,6 +95,25 @@ describe("hostile or corrupt preference reads fail toward the disabled default",
       storage.getItem = original;
     }
   });
+
+  it.each(["enabled", "interval"] as const)("preserves the stored preference when changing %s during a read outage", async field => {
+    await setMeasureReminderInterval("user-1", 8);
+    await setMeasureReminderEnabled("user-1", true);
+    const originalRead = storage.getItem.bind(storage);
+    const previous = await originalRead(KEY_USER1);
+    const readFailure = new Error("The native preference store could not be read");
+    const read = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === KEY_USER1) throw readFailure;
+      return originalRead(key);
+    });
+    try {
+      const updating = field === "enabled" ? setMeasureReminderEnabled("user-1", false) : setMeasureReminderInterval("user-1", 2);
+      expect(await updating.catch((error: unknown) => error)).toBe(readFailure);
+      expect(await originalRead(KEY_USER1)).toBe(previous);
+    } finally {
+      read.mockRestore();
+    }
+  });
 });
 
 describe("account-deletion hygiene (preferences)", () => {
@@ -116,6 +136,26 @@ describe("the cadence stamp (last completed measure day)", () => {
   it("is FORWARD-ONLY: an older retry never rewinds the clock", async () => {
     await recordMeasureCompleted("user-1", "2026-09-20");
     await recordMeasureCompleted("user-1", "2026-09-10"); // a stale pending retry
+    expect(await lastMeasureCompletedOn("user-1")).toBe("2026-09-20");
+    await recordMeasureCompleted("user-1", "2026-09-26");
+    expect(await lastMeasureCompletedOn("user-1")).toBe("2026-09-26");
+  });
+
+  it("preserves the unread completion date when an older check-in is retried", async () => {
+    await recordMeasureCompleted("user-1", "2026-09-20");
+    const slot = accountStorageKey.lastMeasure("user-1");
+    const originalRead = storage.getItem.bind(storage);
+    const previous = await originalRead(slot);
+    const read = vi.spyOn(storage, "getItem").mockImplementation(async key => {
+      if (key === slot) throw new Error("The native cadence stamp could not be read");
+      return originalRead(key);
+    });
+    try {
+      await recordMeasureCompleted("user-1", "2026-09-10");
+      expect(await originalRead(slot)).toBe(previous);
+    } finally {
+      read.mockRestore();
+    }
     expect(await lastMeasureCompletedOn("user-1")).toBe("2026-09-20");
     await recordMeasureCompleted("user-1", "2026-09-26");
     expect(await lastMeasureCompletedOn("user-1")).toBe("2026-09-26");

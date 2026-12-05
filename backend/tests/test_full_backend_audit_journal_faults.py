@@ -6,6 +6,7 @@ import builtins
 import errno
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,7 +46,10 @@ def test_reconfiguring_the_same_disabled_journal_preserves_a_borrowed_diagnostic
     _audit.configure_audit_mac_key(None)
     index = _audit.reusable_journal_evidence_index(str(journal))
     try:
+        assert _audit.journal_owner_status(str(tmp_path / "missing"), OWNER) == (False, True)
+        assert _audit.audit_journal_health() == (False, "io_failure")
         _audit.configure_audit_mac_key(None)
+        assert _audit.audit_journal_health() == (True, None)
         assert index.get(OWNER) == _audit.JournalEvidence(1, HASH, MAC, STAMP, False)
         assert _audit.reusable_journal_evidence_index(str(journal)) is index
     finally:
@@ -87,6 +91,15 @@ async def test_durable_append_survives_derived_cache_failure(tmp_path, monkeypat
         assert rebuilt.get(OWNER).seq == 2
     finally:
         _audit.close_reusable_journal_evidence_index()
+
+
+async def test_diagnostic_append_preserves_each_supplied_seal(tmp_path):
+    journal = tmp_path / "journal"
+    journal.write_text(line())
+
+    assert await _audit.flush_audit_journal(pending(), str(journal)) == 1
+    assert journal.read_text() == line() + line()
+    assert _audit.read_journal_evidence(str(journal))[OWNER].conflict is False
 
 
 async def test_failed_append_records_operational_error_without_replaying_pending(
@@ -135,7 +148,72 @@ def test_compaction_preserves_new_unindexed_owner_after_scan(tmp_path, monkeypat
     assert journal.read_text() == line() + line(OTHER)
 
 
-def test_compaction_reports_late_malformed_line_and_removes_scratch_files(tmp_path, monkeypatch):
+def test_compaction_preserves_owner_when_the_temporary_index_has_no_head(tmp_path, monkeypatch):
+    journal = tmp_path / "journal"
+    journal.write_text(line() + line(seq=2) + line(OTHER) + line(OTHER, seq=2))
+    original = _audit._build_journal_evidence_index_unlocked
+
+    def incomplete_index(path):
+        index = original(path)
+        with closing(sqlite3.connect(index.path)) as connection, connection:
+            connection.execute("DELETE FROM owner_heads WHERE owner = ?", (OWNER,))
+        return index
+
+    monkeypatch.setattr(_audit, "_build_journal_evidence_index_unlocked", incomplete_index)
+    assert _audit.compact_audit_journal(str(journal), "2026-10-03T00:00:00+00:00") == (3, 1)
+    assert journal.read_text() == line() + line(seq=2) + line(OTHER, seq=2)
+
+
+def test_compaction_preserves_replacement_with_a_new_head_for_an_indexed_owner(
+    tmp_path, monkeypatch
+):
+    journal = tmp_path / "journal"
+    replacement = tmp_path / "replacement"
+    journal.write_text(line())
+    replacement.write_text(line(seq=2) + line(seq=3))
+    original = _audit._build_journal_evidence_index_unlocked
+
+    def rotate_after_index(path):
+        index = original(path)
+        replacement.replace(journal)
+        return index
+
+    cutoff = "2026-10-03T00:00:00+00:00"
+    with monkeypatch.context() as fault:
+        fault.setattr(_audit, "_build_journal_evidence_index_unlocked", rotate_after_index)
+        assert _audit.compact_audit_journal(str(journal), cutoff) == (2, 0)
+    assert journal.read_text() == line(seq=2) + line(seq=3)
+    assert _audit.compact_audit_journal(str(journal), cutoff) == (1, 1)
+    assert journal.read_text() == line(seq=3)
+
+
+def test_compaction_preserves_append_after_copy_and_recovers_on_retry(tmp_path, monkeypatch):
+    journal = tmp_path / "journal"
+    journal.write_text(line() + line(seq=2))
+    fsync = _audit.os.fsync
+
+    def append_after_copy(descriptor):
+        fsync(descriptor)
+        with journal.open("a") as handle:
+            handle.write(line(seq=3))
+
+    cutoff = "2026-10-03T00:00:00+00:00"
+    with monkeypatch.context() as fault:
+        fault.setattr(_audit.os, "fsync", append_after_copy)
+        with pytest.raises(OSError, match="^audit journal changed during compaction$"):
+            _audit.compact_audit_journal(str(journal), cutoff)
+    assert journal.read_text() == line() + line(seq=2) + line(seq=3)
+    assert _audit.audit_journal_health() == (False, "io_failure")
+    assert not list(tmp_path.glob(".*.compact-*"))
+    assert _audit.compact_audit_journal(str(journal), cutoff) == (1, 2)
+    assert journal.read_text() == line(seq=3)
+    assert _audit.audit_journal_health() == (True, None)
+
+
+@pytest.mark.parametrize("bad_line", [b"malformed evidence\n", b"\xff\n"])
+def test_compaction_reports_late_malformed_line_and_removes_scratch_files(
+    tmp_path, monkeypatch, bad_line
+):
     journal = tmp_path / "journal"
     journal.write_text(line())
     original = _audit._build_journal_evidence_index_unlocked
@@ -144,8 +222,8 @@ def test_compaction_reports_late_malformed_line_and_removes_scratch_files(tmp_pa
     def corrupt_after_scan(path):
         index = original(path)
         indexes.append(index.path)
-        with open(path, "a") as handle:
-            handle.write("malformed evidence\n")
+        with open(path, "ab") as handle:
+            handle.write(bad_line)
         return index
 
     monkeypatch.setattr(_audit, "_build_journal_evidence_index_unlocked", corrupt_after_scan)
@@ -153,7 +231,7 @@ def test_compaction_reports_late_malformed_line_and_removes_scratch_files(tmp_pa
         _audit.compact_audit_journal(str(journal), "2026-10-03T00:00:00+00:00")
     assert str(failure.value) == "audit journal contains malformed evidence at line 2"
     assert _audit.audit_journal_health() == (False, "malformed_evidence")
-    assert journal.read_text() == line() + "malformed evidence\n"
+    assert journal.read_bytes() == line().encode("utf-8") + bad_line
     assert all(not Path(path).exists() for path in indexes)
     assert not list(tmp_path.glob(".*.compact-*"))
 
@@ -275,6 +353,49 @@ def test_unstable_cache_forces_rescan_after_transient_stat_failures(tmp_path, mo
         assert rebuilt is not first
         assert not Path(first.path).exists()
         assert rebuilt.get(OWNER).seq == 2
+    finally:
+        _audit.close_reusable_journal_evidence_index()
+
+
+@pytest.mark.parametrize("failure_at", ["open", "iteration"])
+def test_index_recovers_after_transient_read_failure_without_a_write(
+    tmp_path, monkeypatch, failure_at
+):
+    journal = tmp_path / "journal"
+    journal.write_text(line() + line(OTHER))
+    generation = journal.stat()
+
+    class InterruptedJournal:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def __iter__(self):
+            yield line()
+            raise OSError("temporary read fault")
+
+    def unavailable(*args, **kwargs):
+        if failure_at == "open":
+            raise OSError("temporary open fault")
+        return InterruptedJournal()
+
+    try:
+        with monkeypatch.context() as fault:
+            fault.setattr(_audit, "open", unavailable, raising=False)
+            interrupted = _audit.reusable_journal_evidence_index(str(journal))
+            assert interrupted.corrupt
+            assert (interrupted.get(OWNER) is not None) == (failure_at == "iteration")
+            assert interrupted.get(OTHER) is None
+            assert _audit.audit_journal_health() == (False, "io_failure")
+        recovered = _audit.reusable_journal_evidence_index(str(journal))
+        assert recovered is not interrupted
+        assert not Path(interrupted.path).exists()
+        assert not recovered.corrupt
+        assert recovered.get(OWNER).seq == recovered.get(OTHER).seq == 1
+        assert _audit.audit_journal_health() == (True, None)
+        assert journal.stat().st_mtime_ns == generation.st_mtime_ns
     finally:
         _audit.close_reusable_journal_evidence_index()
 

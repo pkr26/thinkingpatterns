@@ -326,7 +326,7 @@ def main() -> int:
         asyncio.run(backdate())
         print(f"account history backdated {args.days + 2} days (demo story)")
 
-    corpus = build_corpus(date.today(), args.days, args.seed)
+    corpus = build_corpus(date.today(), args.days, args.seed, long_mode=args.long)
     print(f"seeding {len(corpus)} encrypted entries over {args.days} days…")
     for item in corpus:
         entry_payload: dict = {

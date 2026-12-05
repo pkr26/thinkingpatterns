@@ -88,6 +88,18 @@ class AudioStoreError(RuntimeError):
     already stands, only the kept recording is at stake."""
 
 
+class _ManifestIntegrityError(sqlite3.DatabaseError):
+    pass
+
+
+def _is_manifest_corruption(error: sqlite3.DatabaseError) -> bool:
+    primary_code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return isinstance(error, _ManifestIntegrityError) or primary_code in (
+        sqlite3.SQLITE_CORRUPT,
+        sqlite3.SQLITE_NOTADB,
+    )
+
+
 def new_storage_key(user_id: str) -> str:
     """Server-generated, traversal-free object key for one attachment.
 
@@ -323,18 +335,16 @@ class LocalAudioStore:
     def _manifest_connection_unlocked(self) -> Iterator[sqlite3.Connection]:
         if self._manifest_path.is_symlink():
             raise AudioStoreError("local audio inventory index is unsafe")
+        if self._manifest_initialized and not self._manifest_path.exists():
+            self._manifest_initialized = False
+            self._manifest_reconciled = False
 
-        if self._manifest_initialized:
-            connection = sqlite3.connect(self._manifest_path, timeout=5)
-            connection.execute("PRAGMA journal_mode=DELETE")
-            connection.execute("PRAGMA synchronous=FULL")
-        else:
-
-            def open_and_prepare() -> sqlite3.Connection:
-                candidate = sqlite3.connect(self._manifest_path, timeout=5)
-                try:
-                    candidate.execute("PRAGMA journal_mode=DELETE")
-                    candidate.execute("PRAGMA synchronous=FULL")
+        def open_and_prepare() -> sqlite3.Connection:
+            candidate = sqlite3.connect(self._manifest_path, timeout=5)
+            try:
+                candidate.execute("PRAGMA journal_mode=DELETE")
+                candidate.execute("PRAGMA synchronous=FULL")
+                if not self._manifest_initialized:
                     candidate.executescript(
                         """
                         CREATE TABLE IF NOT EXISTS manifest_meta (
@@ -352,25 +362,32 @@ class LocalAudioStore:
                     )
                     verdict = candidate.execute("PRAGMA quick_check").fetchone()
                     if verdict is None or verdict[0] != "ok":
-                        raise sqlite3.DatabaseError("inventory index integrity check failed")
+                        raise _ManifestIntegrityError("inventory index integrity check failed")
                     candidate.commit()
                     os.chmod(self._manifest_path, 0o600)
-                    return candidate
-                except BaseException:
-                    candidate.close()
-                    raise
+                return candidate
+            except BaseException:
+                candidate.close()
+                raise
 
-            try:
-                connection = open_and_prepare()
-            except sqlite3.DatabaseError:
-                # This file is only a cache of the filesystem. Rebuilding it
-                # is safer than carrying forward a corrupt ordering view.
-                self._reset_manifest_unlocked()
-                connection = open_and_prepare()
-            self._manifest_initialized = True
+        try:
+            connection = open_and_prepare()
+        except sqlite3.DatabaseError as error:
+            if not _is_manifest_corruption(error):
+                raise
+            self._reset_manifest_unlocked()
+            self._manifest_initialized = False
+            self._manifest_reconciled = False
+            connection = open_and_prepare()
+        self._manifest_initialized = True
         try:
             with connection:
                 yield connection
+        except sqlite3.DatabaseError as error:
+            if _is_manifest_corruption(error):
+                self._manifest_initialized = False
+                self._manifest_reconciled = False
+            raise
         finally:
             connection.close()
 
@@ -573,31 +590,37 @@ class LocalAudioStore:
         if limit < 1:
             raise ValueError("inventory page limit must be positive")
 
-        def _list() -> tuple[list[tuple[str, datetime]], str | None]:
-            # Reconcile once after every process start and once at the start
-            # of each completed cursor cycle. Continuations never walk the
-            # object tree again.
-            if not self._manifest_reconciled or after_key is None:
-                self._reconcile_manifest()
+        def _read_index():
             with self._manifest_lock:
                 with self._manifest_connection_unlocked() as connection:
+                    if not self._manifest_reconciled:
+                        return None
                     if after_key is None:
-                        candidates = connection.execute(
+                        return connection.execute(
                             """SELECT object_key, modified_ns
                                  FROM manifest_objects
                                 ORDER BY object_key
                                 LIMIT ?""",
                             (limit + 1,),
                         ).fetchall()
-                    else:
-                        candidates = connection.execute(
-                            """SELECT object_key, modified_ns
-                                 FROM manifest_objects
-                                WHERE object_key > ?
-                                ORDER BY object_key
-                                LIMIT ?""",
-                            (after_key, limit + 1),
-                        ).fetchall()
+                    return connection.execute(
+                        """SELECT object_key, modified_ns
+                             FROM manifest_objects
+                            WHERE object_key > ?
+                            ORDER BY object_key
+                            LIMIT ?""",
+                        (after_key, limit + 1),
+                    ).fetchall()
+
+        def _list() -> tuple[list[tuple[str, datetime]], str | None]:
+            # A missing or rebuilt index also needs reconciliation when a
+            # persisted cursor resumes in the middle of its cycle.
+            candidates = _read_index() if after_key is not None else None
+            if candidates is None:
+                self._reconcile_manifest()
+                candidates = _read_index()
+                if candidates is None:
+                    raise AudioStoreError("local audio inventory needs reconciliation")
             raw_has_more = len(candidates) > limit
             inspected = candidates[:limit]
             found: list[tuple[str, datetime]] = []

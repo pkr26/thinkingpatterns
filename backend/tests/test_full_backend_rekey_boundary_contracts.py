@@ -20,10 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api import auth, entries, insights, therapist
 from app.deps import ApiError
-from app.models import AudioAttachment, AudioDeletion, Consent, RekeyJournal, User
+from app.models import AudioAttachment, AudioDeletion, Consent, Insight, RekeyJournal, User
 from app.schemas import EntryReplace, ProcessingSessionRequest, RekeyConsentWrap
 from app.security import crypto
-from app.security.entry_guard import validate_entry_guard
+from app.security.entry_guard import seal_entry_guard, validate_entry_guard
 from app.services import audio_store
 from tests.test_full_backend_authentication_contracts import (
     AUTH_KEY,
@@ -65,10 +65,10 @@ async def invoke(*args, **options):
     return await asyncio.wait_for(invoke_rotation(*args, **options), 5)
 
 
-async def sharing_rows(db, count=1):
+async def sharing_rows(db, count=1, *, start=0):
     key = public_key()
     wraps = []
-    for index in range(count):
+    for index in range(start, start + count):
         clinician = f"{index + 10000:032x}"
         identifier = f"{index + 20000:032x}"
         clinician_row = account(clinician, role="therapist", wrap_pub_key=key)
@@ -96,6 +96,53 @@ async def sharing_rows(db, count=1):
         )
     await db.session.commit()
     return wraps
+
+
+@pytest.mark.parametrize("after_preflight", [False, True])
+async def test_rekey_fetches_only_one_row_beyond_the_live_relationship_cap(
+    rekey_db, monkeypatch, after_preflight
+):
+    db = rekey_db
+    wraps = await sharing_rows(db, 100 if after_preflight else 102)
+    real_hold = insights.sharing_locks.hold
+    make_session = db.request.app.state.sessionmaker
+    batches = []
+
+    @asynccontextmanager
+    async def sharing_hold(key):
+        if after_preflight and key == insights.sharing_patient_lock_key(OWNER):
+            await sharing_rows(db, 2, start=100)
+        async with real_hold(key) as lock:
+            yield lock
+
+    @asynccontextmanager
+    async def measured_session():
+        async with make_session() as session:
+            execute = session.execute
+
+            async def count_rows(statement, *args, **kwargs):
+                result = await execute(statement, *args, **kwargs)
+                if statement.is_select and any(
+                    column.get("entity") is Consent for column in statement.column_descriptions
+                ):
+                    snapshot = result.freeze()
+                    batches.append(len(snapshot.data))
+                    return snapshot()
+                return result
+
+            session.execute = count_rows
+            yield session
+
+    monkeypatch.setattr(insights.sharing_locks, "hold", sharing_hold)
+    monkeypatch.setattr(db.request.app.state, "sessionmaker", measured_session)
+    with pytest.raises(ApiError) as failure:
+        await invoke(db, body(consent_wraps=wraps[:100]))
+    envelope(
+        failure, 413, "active sharing exceeds the supported rotation size", "payload_too_large"
+    )
+    assert batches == ([100, 101] if after_preflight else [101])
+    assert not db.audit
+    assert not list((await db.session.scalars(select(RekeyJournal))).all())
 
 
 @pytest.mark.parametrize("count", [100, 101])
@@ -348,10 +395,16 @@ async def audio_rows(db, keys):
     return rows
 
 
-async def test_rekey_audio_resume_counts_already_new_rows_and_keeps_walking(rekey_db):
+@pytest.mark.parametrize("legacy_locator", [False, True])
+async def test_rekey_audio_resume_counts_already_new_rows_and_keeps_walking(
+    rekey_db, legacy_locator
+):
     db = rekey_db
     rows = await audio_rows(db, [NEW, OLD])
     original_keys = [row.storage_key for row in rows]
+    if legacy_locator:
+        rows[1].storage_locator = None
+        await db.session.commit()
     result = await invoke(db)
     assert result.audio == 2
     for index, row in enumerate(rows):
@@ -365,6 +418,21 @@ async def test_rekey_audio_resume_counts_already_new_rows_and_keeps_walking(reke
     assert rows[0].storage_key == original_keys[0] and rows[1].storage_key != original_keys[1]
     tombstones = list((await db.session.scalars(select(AudioDeletion))).all())
     assert len(tombstones) == 1 and tombstones[0].storage_key == original_keys[1]
+    assert rows[1].storage_locator == tombstones[0].storage_locator
+    assert rows[1].storage_locator == audio_store.storage_locator(db.store)
+    assert await db.store.get(original_keys[1], max_bytes=1024)
+    assert await audio_store.drain_audio_deletions(db.session, db.settings) == 1
+    with pytest.raises(audio_store.AudioStoreError):
+        await db.store.get(original_keys[1], max_bytes=1024)
+    assert await db.store.get(original_keys[0], max_bytes=1024)
+    assert (
+        crypto.decrypt(
+            NEW,
+            await db.store.get(rows[1].storage_key, max_bytes=1024),
+            crypto.build_aad("audio", OWNER, rows[1].client_entry_id, "1"),
+        )
+        == b"recording-1"
+    )
 
 
 async def test_rekey_partial_audio_put_leaves_a_lease_then_actual_worker_cleans_the_orphan(
@@ -443,6 +511,60 @@ async def test_rekey_provider_retry_rewalks_native_batches_and_counts_every_new_
         )
     await db.session.refresh(audio)
     assert audio.storage_key != original_key
+
+
+async def test_rekey_counts_mixed_entry_and_analysis_generations_and_preserves_new_rows(
+    rekey_db,
+):
+    db = rekey_db
+    entries = await seed_corpus(db, 3)
+    preserved_entries = {}
+    for index in (0, 2):
+        row = entries[index]
+        row.blob = crypto.encrypt(
+            NEW, f"entry-{index}".encode(), crypto.entry_aad_v2(OWNER, row.client_entry_id, 1)
+        )
+        seal_entry_guard(row, db.settings, v2_bound=True)
+        preserved_entries[row.id] = bytes(row.blob)
+
+    analyses = list(
+        (await db.session.scalars(select(Insight).where(Insight.user_id == OWNER))).all()
+    )
+    already_new = {}
+    for row in analyses:
+        if row.kind == "brain":
+            row.state_seq = 8
+            row.blob = crypto.encrypt(
+                NEW, b'{"patterns":[],"state_seq":8}', crypto.build_aad("insights", OWNER, "brain")
+            )
+        elif row.kind == "question":
+            row.blob = crypto.encrypt(
+                NEW, b"question?", crypto.build_aad("question", OWNER, row.for_date.isoformat())
+            )
+        else:
+            continue
+        already_new[row.id] = bytes(row.blob)
+    await db.session.commit()
+
+    result = await invoke(db)
+    assert (result.entries, result.insights) == (3, 3)
+    for index, row in enumerate(entries):
+        await db.session.refresh(row)
+        if row.id in preserved_entries:
+            assert row.blob == preserved_entries[row.id]
+        assert (
+            crypto.decrypt(NEW, row.blob, crypto.entry_aad_v2(OWNER, row.client_entry_id, 1))
+            == f"entry-{index}".encode()
+        )
+    for row in analyses:
+        await db.session.refresh(row)
+        if row.id in already_new:
+            assert row.blob == already_new[row.id]
+        if row.kind == "patterns":
+            assert row.state_seq == 8
+            assert json.loads(
+                crypto.decrypt(NEW, row.blob, crypto.build_aad("insights", OWNER, "patterns"))
+            ) == {"patterns": [], "state_seq": 8}
 
 
 async def test_rekey_over_capacity_refusal_does_not_queue_on_another_clinicians_work(rekey_db):
@@ -679,6 +801,29 @@ async def test_rekey_initial_lifecycle_wait_does_not_consume_processing_sessions
             await asyncio.gather(task, return_exceptions=True)
 
 
+@pytest.mark.parametrize("domain", ["entries", "insights"])
+async def test_rekey_waits_for_existing_corpus_writers_and_commits_fresh_credentials(
+    rekey_db, domain
+):
+    db = rekey_db
+    registry = insights._entry_locks if domain == "entries" else insights._recompute_locks
+    task = None
+    try:
+        async with registry.hold(f"{domain}:{OWNER}"):
+            task = asyncio.create_task(invoke(db))
+            done, _ = await asyncio.wait({task}, timeout=0.2)
+            assert not done
+        result = await asyncio.wait_for(task, timeout=5)
+    finally:
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    assert result.credential_rotated
+    await db.session.refresh(db.owner)
+    assert len(db.owner.scrypt_salt) == 16 and db.owner.scrypt_salt != b"s" * 16
+    assert db.owner.verifier == hash_proof(b"v" * 32, db.owner.scrypt_salt)
+
+
 async def test_rekey_previous_epoch_can_retry_only_the_original_completed_operation(rekey_db):
     db = rekey_db
     await invoke(db)
@@ -778,9 +923,9 @@ async def test_rekey_accepts_a_previously_committed_canonical_operation_after_re
     assert not db.audit and not db.flushed
 
 
-@pytest.mark.parametrize("changed", ["removed", "replaced"])
+@pytest.mark.parametrize("changed", ["removed", "replaced", "relocated", "reformatted"])
 async def test_rekey_external_audio_pointer_change_during_provider_io_fails_closed(
-    rekey_db, monkeypatch, changed
+    rekey_db, monkeypatch, tmp_path, changed
 ):
     db = rekey_db
     row = (await audio_rows(db, [OLD]))[0]
@@ -789,6 +934,12 @@ async def test_rekey_external_audio_pointer_change_during_provider_io_fails_clos
     original_put = db.store.put
     written = []
     replacement_key = f"audio/{OWNER}/externally-replaced.enc"
+    replacement_locator = None
+    relocated_store = None
+    if changed == "relocated":
+        relocated_store = audio_store.LocalAudioStore(str(tmp_path / "relocated"))
+        await relocated_store.put(original_storage_key, await db.store.get(original_storage_key))
+        replacement_locator = audio_store.storage_locator(relocated_store)
 
     async def changed_pointer(key, value):
         await original_put(key, value)
@@ -796,14 +947,27 @@ async def test_rekey_external_audio_pointer_change_during_provider_io_fails_clos
         # Provider I/O occurs outside the pooled transaction. A durable
         # database repair or external writer can invalidate the metadata
         # snapshot independently of this process's lifecycle fence.
-        async with async_sessionmaker(db.engine, expire_on_commit=False)() as external:
-            statement = (
-                delete(AudioAttachment).where(AudioAttachment.id == identifier)
-                if changed == "removed"
-                else update(AudioAttachment)
-                .where(AudioAttachment.id == identifier)
-                .values(storage_key=replacement_key)
+        if changed == "reformatted":
+            await original_put(
+                original_storage_key,
+                crypto.encrypt(
+                    OLD, b"recording-0", crypto.build_aad("audio", OWNER, row.client_entry_id, "2")
+                ),
             )
+        async with async_sessionmaker(db.engine, expire_on_commit=False)() as external:
+            if changed == "removed":
+                statement = delete(AudioAttachment).where(AudioAttachment.id == identifier)
+            else:
+                replacement = {
+                    "relocated": {"storage_locator": replacement_locator},
+                    "replaced": {"storage_key": replacement_key},
+                    "reformatted": {"content_version": 2},
+                }[changed]
+                statement = (
+                    update(AudioAttachment)
+                    .where(AudioAttachment.id == identifier)
+                    .values(**replacement)
+                )
             await external.execute(statement)
             await external.commit()
 
@@ -816,10 +980,50 @@ async def test_rekey_external_audio_pointer_change_during_provider_io_fails_clos
     current = await db.session.get(AudioAttachment, identifier, populate_existing=True)
     if changed == "removed":
         assert current is None
+    elif changed == "relocated":
+        assert current.storage_key == original_storage_key
+        assert current.storage_locator == replacement_locator
+        assert relocated_store is not None
+        assert await relocated_store.get(original_storage_key)
+    elif changed == "reformatted":
+        assert current.storage_key == original_storage_key
+        assert current.content_version == 2
+        assert (
+            crypto.decrypt(
+                OLD,
+                await db.store.get(original_storage_key),
+                crypto.build_aad("audio", OWNER, current.client_entry_id, "2"),
+            )
+            == b"recording-0"
+        )
     else:
         assert current.storage_key == replacement_key
     assert len(written) == 1 and written[0] != original_storage_key
     pending = list((await db.session.scalars(select(AudioDeletion))).all())
     assert len(pending) == 1 and pending[0].storage_key == written[0]
+    assert pending[0].storage_locator == audio_store.storage_locator(db.store)
     assert await db.store.get(original_storage_key)
     assert await db.store.get(written[0])
+
+    if changed == "relocated":
+        assert relocated_store is not None
+        db.settings.audio_local_dir = str(relocated_store.root)
+        monkeypatch.setattr(audio_store, "get_audio_store_cached", audio_store.get_audio_store)
+        result = await invoke(db)
+        assert result.audio == 1 and result.credential_rotated
+        await db.session.refresh(current)
+        assert current.storage_locator == replacement_locator
+        assert current.storage_key not in {original_storage_key, written[0]}
+        assert (
+            crypto.decrypt(
+                NEW,
+                await relocated_store.get(current.storage_key),
+                crypto.build_aad("audio", OWNER, current.client_entry_id, "1"),
+            )
+            == b"recording-0"
+        )
+        deletions = list((await db.session.scalars(select(AudioDeletion))).all())
+        assert {(item.storage_key, item.storage_locator) for item in deletions} == {
+            (written[0], audio_store.storage_locator(db.store)),
+            (original_storage_key, replacement_locator),
+        }

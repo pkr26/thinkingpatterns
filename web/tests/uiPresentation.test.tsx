@@ -61,7 +61,23 @@ it("preserves each check-in expression, selected cue and qualitative energy bar"
 
 it("preserves the public responsive application header, skip link and content landmark", async () => {
   const help = vi.fn(); const root = await render(<AppFrame title="Fathom" onCrisis={help}><p>Writing view</p></AppFrame>);
+  const skipLink = root.root.findAllByType("a").find((link) => String(link.props.href).startsWith("#"));
+  const landmark = root.root.findByType("main");
+  expect(skipLink).toBeDefined();
+  expect(landmark.props.id).toBeTruthy();
+  expect(skipLink?.props.href).toBe(`#${landmark.props.id}`);
+  expect(landmark.props.tabIndex).toBe(-1);
   expect(publicSurface(root.toJSON())).toMatchSnapshot(); await press(root, "Get help"); expect(help).toHaveBeenCalledOnce();
+});
+
+it("places the main landmark in the signed-in navigation layout", async () => {
+  const root = await render(<AppFrame title="Fathom" onCrisis={noop} navigation={<nav aria-label="Patient navigation" />}>
+    <p>Private journal</p>
+  </AppFrame>);
+  const main = root.root.findByType("main");
+  expect(main.props.className).toBe("app-content");
+  expect(main.props.id).toBe("app-content");
+  expect(root.root.findAllByProps({ "aria-label": "Patient navigation" }).length).toBeGreaterThan(0);
 });
 
 it("submits selected navigation ids and clears an already enabled switch", async () => {

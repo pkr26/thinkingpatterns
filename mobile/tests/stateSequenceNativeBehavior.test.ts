@@ -3,7 +3,7 @@ import {beforeEach,afterEach,it,expect,vi} from "vitest";
 import {api,setBaseUrl} from "../src/api/client";
 import {secureStore,setSecureStoreBackend} from "../src/secureStore";
 import {accountStorageKey} from "../src/accountStorage";
-import {checkAnalysisGeneration,resetAnalysisGenerationMirrors} from "../src/stateSeqGuard";
+import {checkAnalysisGeneration,forgetAnalysisGeneration,resetAnalysisGenerationMirrors} from "../src/stateSeqGuard";
 import {__resetLocalKeyLifecycleForTests} from "../src/localWriteGuard";
 import {runTestControl} from "./helpers/testControl";
 import storage from "./helpers/storageMock";
@@ -74,8 +74,65 @@ it.each(Array.from({length:6},(_,index)=>index+1))("a Native mark-write handoff 
 it("an already retired view refuses before waiting behind an unrelated live Native mark receipt",async()=>{
  const slot=accountStorageKey.stateSequence(USER);await secureStore.setItem(slot,"9");const held=hold(),get=secureStore.getItem.bind(secureStore);let first=true;vi.spyOn(secureStore,"getItem").mockImplementation(async name=>{const value=await get(name);if(first&&name===slot){first=false;await held.run();}return value;});const live=checkAnalysisGeneration(USER,10,10,()=>true);await vi.waitFor(()=>expect(held.entered()).toBe(true));const retired=checkAnalysisGeneration(USER,11,11,()=>false).then(()=>"accepted",()=>"refused");const outcome=await Promise.race([retired,new Promise<string>(resolve=>setTimeout(()=>resolve("waiting behind the unrelated Native receipt"),50))]);held.release();await live;await retired;expect(outcome).toBe("refused");expect(await get(slot)).toBe("10");
 });
-it("a genuine failed sealed Native read preserves the documented mirror-only decision",async()=>{
- const slot=accountStorageKey.stateSequence(USER);await storage.setItem(slot,"109");const get=storage.getItem.bind(storage);let first=true;vi.spyOn(storage,"getItem").mockImplementation(async name=>{if(first&&name===slot){first=false;throw new Error("The Native storage provider refused this read");}return get(name);});await expect(checkAnalysisGeneration(USER,108,108)).resolves.toBeUndefined();expect(await secureStore.getItem(slot)).toBe("108");runTestControl(resetAnalysisGenerationMirrors);await expect(checkAnalysisGeneration(USER,107,107)).rejects.toThrow("freshness check");
+it.each(["sealed","legacy"] as const)("a temporary Native %s read refusal preserves the unread durable generation",async format=>{
+ const slot=accountStorageKey.stateSequence(USER);
+ if(format==="sealed")await secureStore.setItem(slot,"109");else await storage.setItem(slot,"109");
+ const get=storage.getItem.bind(storage);
+ const durable=await get(slot);
+ let slotReads=0;
+ vi.spyOn(storage,"getItem").mockImplementation(async name=>{
+  if(name===slot&&++slotReads===(format==="sealed"?1:2))throw new Error("The Native storage provider refused this read");
+  return get(name);
+ });
+ await expect(checkAnalysisGeneration(USER,108,108)).resolves.toBeUndefined();
+ expect(await get(slot)).toBe(durable);
+ await expect(checkAnalysisGeneration(USER,108,108)).rejects.toThrow("freshness check");
+ runTestControl(resetAnalysisGenerationMirrors);
+ await expect(checkAnalysisGeneration(USER,108,108)).rejects.toThrow("freshness check");
+});
+
+it.each(["sealed","legacy"] as const)("repairs a newer in-memory Native generation after the durable %s slot becomes readable",async format=>{
+ const slot=accountStorageKey.stateSequence(USER);
+ if(format==="sealed")await secureStore.setItem(slot,"109");else await storage.setItem(slot,"109");
+ const get=storage.getItem.bind(storage);
+ const durable=await get(slot);
+ let slotReads=0;
+ const read=vi.spyOn(storage,"getItem").mockImplementation(async name=>{
+  if(name===slot&&(format==="sealed"||++slotReads%2===0))throw new Error("The Native storage provider refused this read");
+  return get(name);
+ });
+ await expect(checkAnalysisGeneration(USER,110,110)).resolves.toBeUndefined();
+ await expect(checkAnalysisGeneration(USER,109,109)).rejects.toThrow("freshness check");
+ read.mockRestore();
+ expect(await get(slot)).toBe(durable);
+ await expect(checkAnalysisGeneration(USER,110,110)).resolves.toBeUndefined();
+ expect(await secureStore.getItem(slot)).toBe("110");
+});
+
+it("keeps the Native freshness mirror free of unpinned accounts",async()=>{
+ const writes=vi.spyOn(Map.prototype,"set");
+ try{
+  await expect(checkAnalysisGeneration(USER,undefined,undefined)).resolves.toBeUndefined();
+  expect(writes.mock.calls.some(([owner,value])=>owner===USER&&value===0)).toBe(false);
+ }finally{
+  writes.mockRestore();
+ }
+});
+
+it("releases old-server generation metadata when the next Native guard operation is erasure",async()=>{
+ const writes=vi.spyOn(Map.prototype,"set");
+ let mirror:Map<string,number>|undefined;
+ try{
+  await checkAnalysisGeneration(USER,13,13);
+  const index=writes.mock.calls.findIndex(([owner,value])=>owner===USER&&value===13);
+  mirror=writes.mock.contexts[index] as Map<string,number>|undefined;
+ }finally{
+  writes.mockRestore();
+ }
+ expect(mirror?.get(USER)).toBe(13);
+ await expect(setBaseUrl("https://replacement-native-erasure.example")).resolves.toBeNull();
+ await forgetAnalysisGeneration("b".repeat(32));
+ expect(mirror?.has(USER)).toBe(false);
 });
 it.each(["same-generation","unreadable-mark"] as const)("%s accepts without occupying an unnecessary held Native repair write",async scenario=>{
  const slot=accountStorageKey.stateSequence(USER);await checkAnalysisGeneration(USER,13,13);if(scenario==="unreadable-mark")await secureStore.setItem(slot,"9");const get=storage.getItem.bind(storage),set=storage.setItem.bind(storage),held=hold();let first=true;vi.spyOn(storage,"getItem").mockImplementation(async name=>{if(scenario==="unreadable-mark"&&first&&name===slot){first=false;throw new Error("The Native mark read is temporarily unavailable");}return get(name);});vi.spyOn(storage,"setItem").mockImplementation(async(name,value)=>{if(name===slot)await held.run();return set(name,value);});const checking=checkAnalysisGeneration(USER,13,13).then(()=>"accepted",()=>"refused");const outcome=await Promise.race([checking,new Promise<string>(resolve=>setTimeout(()=>resolve("waiting for an unnecessary Native write"),50))]);held.release();await checking;expect(outcome).toBe("accepted");await expect(checkAnalysisGeneration(USER,12,12)).rejects.toThrow("freshness check");

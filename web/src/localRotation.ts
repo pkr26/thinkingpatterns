@@ -39,41 +39,46 @@ interface RotationJournal {
 const rotationJournalKey = (owner: string) => `mindpattern.localRotation.${owner}`;
 const rotationSaltKey = (owner: string) => `mindpattern.rotationSalt.${owner}`;
 const rotationSeedKey = (owner: string) => `mindpattern.rotationSeed.${owner}`;
+const rotationLock = "local-rotation";
 
 export async function rotationDataKey(owner: string, newMasterKey: Bytes): Promise<Bytes> {
-  const raw = await kv.getItem(rotationSeedKey(owner));
-  const aad = buildAad("local-rotation-seed", owner);
-  if (raw) {
-    const bytes = await decrypt(newMasterKey, fromBase64(raw), aad);
-    if (bytes.length !== 32) {
-      zeroize(bytes);
-      throw new Error("Stored rotation key is invalid.");
+  return withLock(rotationLock, async () => {
+    const raw = await kv.getItem(rotationSeedKey(owner));
+    const aad = buildAad("local-rotation-seed", owner);
+    if (raw !== null) {
+      const bytes = await decrypt(newMasterKey, fromBase64(raw), aad);
+      if (bytes.length !== 32) {
+        zeroize(bytes);
+        throw new Error("Stored rotation key is invalid.");
+      }
+      return bytes;
     }
-    return bytes;
-  }
-  const bytes = randomBytes(32);
-  try {
-    await kv.setItem(rotationSeedKey(owner), toBase64(await encrypt(newMasterKey, bytes, aad)));
-    return bytes;
-  } catch (error) {
-    zeroize(bytes);
-    throw error;
-  }
+    const bytes = randomBytes(32);
+    try {
+      await kv.setItem(rotationSeedKey(owner), toBase64(await encrypt(newMasterKey, bytes, aad)));
+      return bytes;
+    } catch (error) {
+      zeroize(bytes);
+      throw error;
+    }
+  });
 }
 
 export async function rotationSalt(owner: string, legacy: string | null): Promise<Bytes> {
-  const stored = await kv.getItem(rotationSaltKey(owner));
-  if (stored) {
-    const bytes = fromBase64(stored);
-    if (bytes.length !== 16)
-      throw new Error("Stored rotation salt is invalid; keep local data for recovery.");
-    return bytes;
-  }
-  const salt = legacy ? fromBase64(legacy) : randomBytes(16);
-  if (salt.length !== 16)
-    throw new Error("Rotation salt is invalid.");
-  await kv.setItem(rotationSaltKey(owner), toBase64(salt));
-  return salt;
+  return withLock(rotationLock, async () => {
+    const stored = await kv.getItem(rotationSaltKey(owner));
+    if (stored !== null) {
+      const bytes = fromBase64(stored);
+      if (bytes.length !== 16)
+        throw new Error("Stored rotation salt is invalid; keep local data for recovery.");
+      return bytes;
+    }
+    const salt = legacy ? fromBase64(legacy) : randomBytes(16);
+    if (salt.length !== 16)
+      throw new Error("Rotation salt is invalid.");
+    await kv.setItem(rotationSaltKey(owner), toBase64(salt));
+    return salt;
+  });
 }
 
 async function openJournal(owner: string, key: Bytes, raw: string): Promise<RotationJournal> {
@@ -90,9 +95,9 @@ async function openJournal(owner: string, key: Bytes, raw: string): Promise<Rota
 }
 
 export async function stageLocalRotation(owner: string, oldKey: Bytes, newKey: Bytes, credential: RotationCredential): Promise<RotationCredential> {
-  return withLock("local-rotation", async () => {
+  return withLock(rotationLock, async () => {
     const previous = await kv.getItem(rotationJournalKey(owner));
-    if (previous) {
+    if (previous !== null) {
       try {
         return (await openJournal(owner, newKey, previous)).credential;
       } catch {
@@ -174,7 +179,7 @@ export async function stageLocalRotation(owner: string, oldKey: Bytes, newKey: B
 }
 
 export async function resumeLocalRotation(owner: string, newKey: Bytes, confirmedRemoteSalt: string): Promise<void> {
-  await withLock("local-rotation", async () => {
+  await withLock(rotationLock, async () => {
     const raw = await kv.getItem(rotationJournalKey(owner));
     if (raw === null)
       return;

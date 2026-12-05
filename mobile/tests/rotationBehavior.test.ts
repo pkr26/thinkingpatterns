@@ -15,7 +15,9 @@ import { pendingLocalRekey,prepareLocalRekey,localRekeyRequest,storeLocalRekeyRe
 import * as journalCrypto from "../src/crypto/journalCrypto";
 import * as kdf from "../src/crypto/kdf";
 import * as keyEnvelope from "../src/crypto/keyEnvelope";
-import { accountStorageKey } from "../src/accountStorage";
+import { cachedEnvelope, unwrapSessionDataKey } from "../src/keyScheme";
+import * as offlineQueue from "../src/offlineQueue";
+import { ACCOUNT_STORAGE_PREFIX, accountStorageKey } from "../src/accountStorage";
 import { enableBiometricUnlock,hasBiometricUnlock,unwrapBiometricDataKey } from "../src/biometricUnlock";
 import { storeUnlockProof,unlockProofExists } from "../src/unlockProof";
 import * as keychain from "./helpers/keychainMock";
@@ -313,6 +315,126 @@ it("recovers the exact native transaction after its commit acknowledgement was l
 it("makes a completed v2 rotation usable from the native cached unlock salt",async()=>{
  v2();expect(await rotatePassword(input)).toMatchObject({ok:true,scheme:"v2"});const cached=await api.getCachedSalt("alice");expect(cached).toBe(passwordBody.new_salt);const fresh=derive(NEW,Buffer.from(cached!,"base64"));expect(await api.login("alice",fresh.authKey.toString("base64"))).toEqual({token:"new-bearer",user_id:USER});
 });
+
+it.each(["v1", "v2"] as const)("keeps the committed %s password usable when durable bearer storage fails", async kind => {
+  if (kind === "v2") v2();
+  const save = storage.setItem.bind(storage);
+  let bearerWriteFailures = 0;
+  vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+    if (key === "@mindpattern/token") {
+      bearerWriteFailures++;
+      throw new Error("Native bearer storage unavailable");
+    }
+    return save(key, value);
+  });
+  await rotatePassword(input);
+
+  const committed = kind === "v2" ? passwordBody : rekeyBody;
+  expect(committed?.new_salt).toBeTruthy();
+  expect(bearerWriteFailures).toBe(1);
+  expect(await storedBearer()).toBeNull();
+  expect(await api.getCachedSalt("alice"), "The next local unlock uses the salt already committed by the service").toBe(committed.new_salt);
+  if (kind === "v2") {
+    const envelope = await cachedEnvelope("alice");
+    expect(envelope?.wrappedB64).toBe(committed.wrapped_data_key);
+    expect(envelope).not.toBeNull();
+    const opened = await unwrapSessionDataKey({ password: NEW, username: "alice", envelope: envelope! });
+    try {
+      expect(opened).toEqual({ ok: true, dataKey: RANDOM_DATA });
+    } finally {
+      if (opened.ok) opened.dataKey.fill(0);
+    }
+  }
+});
+
+it("retains the committed v1 unlock salt if removing the old proof fails", async () => {
+  await storeUnlockProof(vault.get().dataKey, USER);
+  const remove = storage.removeItem.bind(storage);
+  vi.spyOn(storage, "removeItem").mockImplementation(key => {
+    if (key === accountStorageKey.unlockProof(USER)) return Promise.reject(new Error("Native unlock-proof removal unavailable"));
+    return remove(key);
+  });
+
+  expect(await rotatePassword(input)).toEqual({ ok: false, stage: "credential", reason: "offline", detail: "Native unlock-proof removal unavailable" });
+  expect(rekeyBody?.new_salt).toBeTruthy();
+  expect(await api.getCachedSalt("alice")).toBe(rekeyBody.new_salt);
+});
+
+it("retires the success receipt when a lock follows the new auth key notification", async () => {
+  v2();
+  const original = vault.get().authKey;
+  let locked = false;
+  const unsubscribe = vault.subscribe(() => {
+    if (locked || !vault.canReauthenticate() || vault.get().authKey === original) return;
+    locked = true;
+    vault.lock();
+  });
+  try {
+    expect(await rotatePassword(input)).toEqual({ ok: false, stage: "verify", reason: "server", detail: undefined });
+    expect(locked).toBe(true);
+    expect(vault.canReauthenticate()).toBe(false);
+    expect(await api.getCachedSalt("alice")).toBe(passwordBody.new_salt);
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("keeps the newer vault when its unlock follows the queue drain acknowledgment", async () => {
+  const replacement = derive(NEW, Buffer.alloc(16, 19));
+  const drain = offlineQueue.drainPendingQueueForRotation;
+  const drained = vi.spyOn(offlineQueue, "drainPendingQueueForRotation").mockImplementation(userId =>
+    new Promise((resolve, reject) => {
+      void drain(userId).then(remaining => {
+        resolve(remaining);
+        // Rotation attaches its queue failure handler before its owner awaits the result.
+        queueMicrotask(() => queueMicrotask(() => vault.unlock(replacement, USER)));
+      }, reject);
+    }));
+
+  expect(await rotatePassword(input)).toEqual({ ok: false, stage: "verify", reason: "server", detail: undefined });
+  expect(drained).toHaveBeenCalledExactlyOnceWith(USER);
+  expect(rekeyBody).toBeNull();
+  expect(vault.canReauthenticate()).toBe(true);
+  expect(vault.get().authKey).toBe(replacement.authKey);
+  expect(vault.get().dataKey).toBe(replacement.dataKey);
+});
+
+it("does not replace an auth key installed after the new bearer was acknowledged", async () => {
+  v2();
+  const replacement = derive(NEW, Buffer.alloc(16, 21));
+  const saveSession = api.setSession;
+  const published = vi.spyOn(api, "setSession").mockImplementation((...args) =>
+    new Promise<void>((resolve, reject) => {
+      void saveSession(...args).then(() => {
+        resolve();
+        queueMicrotask(() => vault.unlock(replacement, USER));
+      }, reject);
+    }));
+
+  expect(await rotatePassword(input)).toEqual({ ok: false, stage: "verify", reason: "server", detail: undefined });
+  expect(published).toHaveBeenCalledOnce();
+  expect(await storedBearer()).toBe("new-bearer");
+  expect(vault.get().authKey).toBe(replacement.authKey);
+  expect(vault.get().dataKey).toBe(replacement.dataKey);
+});
+
+it("leaves the replacement vault's unlock cache alone when it opens after the password acknowledgment", async () => {
+  v2();
+  const replacement = derive(NEW, Buffer.alloc(16, 23));
+  const commit = api.changePassword;
+  vi.spyOn(api, "changePassword").mockImplementation((...args) => new Promise((resolve, reject) => {
+    void commit(...args).then(reply => {
+      resolve(reply);
+      queueMicrotask(() => vault.unlock(replacement, USER));
+    }, reject);
+  }));
+
+  expect(await rotatePassword(input)).toEqual({ ok: false, stage: "verify", reason: "server", detail: undefined });
+  expect(passwordBody?.new_salt).toBeTruthy();
+  expect(await api.getCachedSalt("alice")).toBe(SALT.toString("base64"));
+  expect(await cachedEnvelope("alice")).toBeNull();
+  expect(vault.get().dataKey).toBe(replacement.dataKey);
+});
 it("reports an unreadable device-sealed checkpoint as a typed local failure before password verification",async()=>{
  await secureStore.setItem(accountStorageKey.localRekey(new URL(DEFAULT_BASE_URL).origin,USER),JSON.stringify({revision:"damaged",parts:0}));expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"offline",detail:"Invalid rekey checkpoint index"});expect(processingKeys).toEqual([]);
 });
@@ -389,14 +511,39 @@ it.each(Array.from({length:12},(_,i)=>i+1))("retires failed native v2 relogin cl
  v2();loginError=500;await enableBiometricUnlock(USER,vault.get().dataKey);const remove=storage.removeItem;let retired=false,scheduled=false;vi.spyOn(storage,"removeItem").mockImplementation(async key=>{await remove(key);if(key===accountStorageKey.biometricOwner(USER)&&!scheduled){scheduled=true;let remaining=turns;const next=()=>{if(--remaining>0)queueMicrotask(next);else{retired=true;vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}};queueMicrotask(next);}});
  expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(retired).toBe(true);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));
 });
-it.each(Array.from({length:24},(_,i)=>i+1))("preserves a replacement native vault after failed relogin's cache-envelope delivery microtask %s",async turns=>{
+it.each(Array.from({length:24},(_,i)=>i+1))("preserves a replacement native vault at committed envelope cache delivery microtask %s",async turns=>{
  v2();loginError=500;let retired=false,scheduled=false;const write=storage.setItem;vi.spyOn(storage,"setItem").mockImplementation(async(key,value)=>{await write(key,value);if(key.startsWith("@mindpattern/keyenvelope_")&&!scheduled){scheduled=true;let remaining=turns;const next=()=>{if(--remaining>0)queueMicrotask(next);else{retired=true;vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}};queueMicrotask(next);}});
  expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(retired).toBe(true);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));
 });
 
 it.each(Array.from({length:16},(_,i)=>i+1))("preserves native unlock cache custody at relogin username-delivery microtask %s",async turns=>{
- v2();let retired=false,scheduled=false;const write=storage.setItem;vi.spyOn(storage,"setItem").mockImplementation(async(key,value)=>{await write(key,value);if(key==="@mindpattern/username"&&!scheduled){scheduled=true;let remaining=turns;const next=()=>{if(--remaining>0)queueMicrotask(next);else{retired=true;vault.unlock({masterKey:Buffer.alloc(32),authKey:Buffer.from(OLD_KEYS.authKey),dataKey:Buffer.alloc(32,13)},USER);}};queueMicrotask(next);}});
- expect(await rotatePassword(input)).toEqual({ok:false,stage:"verify",reason:"server",detail:undefined});expect(retired).toBe(true);expect(vault.get().dataKey).toEqual(Buffer.alloc(32,13));expect(await api.getCachedSalt("alice")).toBe(SALT.toString("base64"));
+  v2();
+  let retired = false, scheduled = false;
+  const laterCacheWrites: string[] = [];
+  const write = storage.setItem;
+  vi.spyOn(storage, "setItem").mockImplementation(async (key, value) => {
+    if (scheduled && (key.startsWith(ACCOUNT_STORAGE_PREFIX.salt) || key.startsWith(ACCOUNT_STORAGE_PREFIX.keyEnvelope))) {
+      laterCacheWrites.push(key);
+    }
+    await write(key, value);
+    if (key !== "@mindpattern/username" || scheduled) return;
+    scheduled = true;
+    let remaining = turns;
+    const replaceVault = () => {
+      if (--remaining > 0) queueMicrotask(replaceVault);
+      else {
+        retired = true;
+        vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.from(OLD_KEYS.authKey), dataKey: Buffer.alloc(32, 13) }, USER);
+      }
+    };
+    queueMicrotask(replaceVault);
+  });
+
+  expect(await rotatePassword(input)).toEqual({ ok: false, stage: "verify", reason: "server", detail: undefined });
+  expect(retired).toBe(true);
+  expect(vault.get().dataKey).toEqual(Buffer.alloc(32, 13));
+  expect(laterCacheWrites).toEqual([]);
+  expect(await api.getCachedSalt("alice")).toBe(passwordBody.new_salt);
 });
 
 it.each(["salt","verifier"] as const)("refuses an independently prepared native checkpoint with mismatched %s metadata",async field=>{

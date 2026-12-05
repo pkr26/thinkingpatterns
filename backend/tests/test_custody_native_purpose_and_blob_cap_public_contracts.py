@@ -3,6 +3,9 @@
 import base64
 import uuid
 
+import pytest
+
+from app.models import User
 from app.security import crypto, sharing, tokens
 from tests.helpers import TherapistEmulator
 
@@ -54,10 +57,16 @@ async def test_signed_known_wrong_purpose_is_refused_before_native_custody_chang
     assert response.json()["detail"] == "invalid token"
 
 
-async def test_native_aes_at_http_schema_cap_completes_credential_change_and_login(client):
+async def test_native_aes_at_http_schema_cap_completes_credential_change_and_login(client, app):
     current = TherapistEmulator("custody-native-blobcap", "a long native password")
     await current.register(client)
     replacement = TherapistEmulator(current.username, "a new long native password")
+    settings = app.state.settings
+    async with app.state.sessionmaker() as session:
+        before = await session.get(User, current.user_id)
+        original_salt = bytes(before.scrypt_salt)
+        assert before.scrypt_verifier_n == settings.scrypt_n
+    settings.scrypt_n *= 2
     # Public HTTP input is capped at1024 BASE64 characters, hence at768
     # decoded bytes. It is opaque native AES data, not a shippedPKCS8 blob.
     wrap = crypto.encrypt(
@@ -67,12 +76,21 @@ async def test_native_aes_at_http_schema_cap_completes_credential_change_and_log
     )
     assert len(wrap) == 768
     assert len(base64.b64encode(wrap)) == 1024
+    body = _transaction(current, replacement, wrap)
     response = await client.put(
         "/api/therapist/password",
         headers=current.headers,
-        json=_transaction(current, replacement, wrap),
+        json=body,
     )
     assert response.status_code == 204, response.text
+    retry = await client.put("/api/therapist/password", headers=current.headers, json=body)
+    assert retry.status_code == 204, retry.text
+    async with app.state.sessionmaker() as session:
+        updated = await session.get(User, current.user_id)
+        assert updated.scrypt_verifier_n == settings.scrypt_n
+        assert len(updated.scrypt_salt) == len(original_salt) == 16
+        assert updated.scrypt_salt != original_salt
+        assert updated.custody_version == 1 and updated.notes_revision == 1
     assert (await client.get("/api/therapist/me", headers=current.headers)).status_code == 401
     login = await client.post(
         "/api/auth/login",
@@ -91,3 +109,21 @@ async def test_native_aes_at_http_schema_cap_completes_credential_change_and_log
     )
     assert me.status_code == 200, me.text
     assert me.json()["wrap_key_blob"] == base64.b64encode(wrap).decode()
+
+
+@pytest.mark.parametrize("authorization", [None, "Basic unavailable"])
+async def test_password_rotation_requires_a_bearer_with_the_public_error(client, authorization):
+    current = TherapistEmulator("custody-native-header", "a long native password")
+    await current.register(client)
+    wrap = crypto.encrypt(
+        current.wrap_kek,
+        current._pkcs8(),
+        crypto.build_aad(sharing.THERAPIST_KEY_CONTEXT, current.username),
+    )
+    headers = {} if authorization is None else {"Authorization": authorization}
+    response = await client.put(
+        "/api/therapist/password", headers=headers, json=_transaction(current, current, wrap)
+    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+    assert response.json()["detail"] == "invalid token"

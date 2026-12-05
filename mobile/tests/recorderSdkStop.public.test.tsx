@@ -133,6 +133,34 @@ it.each([false, true])("honors the Android native finalization receipt (finalize
   }
 });
 
+it.each([
+  ["legacy void result", undefined, true],
+  ["empty URL", { url: "" }, false],
+  ["non-string URL", { url: ["native-recording"] }, false],
+  ["malformed result", "recording status", false],
+] as const)("handles an Android native stop with %s", async (_description, receipt, accepted) => {
+  const uri = `${files.cacheDirectory}android-stop-receipt.m4a`;
+  let root: ReactTestRenderer.ReactTestRenderer | undefined;
+  const platform = Platform.OS;
+  Platform.OS = "android";
+  try {
+    await act(async () => { root = ReactTestRenderer.create(<PublicRecorderConsumer />); });
+    fakeRecorderStatus.url = uri;
+    files.__seedFile(uri, "QU5EUk9JRA==");
+    await act(async () => { await latest!.start(); });
+    recorderControls.stop.mockImplementationOnce(async () => receipt as unknown as void);
+
+    await act(async () => { await latest!.stop(); });
+
+    expect(latest!.take?.uri).toBe(accepted ? uri : undefined);
+    expect(latest!.error).toBe(accepted ? null : "Recording failed");
+    expect(files.__hasFile(uri)).toBe(accepted);
+  } finally {
+    if (root) await act(async () => { root!.unmount(); });
+    Platform.OS = platform;
+  }
+});
+
 it("owns both files when native media reset replaces the recorder during a start", async () => {
   const prepared = `${files.cacheDirectory}before-media-reset.m4a`;
   const recording = `${files.cacheDirectory}after-media-reset.m4a`;

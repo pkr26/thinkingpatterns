@@ -72,6 +72,7 @@ export function changeLocalOrigin(): void {
 /** The authoritative origin lifetime, unchanged by login/key rotation. */
 export function localWriteOriginEpoch(): number { return originEpoch; }
 export function markAccountDeleted(userId: string): void { deleted.add(userId); advance(userId); }
+export function clearDeletedAccountFences(): void { deleted.clear(); }
 export function assertAccountActive(userId: string): void {
   if (deleted.has(userId)) throw new Error("This account has been deleted; local writes are disabled");
 }

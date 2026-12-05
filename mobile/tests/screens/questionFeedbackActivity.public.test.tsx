@@ -668,6 +668,104 @@ it("does not count a pending account lookup as dispatched feedback on a fresh qu
   }
 });
 
+it("restores feedback when a hidden account lookup failed before any native write and the vault was replaced", async () => {
+  const h = await activityFixture();
+  let finishLookup!: (owner: string | null) => void;
+  const lookup = new Promise<string | null>(resolve => { finishLookup = resolve; });
+  vi.mocked(api.getUserId).mockReturnValueOnce(lookup);
+  try {
+    await h.press("This resonated");
+    await h.setMode("hidden");
+    finishLookup(null);
+    await h.settle();
+    expect(h.records).toHaveLength(0);
+    h.release();
+    expect(await storage.getItem(feedbackKey)).toBeNull();
+
+    vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32), dataKey: Buffer.from(dataKey) }, "user-1");
+    const renderFailure = await h.setMode("visible").then(() => undefined, (error: unknown) => error);
+    expect(renderFailure).toBeUndefined();
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain("This resonated");
+    expect(textOf(h.root)).not.toContain(uncertainCopyText);
+
+    await h.press("Not me");
+    expect(await h.finishRecord(0)).toBe("resolved");
+    expect(await storage.getItem(feedbackKey)).not.toBeNull();
+  } finally {
+    finishLookup(null);
+    await h.cleanup();
+  }
+}, 10000);
+
+it("clears the previous question when the insights response has no body and reloads when its phase returns", async () => {
+  const h = await activityFixture();
+  try {
+    // A native HTTP 204 is exposed to the screen as null by the request client.
+    vi.mocked(api.insights).mockResolvedValueOnce(null);
+    await h.press("Refresh");
+    await h.settle();
+    expect(textOf(h.root)).toContain("unknown insights phase");
+    expect(textOf(h.root)).not.toContain(responseText);
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+
+    await h.press("Show today's question");
+    await h.settle();
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).not.toContain("unknown insights phase");
+  } finally {
+    await h.cleanup();
+  }
+}, 10000);
+
+it("keeps the reloaded question when a request from a hidden visit subsequently fails", async () => {
+  const { ApiError } = await import("../../src/api/client");
+  const h = await activityFixture();
+  let rejectPrevious!: (err: Error) => void;
+  const previous = new Promise<never>((_resolve, reject) => { rejectPrevious = reject; });
+  vi.mocked(api.questionToday).mockReturnValueOnce(previous);
+  try {
+    await h.press("Refresh");
+    await h.settle();
+    expect(api.questionToday).toHaveBeenCalledTimes(2);
+    await h.setMode("hidden");
+
+    const successor = "Which moment stayed with you after you returned?";
+    vi.mocked(api.questionToday).mockResolvedValue({ for_date: FOR_DATE, blob: questionBlob(successor, FOR_DATE, "successor") });
+    await h.setMode("visible");
+    expect(textOf(h.root)).toContain(successor);
+
+    rejectPrevious(new ApiError(503, "old question lookup failed"));
+    await h.settle();
+    expect(textOf(h.root)).toContain(successor);
+    expect(textOf(h.root)).not.toContain("The server hit a problem");
+  } finally {
+    rejectPrevious(new ApiError(503, "old question lookup failed"));
+    await h.cleanup();
+  }
+}, 10000);
+
+it("shows the uncertain save notice after returning to an undated question", async () => {
+  const h = await activityFixture("writeThenReject");
+  try {
+    vi.mocked(api.questionToday).mockResolvedValue({ for_date: "", blob: questionBlob(responseText, "", "pid-1") });
+    await h.press("Refresh");
+    await h.settle();
+    await h.press("This resonated");
+    await h.started;
+    await h.setMode("hidden");
+    h.release();
+    expect(await h.finishRecord(0)).toBe("rejected");
+
+    await h.setMode("visible");
+    expect(textOf(h.root)).toContain(responseText);
+    expect(textOf(h.root)).toContain(uncertainCopyText);
+    expect(textOf(h.root)).not.toContain("This resonated");
+  } finally {
+    await h.cleanup();
+  }
+}, 10000);
+
 it("keeps an in-flight dispatched answer latched through same-question recompute", async () => {
   const { ApiError } = await import("../../src/api/client"); const h = await activityFixture("write");
   try {

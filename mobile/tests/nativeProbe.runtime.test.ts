@@ -551,6 +551,10 @@ describe("linked native scheduling surface", () => {
     expect(notificationCall[0]).toMatchObject({ id: "mindpattern-daily-reminder" });
     expect(await storage.getItem("@mindpattern/reminder.migration.v2.done")).toBe("1");
 
+    await native.migrateOrphanedReminderNotifications("owner");
+    expect(api.cancelAllNotifications).toHaveBeenCalledTimes(2);
+    expect(api.createTriggerNotification).toHaveBeenCalledOnce();
+
     // Observe the same completed original marker read before its await resumes.
     // The real retirement must stop this cold path before Notifee can load.
     requireNative.mockRestore();
@@ -723,6 +727,38 @@ describe("real notification subscription feeds the navigation queue", () => {
     expect(route.takePendingNotificationRoute()).toBe("Measures");
     expect(route.takePendingNotificationRoute()).toBeNull();
     stop?.();
+  });
+
+  it("does not replay a cold-start route after the newer foreground tap was handled", async () => {
+    const events = eventApi();
+    const { native, route } = await linked(healthApi(), events.module);
+    const stop = await native.startNotificationPressRouting();
+    try {
+      events.fire({ type: 1, detail: { notification: { id: MEASURE_ID } } });
+      expect(route.takePendingNotificationRoute()).toBe("Measures");
+      events.initial({ notification: { id: MEASURE_ID } });
+      await flush();
+      expect(route.takePendingNotificationRoute()).toBeNull();
+    } finally {
+      stop?.();
+    }
+  });
+
+  it("keeps the cold-start route when the foreground event does not request navigation", async () => {
+    const events = eventApi();
+    const { native, route } = await linked(healthApi(), events.module);
+    const stop = await native.startNotificationPressRouting();
+    try {
+      events.fire({ type: 0, detail: { notification: { id: MEASURE_ID } } });
+      events.fire({ type: 1, detail: { notification: { id: "another-notification" } } });
+      events.fire({ type: 1 });
+      expect(route.takePendingNotificationRoute()).toBeNull();
+      events.initial({ notification: { id: MEASURE_ID } });
+      await flush();
+      expect(route.takePendingNotificationRoute()).toBe("Measures");
+    } finally {
+      stop?.();
+    }
   });
 
   it.each([null, {}, { notification: {} }, { notification: { id: 1 } }])("ignores an empty or unrecognized initial notification (case #%#)", async (initial) => {

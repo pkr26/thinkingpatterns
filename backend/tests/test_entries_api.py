@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -82,29 +82,58 @@ async def test_server_stores_ciphertext_only(client, app):
 async def test_rejects_undecodable_and_tiny_blobs(client):
     emu = ClientEmulator("erin", "pass-5")
     await emu.register(client)
-    for blob in ("!!!not-base64!!!", base64.b64encode(b"tooshort").decode()):
+    for entry_id, blob, detail in (
+        ("malformed", "!!!not-base64!!!", "blob must be base64"),
+        ("short", base64.b64encode(b"tooshort").decode(), "blob must be at least 28 bytes"),
+    ):
         response = await client.post(
             "/api/entries",
             headers=emu.headers,
             json={
-                "client_entry_id": f"id-{blob[:6]}",
+                "client_entry_id": entry_id,
                 "blob": blob,
                 "entry_date": TODAY.isoformat(),
             },
         )
         assert response.status_code == 422
+        assert response.json()["detail"] == detail
+        assert response.json()["code"] == "validation_error"
+
+
+async def test_create_requires_the_initial_content_version(client):
+    emu = ClientEmulator("versioned-entry", "entry-password")
+    await emu.register(client)
+    submitted = {
+        "client_entry_id": "versioned",
+        "blob": emu.encrypt_entry("first contents", TODAY, "versioned"),
+        "entry_date": TODAY.isoformat(),
+        "content_version": 2,
+    }
+    refused = await client.post("/api/entries", headers=emu.headers, json=submitted)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "content_version must be 1 on create"
+    assert refused.json()["code"] == "validation_error"
+    submitted["content_version"] = 1
+    created = await client.post("/api/entries", headers=emu.headers, json=submitted)
+    assert created.status_code == 201
+    assert created.json()["content_version"] == 1
 
 
 async def test_rejects_future_entry_date(client):
     emu = ClientEmulator("frank", "pass-6")
     await emu.register(client)
+    utc_today = datetime.now(timezone.utc).date()
+    allowed_day = utc_today + timedelta(days=1)
+    allowed = await emu.create_entry(client, "timezone grace", allowed_day, client_entry_id="grace-id")
+    assert allowed["entry_date"] == allowed_day.isoformat()
+    refused_day = utc_today + timedelta(days=2)
     response = await client.post(
         "/api/entries",
         headers=emu.headers,
         json={
             "client_entry_id": "future-id",
-            "blob": emu.encrypt_entry("from tomorrow", TODAY + timedelta(days=3), "future-id"),
-            "entry_date": (TODAY + timedelta(days=3)).isoformat(),
+            "blob": emu.encrypt_entry("beyond grace", refused_day, "future-id"),
+            "entry_date": refused_day.isoformat(),
         },
     )
     assert response.status_code == 422

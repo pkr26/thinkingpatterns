@@ -32,6 +32,19 @@ it("retains each account's unsent questionnaire when a different account saves a
   expect(await loadPendingMeasure(key, owner)).toEqual(valid); expect(await loadPendingMeasure(otherKey, other)).toEqual(second);
   await clearPendingMeasure(other); expect(await loadPendingMeasure(key, owner)).toEqual(valid); expect(await loadPendingMeasure(otherKey, other)).toBeNull();
 });
+it("erases the native pending questionnaire buffers after saving and restoring it", async () => {
+  await savePendingMeasure(key, owner, valid);
+  const [ownedKey, written] = vi.mocked(encrypt).mock.calls.at(-1)!;
+  expect(ownedKey).not.toBe(key);
+  expect(ownedKey.every(byte => byte === 0)).toBe(true);
+  expect(written.every(byte => byte === 0)).toBe(true);
+
+  expect(await loadPendingMeasure(key, owner)).toEqual(valid);
+  const read: Awaited<ReturnType<typeof decrypt>> = await vi.mocked(decrypt).mock.results.at(-1)!.value;
+  expect(read.every(byte => byte === 0)).toBe(true);
+  expect(key).toEqual(new Uint8Array(32).fill(17));
+});
+
 it.each([{ kind: ["phq2"] }, { date: ["2026-10-05"] }, { date: { toString: "2026-10-05" } }])("refuses authenticated questionnaire fields that coerce into an allowed spelling: %j", async fields => {
   records.set(`mindpattern.pendingMeasure.${owner}`, await seal("pending-measure", JSON.stringify({ ...valid, ...fields })));
   expect(await loadPendingMeasure(key, owner)).toBeNull();

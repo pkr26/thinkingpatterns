@@ -330,9 +330,12 @@ class JournalEvidenceIndex:
     journal.  Callers must close it after a maintenance pass.
     """
 
-    def __init__(self, path: str, *, corrupt: bool = False) -> None:
+    def __init__(
+        self, path: str, *, corrupt: bool = False, source_read_failed: bool = False
+    ) -> None:
         self.path = path
         self.corrupt = corrupt
+        self._source_read_failed = source_read_failed
         self._closed = False
         self._lock = threading.RLock()
 
@@ -440,7 +443,7 @@ def _corrupt_journal_evidence() -> JournalEvidence:
 
 
 def _parse_journal_line(line: str) -> tuple[str, int, str, str, str] | None:
-    """Strictly parse one journal line; blank lines are harmless."""
+    """Parse one line, rejecting undecodable bytes retained by surrogateescape."""
     if not line.strip():
         return None
     parts = line.split()
@@ -737,6 +740,7 @@ def reusable_journal_evidence_index(journal_path: str) -> JournalEvidenceIndex:
             fingerprint = None
         if (
             _journal_index_cache is not None
+            and not _journal_index_cache._source_read_failed
             and _journal_index_cache_source == source
             and _journal_index_cache_fingerprint == fingerprint
         ):
@@ -773,6 +777,7 @@ def _build_journal_evidence_index_unlocked(journal_path: str) -> JournalEvidence
     descriptor, index_path = tempfile.mkstemp(prefix="mindpattern-audit-index-", suffix=".sqlite3")
     os.close(descriptor)
     corrupt = False
+    source_read_failed = False
     try:
         with closing(sqlite3.connect(index_path)) as connection, connection:
             connection.executescript(
@@ -800,12 +805,7 @@ def _build_journal_evidence_index_unlocked(journal_path: str) -> JournalEvidence
                 """
             )
             try:
-                source = open(journal_path, encoding="utf-8")
-            except OSError:
-                _set_journal_health(False, "io_failure")
-                corrupt = True
-            else:
-                with source:
+                with open(journal_path, encoding="utf-8", errors="surrogateescape") as source:
                     for line_number, line in enumerate(source, start=1):
                         try:
                             parsed = _parse_journal_line(line)
@@ -828,6 +828,10 @@ def _build_journal_evidence_index_unlocked(journal_path: str) -> JournalEvidence
                             entry_mac,
                             occurred_at,
                         )
+            except OSError:
+                _set_journal_health(False, "io_failure")
+                corrupt = True
+                source_read_failed = True
             connection.commit()
     except Exception:
         try:
@@ -835,7 +839,7 @@ def _build_journal_evidence_index_unlocked(journal_path: str) -> JournalEvidence
         except FileNotFoundError:
             pass
         raise
-    return JournalEvidenceIndex(index_path, corrupt=corrupt)
+    return JournalEvidenceIndex(index_path, corrupt=corrupt, source_read_failed=source_read_failed)
 
 
 def read_journal_evidence(journal_path: str) -> dict[str, JournalEvidence]:
@@ -855,7 +859,10 @@ def journal_owner_status(journal_path: str, user_id: str) -> tuple[bool, bool]:
     owner_seen = False
     corrupt = False
     try:
-        with _journal_io_lock, open(journal_path, encoding="utf-8") as handle:
+        with (
+            _journal_io_lock,
+            open(journal_path, encoding="utf-8", errors="surrogateescape") as handle,
+        ):
             for line_number, line in enumerate(handle, start=1):
                 try:
                     parsed = _parse_journal_line(line)
@@ -891,6 +898,10 @@ def compact_audit_journal(journal_path: str, cutoff_at: str) -> tuple[int, int]:
 
 
 def _compact_audit_journal_unlocked(journal_path: str, cutoff_at: str) -> tuple[int, int]:
+    try:
+        indexed_source = _journal_source_fingerprint(journal_path)
+    except OSError:
+        indexed_source = None
     evidence_index = _build_journal_evidence_index_unlocked(journal_path)
     if evidence_index.corrupt:
         evidence_index.close()
@@ -917,8 +928,10 @@ def _compact_audit_journal_unlocked(journal_path: str, cutoff_at: str) -> tuple[
 
             kept = 0
             dropped = 0
+            copy_source = _journal_source_fingerprint(journal_path)
+            source_matches_index = copy_source == indexed_source
             with (
-                open(journal_path, encoding="utf-8") as source,
+                open(journal_path, encoding="utf-8", errors="surrogateescape") as source,
                 os.fdopen(descriptor, "w", encoding="utf-8") as destination,
             ):
                 descriptor = -1
@@ -930,8 +943,8 @@ def _compact_audit_journal_unlocked(journal_path: str, cutoff_at: str) -> tuple[
                         raise RuntimeError(
                             f"audit journal contains malformed evidence at line {line_number}"
                         ) from exc
-                    retain = parsed is None
-                    if parsed is not None:
+                    retain = True
+                    if parsed is not None and source_matches_index:
                         owner, seq, _entry_hash, _entry_mac, occurred_at = parsed
                         head_seq, conflict = owner_decision(owner)
                         # ISO-8601 aware instants are canonical on write and
@@ -944,6 +957,12 @@ def _compact_audit_journal_unlocked(journal_path: str, cutoff_at: str) -> tuple[
                         dropped += 1
                 destination.flush()
                 os.fsync(destination.fileno())
+        if _journal_source_fingerprint(journal_path) != copy_source:
+            raise OSError("audit journal changed during compaction")
+        if not source_matches_index:
+            # The second pass checked the current journal, but the index
+            # belongs to an older generation. Leave the live file intact.
+            return kept, dropped
         os.replace(tmp_path, journal_path)
         # Persist the directory entry update as well as the replacement file;
         # after a power loss the published path must not roll back to the old

@@ -1343,8 +1343,9 @@ def seed_cli_case(
         {"text": "after the duplicate", "date": "2026-10-04", "sentiment": 0.1},
     ]
 
-    def corpus(*args):
-        corpus_args.append(normalize(args))
+    def corpus(end, days, seed, long_mode=False):
+        assert long_mode is long
+        corpus_args.append(normalize((end, days, seed)))
         return rows
 
     monkeypatch.setattr(module, "build_corpus", corpus)

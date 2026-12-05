@@ -269,8 +269,11 @@ export async function removeSavedAudio(userId: string, id: string, expectedRevis
     // credential replacement. The queue mutex keeps its descriptor stable.
     await commitLocalWrite(permit, async () => {
       await removeFile(row); await AsyncStorage.removeItem(key);
-      await FileSystem.deleteAsync(recordingShareDirectory(fileScope(origin, userId), id), { idempotent: true });
-      await FileSystem.deleteAsync(`${directoryFor(origin, userId)}exports/${Buffer.from(id).toString("base64url")}.json`, { idempotent: true });
+      try {
+        await FileSystem.deleteAsync(recordingShareDirectory(fileScope(origin, userId), id), { idempotent: true });
+      } finally {
+        await FileSystem.deleteAsync(`${directoryFor(origin, userId)}exports/${Buffer.from(id).toString("base64url")}.json`, { idempotent: true });
+      }
     });
   });
 }
@@ -337,8 +340,11 @@ export async function clearAudioQueue(userId?: string): Promise<void> {
     // Scope directories include unindexed files left by a process death.
     // This removes precisely this account/origin, including prepared rekeys.
     await FileSystem.deleteAsync(directoryFor(origin, owner), { idempotent: true });
-    await FileSystem.deleteAsync(shareScratchDirectory(fileScope(origin, owner)), { idempotent: true });
-    await AsyncStorage.multiRemove(await scopeKeys(origin, owner));
+    try {
+      await FileSystem.deleteAsync(shareScratchDirectory(fileScope(origin, owner)), { idempotent: true });
+    } finally {
+      await AsyncStorage.multiRemove(await scopeKeys(origin, owner));
+    }
   });
 }
 /** Prepare file/descriptor replacements without changing the live old-key

@@ -352,6 +352,8 @@ def test_logical_deletion_erases_every_private_channel_and_persists_a_durable_jo
         "custody_operation_epoch",
         "rekey_operation_epoch",
         "totp_last_counter",
+        "scrypt_verifier_n",
+        "recovery_verifier_n",
     ]
     nullable_times = [
         "age_attested_at",

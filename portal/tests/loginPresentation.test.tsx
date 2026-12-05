@@ -127,6 +127,85 @@ async function registration(root:Awaited<ReturnType<typeof render>>) {
  const checkbox=root.root.findAllByType("input").find(n=>n.props.type==="checkbox")!;
  await act(async()=>checkbox.props.onChange({target:{checked:true}}));
 }
+
+it("starts clinician registration without an age acknowledgment or an error", async () => {
+  const root = await rootView();
+  for (let visit = 0; visit < 2; visit++) {
+    await press(root, "Create a therapist account instead");
+    await flush();
+    expect(root.root.findByType("h2").children).toEqual(["Create a therapist account"]);
+    const checkbox = root.root.findAllByType("input").find(input => input.props.type === "checkbox")!;
+    expect(checkbox.props.checked).toBe(false);
+    expect(root.root.findAll(node => typeof node.type === "string" && node.props.role === "alert")).toHaveLength(0);
+    await act(async () => checkbox.props.onChange({ target: { checked: true } }));
+    await press(root, "Back to sign in");
+  }
+});
+
+it("maps server credential refusal to the sign-in guidance", async () => {
+  vi.mocked(auth.login).mockRejectedValueOnce(new ApiError(401, "owned server wording", "invalid_credentials"));
+  const root = await rootView();
+  await credentials(root);
+  await press(root, "Sign in");
+  await flush();
+  expect(publicSurface(root.toJSON())).toContain("Sign-in failed — check your username and password.");
+});
+
+it.each(["wrong code", "offline after challenge", "local error after challenge", "no challenge"])(
+  "uses the correct sign-in retry state for %s",
+  async situation => {
+    const login = vi.mocked(auth.login);
+    if (situation !== "no challenge") login.mockRejectedValueOnce(new ApiError(401, "MFA required", "totp_required"));
+    const refusal = situation === "offline after challenge" ? new ApiError(0, "offline")
+      : situation === "local error after challenge" ? new Error("Local verification failed")
+      : new ApiError(401, "owned response wording", "totp_code_invalid");
+    login.mockRejectedValueOnce(refusal);
+    const root = await rootView();
+    await credentials(root);
+    await press(root, "Sign in");
+    await flush();
+    if (situation !== "no challenge") {
+      await typeInto(root, "Authenticator code (or recovery code)", "123456");
+      await press(root, "Verify code");
+      await flush();
+    }
+    const passwords = root.root.findAllByType("input").filter(field => field.props.type === "password");
+    expect(passwords).toHaveLength(1);
+    expect(passwords[0]!.props.value).toBe(situation === "wrong code" ? "Strong!pass123" : "");
+    const expected = situation === "wrong code" ? "That code was wrong or already used"
+      : situation === "offline after challenge" ? "Could not reach the server"
+      : situation === "local error after challenge" ? "Local verification failed"
+      : "Sign-in failed — check your details and try again.";
+    expect(publicSurface(root.toJSON())).toContain(expected);
+    expect(hasSession()).toBe(false);
+  },
+);
+
+it("wipes the sign-in salt and master key after deriving the portal keys", async () => {
+  let salt: Uint8Array | undefined;
+  const master = new Uint8Array(32).fill(19);
+  provider.deriveMasterKey.mockImplementationOnce(async (_password, suppliedSalt) => {
+    salt = suppliedSalt;
+    return master;
+  });
+  const root = await rootView();
+  await credentials(root);
+  await press(root, "Sign in");
+  await flush();
+  expect(hasSession()).toBe(true);
+  expect(salt).toBeDefined();
+  expect(salt!.every(value => value === 0)).toBe(true);
+  expect(master).toEqual(new Uint8Array(32));
+});
+
+it("keeps an empty sign-in submission on the current page without sending a request", async () => {
+  const root = await rootView();
+  const preventDefault = vi.fn();
+  await act(async () => root.root.findByType("form").props.onSubmit({ preventDefault }));
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(auth.saltFor).not.toHaveBeenCalled();
+  expect(auth.login).not.toHaveBeenCalled();
+});
 it.each(["resolve", "reject"])("does not replace or clear a newer session when a retired sign-in %s arrives",async outcome=>{
  const actual=await vi.importActual<typeof import("../src/api")>("../src/api");let resolve!:(value:typeof token)=>void,reject!:(error:unknown)=>void;vi.mocked(auth.login).mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));const handoffs:unknown[]=[];const root=await render(<LoginView onReady={async keys=>{handoffs.push(keys);}}/>);await credentials(root);await press(root,"Sign in");await flush();await act(async()=>root.unmount());actual.setSession("replacement-bearer","https://clinic.example");
  try{if(outcome==="resolve")resolve({...token,token:"retired-bearer"});else reject(new ApiError(401,"invalid credentials","invalid_credentials"));await flush(12);expect(handoffs).toEqual([]);expect(actual.hasSession()).toBe(true);const requests:Array<{url:string,bearer:string|null}>=[];vi.stubGlobal("fetch",async(url:RequestInfo|URL,init?:RequestInit)=>{requests.push({url:String(url),bearer:new Headers(init?.headers).get("Authorization")});return new Response("[]",{status:200,headers:{"Content-Type":"application/json"}});});await expect(actual.api.accessLog()).resolves.toEqual([]);expect(requests).toEqual([{url:"https://clinic.example/api/v1/therapist/access-log?limit=100",bearer:"Bearer replacement-bearer"}]);}finally{resolve({...token,token:"retired-bearer"});await flush();}
@@ -144,8 +223,19 @@ it("shows an empty second-factor field when the server first requires it and ret
  await typeInto(root,"Authenticator code (or recovery code)","123456");await press(root,"Create a therapist account instead");await flush();output(root,"registration retires the sign-in factor and error");await press(root,"Back to sign in");await flush();output(root,"return from registration keeps no old sign-in factor");
 });
 
-it("clears a cancelled mandatory MFA code before a new enrollment starts",async()=>{
- vi.mocked(auth.login).mockResolvedValue({...token,mfa_enrollment_required:true});const root=await rootView();await credentials(root);await press(root,"Sign in");await flush();await typeInto(root,"Authenticator code","123456");await press(root,"Cancel and sign out");await flush();await typeInto(root,"Password","new sign-in password");await press(root,"Sign in");await flush();output(root,"new mandatory enrollment begins with an empty code");
+it("clears a cancelled mandatory MFA code before a new enrollment starts", async () => {
+  vi.mocked(auth.login).mockResolvedValue({ ...token, mfa_enrollment_required: true });
+  const root = await rootView();
+  await credentials(root);
+  await press(root, "Sign in");
+  await flush();
+  await typeInto(root, "Authenticator code", "123456");
+  await press(root, "Cancel and sign out");
+  await flush();
+  await typeInto(root, "Password", "new sign-in password");
+  await press(root, "Sign in");
+  await vi.waitFor(() => expect(root.root.findAllByType("svg").filter(node => node.props.role === "img")).toHaveLength(1));
+  output(root, "new mandatory enrollment begins with an empty code");
 });
 
 it("does not send another bearer revocation after a failed MFA handoff has already retired it",async()=>{
@@ -335,8 +425,84 @@ it.each(["sixteenlettersaa", "aaQwerty0123!"])("renders exact password strength 
  const root=await rootView();await registration(root);await typeInto(root,"Password",password);await typeInto(root,"Repeat password",password);output(root,"complete registration with exact valid password");expect(passwordStrength(password)).toBe(password.length===16?4:3);
 });
 
-it.each([" 123456 ", "xyz123456", "123456!", "ABCDEFGHIJ", "abc1234567"])("preserves bounded authenticator or recovery input %j",async code=>{
- const root=await rootView();await credentials(root);vi.mocked(auth.login).mockRejectedValueOnce(new ApiError(401,"second factor required","totp_required"));await press(root,"Sign in");await flush();await typeInto(root,"Authenticator code (or recovery code)",code);output(root,"second-factor input and verification gate");
+it.each([" 123456 ", "xyz123456", "123456!", "ABCDEFGHIJ", "ABCDEFGHIJK", "abc1234567"])("preserves bounded authenticator or recovery input %j",async code=>{
+ const root=await rootView();await credentials(root);vi.mocked(auth.login).mockRejectedValueOnce(new ApiError(401,"second factor required","totp_required"));await press(root,"Sign in");await flush();await typeInto(root,"Authenticator code (or recovery code)",code);
+ expect(root.root.findAllByType("input").find(field=>field.props.autoComplete==="one-time-code")?.props.value).toBe(code.trim().slice(0,10));
+ output(root,"second-factor input and verification gate");
+});
+
+async function completeMfaSetup(root: Awaited<ReturnType<typeof render>>) {
+  vi.mocked(auth.login).mockResolvedValueOnce({ ...token, mfa_enrollment_required: true });
+  await credentials(root);
+  await press(root, "Sign in");
+  await flush();
+  await typeInto(root, "Authenticator code", "123456");
+  await press(root, "Enable two-factor authentication");
+  await flush();
+}
+
+it("installs the issued registration bearer before handing off the portal keys", async () => {
+  let authorized = false;
+  const onReady = vi.fn(async () => { authorized = hasSession(); });
+  const root = await render(<LoginView onReady={onReady} />);
+  await registration(root);
+  await press(root, "Create account");
+  await flush();
+  expect(onReady).toHaveBeenCalledTimes(1);
+  expect(authorized).toBe(true);
+  expect(hasSession()).toBe(true);
+});
+
+it("shows the recovery-code acknowledgment once mandatory MFA is enabled", async () => {
+  const root = await rootView();
+  await completeMfaSetup(root);
+  const view = publicSurface(root.toJSON());
+  expect(view).toContain("Save these one-time recovery codes now.");
+  expect(view).toContain("I saved the codes — continue");
+  expect(view).not.toContain("Enable two-factor authentication");
+});
+
+it("keeps a later MFA setup field empty after the earlier setup is complete", async () => {
+  const root = await rootView();
+  await completeMfaSetup(root);
+  await press(root, "I saved the codes — continue");
+  await flush();
+  vi.mocked(auth.login).mockResolvedValueOnce({ ...token, mfa_enrollment_required: true });
+  await credentials(root);
+  await press(root, "Sign in");
+  await flush();
+  expect(root.root.findAllByType("input").find(field => field.props.autoComplete === "one-time-code")?.props.value)
+    .toBe("");
+});
+
+it("refuses to hand off completed MFA from a form that has lost ownership", async () => {
+  let current = true;
+  const onReady = vi.fn(async () => {});
+  const root = await render(<LoginView onReady={onReady} isCurrent={() => current} />);
+  await completeMfaSetup(root);
+  current = false;
+  clearSession();
+  await press(root, "I saved the codes — continue");
+  await flush();
+  expect(onReady).not.toHaveBeenCalled();
+  expect(hasSession()).toBe(false);
+});
+
+it("does not clear a replacement session when a retired MFA handoff rejects", async () => {
+  const { setSession } = await import("../src/api");
+  let reject!: (reason: Error) => void;
+  const onReady = vi.fn(() => new Promise<void>((_, refuse) => { reject = refuse; }));
+  const root = await render(<LoginView onReady={onReady} />);
+  await completeMfaSetup(root);
+  await press(root, "I saved the codes — continue");
+  await flush();
+  expect(onReady).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+  setSession("replacement-after-mfa", "https://clinic.example");
+  await act(async () => reject(new Error("retired handoff failed")));
+  await flush();
+  expect(hasSession()).toBe(true);
+  expect(auth.logoutBearer).toHaveBeenCalledWith(expect.any(String), enrolledSession.token);
 });
 
 

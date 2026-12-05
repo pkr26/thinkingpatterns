@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ReactTestRenderer, { act } from "react-test-renderer";
 import { Alert, AppState, Text, TextInput, TouchableOpacity, Switch, ScrollView } from "react-native";
-import { api, DEFAULT_BASE_URL, canonicalOrigin, setBaseUrl } from "../../src/api/client";
+import { ApiError, api, DEFAULT_BASE_URL, canonicalOrigin, setBaseUrl } from "../../src/api/client";
 import { SettingsScreen } from "../../src/screens/SettingsScreen";
 import { ThemeProvider } from "../../src/theme";
 import { engine } from "../helpers/nodeEngine";
@@ -20,12 +20,14 @@ import { nativeInputChange } from "../helpers/nativeEntryEvents";
 // @ts-expect-error The installed JavaScript hook has no standalone declaration.
 import { useEventEmitter } from "../../node_modules/@react-navigation/core/lib/module/useEventEmitter.js";
 import { accountStorageKey, ACCOUNT_STORAGE_PREFIX } from "../../src/accountStorage";
+import * as accountErasure from "../../src/accountErasure";
 import { vault } from "../../src/vault";
 import { secureStore, setSecureStoreBackend } from "../../src/secureStore";
 import { setLocale, t as tr } from "../../src/strings";
 import { enableBiometricUnlock, unwrapBiometricDataKey } from "../../src/biometricUnlock";
 import { __resetLocalKeyLifecycleForTests, installLocalDataKey, captureLocalWritePermit, localWriteScopeEpoch } from "../../src/localWriteGuard";
 import { encryptAudio, decryptAudio, encryptEntry } from "../../src/crypto/journalCrypto";
+import { defaultKdfParams, WRAPPED_DATA_KEY_BYTES } from "../../src/crypto/keyEnvelope";
 import { enqueueAudio, abortInFlightAudioFlush, prepareAudioRekey, cleanupAudioRekey } from "../../src/audioQueue";
 import { prepareLocalRekey } from "../../src/localRekey";
 import * as sharing from "../helpers/expoSharingMock";
@@ -511,6 +513,170 @@ async function deletePrompt(){
  expect(alert()?.[1]).toBe("Deleting is irreversible. You will be asked for your password next.");
  await button("Continue to password");
 }
+
+it.each(["first", "final"] as const)("a retired %s native deletion confirmation cannot reopen an account action", async step => {
+  await mount();
+  await press("Delete my account and data");
+  if (step === "final") await button("Continue");
+  const label = step === "first" ? "Continue" : "Continue to password";
+  const retained = alert()?.[2]?.find(action => action.text === label)?.onPress;
+  expect(retained).toBeTypeOf("function");
+
+  await act(async () => { emitAppState("background"); });
+  vi.mocked(Alert.alert).mockClear();
+  await act(async () => { await retained?.(); });
+  await flush();
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+  expect(text()).not.toContain("Confirm with password");
+});
+
+it("opens deletion with a blank password even after typing into a different action", async () => {
+  await mount();
+  await press("Create recovery kit");
+  const password = () => root!.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Password confirmation");
+  expect(password()).toBeDefined();
+  await act(async () => { password()?.props.onChangeText("an unrelated pending password"); });
+  expect(password()?.props.value).toBe("an unrelated pending password");
+
+  await deletePrompt();
+  expect(password()?.props.value).toBe("");
+});
+
+it("rejects a queued Delete tap from the old Native frame", async () => {
+  await mount();
+  const host = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Delete my account and data")!;
+  const tap = nativeGrantedPress(host.props as Parameters<typeof nativeGrantedPress>[0]);
+  try {
+    await act(async () => {
+      emitAppState("background");
+      tap.configure(host.props as Parameters<typeof nativeGrantedPress>[0]);
+      tap.release();
+    });
+  } finally { tap.dispose(); }
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it.each(["biometric", "recovery"] as const)("a retired Native %s confirmation cannot reopen the password card", async action => {
+  recovery = true;
+  keychain.__setBiometryType("FaceID");
+  await mount();
+  if (action === "biometric") await act(async () => control("Biometric unlock").props.onValueChange(true));
+  else await press("Replace kit key");
+  const label = action === "biometric" ? "Enable" : "Replace kit key";
+  const retained = alert()?.[2]?.find(choice => choice.text === label)?.onPress;
+  expect(retained).toBeTypeOf("function");
+  await act(async () => { emitAppState("background"); });
+  await act(async () => { await retained?.(); });
+  await flush();
+  expect(text()).not.toContain("Confirm with password");
+});
+
+it.each(["biometric", "replace kit", "remove kit", "upgrade"] as const)("opens Native %s confirmation without another action's password", async action => {
+  recovery = true;
+  keychain.__setBiometryType("FaceID");
+  await mount();
+  await act(async () => control("Allow voice journaling").props.onValueChange(true));
+  const password = () => root!.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Password confirmation");
+  expect(password()).toBeDefined();
+  await act(async () => password()?.props.onChangeText("A password entered for a different consent"));
+  expect(password()?.props.value).toBe("A password entered for a different consent");
+
+  if (action === "biometric") {
+    await act(async () => control("Biometric unlock").props.onValueChange(true));
+    await button("Enable");
+  } else if (action === "replace kit") {
+    await press("Replace kit key");
+    await button("Replace kit key");
+  } else {
+    await press(action === "remove kit" ? "Remove kit" : "Upgrade now");
+  }
+  expect(password()?.props.value).toBe("");
+});
+
+it("cannot replace an active Native consent proof with a retained deletion confirmation", async () => {
+  await mount();
+  await press("Delete my account and data");
+  await button("Continue");
+  const retained = alert()?.[2]?.find(choice => choice.text === "Continue to password")?.onPress;
+  expect(retained).toBeTypeOf("function");
+  const held = pause();
+  boundary = async (path, method) => {
+    if (method === "PUT" && path.endsWith("/account/voice-consent")) await held.run();
+  };
+  await act(async () => control("Allow voice journaling").props.onValueChange(true));
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+
+  await act(async () => { await retained?.(); });
+  expect(text()).toContain("Enter your password to enable voice journaling");
+  expect(root!.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === "Password confirmation")?.props.value).toBe(PASSWORD);
+  held.release();
+  await flush();
+  expect(control("Allow voice journaling").props.value).toBe(true);
+  expect(serverAccountPresent).toBe(true);
+});
+
+it("rejects a queued recovery replacement tap from the old Native frame", async () => {
+  recovery = true;
+  await mount();
+  const host = root!.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === "Replace kit key")!;
+  const tap = nativeGrantedPress(host.props as Parameters<typeof nativeGrantedPress>[0]);
+  try {
+    await act(async () => {
+      emitAppState("background");
+      tap.configure(host.props as Parameters<typeof nativeGrantedPress>[0]);
+      tap.release();
+    });
+  } finally { tap.dispose(); }
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it("keeps the current Native Settings key scheme after an older envelope arrives", async () => {
+  const held = pause();
+  const salt = SALT.toString("base64");
+  const read = vi.spyOn(api, "keyEnvelope")
+    .mockImplementationOnce(async () => {
+      await held.run();
+      return { key_scheme: "v1", salt, kdf_params: null, wrapped_data_key: null };
+    })
+    .mockResolvedValue({
+      key_scheme: "v2", salt, kdf_params: defaultKdfParams(),
+      wrapped_data_key: Buffer.alloc(WRAPPED_DATA_KEY_BYTES).toString("base64"),
+    });
+  await showPreservedSettings(true);
+  expect(held.entered()).toBe(true);
+  await showPreservedSettings(false);
+  await showPreservedSettings(true);
+  expect(read).toHaveBeenCalledTimes(2);
+  await press("Change password");
+  expect(text()).toContain(tr("settings.changePasswordButtonV2"));
+  held.release();
+  await flush();
+  expect(text()).toContain(tr("settings.changePasswordButtonV2"));
+  expect(text()).not.toContain(tr("settings.upgradeButton"));
+});
+
+it("keeps a refused Native voice opt-out separate from provider opt-in review", async () => {
+  voice = true;
+  await mount();
+  consentWriteStatus = 409;
+  await act(async () => control("Allow voice journaling").props.onValueChange(false));
+  await confirm();
+  await flush();
+  expect(alert()?.slice(0, 2)).toEqual([tr("common.couldNotCompleteTitle"), tr("errors.conflict")]);
+  expect(control("Allow voice journaling").props.value).toBe(true);
+});
+
+it("keeps a local Native delivery error separate from a typed provider review receipt", async () => {
+  await mount();
+  const refused = Object.assign(new Error("Local provider bridge failure"), { status: 409, code: "consent_review_required" });
+  vi.spyOn(api, "setVoiceConsent").mockRejectedValueOnce(refused);
+  await act(async () => control("Allow voice journaling").props.onValueChange(true));
+  await confirm();
+  await flush();
+  expect(alert()?.slice(0, 2)).toEqual([tr("common.couldNotCompleteTitle"), tr("errors.generic")]);
+});
+
 it("a completed Native account deletion retires credentials and removes actual registered local records",async()=>{
  await mount();await storage.setItem(accountStorageKey.feedback(USER),"old encrypted native receipt");await storage.setItem(accountStorageKey.moodLog(USER),"old encrypted native mood record");await deletePrompt();await confirm();await flush();expect(await api.getUserId()).toBeNull();expect(vault.isUnlocked()).toBe(false);expect(await storage.getItem(accountStorageKey.feedback(USER))).toBeNull();expect(await storage.getItem(accountStorageKey.moodLog(USER))).toBeNull();expect(alert()?.[0]).toBe("Deleted");expect(alert()?.[1]).toBe("Your account and data were deleted from the server. If anything failed to clear on this device, reinstalling the app removes the remnants.");
 });
@@ -875,6 +1041,140 @@ it("a replacement login after physical deletion cleanup owns its bearer and cann
   vi.mocked(Alert.alert).mockClear(); held.release(); await flush(); await flush();
   expect(await storedBearer()).toBe("replacement native bearer after deletion"); expect(await api.getUserId()).toBe(nextOwner);
   expect(vault.get().dataKey).toBe(next); expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);
+});
+
+it("a failed Native identity read after erasure cannot sign out a replacement login", async () => {
+  await mount();
+  const held = pause();
+  const remove = storage.removeItem.bind(storage);
+  const read = secureStore.getItem.bind(secureStore);
+  let checkpointRemoved = false;
+  let holdNextIdentity = true;
+  vi.spyOn(storage, "removeItem").mockImplementation(async (slot) => {
+    await remove(slot);
+    if (slot.startsWith(ACCOUNT_STORAGE_PREFIX.erasure)) checkpointRemoved = true;
+  });
+  vi.spyOn(secureStore, "getItem").mockImplementation(async (slot) => {
+    if (checkpointRemoved && holdNextIdentity && slot === "@mindpattern/user_id") {
+      holdNextIdentity = false;
+      await held.run();
+      throw new Error("Delayed native identity reader failed");
+    }
+    return read(slot);
+  });
+  await deletePrompt();
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+
+  const replacementOwner = "b".repeat(32);
+  const replacementKey = Buffer.alloc(32, 47);
+  await api.setSession("successor bearer after native erasure", replacementOwner, "bob");
+  await act(async () => {
+    vault.unlock({ masterKey: Buffer.alloc(32), authKey: Buffer.alloc(32, 48), dataKey: replacementKey }, replacementOwner);
+    installLocalDataKey(replacementOwner, replacementKey);
+  });
+  vi.mocked(Alert.alert).mockClear();
+  held.release();
+  await flush();
+  await flush();
+  expect(await storedBearer()).toBe("successor bearer after native erasure");
+  expect(await api.getUserId()).toBe(replacementOwner);
+  expect(vault.get().dataKey).toBe(replacementKey);
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it("a Native erase receipt cannot clear the same account ID on a replacement server", async () => {
+  await mount();
+  const held = pause();
+  const erase = accountErasure.eraseDeletedAccountLocals;
+  vi.spyOn(accountErasure, "eraseDeletedAccountLocals").mockImplementation(async (...args) => {
+    const result = await erase(...args);
+    await held.run();
+    return result;
+  });
+  await deletePrompt();
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+
+  const successor = "https://replacement-server.example";
+  expect(await setBaseUrl(successor)).toBeNull();
+  await api.setSession("replacement server bearer", USER, "alice");
+  vi.mocked(Alert.alert).mockClear();
+  held.release();
+  await flush();
+  await flush();
+  expect(await storedBearer()).toBe("replacement server bearer");
+  expect(await api.getUserId()).toBe(USER);
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it("a retired Native sign-out cleanup cannot erase its replacement credentials on retry", async () => {
+  await mount();
+  const held = pause();
+  const remove = storage.removeItem.bind(storage);
+  const checkpoint = accountStorageKey.erasure(canonicalOrigin(DEFAULT_BASE_URL), USER);
+  let checkpointRemoved = false;
+  let holdNextTokenRemoval = true;
+  vi.spyOn(storage, "removeItem").mockImplementation(async (slot) => {
+    if (checkpointRemoved && holdNextTokenRemoval && slot === "@mindpattern/token") {
+      holdNextTokenRemoval = false;
+      await held.run();
+    }
+    await remove(slot);
+    if (slot === checkpoint) checkpointRemoved = true;
+  });
+  await deletePrompt();
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+
+  const successor = "b".repeat(32);
+  const replacement = api.setSession("bearer installed during sign-out", successor, "bob").then(() => true, () => false);
+  vi.mocked(Alert.alert).mockClear();
+  held.release();
+  const published = await replacement;
+  await flush();
+  expect(published).toBe(true);
+  expect(await storedBearer()).toBe("bearer installed during sign-out");
+  expect(await api.getUserId()).toBe(successor);
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it("a refused Native sign-out cannot retry deletion against a successor server", async () => {
+  await mount();
+  const held = pause();
+  vi.spyOn(api, "clearSession").mockImplementationOnce(async () => {
+    await held.run();
+    throw new Error("Original sign-out receiver failed");
+  });
+  await deletePrompt();
+  await confirm(false);
+  await vi.waitFor(() => expect(held.entered()).toBe(true));
+
+  expect(await setBaseUrl("https://replacement-signout.example")).toBeNull();
+  await api.setSession("successor server token during sign-out", USER, "alice");
+  vi.mocked(Alert.alert).mockClear();
+  held.release();
+  await flush();
+  await flush();
+  expect(await storedBearer()).toBe("successor server token during sign-out");
+  expect(await api.getUserId()).toBe(USER);
+  expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
+});
+
+it("acknowledges server deletion when its Native cleanup retry fails without retiring ownership", async () => {
+  await mount();
+  const retire = api.retireDeletedSession.bind(api);
+  vi.spyOn(api, "retireDeletedSession")
+    .mockImplementationOnce(retire)
+    .mockRejectedValueOnce(new ApiError(503, "Temporary native cleanup failure", "server_error"));
+  vi.spyOn(api, "clearSession").mockRejectedValueOnce(new Error("Initial native cleanup failure"));
+  await deletePrompt();
+  await confirm();
+  await flush();
+  expect(serverAccountPresent).toBe(false);
+  expect(await api.getUserId()).toBeNull();
+  expect(alert()?.[0]).toBe("Deleted");
+  expect(alert()?.[1]).toContain(tr("settings.localCleanupIncomplete"));
 });
 
 it.each(["llm", "voice", "recovery-create", "recovery-remove", "delete"] as const)("an admitted Native %s request keeps the server unchanged when its credential receipt follows navigation retirement", async kind => {

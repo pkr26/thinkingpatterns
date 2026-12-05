@@ -298,7 +298,11 @@ def test_enclave_aad_fallback_and_all_exit_paths_scrub_keys_and_plaintext(
 
 
 def test_enclave_singleton_aad_candidates_and_isolated_result(monkeypatch):
+    from typing import get_args, get_type_hints
+
     crypto, enclave = _modules(monkeypatch)
+    encrypted = get_type_hints(enclave.run_isolated)["encrypted"]
+    assert get_args(encrypted) == (tuple[bytes | None | tuple[bytes, ...], bytes],)
     blob = crypto.encrypt(KEY, b"private", b"aad")
     observed = []
     assert (
@@ -411,6 +415,8 @@ def test_token_wire_claims_signature_and_precise_expiry(monkeypatch):
         ValueError, match="^purpose must be one of \\['patient', 'therapist'\\]$"
     ):
         tokens.issue_token("p", "s", 1, purpose="refresh")
+    with pytest.raises(ValueError, match=r"^MFA session requires therapist purpose$"):
+        tokens.issue_token("p", "s", 1, mfa_verified=True)
 
 
 def test_tokens_signed_hostile_claims_refuse_every_shape_without_native_errors(
@@ -553,8 +559,11 @@ def test_hkdf_matches_independent_rfc5869_implementation_and_cost_contract(monke
 def test_kdf_params_native_cost_bounds_canonical_storage_and_legacy_read_floor(
     monkeypatch,
 ):
+    from typing import get_type_hints
+
     monkeypatch.syspath_prepend(str(ROOT / "backend"))
     kdf = importlib.import_module("app.security.kdf")
+    assert get_type_hints(kdf)["KDF_PARAMS_DEFAULT"] == dict[str, int | str]
     pb = {"algorithm": "pbkdf2-sha256", "version": 1, "iterations": 600_000}
     argon = {
         "algorithm": "argon2id",

@@ -18,7 +18,7 @@ import { localStore, sessionStore, visitAnchorStore } from "./platform";
 import { readPatientRoute, writePatientRoute } from "./browserRoute";
 
 type View =
-  | { kind: "login"; error?: string }
+  | { kind: "login"; epoch: number }
   | { kind: "patients" }
   | { kind: "patient"; patient: Patient };
 
@@ -43,7 +43,7 @@ function wipePortalSession(
 }
 
 export function App(): React.JSX.Element {
-  const [view, setView] = useState<View>({ kind: "login" });
+  const [view, setView] = useState<View>({ kind: "login", epoch: 0 });
   const [session, setSessionState] = useState<PortalSession | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [unlockError, setUnlockError] = useState("");
@@ -51,6 +51,7 @@ export function App(): React.JSX.Element {
   const sessionRef = useRef<PortalSession | null>(null);
   const lifecycle = useRef(0);
   const loginAttempt = useRef(0);
+  const loginEpoch = useRef(0);
   useEffect(() => {
     if (!session) return;
     let generation = 0;
@@ -91,6 +92,7 @@ export function App(): React.JSX.Element {
   const lockDown = useCallback((message: string, opts?: { clearAnchors?: boolean }) => {
     lifecycle.current += 1;
     loginAttempt.current += 1;
+    loginEpoch.current += 1;
     const retiring = sessionRef.current;
     // Preserve session-backed review dates across idle locks and clear them on explicit sign-out so
     // another clinician does not inherit them.
@@ -126,7 +128,7 @@ export function App(): React.JSX.Element {
     // Reset the scan confirmation on lock so another therapist using this tab must make their own
     // choice.
     resetScanConfirmation();
-    setView({ kind: "login" });
+    setView({ kind: "login", epoch: loginEpoch.current });
   }, [replacePortalSession]);
 
   // Session-expiry: any 401 swaps the UI to an explicit expired state instead of a cryptic banner
@@ -268,7 +270,7 @@ export function App(): React.JSX.Element {
             ? "your stored sharing key could not be unlocked with this password — sign in with the account's password"
             : displayError(err, "could not unlock your sharing key"),
         );
-        setView({ kind: "login" });
+        setView({ kind: "login", epoch: loginEpoch.current });
       }
     } finally { if (!adopted) { identityNotes?.fill(0); wipeNotesKeyring(custody); } }
   };
@@ -282,7 +284,11 @@ export function App(): React.JSX.Element {
             {unlockError}
           </div>
         )}
-        <LoginView onReady={(keys) => onLoginReady(keys)} />
+        <LoginView
+          key={view.epoch}
+          isCurrent={() => view.epoch === loginEpoch.current}
+          onReady={(keys) => onLoginReady(keys)}
+        />
       </>
     );
   }

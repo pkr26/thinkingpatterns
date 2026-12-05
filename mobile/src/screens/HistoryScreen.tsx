@@ -43,7 +43,7 @@ import { MoodCalendar } from "../components/MoodCalendar";
 import { filterEntries } from "../historyFind";
 import { vault } from "../vault";
 import { assertLocalWritePermit, captureLocalWritePermit } from "../localRekey";
-import { localWriteScopeEpoch } from "../localWriteGuard";
+import { localWriteScopeEpoch, subscribeLocalWriteScope } from "../localWriteGuard";
 import { useSession } from "../store";
 import { recordMood, recentMoods, removeMoodDay, localDateISO } from "../moodLog";
 import { localSentiment, moodLabel } from "../mood";
@@ -275,7 +275,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
   const playbackEpoch = useRef(0);
   const preparingPlayback = useRef(false);
   const historyMounted = useRef(true);
-  const captureHistoryLifetime = () => {
+  const captureHistoryLifetime = useCallback(() => {
     const scope = localWriteScopeEpoch();
     const owner = vault.ownerUserId();
     const dataKey = vault.canReauthenticate() ? vault.get().dataKey : null;
@@ -284,7 +284,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
       && (dataKey === null
         ? !vault.canReauthenticate()
         : vault.canReauthenticate() && vault.get().dataKey === dataKey);
-  };
+  }, []);
   const audioPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
   const stopPlayback = useCallback(async (): Promise<void> => {
@@ -304,11 +304,19 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
 
   useEffect(() => {
     historyMounted.current = true;
-    const unsubscribe = vault.subscribe(() => { if (!vault.isUnlocked()) void stopPlayback(); });
+    let generation = vault.dataKeyGeneration();
+    const retire = () => { void stopPlayback().catch(() => {}); };
+    const unsubscribeVault = vault.subscribe(() => {
+      const current = vault.dataKeyGeneration();
+      if (current !== generation || !vault.isUnlocked()) retire();
+      generation = current;
+    });
+    const unsubscribeScope = subscribeLocalWriteScope(retire);
     return () => {
       historyMounted.current = false;
-      unsubscribe();
-      void stopPlayback();
+      unsubscribeVault();
+      unsubscribeScope();
+      retire();
     };
   }, [stopPlayback]);
 
@@ -320,13 +328,14 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         return;
       }
       if (!vault.isUnlocked()) return;
+      const ownsPlayback = captureHistoryLifetime();
       preparingPlayback.current = true;
       const operation = ++playbackEpoch.current;
-      const cancelled = () => !historyMounted.current || operation !== playbackEpoch.current || !vault.isUnlocked();
+      const cancelled = () => !ownsPlayback() || operation !== playbackEpoch.current || !vault.isUnlocked();
       const keys = { dataKey: Buffer.from(vault.get().dataKey) };
       try {
         const userId = await api.getUserId();
-        if (!userId) return;
+        if (!userId || cancelled()) return;
         const attachmentId = entry.audio.attachment_id;
         const playing = await playVoiceAttachment({
           fetchBlob: () => api.fetchAudioAttachment(attachmentId),
@@ -360,16 +369,19 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         if (operation === playbackEpoch.current) preparingPlayback.current = false;
       }
     },
-    [playingId, stopPlayback],
+    [captureHistoryLifetime, playingId, stopPlayback],
   );
 
   const removeRecording = useCallback(
     async (entry: HistoryEntry): Promise<void> => {
       if (!entry.audio) return;
+      const ownsRemoval = captureHistoryLifetime();
       const attachmentId = entry.audio.attachment_id;
-      if (playingId === attachmentId) await stopPlayback();
       try {
+        if (playingId === attachmentId) await stopPlayback();
+        if (!ownsRemoval()) return;
         await api.deleteAudioAttachment(attachmentId);
+        if (!ownsRemoval()) return;
         setEntries((current) =>
           current.map((item) =>
             item.clientEntryId === entry.clientEntryId && item.audio?.attachment_id === attachmentId
@@ -381,7 +393,7 @@ export function HistoryScreen({ navigation }: { navigation: any }): React.JSX.El
         // honest no-op: the next reload reflects the server's truth
       }
     },
-    [playingId, stopPlayback],
+    [captureHistoryLifetime, playingId, stopPlayback],
   );
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);

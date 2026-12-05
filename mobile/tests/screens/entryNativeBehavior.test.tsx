@@ -257,6 +257,92 @@ it("reappearing with the same reviewed recording does not send its transcription
   expect(requests).toBe(1);
 });
 
+it("leaves an older admitted save retired when the same editor becomes visible again", async () => {
+  const navigation = { navigate: () => {}, addListener: () => () => {} };
+  const screen = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><EntryScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+  await flush();
+  await vi.waitFor(() => expect(words()).not.toContain(tr("entry.deviceDraft.loading")));
+  await type(ORIGINAL);
+  const owner = hold(), read = secureStore.getItem.bind(secureStore);
+  let first = true;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    if (slot === "@mindpattern/user_id" && first) { first = false; await owner.run(); }
+    return value;
+  });
+  try {
+    await press("Save entry", false);
+    await vi.waitFor(() => expect(owner.entered()).toBe(true));
+    await act(async () => root!.update(screen("hidden")));
+    await act(async () => root!.update(screen("visible")));
+    await flush();
+    await act(async () => owner.release());
+    await flush();
+
+    expect(stored.size).toBe(0);
+    expect(editor().props.value).toBe(ORIGINAL);
+  } finally { owner.release(); }
+});
+
+it("ignores a captured draft receipt when the same editor reconnects to a newer receipt", async () => {
+  const navigation = { navigate: () => {}, addListener: () => () => {} };
+  const screen = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><EntryScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  const scope = await journalDraftScope(USER);
+  const earlier = { ...newJournalDraft(), revision: 1, text: "The earlier independently stored draft" };
+  const current = { ...earlier, revision: 2, text: "The current independently stored draft" };
+  await saveJournalDraft(KEY, scope, earlier);
+  await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+  await vi.waitFor(() => expect(editor().props.value).toBe(earlier.text));
+  await act(async () => root!.update(screen("hidden")));
+  const oldRead = hold(), read = storage.getItem.bind(storage);
+  let first = true;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    if (slot === scope.slot && first) { first = false; await oldRead.run(); }
+    return value;
+  });
+  try {
+    await act(async () => root!.update(screen("visible")));
+    await vi.waitFor(() => expect(oldRead.entered()).toBe(true));
+    await act(async () => root!.update(screen("hidden")));
+    await saveJournalDraft(KEY, scope, current);
+    await act(async () => root!.update(screen("visible")));
+    await vi.waitFor(() => expect(words()).toContain(tr("entry.deviceDraftConflict")));
+    await press(tr("entry.restoreDeviceDraft"));
+    await vi.waitFor(() => expect(editor().props.value).toBe(current.text));
+    await act(async () => oldRead.release());
+    await flush();
+
+    expect(editor().props.value).toBe(current.text);
+    expect(words()).not.toContain(tr("entry.deviceDraftConflict"));
+  } finally { oldRead.release(); }
+});
+
+it("accepts a second RAM restoration when the restored editor has no new user edits", async () => {
+  const scope = await journalDraftScope(USER);
+  const earlier = { ...newJournalDraft(), revision: 1, text: "First RAM restoration" };
+  const current = { ...earlier, revision: 2, text: "A later RAM snapshot without new editing" };
+  const navigation = { navigate: () => {}, addListener: () => () => {} };
+  const screen = (mode: "visible" | "hidden") => (
+    <ThemeProvider><React.Activity mode={mode}><EntryScreen navigation={navigation} /></React.Activity></ThemeProvider>
+  );
+  stashDraft(USER, earlier.text, earlier, scope.origin);
+  await act(async () => { root = ReactTestRenderer.create(screen("visible")); });
+  await vi.waitFor(() => expect(editor().props.value).toBe(earlier.text));
+  await act(async () => root!.update(screen("hidden")));
+  stashDraft(USER, current.text, current, scope.origin);
+
+  await act(async () => root!.update(screen("visible")));
+  await vi.waitFor(() => expect(editor().props.value).toBe(current.text));
+
+  expect(words()).not.toContain(tr("entry.ramDraftConflict"));
+});
+
 it("an asynchronous Native bridge restores the authentic draft from one read when the editor stays current", async () => {
   const scope = await journalDraftScope(USER);
   const draft = { ...newJournalDraft(), revision: 1, text: "My authentic Native draft reaches the ready editor" };

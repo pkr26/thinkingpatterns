@@ -4,6 +4,7 @@ import {api,canonicalOrigin,setBaseUrl,setUnauthorizedHandler} from "../src/api/
 import {__resetLocalKeyLifecycleForTests,advanceLocalWriteScope,captureLocalWritePermit,installLocalDataKey} from "../src/localWriteGuard";
 import storage from "./helpers/storageMock";
 import {secureStore} from "../src/secureStore";
+import { accountStorageKey } from "../src/accountStorage";
 import {vault} from "../src/vault";
 import {runTestControl} from "./helpers/testControl";
 const USER="a".repeat(32),ORIGIN="http://localhost:8000";
@@ -15,6 +16,274 @@ it("treats an account-deletion code on HTTP 401 as expiry rather than confirmed 
   const handler=vi.fn();setUnauthorizedHandler(handler);serve(()=>answer({detail:"expired",code:"account_deleted"},401));
   await expect(api.meta()).rejects.toMatchObject({status:401,code:"account_deleted"});
   expect(handler).toHaveBeenCalledExactlyOnceWith({status:401,code:"account_deleted",accountDeleted:false,userId:USER,username:"alice",origin:"http://127.0.0.1:8000"});
+});
+
+it("requires a fresh authenticated tuple for retained unbound credentials and protected history reads", async () => {
+  const fetch = serve(() => answer([]));
+  await secureStore.setItem("@mindpattern/token", "an older unbound bearer");
+  await expect(api.listEntriesPage()).rejects.toMatchObject({
+    name: "OriginPinnedError",
+    message: expect.stringContaining("a fresh sign-in"),
+  });
+
+  await api.clearSession();
+  await expect(api.listEntriesPage()).rejects.toMatchObject({
+    status: 401,
+    code: "invalid_credentials",
+    message: "Sign in again before sending protected data",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  { v: 1, token: "legacy token" },
+  { v: 2, token: 7 },
+  { v: 2, token: "" },
+  { v: 2, token: " \t " },
+])("a corrupt installed credential %j never publishes a signed-in startup state", async record => {
+  await secureStore.setItem("@mindpattern/token", JSON.stringify({
+    ...record,
+    issuer: canonicalOrigin(ORIGIN),
+  }));
+  expect(await api.isLoggedIn()).toBe(false);
+  expect(await secureStore.getItem("@mindpattern/token")).toBeNull();
+});
+
+it.each([`before${USER}`, `${USER}after`])("refuses an account ID containing extra text (%s)", async owner => {
+  await expect(api.setSession("disposable session token", owner, "alice"))
+    .rejects.toMatchObject({ status: 0, message: expect.stringContaining("invalid account id") });
+  expect(await api.getUserId()).toBe(USER);
+});
+
+it("keeps the saved sign-in trust decision when a native origin read returns a different server", async () => {
+  await storage.setItem("@mindpattern/base_url", "https://alternate.invalid");
+  const fetch = serve(() => answer({ token: "new session" }));
+  await expect(api.login("alice", "disposable test verifier")).rejects.toMatchObject({
+    name: "OriginPinnedError",
+    message: expect.stringContaining("https://alternate.invalid"),
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("returns a typed page response error for no-content collection replies", async () => {
+  const response = new Response(null, { status: 204 });
+  Object.defineProperty(response, "url", { value: `${ORIGIN}/api/v1/entries` });
+  serve(() => response);
+  await expect(api.listEntriesPage()).rejects.toMatchObject({
+    status: 0,
+    message: "invalid entry page response — refusing the response",
+  });
+});
+
+it("drops a logged-in result whose native origin read finishes after credential retirement", async () => {
+  const read = storage.getItem;
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  let first = true;
+  vi.spyOn(storage, "getItem").mockImplementation(async slot => {
+    const value = await read(slot);
+    if (first && slot === "@mindpattern/base_url") {
+      first = false;
+      entered();
+      await held;
+    }
+    return value;
+  });
+
+  const checking = api.isLoggedIn();
+  try {
+    await Promise.race([started, checking]);
+    expect(first).toBe(false);
+    advanceLocalWriteScope();
+    release();
+    expect(await checking).toBe(false);
+    expect(await api.isLoggedIn()).toBe(true);
+  } finally {
+    release();
+    await checking;
+  }
+});
+
+it("does not attempt a native origin read after the installed credential tuple is retired", async () => {
+  const readSecure = secureStore.getItem;
+  const readSetting = storage.getItem;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async key => {
+    const value = await readSecure(key);
+    if (key === "@mindpattern/token") advanceLocalWriteScope();
+    return value;
+  });
+  vi.spyOn(storage, "getItem").mockImplementation(async key => {
+    if (key === "@mindpattern/base_url") throw new Error("Native origin settings became unavailable");
+    return readSetting(key);
+  });
+
+  await expect(api.isLoggedIn()).resolves.toBe(false);
+});
+
+it("removes the old identity before publishing a new server after an invalid installed address", async () => {
+  await storage.setItem("@mindpattern/base_url", "unfinished server preference");
+  await expect(setBaseUrl("https://new-origin.invalid")).resolves.toBeNull();
+
+  expect(await api.getUserId()).toBeNull();
+  expect(await api.getUsername()).toBeNull();
+  expect(await secureStore.getItem("@mindpattern/token")).toBeNull();
+});
+
+it("uses fresh-login guidance for a restored credential without a textual issuing origin", async () => {
+  await secureStore.setItem("@mindpattern/token", JSON.stringify({
+    v: 2, token: "disposable native fixture", issuer: 17,
+  }));
+  const fetch = serve(() => answer([]));
+
+  await expect(api.listEntriesPage()).rejects.toMatchObject({
+    name: "OriginPinnedError",
+    message: expect.stringContaining("a fresh sign-in"),
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("does not adopt a restored credential whose native record has unexpected envelope padding", async () => {
+  const token = JSON.stringify({ v: 2, token: "disposable fixture", issuer: canonicalOrigin(ORIGIN) });
+  await secureStore.setItem("@mindpattern/token", ` ${token}`);
+  expect(await api.isLoggedIn()).toBe(false);
+  expect(await secureStore.getItem("@mindpattern/token")).toBeNull();
+});
+
+it.each(["replacement account", "unbound previous credential"] as const)(
+  "initializes account-owned prompt preferences after authenticating a %s",
+  async previous => {
+    const owner = previous === "replacement account" ? "b".repeat(32) : USER;
+    if (previous === "unbound previous credential") {
+      await secureStore.removeItem(accountStorageKey.uiState(owner));
+      await secureStore.setItem("@mindpattern/token", "unbound installed data");
+    }
+    await api.setSession("current bound token", owner, "signed-in-name");
+    expect(JSON.parse((await secureStore.getItem(accountStorageKey.uiState(owner)))!)).toEqual({
+      journal: "0000-00-00",
+      "phq9-item9": "0000-00-00",
+    });
+  },
+);
+
+it("returns retirement without probing a now-unavailable token slot after native identity read", async () => {
+  const read = secureStore.getItem;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async key => {
+    if (key === "@mindpattern/token") throw new Error("Native token storage was retired");
+    const value = await read(key);
+    if (key === "@mindpattern/user_id") advanceLocalWriteScope();
+    return value;
+  });
+
+  await expect(api.setSession("pending replacement", USER, "alice"))
+    .rejects.toMatchObject({ code: "stale_operation" });
+});
+
+it("retains the old bearer if its native lookup retires the replacing sign-in", async () => {
+  const before = await secureStore.getItem("@mindpattern/token");
+  const read = secureStore.getItem;
+  let retire = true;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async key => {
+    const value = await read(key);
+    if (retire && key === "@mindpattern/token") {
+      retire = false;
+      advanceLocalWriteScope();
+    }
+    return value;
+  });
+
+  await expect(api.setSession("pending replacement", USER, "alice"))
+    .rejects.toMatchObject({ code: "stale_operation" });
+  expect(await secureStore.getItem("@mindpattern/token")).toBe(before);
+});
+
+it("never publishes the new bearer if native prompt initialization retires authentication", async () => {
+  const owner = "b".repeat(32);
+  const write = secureStore.setItem;
+  vi.spyOn(secureStore, "setItem").mockImplementation(async (key, value) => {
+    await write(key, value);
+    if (key === accountStorageKey.uiState(owner)) advanceLocalWriteScope();
+  });
+
+  await expect(api.setSession("pending replacement", owner, "bob"))
+    .rejects.toMatchObject({ code: "stale_operation" });
+  expect(await secureStore.getItem("@mindpattern/token")).toBeNull();
+});
+
+it("does not assign authentication origin provenance to bearer metadata or missing sign-in results", async () => {
+  serve(url => {
+    if (new URL(url).pathname.endsWith("/meta")) return answer({ token: "fixture metadata" });
+    return answer({ maintenance: true });
+  });
+
+  const metadata = await api.meta();
+  expect(metadata).not.toHaveProperty("issuedAtOrigin");
+  const result = await api.login("alice", "disposable test verifier");
+  expect(result).toEqual({ maintenance: true });
+  expect(result).not.toHaveProperty("issuedAtOrigin");
+});
+
+it("preserves an empty sign-in completion without inventing a credential receipt", async () => {
+  serve(() => answer(null));
+  await expect(api.login("alice", "disposable test verifier")).resolves.toBeNull();
+  expect(await api.getUserId()).toBe(USER);
+});
+
+it("protected history waits for a replacement credential while an older sign-in retires", async () => {
+  let notifyRead!: () => void;
+  let resumeRead!: () => void;
+  let notifyWrite!: () => void;
+  let resumeWrite!: () => void;
+  const readStarted = new Promise<void>(resolve => { notifyRead = resolve; });
+  const readHeld = new Promise<void>(resolve => { resumeRead = resolve; });
+  const writeStarted = new Promise<void>(resolve => { notifyWrite = resolve; });
+  const writeHeld = new Promise<void>(resolve => { resumeWrite = resolve; });
+  const read = secureStore.getItem;
+  const write = secureStore.setItem;
+  let firstOwnerRead = true;
+  vi.spyOn(secureStore, "getItem").mockImplementation(async key => {
+    const stored = await read(key);
+    if (firstOwnerRead && key === "@mindpattern/user_id") {
+      firstOwnerRead = false;
+      notifyRead();
+      await readHeld;
+    }
+    return stored;
+  });
+  vi.spyOn(secureStore, "setItem").mockImplementation(async (key, value) => {
+    if (key === "@mindpattern/token") {
+      notifyWrite();
+      await writeHeld;
+    }
+    return write(key, value);
+  });
+  const fetch = serve(() => answer([]));
+  const retired = api.setSession("retired credential", USER, "alice").catch(error => error);
+  let replacement: Promise<void> | undefined;
+  let history: ReturnType<typeof api.listEntriesPage> | undefined;
+  try {
+    await Promise.race([readStarted, retired.then(() => { throw new Error("Native identity read was never admitted"); })]);
+    replacement = api.setSession("current credential", "b".repeat(32), "bob");
+    resumeRead();
+    await expect(retired).resolves.toMatchObject({ code: "stale_operation" });
+    await Promise.race([writeStarted, replacement.then(() => { throw new Error("Native token write was never admitted"); })]);
+    history = api.listEntriesPage();
+    const earlyOutcome = await Promise.race([
+      history.then(() => "completed", () => "rejected"),
+      new Promise<string>(resolve => setTimeout(() => resolve("awaiting credential"), 0)),
+    ]);
+    expect(earlyOutcome).toBe("awaiting credential");
+    expect(fetch).not.toHaveBeenCalled();
+    resumeWrite();
+    await replacement;
+    await expect(history).resolves.toMatchObject({ entries: [] });
+    expect(new Headers(fetch.mock.calls[0]?.[1].headers).get("authorization")).toBe("Bearer current credential");
+  } finally {
+    resumeRead();
+    resumeWrite();
+    await Promise.allSettled([retired, replacement, history]);
+  }
 });
 it.each(["malformed","empty-continuation"])("keeps the consent page rejection copy for a %s revision/cursor",async kind=>{
   serve(()=>answer([],200,kind==="malformed"?{"X-Consents-Revision":"x7"}:{"X-Consents-Revision":"7","X-Next-Offset":"1"}));
@@ -80,6 +349,16 @@ it.each(["", " \t "])("refuses queued ciphertext when a restored credential toke
   const permit=captureLocalWritePermit(USER);await secureStore.setItem("@mindpattern/token",token);
   const fetch=serve(()=>answer({accepted:true}));
   await expect(api.createQueuedEntry("entry_1","sealed","2026-10-05",ORIGIN,permit)).rejects.toMatchObject({status:0,code:"stale_operation",message:"No authenticated session owns the queued ciphertext; no request was sent."});
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("returns the stale-ownership result when an admitted queue item has lost its stored bearer", async () => {
+  const permit = captureLocalWritePermit(USER);
+  const fetch = serve(() => answer({}));
+  await secureStore.removeItem("@mindpattern/token");
+
+  await expect(api.createQueuedEntry("entry_1", "sealed", "2026-10-05", ORIGIN, permit))
+    .rejects.toMatchObject({ status: 0, code: "stale_operation" });
   expect(fetch).not.toHaveBeenCalled();
 });
 it("prioritizes dispatched ownership retirement over a malformed native response URL",async()=>{

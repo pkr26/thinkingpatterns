@@ -19,6 +19,7 @@ create_all will NOT apply changes to existing databases.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from sqlalchemy import event
@@ -50,22 +51,39 @@ def rowcount(result: Any) -> int:
     return int(getattr(result, "rowcount", 0))
 
 
-def _matches_constraint(exc: IntegrityError, pg_code: str, message_fragment: str) -> bool:
-    """PostgreSQL drivers report SQLSTATE. SQLite exposes the constraint in the message."""
+def _matches_constraint(
+    exc: IntegrityError, pg_code: str, sqlite_codes: tuple[int, ...], sqlite_message: str
+) -> bool:
+    """Use driver error codes before consulting older wrappers' SQLite messages."""
     cause = getattr(exc, "orig", None)
-    return cause is not None and (
-        getattr(cause, "pgcode", None) == pg_code
-        or getattr(cause, "sqlstate", None) == pg_code
-        or message_fragment in str(cause).lower()
-    )
+    if cause is None:
+        return False
+    sqlstate = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+    if sqlstate is not None:
+        return sqlstate == pg_code
+    sqlite_code = getattr(cause, "sqlite_errorcode", None)
+    if sqlite_code not in (None, sqlite3.SQLITE_CONSTRAINT):
+        return sqlite_code in sqlite_codes
+    return str(cause).lower().startswith(sqlite_message)
 
 
 def is_unique_violation(exc: IntegrityError) -> bool:
-    return _matches_constraint(exc, "23505", "unique")
+    return _matches_constraint(
+        exc,
+        "23505",
+        (
+            sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+            sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+            sqlite3.SQLITE_CONSTRAINT_ROWID,
+        ),
+        "unique constraint",
+    )
 
 
 def is_foreign_key_violation(exc: IntegrityError) -> bool:
-    return _matches_constraint(exc, "23503", "foreign key")
+    return _matches_constraint(
+        exc, "23503", (sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY,), "foreign key constraint"
+    )
 
 
 def build_engine(

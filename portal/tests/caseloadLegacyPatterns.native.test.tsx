@@ -12,6 +12,7 @@ import { App } from "../src/App";
 import { clearSession, hasSession } from "../src/api";
 import * as cryptography from "../src/crypto";
 import { flush, press, render, textOf, textOfNode, typeInto } from "./helpers/rtr";
+import { expectPublicObservation } from "./helpers/publicObservation";
 
 const USERNAME = "synthetic_legacy_scan";
 const PASSWORD = "correct horse battery staple";
@@ -69,12 +70,21 @@ async function finite<T>(name: string, original: Promise<T>): Promise<T> {
   try { return await Promise.race([original, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`ExecutionError: original producer did not complete: ${name}`)), 15_000); })]); }
   finally { if (timer) clearTimeout(timer); }
 }
-async function completed(name: string, ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (!ready()) {
-    if (Date.now() >= deadline) throw new Error(`ExecutionError: public producer completion not observed: ${name}`);
-    await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 10)); });
-  }
+async function observeScan(
+  witness: Witness,
+  description: string,
+  meetsContract: (view: { text: string; buttons: string[]; enabled: string[]; insights: string[] }) => boolean,
+): Promise<void> {
+  await expectPublicObservation(description, () => {
+    if (witness.transportFaults.length) throw new Error(witness.transportFaults[0]);
+    const buttons = root!.root.findAllByType("button");
+    return {
+      text: textOf(root!),
+      buttons: buttons.map(textOfNode),
+      enabled: buttons.filter(button => button.props.disabled !== true).map(textOfNode),
+      insights: witness.requests.filter(request => request.path.endsWith("/insights")).map(request => request.path),
+    };
+  }, meetsContract);
   await flush();
 }
 
@@ -170,17 +180,20 @@ it.each(["older-authenticated-stats-without-patterns", "authenticated-empty-patt
     });
     root = await render(<App />);
     await typeInto(root, "Username", USERNAME); await typeInto(root, "Password", PASSWORD); await press(root, "Sign in");
-    await completed("password-only native401 and MFA stage", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Verify code"));
-    if (hasSession() || witness.requests.some(row => row.path === "/api/v1/therapist/me")) throw new Error("SetupError: password-only native401 did not fence App identity adoption");
+    await observeScan(witness, "Password submission opens the MFA challenge", view => view.buttons.includes("Verify code"));
+    expect(hasSession()).toBe(false);
+    expect(witness.requests.some(row => row.path === "/api/v1/therapist/me")).toBe(false);
 
     await typeInto(root, "Authenticator code (or recovery code)", "123456"); await press(root, "Verify code");
-    await completed("actual caseload and authenticated old sensitive summaries", () => textOf(root!).includes("2 of your patients have sensitive cards") && root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage"));
+    await observeScan(witness, "The authenticated caseload displays its sensitive summary and scan action", view =>
+      view.text.includes("2 of your patients have sensitive cards") && view.enabled.includes("Scan caseload for triage"));
     await press(root, "Scan caseload for triage"); await press(root, "Start the triage scan");
-    await completed("two original authenticated scan decrypt producers", () => originals.length === 2);
+    await observeScan(witness, "The scan requests both authenticated patient summaries", view =>
+      view.insights.length === 2 && originals.length === 2);
     let opened!: Awaited<ReturnType<typeof cryptography.decryptInsights>>[];
     try { await act(async () => { opened = await finite("unchanged native scan decrypt Promises", Promise.all(originals.map(row => row.promise))); }); }
     catch (error) { throw new Error(`SetupError: original authenticated scan decrypt failed: ${String(error)}`); }
-    await completed("public scan busy retirement", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage" && button.props.disabled !== true));
+    await observeScan(witness, "The completed scan makes the scan action available again", view => view.enabled.includes("Scan caseload for triage"));
     await finite("native HTTP producers settle", Promise.allSettled(current.originals)); await flush(8);
     if (witness.transportFaults.length || witness.nativeFetchPromisesCreated !== witness.nativeFetchPromisesCompleted || witness.nativeResponseBodiesCompleted !== witness.nativeFetchPromisesCreated
       || originals.map(row => row.patient).join(",") !== PATIENTS.join(",") || opened.some(payload => payload.state_seq !== 7 || payload.stats.avg_sentiment !== 0 || Object.prototype.hasOwnProperty.call(payload.stats, "patterns") !== (scenario === "authenticated-empty-patterns-positive-control"))) {
@@ -207,14 +220,16 @@ it.each(["older-authenticated-stats-without-patterns", "authenticated-empty-patt
       current = await transport(prototypeAccount, prototypeWitness, "__proto__");
       root = await render(<App />);
       await typeInto(root, "Username", USERNAME); await typeInto(root, "Password", PASSWORD); await press(root, "Sign in");
-      await completed("prototype-ID public MFA stage", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Verify code"));
+      await observeScan(prototypeWitness, "Signing in to the second caseload opens MFA", view => view.buttons.includes("Verify code"));
       await typeInto(root, "Authenticator code (or recovery code)", "123456"); await press(root, "Verify code");
-      await completed("prototype-ID authenticated dated caseload summary and scan toolbar", () => textOf(root!).includes("3 patterns as of") && root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage"));
+      await observeScan(prototypeWitness, "The caseload displays its dated summary and scan action", view =>
+        view.text.includes("3 patterns as of") && view.enabled.includes("Scan caseload for triage"));
       await press(root, "Scan caseload for triage");
       if (root.root.findAllByType("button").some(button => textOfNode(button) === "Start the triage scan")) await press(root, "Start the triage scan");
-      await completed("prototype-ID real denied scan response", () => prototypeWitness.requests.some(request => request.path === "/api/v1/therapist/patients/__proto__/insights"));
+      await observeScan(prototypeWitness, "The scan requests the patient whose service response denies access", view =>
+        view.insights.includes("/api/v1/therapist/patients/__proto__/insights"));
       await finite("prototype-ID original native fetch settlement", Promise.allSettled(current.originals));
-      await completed("prototype-ID public scan busy retirement", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage" && button.props.disabled !== true));
+      await observeScan(prototypeWitness, "The scan action returns after the denied response", view => view.enabled.includes("Scan caseload for triage"));
       await flush(8);
       expect(prototypeWitness.transportFaults).toEqual([]);
       expect(textOf(root)).toContain("3 patterns as of");
@@ -231,31 +246,35 @@ it.each(["older-authenticated-stats-without-patterns", "authenticated-empty-patt
 
 it("a pending native scan closes every current public admission and completes once", async () => {
   const witness: Witness = { requests: [], transportFaults: [], nativeFetchPromisesCreated: 0, nativeFetchPromisesCompleted: 0, nativeResponseBodiesCompleted: 0 };
-  let release!: () => void, arrived!: () => void;
-  const completion = new Promise<void>(resolve => { release = resolve; }), firstArrived = new Promise<void>(resolve => { arrived = resolve; });
+  let release!: () => void;
+  let firstResponseHeld = false;
+  const completion = new Promise<void>(resolve => { release = resolve; });
   const decrypts: Promise<unknown>[] = [];
   const original = cryptography.decryptInsights;
   const observer = vi.spyOn(cryptography, "decryptInsights").mockImplementation((...args) => { const promise = original(...args); decrypts.push(promise); return promise; });
   let current: Transport | undefined;
   try {
-    current = await transport(fixture("authenticated-empty-patterns-positive-control"), witness, undefined, { arrived, completion });
+    current = await transport(fixture("authenticated-empty-patterns-positive-control"), witness, undefined,
+      { arrived: () => { firstResponseHeld = true; }, completion });
     root = await render(<App />);
     await typeInto(root, "Username", USERNAME); await typeInto(root, "Password", PASSWORD); await press(root, "Sign in");
-    await completed("public required MFA", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Verify code"));
+    await observeScan(witness, "Signing in opens the MFA challenge", view => view.buttons.includes("Verify code"));
     await typeInto(root, "Authenticator code (or recovery code)", "123456"); await press(root, "Verify code");
-    await completed("authenticated sensitive summary and scan admission", () => textOf(root!).includes("2 of your patients have sensitive cards") && root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage"));
+    await observeScan(witness, "The authenticated caseload offers the triage scan alongside its sensitive summary", view =>
+      view.text.includes("2 of your patients have sensitive cards") && view.enabled.includes("Scan caseload for triage"));
     await press(root, "Scan caseload for triage");
     expect(root.root.findAllByType("button").some(button => textOfNode(button) === "Start the triage scan")).toBe(true);
     // Opening the confirmation never starts the scan. Only the explicit confirmation does.
     expect(root.root.findAllByType("button").find(button => textOfNode(button) === "Scan caseload for triage")?.props.disabled).toBe(true);
     expect(current.dispatches.filter(request => request.path.endsWith("/insights"))).toHaveLength(0);
-    await press(root, "Start the triage scan"); await finite("first authenticated scan HTTP arrival", firstArrived);
+    await press(root, "Start the triage scan");
+    await observeScan(witness, "Confirming starts one authenticated scan request", view => view.insights.length === 1 && firstResponseHeld);
     expect(root.root.findAllByType("button").find(button => textOfNode(button) === "Scanning caseload…")?.props.disabled).toBe(true);
     const confirmation = root.root.findAllByType("button").find(button => textOfNode(button) === "Start the triage scan");
     expect(confirmation, "The current confirmation must retire while scanning; no saved handler delivery is a user input").toBeUndefined();
     expect(current.dispatches.filter(request => request.path.endsWith("/insights")), "One pending public scan must admit only its first genuine native HTTP read; a retained confirmation cannot restart it").toHaveLength(1);
     release();
-    await completed("genuine scan completion after its held response", () => root!.root.findAllByType("button").some(button => textOfNode(button) === "Scan caseload for triage" && button.props.disabled !== true));
+    await observeScan(witness, "The scan action reopens after the held response completes", view => view.enabled.includes("Scan caseload for triage"));
     await finite("real authenticated decrypt completions", Promise.all(decrypts));
     expect(current.dispatches.filter(request => request.path.endsWith("/insights"))).toHaveLength(PATIENTS.length);
     expect(root.root.findAllByType("p").filter(node => textOfNode(node).includes("0 patterns (scanned just now)"))).toHaveLength(PATIENTS.length);

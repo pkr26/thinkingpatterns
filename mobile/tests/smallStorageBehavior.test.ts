@@ -37,6 +37,7 @@ it.each([
   { clientMeasureId: "" }, { clientMeasureId: "x".repeat(129) }, { clientMeasureId: 1 },
   { picks: "invalid" }, { picks: [0] }, { picks: [0, 0, 0] }, { picks: [0, -1] }, { picks: [0, 4] }, { picks: [0, 1.2] }, { picks: [0, "1"] }, { picks: [0, null] },
   { date: "2026-02-29" }, { date: "2026-04-31" }, { date: "0000-01-01" },
+  { date: "-000001-01" }, { date: "+010000-01" },
   { date: 1 }, { date: ["2026-10-05"] }, { date: "2026-1-05" }, { date: "prefix2026-10-05" }, { date: "2026-10-05suffix" },
 ])("refuses authenticated malformed pending questionnaire input %j", async fields => {
   const value = fields !== null && !Array.isArray(fields) && typeof fields === "object" ? { kind: "phq2", picks: [0, 3], clientMeasureId: "stable", date: "2026-10-05", ...fields } : fields;

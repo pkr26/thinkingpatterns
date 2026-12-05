@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_SAFETY_PLAN, FIELD_MAX, loadSafetyPlan, saveSafetyPlan, type SafetyPlan } from "../safetyPlan";
+import type { Bytes } from "../crypto/core";
 import { displayError } from "../errors";
 import { t } from "../strings";
 import { vault } from "../vault";
@@ -44,9 +45,15 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
   const dirtyRef = useRef(false);
   const dirtyFields = useRef(new Set<keyof SafetyPlan>());
   const hydratedRef = useRef(false);
+  const editorOwner = useRef<{ owner: string; dataKey: Bytes } | null>(null);
+  const ownsEditor = (): boolean => {
+    const original = editorOwner.current;
+    return original !== null && vault.isUnlocked() && vault.ownerUserId() === original.owner &&
+      vault.get().dataKey === original.dataKey;
+  };
   useEffect(
     () =>
-      registerSafetyPlanSource(() => (dirtyRef.current && hydratedRef.current ? planRef.current : null)),
+      registerSafetyPlanSource(() => (dirtyRef.current && hydratedRef.current && ownsEditor() ? planRef.current : null)),
     [],
   );
 
@@ -55,8 +62,9 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
     const run = ++generation.current; const owner = vault.ownerUserId();
     if (!owner || !vault.isUnlocked()) return;
     const dataKey = vault.get().dataKey;
-    const current = () => generation.current === run && vault.isUnlocked() &&
-      vault.ownerUserId() === owner && vault.get().dataKey === dataKey;
+    if (editorOwner.current && !ownsEditor()) return;
+    editorOwner.current ??= { owner, dataKey };
+    const current = () => generation.current === run && ownsEditor();
     setError("");
     try {
       const stored = await loadSafetyPlan(dataKey, owner);
@@ -73,8 +81,8 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
 
   const save = async (): Promise<void> => {
     if (!hydrated) { setError(t("plan.restoreFirst")); return; }
-    const owner = vault.ownerUserId();
-    if (!owner || !vault.isUnlocked()) {
+    const original = editorOwner.current;
+    if (!original || !ownsEditor()) {
       setError(t("common.sessionLocked"));
       return;
     }
@@ -82,7 +90,8 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
     setError("");
     try {
       const submitted = planRef.current;
-      await saveSafetyPlan(vault.get().dataKey, owner, submitted);
+      await saveSafetyPlan(original.dataKey, original.owner, submitted);
+      if (!ownsEditor()) return;
       // A successful save supersedes restores that captured older storage.
       generation.current += 1;
       if (planRef.current === submitted) {
@@ -91,6 +100,7 @@ export function SafetyPlanView(props: { onCrisis: () => void }): React.JSX.Eleme
         setSavedNote(t("plan.savedNote"));
       }
     } catch (err) {
+      if (!ownsEditor()) return;
       setSavedNote(null);
       setError(displayError(err, t("plan.saveFailed")));
     } finally {

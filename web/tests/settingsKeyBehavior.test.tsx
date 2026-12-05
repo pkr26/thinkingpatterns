@@ -13,6 +13,7 @@ import { recordMood, recentMoods } from "../src/moodLog";
 import { hasLocalRotation } from "../src/localRotation";
 import * as localRotation from "../src/localRotation";
 import * as tabLockdown from "../src/tabLockdown";
+import * as patientKeys from "../src/crypto/keys";
 
 const owner = "settings-key-behavior-owner", username = "settings-key-behavior-user", password = "a-fresh-long-passphrase-7";
 const params = { algorithm: "pbkdf2-sha256" as const, version: 1, iterations: 100_000 };
@@ -97,6 +98,35 @@ it("keeps a retired full rotation's accepted native local completion out of the 
   const nativeResume = localRotation.resumeLocalRotation; let completed = false;
   vi.spyOn(localRotation, "resumeLocalRotation").mockImplementation(async (...args) => { const result = await nativeResume(...args); completed = true; clearSession(); return result; });
   const lockdown = vi.fn(), root = await render(<SettingsView onLockdown={lockdown} />); await flush(); const released = secretCustody(); await startChange(root); expect(completed).toBe(true); expect(await hasLocalRotation(owner)).toBe(false); expect(lockdown).not.toHaveBeenCalled(); released();
+});
+
+it("stops rotation when its authenticated session retires during the durable salt write", async () => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null });
+  const storeSalt = localRotation.rotationSalt;
+  let retired = false;
+  vi.spyOn(localRotation, "rotationSalt").mockImplementation(async (...args) => {
+    const salt = await storeSalt(...args);
+    clearSession();
+    retired = true;
+    return salt;
+  });
+  const nativeDerive = crypto.subtle.deriveBits.bind(crypto.subtle);
+  let retiredDerivations = 0;
+  vi.spyOn(crypto.subtle, "deriveBits").mockImplementation((...args) => {
+    if (retired) retiredDerivations += 1;
+    return nativeDerive(...args);
+  });
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await startChange(root);
+    expect(retired).toBe(true);
+    expect(retiredDerivations).toBe(0);
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+    expect(textOf(root)).toContain(t("common.sessionLocked"));
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
 
 it("keeps a legacy-null native v2 parameter echo bound to the pinned verifier and envelope cost", async () => {
@@ -280,6 +310,93 @@ it("refuses a fresh full-rotation envelope outage without treating the unavailab
   vi.mocked(api.keyEnvelope).mockResolvedValueOnce({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null }).mockRejectedValue(new ApiError(503, "Envelope service unavailable")); const root = await render(<SettingsView onLockdown={() => {}} />); await flush(); await startChange(root); expect(textOf(root)).toContain(t("settings.rotateFailed")); expect(api.openProcessingSession).not.toHaveBeenCalled();
 });
 
+it("requests possession with the current key when a legacy server has no fresh envelope endpoint", async () => {
+  vi.mocked(api.keyEnvelope)
+    .mockResolvedValueOnce({ key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null })
+    .mockRejectedValue(new ApiError(404, "No envelope endpoint"));
+  vi.mocked(api.openProcessingSession).mockRejectedValue(new ApiError(403, "Possession request refused"));
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await startChange(root);
+    expect(api.openProcessingSession).toHaveBeenCalledExactlyOnceWith(Buffer.from(oldData).toString("base64"));
+    expect(textOf(root)).toContain(t("errors.forbidden"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["endpoint absent", "service unavailable", "already upgraded", "empty response", "network error"] as const)("handles a fresh upgrade envelope state with consistent retry guidance: %s", async state => {
+  const legacy = { key_scheme: "v1", salt: "", kdf_params: null, wrapped_data_key: null };
+  const envelope = vi.mocked(api.keyEnvelope).mockResolvedValueOnce(legacy);
+  if (state === "already upgraded") envelope.mockResolvedValue({ ...legacy, key_scheme: "v2" });
+  else if (state === "empty response") envelope.mockResolvedValue(null as unknown as Awaited<ReturnType<typeof api.keyEnvelope>>);
+  else if (state === "network error") envelope.mockRejectedValue(new Error("Envelope transport unavailable"));
+  else envelope.mockRejectedValue(new ApiError(state === "endpoint absent" ? 404 : 503, "Envelope unavailable"));
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
+  const upgrade = vi.spyOn(api, "upgradeKeyEnvelope").mockResolvedValue(null);
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await typeInto(root, t("settings.upgradePasswordField"), password);
+    await press(root, t("settings.upgradeButton"));
+    await settled(root);
+    if (state === "endpoint absent") {
+      expect(upgrade).toHaveBeenCalledOnce();
+      expect(textOf(root)).toContain(t("settings.upgradeDoneNote"));
+    } else {
+      expect(api.openProcessingSession).not.toHaveBeenCalled();
+      expect(upgrade).not.toHaveBeenCalled();
+      const guidance = {
+        "already upgraded": t("settings.schemeUnknownNote"),
+        "empty response": t("settings.schemeUnknownNote"),
+        "service unavailable": t("errors.serverError"),
+        "network error": "Envelope transport unavailable",
+      };
+      expect(textOf(root)).toContain(guidance[state]);
+    }
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("re-enables a v2 password change after the envelope request fails", async () => {
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    vi.mocked(api.keyEnvelope).mockRejectedValueOnce(new ApiError(503, "Password preflight unavailable"));
+    await typeInto(root, t("settings.newPasswordField"), password);
+    await typeInto(root, t("settings.confirmPasswordField"), password);
+    await press(root, t("settings.changePasswordButton"));
+    await flush();
+    expect(textOf(root)).toContain(t("errors.serverError"));
+    expect(isDisabled(root, t("settings.changePasswordButton"))).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("announces completion only after a Settings change actually succeeds", async () => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null });
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
+  vi.spyOn(api, "upgradeKeyEnvelope").mockResolvedValue(null);
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  const announcements = () => root.root.findAllByType("span")
+    .filter(node => node.props.role === "status")
+    .map(node => textOfNode(node).trim());
+  try {
+    await flush();
+    expect(announcements()).not.toContain("");
+    expect(announcements()).not.toContain(t("settings.upgradeDoneNote"));
+    await typeInto(root, t("settings.upgradePasswordField"), password);
+    await press(root, t("settings.upgradeButton"));
+    await settled(root);
+    expect(announcements()).toContain(t("settings.upgradeDoneNote"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("explains a refused current password while keeping the legacy upgrade available", async () => {
   vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null });
   vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
@@ -294,8 +411,26 @@ it("explains a refused current password while keeping the legacy upgrade availab
   expect(textOf(root)).not.toContain(t("settings.upgradeKeyMismatchNote"));
 });
 
-it("reports a native upgrade service outage without inventing a key-mismatch refusal", async () => {
-  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null }); vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") }); vi.spyOn(api, "upgradeKeyEnvelope").mockRejectedValue(new ApiError(503, "Upgrade unavailable")); const root = await render(<SettingsView onLockdown={() => {}} />); await flush(); await typeInto(root, t("settings.upgradePasswordField"), password); await press(root, t("settings.upgradeButton")); await settled(root); expect(textOf(root)).toContain(t("errors.serverError")); expect(textOf(root)).not.toContain(t("settings.upgradeKeyMismatchNote"));
+it.each([
+  ["service unavailable", 503, undefined, "errors.serverError"],
+  ["possession proof expired", 403, "processing_session_invalid", "errors.forbidden"],
+  ["server outage with verification metadata", 503, "verification_failed", "errors.serverError"],
+] as const)("reports a native upgrade service outage or refusal accurately: %s", async (_label, status, code, message) => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null });
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: Buffer.from(salt).toString("base64") });
+  vi.spyOn(api, "upgradeKeyEnvelope").mockRejectedValue(new ApiError(status, "Upgrade unavailable", code));
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await typeInto(root, t("settings.upgradePasswordField"), password);
+    await press(root, t("settings.upgradeButton"));
+    await settled(root);
+    expect(textOf(root)).toContain(t(message));
+    expect(textOf(root)).not.toContain(t("settings.upgradeKeyMismatchNote"));
+    expect(textOf(root)).not.toContain(t("settings.rotateWrongOld"));
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
 
 it("retains its live account after a native rekey proof refusal without inventing a committed migration", async () => {
@@ -355,6 +490,213 @@ it("keeps password changes and upgrades unavailable when account key metadata is
   expect(textOf(root)).toContain(t("settings.schemeUnknownNote"));
   expect(root.root.findAllByType("button").some(n => n.children.includes(t("settings.changePasswordButton")))).toBe(false);
   expect(root.root.findAllByType("button").some(n => n.children.includes(t("settings.upgradeButton")))).toBe(false);
+});
+
+it.each(["local commit failure", "last server retry"] as const)("keeps the replacement session open after a retired full rotation’s %s", async failure => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({
+    key_scheme: "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: null, wrapped_data_key: null,
+  });
+  const replacement = "replacement-after-retired-rotation";
+  let transferred = false;
+  const replaceOwner = () => {
+    transferred = true;
+    installSession(replacement, "replacement-user");
+    vault.unlock({ authKey: new Uint8Array(32).fill(21), dataKey: new Uint8Array(32).fill(22) }, replacement);
+  };
+  let rekeyAttempts = 0;
+  if (failure === "local commit failure") {
+    await recordMood(oldData, owner, "2026-10-05", -0.5);
+    const write = kv.compareAndSetForMigration.bind(kv);
+    vi.spyOn(kv, "compareAndSetForMigration").mockImplementation(async (...args) => {
+      if (rekeyAttempts === 1 && args[0] === `mindpattern.moodlog.${owner}`) {
+        replaceOwner();
+        throw new Error("Synthetic native write refused the old destination");
+      }
+      return write(...args);
+    });
+  }
+  stubFetch((url, init) => {
+    if (!new URL(url).pathname.endsWith("/processing/rekey")) return jsonResponse({}, { status: 404 });
+    rekeyAttempts += 1;
+    if (failure === "local commit failure") {
+      const credential = JSON.parse(String(init.body)) as { operation_id: string };
+      return jsonResponse({ credential_rotated: true, operation_id: credential.operation_id });
+    }
+    if (rekeyAttempts === 4) replaceOwner();
+    return jsonResponse({ detail: "Synthetic credential service failure" }, { status: 503 });
+  });
+  const lock = vi.fn(() => { clearSession(); vault.lock(); });
+  const root = await render(<SettingsView onLockdown={lock} />);
+
+  try {
+    await flush();
+    await startChange(root);
+    expect(rekeyAttempts).toBe(failure === "local commit failure" ? 1 : 4);
+    expect(transferred).toBe(true);
+    expect(await hasLocalRotation(owner)).toBe(true);
+    expect(lock).not.toHaveBeenCalled();
+    expect(vault.ownerUserId()).toBe(replacement);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["queue drain", "full rotation envelope", "v2 password envelope", "upgrade envelope"] as const)("retires the credential flow before consuming a stale %s result", async boundary => {
+  const isUpgrade = boundary === "upgrade envelope";
+  const fresh = { key_scheme: boundary === "v2 password envelope" ? "v2" : "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: params, wrapped_data_key: null };
+  vi.mocked(api.keyEnvelope).mockResolvedValue(fresh);
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+
+  try {
+    await flush();
+    vi.mocked(api.keyEnvelope).mockClear();
+    if (boundary === "queue drain") {
+      vi.mocked(queue.drainPendingQueueForRotation).mockImplementationOnce(async () => { clearSession(); return 0; });
+    } else {
+      vi.mocked(api.keyEnvelope).mockImplementationOnce(async () => {
+        clearSession();
+        return { ...fresh, key_scheme: isUpgrade ? "v2" : "unrecognized-future-format" };
+      });
+    }
+    if (isUpgrade) {
+      vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: fresh.salt });
+      await typeInto(root, t("settings.upgradePasswordField"), password);
+      await press(root, t("settings.upgradeButton"));
+      await settled(root);
+      expect(textOf(root)).toContain(t("settings.upgradeButton"));
+    } else {
+      await startChange(root);
+      expect(textOf(root)).toContain(t("common.sessionLocked"));
+    }
+    if (boundary === "queue drain") expect(api.keyEnvelope).not.toHaveBeenCalled();
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("requires a fresh public scheme check when a full-rotation envelope has changed to v2", async () => {
+  const envelope = { key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null };
+  vi.mocked(api.keyEnvelope).mockResolvedValue(envelope);
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    vi.mocked(api.keyEnvelope).mockResolvedValueOnce({ ...envelope, key_scheme: "v2" });
+    await startChange(root);
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+    expect(root.root.findAllByType("button").map(textOfNode)).not.toContain(t("settings.changePasswordButton"));
+    expect(root.root.findAllByProps({ role: "alert" }).map(textOfNode)).toContain(t("settings.schemeUnknownNote"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("requires the username before opening proof for a v2 data-key rotation", async () => {
+  installSession(owner, "");
+  await kv.setItem(`mindpattern.rekeyHint.${owner}`, "1");
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await typeInto(root, t("settings.newPasswordField"), password);
+    await typeInto(root, t("settings.confirmPasswordField"), password);
+    await press(root, t("settings.rekeyHintButton"));
+    await settled(root);
+    expect(textOf(root)).toContain(t("common.sessionLocked"));
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("reports the first spent processing proof as a refusal without declaring an uncertain commit", async () => {
+  vi.mocked(api.keyEnvelope).mockResolvedValue({ key_scheme: "v1", salt: "", kdf_params: params, wrapped_data_key: null });
+  const locked = vi.fn();
+  const rekey = vi.spyOn(api, "rekeyStoredData").mockRejectedValue(new ApiError(403, "The proof was refused", "processing_session_invalid"));
+  const root = await render(<SettingsView onLockdown={locked} />);
+  try {
+    await flush();
+    await startChange(root);
+    expect(rekey).toHaveBeenCalledTimes(1);
+    expect(locked).not.toHaveBeenCalled();
+    expect(textOf(root)).toContain(t("errors.forbidden"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("offers a fresh public scheme check when v2 key metadata has no response body", async () => {
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    vi.mocked(api.keyEnvelope).mockRestore();
+    stubFetch(() => new Response(null, { status: 204 }));
+    await startChange(root);
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+    expect(root.root.findAllByType("button").map(textOfNode)).not.toContain(t("settings.changePasswordButton"));
+    expect(root.root.findAllByProps({ role: "alert" }).map(textOfNode)).toContain(t("settings.schemeUnknownNote"));
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("omits the processing proof when an upgrade’s native key derivation retires its bearer", async () => {
+  const envelope = { key_scheme: "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: params, wrapped_data_key: null };
+  vi.mocked(api.keyEnvelope).mockResolvedValue(envelope);
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: envelope.salt });
+  const deriveKeys = patientKeys.derivePatientKeys;
+  const derive = vi.spyOn(patientKeys, "derivePatientKeys").mockImplementationOnce(async (...args) => {
+    const result = await deriveKeys(...args);
+    clearSession();
+    return result;
+  });
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await typeInto(root, t("settings.upgradePasswordField"), password);
+    await press(root, t("settings.upgradeButton"));
+    await settled(root);
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(api.openProcessingSession).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("renders Settings controls for the authenticated account", async () => {
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    expect(root.toJSON()).not.toBeNull();
+    expect(root.root.findAllByType("button").map(textOfNode)).toContain(t("settings.changePasswordButton"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("releases the upgrade control and clears its password after the server refuses the credential", async () => {
+  const envelope = { key_scheme: "v1", salt: Buffer.from(salt).toString("base64"), kdf_params: params, wrapped_data_key: null };
+  vi.mocked(api.keyEnvelope).mockResolvedValue(envelope);
+  vi.spyOn(auth, "saltFor").mockResolvedValue({ salt: envelope.salt });
+  const upgrade = vi.spyOn(api, "upgradeKeyEnvelope").mockRejectedValue(new ApiError(403, "The password did not match", "verification_failed"));
+  const root = await render(<SettingsView onLockdown={() => undefined} />);
+  try {
+    await flush();
+    await typeInto(root, t("settings.upgradePasswordField"), password);
+    await press(root, t("settings.upgradeButton"));
+    for (let attempt = 0; attempt < 250 && !textOf(root).includes(t("settings.rotateWrongOld")); attempt += 1) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 2)); });
+    }
+    expect(upgrade).toHaveBeenCalledTimes(1);
+    expect(textOf(root)).toContain(t("settings.rotateWrongOld"));
+    expect(root.root.findAllByType("button").map(textOfNode)).toContain(t("settings.upgradeButton"));
+    expect(root.root.findAllByType("button").map(textOfNode)).not.toContain(t("settings.working"));
+    const field = root.root.findAllByType("input").find(node => node.props.autoComplete === "current-password");
+    expect(field?.props.value).toBe("");
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
 
 it.each(["v1", "v2"] as const)("rechecks %s password changes before using unrecognized metadata", async key_scheme => {

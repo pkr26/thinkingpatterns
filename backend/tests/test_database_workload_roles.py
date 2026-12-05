@@ -1,5 +1,6 @@
 """Verify deployed role grants on a fresh private, password-authenticated PostgreSQL instance."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -9,8 +10,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -28,7 +32,7 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
 ):
     from app import config
     from app.recovery import _offline_recovery
-    from provision_db_roles import API, CREDENTIALS, DUMP, OWNER, RECOVERY
+    from provision_db_roles import API, DUMP, OWNER, RECOVERY
 
     if "MINDPATTERN_ROLE_TEST_PG_BIN" not in os.environ:
         pytest.skip("requires a private PostgreSQL server and matching client tools")
@@ -39,7 +43,13 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
         port = sock.getsockname()[1]
     directory = tmp_path / "secrets"
     directory.mkdir(mode=0o700)
-    credentials = {"postgres": "postgres_password", **CREDENTIALS}
+    credentials = {
+        "postgres": "postgres_password",
+        API: "postgres_api_password",
+        DUMP: "postgres_backup_password",
+        OWNER: "postgres_migration_password",
+        RECOVERY: "postgres_recovery_password",
+    }
     passwords = {role: secrets.token_hex(32) for role in credentials}
     for role, filename in credentials.items():
         (directory / filename).write_text(passwords[role])
@@ -126,7 +136,26 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
         job("provision")
         job("provision")
         job("migrate")
-        for role in CREDENTIALS:
+        dump_secret = directory / credentials[DUMP]
+        dump_secret.write_text(passwords["postgres"])
+        with pytest.raises(subprocess.CalledProcessError) as refusal:
+            job("provision")
+        assert refusal.value.stderr.strip() == "database workload identities and credentials must be independent"
+        dump_secret.write_text(passwords[DUMP])
+
+        sql(f"COMMENT ON ROLE {API} IS 'external administrator'")
+        with pytest.raises(subprocess.CalledProcessError) as refusal:
+            job("provision")
+        assert refusal.value.stderr.strip() == f"role {API} exists outside the expected privilege boundary"
+        sql(f"COMMENT ON ROLE {API} IS 'Fathom managed role for database mindpattern'")
+
+        sql(f"ALTER TABLE public.users OWNER TO {DUMP}")
+        with pytest.raises(subprocess.CalledProcessError) as refusal:
+            job("provision")
+        assert refusal.value.stderr.strip() == "application table has an unmanaged owner; review before upgrade"
+        sql(f"ALTER TABLE public.users OWNER TO {OWNER}")
+        job("migrate")
+        for role in (API, DUMP, OWNER, RECOVERY):
             assert (
                 sql(
                     "SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user",
@@ -134,6 +163,10 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
                 )
                 == "t"
             )
+            marker = sql(
+                "SELECT shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=current_user", user=role
+            )
+            assert marker == "Fathom managed role for database mindpattern"
         assert (
             sql("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid='public.users'::regclass")
             == OWNER
@@ -166,6 +199,13 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
                 account = ClientEmulator("role-contract-synthetic", "synthetic password")
                 await account.register(client)
                 assert (await client.get("/readyz")).status_code == 200
+            sql(f"REVOKE SELECT ON public.users FROM {DUMP}")
+            await asyncio.to_thread(job, "migrate")
+            assert (
+                sql("SELECT has_table_privilege(current_user,'public.users','SELECT')", user=DUMP)
+                == "f"
+            )
+        job("migrate")
         archive = tmp_path / "synthetic.dump"
         invoke(
             [clients / "pg_dump", "-Fc", "--exclude-schema=mindpattern_recovery", "-f", archive],
@@ -191,6 +231,13 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
                 BACKEND.parent / "backup/recovery_stage.sql",
             ]
         )
+        sql(
+            f"REVOKE USAGE ON SCHEMA mindpattern_recovery FROM {API}, {DUMP}, {OWNER}, {RECOVERY}; "
+            f"REVOKE SELECT ON mindpattern_recovery.quarantine FROM {API}, {DUMP}, {OWNER}, {RECOVERY}; "
+            "REVOKE UPDATE (approved_at, evidence_sha256) ON mindpattern_recovery.quarantine "
+            f"FROM {RECOVERY}"
+        )
+        job("provision")
         for role in (API, DUMP, OWNER, RECOVERY):
             expected = "t" if role == RECOVERY else "f"
             assert (
@@ -289,3 +336,119 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
         if started:
             invoke([server / "pg_ctl", "-D", data, "-m", "immediate", "-w", "stop"])
         shutil.rmtree(temporary_socket)
+
+
+@pytest.mark.parametrize("custom", [False, True])
+async def test_role_command_uses_deployment_connection_and_secret_mounts(tmp_path, monkeypatch, custom):
+    import provision_db_roles as roles
+
+    variables = {
+        "MINDPATTERN_DB_SECRETS_DIR": str(tmp_path),
+        "POSTGRES_DB": "journal database",
+        "PGHOST": "database.internal",
+        "PGPORT": "6432",
+        "POSTGRES_USER": "bootstrap_owner",
+    }
+    for name, value in variables.items():
+        if custom:
+            monkeypatch.setenv(name, value)
+        else:
+            monkeypatch.delenv(name, raising=False)
+    secret = "0" * 32
+    configured_directory = tmp_path if custom else Path("/run/secrets")
+    connection = AsyncMock()
+    connect, read, provision = AsyncMock(return_value=connection), Mock(return_value=secret), AsyncMock()
+    monkeypatch.setattr(roles.asyncpg, "connect", connect)
+    monkeypatch.setattr(roles, "_password", read)
+    monkeypatch.setattr(roles, "provision", provision)
+
+    await roles.run("provision")
+
+    read.assert_called_once_with(configured_directory, "postgres_password")
+    connect.assert_awaited_once_with(
+        host="database.internal" if custom else "db",
+        port=6432 if custom else 5432,
+        user="bootstrap_owner" if custom else "mindpattern",
+        password=secret,
+        database="journal database" if custom else "mindpattern",
+    )
+    provision.assert_awaited_once_with(connection, configured_directory, secret)
+    connection.close.assert_awaited_once()
+
+
+def test_role_cli_refuses_unknown_commands():
+    result = subprocess.run(
+        [sys.executable, "provision_db_roles.py", "unknown"],
+        cwd=BACKEND,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 1
+    assert result.stderr.strip() == "expected provision, migrate, or migrate-recovery"
+
+
+def test_role_credential_files_and_quoted_database_names(tmp_path):
+    import provision_db_roles as roles
+
+    credential = tmp_path / "postgres_api_password"
+    credential.write_text("9" * 31)
+    with pytest.raises(ValueError) as failure:
+        roles._password(tmp_path, credential.name)
+    assert str(failure.value) == "postgres_api_password must contain at least 32 hexadecimal characters"
+    credential.write_text("9" * 32 + "\n")
+    assert roles._password(tmp_path, credential.name) == "9" * 32
+    assert roles._identifier('Journal "December"') == '"Journal ""December"""'
+
+
+@pytest.mark.parametrize(
+    ("scenario", "exception", "diagnostic"),
+    [
+        ("missing-row", ValueError, "restore is incomplete"),
+        ("restoring", ValueError, "restore is incomplete"),
+        ("unsigned", ValueError, "migration mode does not match the database quarantine state"),
+        ("unapproved", ValueError, "migration mode does not match the database quarantine state"),
+        ("mode", ValueError, "migration mode does not match the database quarantine state"),
+        ("locked-restore", ValueError, "stop the API and concurrent recovery before changing the schema"),
+        ("locked-install", ValueError, "stop the API and concurrent recovery before changing the schema"),
+        ("subprocess", RuntimeError, "schema migration failed"),
+        ("schema", RuntimeError, "deployment schema does not match the release"),
+    ],
+)
+async def test_role_migration_protects_release_and_quarantine_boundaries(
+    monkeypatch, scenario, exception, diagnostic
+):
+    import provision_db_roles as roles
+
+    now = datetime.now(UTC)
+    state = {
+        "restored_at": None if scenario == "restoring" else now,
+        "approved_at": None if scenario in {"unapproved", "locked-restore"} else now,
+        "evidence_sha256": None if scenario in {"unsigned", "locked-restore"} else "a" * 64,
+    }
+    answers = {
+        "SELECT EXISTS(SELECT FROM pg_namespace WHERE nspname='mindpattern_recovery')": scenario
+        in {"missing-row", "restoring", "unsigned", "unapproved", "mode", "locked-restore"},
+        "SELECT pg_try_advisory_xact_lock(727273)": not scenario.startswith("locked"),
+        "SELECT to_regclass('public.alembic_version') IS NOT NULL": scenario != "locked-install",
+        "SELECT version_num FROM public.alembic_version": "out-of-date",
+    }
+    connection = SimpleNamespace(
+        transaction=nullcontext,
+        fetchval=AsyncMock(side_effect=lambda query: answers[query]),
+        fetchrow=AsyncMock(return_value=None if scenario == "missing-row" else state),
+        execute=AsyncMock(),
+    )
+    process = SimpleNamespace(wait=AsyncMock(return_value=int(scenario == "subprocess")))
+    migrate_child = AsyncMock(return_value=process)
+    monkeypatch.setattr(roles.asyncio, "create_subprocess_exec", migrate_child)
+
+    with pytest.raises(exception) as failure:
+        if scenario in {"mode", "locked-restore"}:
+            await roles.migrate(connection, quarantined=True)
+        else:
+            await roles.migrate(connection)
+
+    assert str(failure.value) == diagnostic
+    connection.execute.assert_not_awaited()

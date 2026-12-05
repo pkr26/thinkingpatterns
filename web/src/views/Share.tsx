@@ -7,8 +7,8 @@
  * Revocation uses its own proof and explains the limits of withdrawing access.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, sessionAbortSignal, SHARING_DISCLOSURE_VERSION, type ListedConsent } from "../api/client";
-import { zeroize } from "../crypto/core";
+import { api, ApiError, sessionAbortSignal, sessionUserId, SHARING_DISCLOSURE_VERSION, type ListedConsent } from "../api/client";
+import { zeroize, type Bytes } from "../crypto/core";
 import { keyFingerprint, wrapDataKeyForTherapist } from "../crypto/sharing";
 import { freshStepUp } from "../reauth";
 import { t } from "../strings";
@@ -31,6 +31,19 @@ type PendingSensitiveAction =
   | { kind: "revoke"; consent: ListedConsent }
   | { kind: "voice"; consent: ListedConsent; enabled: boolean };
 
+interface SharingOwnership {
+  owner: string;
+  dataKey: Bytes;
+  signal: AbortSignal;
+}
+
+function captureSharingOwnership(): SharingOwnership | null {
+  const owner = vault.ownerUserId();
+  const signal = sessionAbortSignal();
+  if (!owner || !signal || owner !== sessionUserId() || !vault.isUnlocked()) return null;
+  return { owner, dataKey: vault.get().dataKey, signal };
+}
+
 export function ShareView(): React.JSX.Element {
   const [consents, setConsents] = useState<ListedConsent[] | null>(null);
   const [listError, setListError] = useState("");
@@ -47,38 +60,71 @@ export function ShareView(): React.JSX.Element {
   const [reauthPassword, setReauthPassword] = useState("");
   const generation = useRef(0);
   const pairingGeneration = useRef(0);
+  const confirmingPairing = useRef<number | null>(null);
   const mounted = useRef(true);
+  const ownership = useRef(captureSharingOwnership());
+  const renderedOwnership = ownership.current;
+  const renderedPairing = pairingGeneration.current;
+  const ownsView = useCallback((operation: SharingOwnership | null): operation is SharingOwnership => (
+    mounted.current && operation !== null && ownership.current === operation && !operation.signal.aborted &&
+    vault.isUnlocked() && vault.ownerUserId() === operation.owner && vault.get().dataKey === operation.dataKey
+  ), []);
 
   const load = useCallback(async (): Promise<void> => {
     const run = generation.current + 1;
     generation.current = run;
+    const operation = ownership.current;
     setListError("");
-    if (!vault.isUnlocked()) {
+    if (!ownsView(operation)) {
       setListError(t("common.sessionLocked"));
       return;
     }
     try {
       const rows = await api.listConsents();
-      if (generation.current !== run) return;
+      if (generation.current !== run || !ownsView(operation)) return;
       setConsents(rows);
     } catch (err) {
-      if (generation.current !== run) return;
+      if (generation.current !== run || !ownsView(operation)) return;
       setConsents(null);
       setListError(displayError(err, t("share.webLoadFailed")));
     }
-  }, []);
+  }, [ownsView]);
 
   useEffect(() => {
     mounted.current = true;
-    void load();
-    return () => { mounted.current = false; generation.current += 1; pairingGeneration.current += 1; };
-  }, [load]);
+    const resetView = (): void => {
+      ownership.current = captureSharingOwnership();
+      pairingGeneration.current += 1;
+      setConsents(null);
+      setCode("");
+      setLookup(null);
+      setDisclosureAccepted(false);
+      setFingerprintVerified(false);
+      setBusy(false);
+      setError("");
+      setStatus(null);
+      setCopied(false);
+      setArmedRevoke(null);
+      setPendingSensitive(null);
+      setReauthPassword("");
+      void load();
+    };
+    const unsubscribe = vault.subscribe(resetView);
+    if (ownsView(ownership.current)) void load();
+    else resetView();
+    return () => {
+      unsubscribe();
+      mounted.current = false;
+      generation.current += 1;
+      pairingGeneration.current += 1;
+    };
+  }, [load, ownsView]);
 
   const doLookup = async (): Promise<void> => {
+    if (!ownsView(renderedOwnership) || renderedPairing !== pairingGeneration.current) return;
     const operation = ++pairingGeneration.current;
     const pairingCode = code.trim();
-    const signal = sessionAbortSignal();
-    const current = (): boolean => mounted.current && operation === pairingGeneration.current && !!signal && !signal.aborted;
+    const current = (): boolean => operation === pairingGeneration.current && ownsView(renderedOwnership);
     setError("");
     setStatus(null);
     setLookup(null);
@@ -137,12 +183,12 @@ export function ShareView(): React.JSX.Element {
   };
 
   const copyFingerprint = async (): Promise<void> => {
-    if (!lookup) return;
+    if (!lookup || !ownsView(renderedOwnership)) return;
     const operation = pairingGeneration.current;
     try {
       if (!navigator.clipboard) return;
       await navigator.clipboard.writeText(lookup.fingerprint);
-      if (mounted.current && operation === pairingGeneration.current) setCopied(true);
+      if (operation === pairingGeneration.current && ownsView(renderedOwnership)) setCopied(true);
     } catch {
       // Clipboard unavailable (permissions, non-secure context): the
       // fingerprint stays selectable on screen either way.
@@ -150,7 +196,8 @@ export function ShareView(): React.JSX.Element {
   };
 
   const requestGrant = (): void => {
-    if (!vault.isUnlocked() || !lookup || lookup.code !== code.trim() || !disclosureAccepted || !fingerprintVerified) return;
+    if (!ownsView(renderedOwnership) || renderedPairing !== pairingGeneration.current ||
+        !lookup || lookup.code !== code.trim() || !disclosureAccepted || !fingerprintVerified) return;
     setError("");
     setReauthPassword("");
     setPendingSensitive({ kind: "grant", lookup: { ...lookup } });
@@ -158,14 +205,13 @@ export function ShareView(): React.JSX.Element {
 
   const confirmSensitiveAction = async (): Promise<void> => {
     const pending = pendingSensitive;
-    const owner = vault.ownerUserId();
-    if (!pending || busy || !owner || !vault.isUnlocked()) return;
-    const operation = pairingGeneration.current;
-    const signal = sessionAbortSignal();
-    const keys = vault.get();
-    const current = (): boolean => mounted.current && operation === pairingGeneration.current && !!signal && !signal.aborted && vault.isUnlocked() && vault.ownerUserId() === owner && vault.get().dataKey === keys.dataKey;
-    const dataKey = new Uint8Array(new ArrayBuffer(keys.dataKey.length));
-    dataKey.set(keys.dataKey);
+    if (!pending || busy || !ownsView(renderedOwnership) || renderedPairing !== pairingGeneration.current ||
+        confirmingPairing.current === renderedPairing) return;
+    const { owner, dataKey: currentDataKey } = renderedOwnership;
+    const current = (): boolean => renderedPairing === pairingGeneration.current && ownsView(renderedOwnership);
+    const dataKey = new Uint8Array(new ArrayBuffer(currentDataKey.length));
+    dataKey.set(currentDataKey);
+    confirmingPairing.current = renderedPairing;
     setBusy(true);
     setError("");
     try {
@@ -231,6 +277,7 @@ export function ShareView(): React.JSX.Element {
       }
     } finally {
       zeroize(dataKey);
+      if (confirmingPairing.current === renderedPairing) confirmingPairing.current = null;
       if (current()) {
         setReauthPassword("");
         setBusy(false);
@@ -239,7 +286,7 @@ export function ShareView(): React.JSX.Element {
   };
 
   const requestRevoke = (consent: ListedConsent): void => {
-    if (!vault.isUnlocked()) return;
+    if (!ownsView(renderedOwnership)) return;
     setError("");
     setReauthPassword("");
     setPendingSensitive({ kind: "revoke", consent });
@@ -250,7 +297,7 @@ export function ShareView(): React.JSX.Element {
    * optimistic-failure honest (reload on error).
    */
   const toggleShareVoice = (consent: ListedConsent, enabled: boolean): void => {
-    if (!vault.isUnlocked()) return;
+    if (!ownsView(renderedOwnership)) return;
     setError("");
     setReauthPassword("");
     setPendingSensitive({ kind: "voice", consent, enabled });
@@ -287,7 +334,12 @@ export function ShareView(): React.JSX.Element {
             />
             <Button
               label={t("common.cancel")}
-              onPress={() => { setPendingSensitive(null); setReauthPassword(""); }}
+              onPress={() => {
+                if (!ownsView(renderedOwnership) || renderedPairing !== pairingGeneration.current) return;
+                pairingGeneration.current += 1;
+                setPendingSensitive(null);
+                setReauthPassword("");
+              }}
               disabled={busy}
               variant="ghost"
             />
@@ -296,7 +348,18 @@ export function ShareView(): React.JSX.Element {
       )}
       <Card title={t("share.webTitle")}>
         <Note tone="muted">{t("share.webZeroKnowledge")}</Note>
-        <Field label={t("share.webPairingCode")} value={code} onChange={(value) => { pairingGeneration.current += 1; setBusy(false); setCode(value); setLookup(null); setPendingSensitive(null); setReauthPassword(""); setCopied(false); setFingerprintVerified(false); setDisclosureAccepted(false); }} placeholder={t("share.webPairingPlaceholder")} />
+        <Field label={t("share.webPairingCode")} value={code} onChange={(value) => {
+          if (value === code) return;
+          pairingGeneration.current += 1;
+          setBusy(false);
+          setCode(value);
+          setLookup(null);
+          setPendingSensitive(null);
+          setReauthPassword("");
+          setCopied(false);
+          setFingerprintVerified(false);
+          setDisclosureAccepted(false);
+        }} placeholder={t("share.webPairingPlaceholder")} />
         <Button label={busy ? t("settings.working") : t("share.webLookUp")} onPress={() => void doLookup()} disabled={busy} small variant="ghost" />
         {lookup && (
           <>

@@ -4,8 +4,9 @@ import { engine } from "./helpers/nodeEngine";
 import * as journal from "../src/crypto/journalCrypto";
 import * as keyEnvelope from "../src/crypto/keyEnvelope";
 import * as recovery from "../src/crypto/recovery";
-import { serverFingerprintMatches, wrapDataKeyForTherapist } from "../src/crypto/sharing";
+import { serverFingerprintMatches, therapistKeyFingerprint, wrapDataKeyForTherapist } from "../src/crypto/sharing";
 import { encryptWithFixedNonce } from "../src/crypto/envelope";
+import * as envelope from "../src/crypto/envelope";
 
 afterEach(() => vi.restoreAllMocks());
 const KEY = Buffer.alloc(32, 7), USER = "dddddddddddddddddddddddddddddddd", ID = "journal-one";
@@ -68,6 +69,84 @@ it("erases the plaintext buffer passed to the encryption consumer", () => {
   expect(KEY.equals(Buffer.alloc(32, 7))).toBe(true);
 });
 
+it("keeps the voice payload and recording context consistent with an independent wire reader", () => {
+  const keys = { dataKey: KEY };
+  const voice = { inputMode: "voice" as const, transcriptLang: "es", englishText: "English translation" };
+  const entry = journal.encryptEntry(keys, USER, ID, "Texto grabado", "date", null, undefined, 2, voice);
+  expect(JSON.parse(wireOpen(Buffer.from(entry.blobB64, "base64"), KEY, wireAad("entry", USER, ID, "2")).toString())).toEqual({
+    v: 3, text: "Texto grabado", sentiment: null, created_at: "date", input_mode: "voice", transcript_lang: "es", english_text: "English translation",
+  });
+  const original = Buffer.from("private recording data");
+  expect(() => journal.encryptAudio(keys, USER, ID, original)).not.toThrow();
+  const audio = journal.encryptAudio(keys, USER, ID, original);
+  expect(audio?.blobB64).toBeTypeOf("string");
+  const opened = () => wireOpen(Buffer.from(audio.blobB64, "base64"), KEY, wireAad("audio", USER, ID, "1"));
+  expect(opened).not.toThrow();
+  expect(opened()).toEqual(original);
+  const decoded = () => journal.decryptAudio(keys, USER, ID, audio.blobB64);
+  expect(decoded).not.toThrow();
+  expect(decoded()).toEqual(original);
+});
+
+it("erases private plaintext buffers after valid reads and rejected payload versions", () => {
+  const opened: Buffer[] = [];
+  const decrypt = envelope.decrypt;
+  vi.spyOn(envelope, "decrypt").mockImplementation((...args) => {
+    const plaintext = decrypt(...args);
+    opened.push(plaintext);
+    return plaintext;
+  });
+  const keys = { dataKey: KEY };
+  const entry = { v: 1, text: "private entry", sentiment: null, created_at: "date" };
+  const entryAad = wireAad("entry", USER, ID, "2");
+  expect(journal.decryptEntry(keys, USER, ID, wireSeal(entry, entryAad), 2)).toEqual(entry);
+  expect(() => journal.decryptEntry(keys, USER, ID, wireSeal({ ...entry, v: 9 }, entryAad), 2)).toThrow("unsupported entry payload version");
+  const insightsAad = wireAad("insights", USER, "patterns");
+  const insights = { v: 2, stats: { language: "en" } };
+  expect(journal.decryptInsights(keys, USER, wireSeal(insights, insightsAad))).toEqual(insights);
+  expect(() => journal.decryptInsights(keys, USER, wireSeal({ ...insights, v: 9 }, insightsAad))).toThrow("unsupported insights payload version");
+  const question = { for_date: "date", question: "a private question" };
+  expect(journal.decryptQuestion(keys, USER, "date", wireSeal(question, wireAad("question", USER, "date")))).toEqual(question);
+  expect(opened).toHaveLength(5);
+  expect(opened.every(bytes => bytes.every(value => value === 0))).toBe(true);
+  expect(KEY.equals(Buffer.alloc(32, 7))).toBe(true);
+});
+
+it("keeps an authenticated entry's observer failure separate from legacy authentication", () => {
+  const cause = new Error("The version receipt could not be recorded");
+  const entry = { v: 1, text: "private entry", sentiment: null, created_at: "date" };
+  const ciphertext = wireSeal(entry, wireAad("entry", USER, ID, "2"));
+  let failure: unknown;
+  try {
+    journal.decryptEntry({ dataKey: KEY }, USER, ID, ciphertext, 2, { onV2Bound: () => { throw cause; } });
+  } catch (error) {
+    failure = error;
+  }
+  expect(failure).toBe(cause);
+});
+
+it("erases temporary legacy recovery KEKs after a seal, a valid opening and a refused opening", () => {
+  const allocations: ArrayBuffer[] = [];
+  const derive = engine.hkdfSync;
+  vi.spyOn(engine, "hkdfSync").mockImplementation((...args) => {
+    const bytes = derive(...args);
+    allocations.push(bytes);
+    return bytes;
+  });
+  const recoveryKey = Buffer.alloc(32, 31);
+  const sealed = recovery.sealDataKeyForRecovery(recoveryKey, KEY, USER);
+  expect(recovery.unsealDataKeyWithRecovery(recoveryKey, sealed, USER)).toEqual(KEY);
+  expect(recovery.unsealDataKeyWithRecovery(recoveryKey, sealed, "foreign-account")).toBeNull();
+  expect(allocations).toHaveLength(3);
+  expect(allocations.every(bytes => new Uint8Array(bytes).every(value => value === 0))).toBe(true);
+  expect(recoveryKey.equals(Buffer.alloc(32, 31))).toBe(true);
+});
+
+it("returns no legacy recovery key when the native derivation fails before allocating a KEK", () => {
+  vi.spyOn(engine, "hkdfSync").mockImplementationOnce(() => { throw new Error("Native derivation unavailable"); });
+  expect(recovery.unsealDataKeyWithRecovery(Buffer.alloc(32, 31), Buffer.alloc(60), USER)).toBeNull();
+});
+
 it("validates declared password envelope costs and refuses unknown or malformed wire fields", () => {
   expect(keyEnvelope.defaultKdfParams()).toEqual({ algorithm: "pbkdf2-sha256", version: 1, iterations: 600000 });
   const valid = { algorithm: "pbkdf2-sha256", version: 1, iterations: 100000 } as const;
@@ -82,13 +161,28 @@ it("validates declared password envelope costs and refuses unknown or malformed 
   expect(() => keyEnvelope.unwrapDataKey(Buffer.alloc(59), KEY, "alice", valid)).toThrow();
 });
 
+it("authenticates a valid random data-key wrap under the independently constructed envelope context", () => {
+  const params = keyEnvelope.defaultKdfParams();
+  const dataKey = Buffer.alloc(32, 55);
+  const context = Buffer.from(JSON.stringify({ context: "envelope", kdf_params: params, username: "alice" }), "utf8");
+  expect(keyEnvelope.envelopeAad("alice", params)).toEqual(context);
+  expect(() => keyEnvelope.wrapDataKey(dataKey, KEY, "alice", params)).not.toThrow();
+  const wrapped = keyEnvelope.wrapDataKey(dataKey, KEY, "alice", params);
+  expect(wireOpen(wrapped, KEY, context)).toEqual(dataKey);
+  expect(() => keyEnvelope.unwrapDataKey(wrapped, KEY, "alice", params)).not.toThrow();
+  expect(keyEnvelope.unwrapDataKey(wrapped, KEY, "alice", params)).toEqual(dataKey);
+});
+
 it("matches the independent server fingerprint and treats unsupported legacy representations as undecidable", () => {
   // A fixed public P-256 point keeps the digest alphabetic: random all-digit
   // fingerprints are already valid after uppercasing and are not malformed.
   const encoded = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q==";
   const der = Buffer.from(encoded, "base64");
-  const honest = nodeCrypto.createHash("sha256").update(der).digest("hex").slice(0, 16);
+  const digest = nodeCrypto.createHash("sha256").update(der).digest("hex");
+  const honest = digest.slice(0, 16);
   expect(honest).toBe("5cd252fb0ce89324");
+  expect(() => therapistKeyFingerprint(encoded)).not.toThrow();
+  expect(therapistKeyFingerprint(encoded)).toBe(digest.slice(0, 32).toUpperCase().match(/.{4}/g)?.join(" "));
   const mismatch = `0${honest.slice(1)}`;
   const charCodeAt = String.prototype.charCodeAt;
   const positions: number[] = [];
@@ -147,7 +241,7 @@ it("refuses malformed recovery kits before allocating decoded key bytes", () => 
 
 it("clears explicitly removed nullable and empty structured fields in the authenticated wire payload", () => {
   // Older decoded draft records can contain explicit null for an optional time-of-day value.
-  const variants = [{ energy: null, sleep: 2 }, { sleep: null, energy: 2 }, { tags: [], energy: 2 }, { tod: null as unknown as string, energy: 2 }];
+  const variants = [{ energy: null, sleep: 2 }, { sleep: null, energy: 2 }, { tags: [], energy: 2 }, { tags: null as unknown as string[], energy: 2 }, { tod: null as unknown as string, energy: 2 }];
   for (const structured of variants) {
     const { blobB64 } = journal.encryptEntry({ dataKey: KEY }, USER, ID, "text", "date", null, structured);
     const actual = JSON.parse(wireOpen(Buffer.from(blobB64, "base64"), KEY, wireAad("entry", USER, ID)).toString());

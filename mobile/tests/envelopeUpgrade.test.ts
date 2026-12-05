@@ -78,7 +78,7 @@ describe("upgrade public failures, ownership, and native custody", () => {
     vi.mocked(verifyPasswordForVault).mockResolvedValueOnce({ ok: false, reason: "offline" });
     try {
       expect(await upgradeKeyProtection({ ...INPUT, verifierB64 })).toEqual({ ok: true, already: false });
-      expect(api.upgradeKeyEnvelope).toHaveBeenCalledWith(PARAMS, expect.any(String), "proc-tok", verifierB64);
+      expect(api.upgradeKeyEnvelope).toHaveBeenCalledWith(PARAMS, expect.any(String), "proc-tok", verifierB64, expect.any(Function));
       expect(verifyPasswordForVault).not.toHaveBeenCalled();
     } finally { vi.mocked(verifyPasswordForVault).mockReset().mockImplementation(async password => password === PASSWORD ? { ok: true, verifierB64: VERIFIER_B64 } : { ok: false, reason: "wrong-password" }); }
   });
@@ -266,7 +266,7 @@ describe("upgradeKeyProtection (v1 → v2)", () => {
     expect(outcome).toEqual({ ok: true, already: false });
 
     // Both proofs + the envelope on one request.
-    expect(api.upgradeKeyEnvelope).toHaveBeenCalledWith(PARAMS, expect.any(String), "proc-tok", VERIFIER_B64);
+    expect(api.upgradeKeyEnvelope).toHaveBeenCalledWith(PARAMS, expect.any(String), "proc-tok", VERIFIER_B64, expect.any(Function));
     const wrappedB64 = (vi.mocked(api.upgradeKeyEnvelope).mock.calls[0] as unknown[])[1] as string;
     expect(Buffer.from(wrappedB64, "base64")).toHaveLength(60);
     // The wrap opens under the password-derived KEK to the SAME key — the

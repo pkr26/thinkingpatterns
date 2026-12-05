@@ -46,7 +46,9 @@ async function mount(){await act(async()=>{root=ReactTestRenderer.create(<ThemeP
 function hold(){let entered=false,release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});releases.push(release);return{run:async()=>{entered=true;await pending;},entered:()=>entered,release};}
 beforeEach(async()=>{
  surfaceStage=0;
- vi.useRealTimers();vi.restoreAllMocks();setLocale("en");storage.__reset();keychain.__reset();runTestControl(setSecureStoreBackend,null);runTestControl(__resetLocalKeyLifecycleForTests);vault.lock();await api.setSession("native question bearer",USER,"alice");vault.unlock({masterKey:Buffer.alloc(32,63),authKey:Buffer.alloc(32,64),dataKey:Buffer.from(KEY)},USER);installLocalDataKey(USER,vault.get().dataKey);
+ // The rendered fallback prompt follows the device's calendar. Keep it stable while allowing real asynchronous boundaries.
+ vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12) });
+ vi.restoreAllMocks();setLocale("en");storage.__reset();keychain.__reset();runTestControl(setSecureStoreBackend,null);runTestControl(__resetLocalKeyLifecycleForTests);vault.lock();await api.setSession("native question bearer",USER,"alice");vault.unlock({masterKey:Buffer.alloc(32,63),authKey:Buffer.alloc(32,64),dataKey:Buffer.from(KEY)},USER);installLocalDataKey(USER,vault.get().dataKey);
  nativeQuestionKey=KEY;nativeQuestionText=QUESTION;recomputeBoundary=undefined;summary={phase:"insight",active_days:40,days_remaining:0};insightsStatus=200;storedPid="topic:native-question";questionStatus=200;recomputeFailure=undefined;processing=new Map();deliveredKeys=[];consumedFeedback=[];destination="Question";takeStashedDraft(USER);takeStashedDraft(OTHER);vi.mocked(Alert.alert).mockClear();
  vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{const path=new URL(url).pathname;let value:unknown={},status=200;
   if(path.endsWith("/insights")){status=insightsStatus;value=status===200?summary:{code:"service_unavailable",detail:"The Native pattern provider is unavailable"};}
@@ -57,7 +59,7 @@ beforeEach(async()=>{
   const response=new Response(JSON.stringify(value),{status});Object.defineProperty(response,"url",{value:url});if(path.endsWith("/insights/recompute")){const read=response.json.bind(response);response.json=async()=>{const answer=await read();await recomputeBoundary?.();return answer;};}return response;
  });
 });
-afterEach(async()=>{for(const release of releases.splice(0))release();await flush();if(root){await act(async()=>root!.unmount());root=undefined;}vi.restoreAllMocks();vault.lock();await api.clearSession();vi.unstubAllGlobals();});
+afterEach(async()=>{try{for(const release of releases.splice(0))release();await flush();if(root){await act(async()=>root!.unmount());root=undefined;}vi.restoreAllMocks();vault.lock();await api.clearSession();vi.unstubAllGlobals();}finally{vi.useRealTimers();}});
 it("a Native stored question decrypts using the server's own date without a processing key shipment",async()=>{await mount();expect(words()).toContain(QUESTION);expect(deliveredKeys).toEqual([]);expect(processing.size).toBe(0);expect(vi.mocked(Alert.alert).mock.calls).toEqual([]);});
 it.each([true,false])("a Native feedback answer resonated=%s persists its independent encrypted receipt",async resonated=>{
  await mount();await press(resonated?"This question resonated with me":"This question does not land for me");const raw=await storage.getItem(accountStorageKey.feedback(USER));expect(raw).toBeTruthy();expect(JSON.parse(decrypt(KEY,Buffer.from(raw!,"base64"),buildAad("feedback-local",USER)).toString("utf8"))).toMatchObject([{pid:"topic:native-question",resonated}]);expect(words()).toContain(resonated?"Noted — questions like this":"Noted — this one");

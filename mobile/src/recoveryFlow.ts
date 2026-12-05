@@ -22,23 +22,27 @@ export async function recoverAccountWithKey(username: string, recoveryKeyText: s
   let salt: Buffer | null = null;
   let verifier: Buffer | null = null;
   let returned = false;
-  let sessionAttempted = false;
+  let recoverySessionAdmitted = false;
+  let resetAcknowledged = false;
   try {
     const selected: RecoveryScheme = recoveryKeyText.trim().startsWith("mindpattern-recovery:v1:") ? "v1" : scheme;
     if (recoveryKeyText.trim().startsWith("mindpattern-recovery:v2:") && selected !== "v2") throw new Error("A v2 recovery kit cannot be used as a legacy kit");
     // Remote errors/metadata can never ask us to send a v2 kit's raw key.
     verifier = selected === "v2" ? recoveryVerifierKeyV2(recoveryKey) : Buffer.from(recoveryKey);
     const proof = verifier.toString("base64");
-    const result = await wait(() => api.recoverLogin(username.trim(), proof, selected));
+    const result = await wait(() => api.recoverLogin(username.trim(), proof, selected, current));
     if ((result.recovery_scheme ?? "v1") !== selected) throw new Error("The account's recovery scheme does not match the selected kit");
     const canonicalUsername = typeof result.username === "string" && result.username ? result.username : username.trim();
     dataKey = unsealDataKeyWithRecoveryScheme(recoveryKey, Buffer.from(result.recovery_wrapped_data_key, "base64"), result.user_id, selected);
     if (!dataKey) throw new Error("the recovery key did not open this account's sealed key — check the kit and username");
-    sessionAttempted = true;
     assertCurrent();
+    const previousEpoch = epoch;
     const pending = api.setSession(result.token, result.user_id, canonicalUsername, { stillCurrent: ownsAttempt, issuedAtOrigin: result.issuedAtOrigin });
-    epoch = localWriteScopeEpoch(); await pending; assertCurrent();
-    const { session_token: processingToken } = await wait(() => api.openProcessingSession(dataKey!.toString("base64")));
+    epoch = localWriteScopeEpoch();
+    recoverySessionAdmitted = epoch !== previousEpoch;
+    await pending;
+    assertCurrent();
+    const { session_token: processingToken } = await wait(() => api.openProcessingSession(dataKey!.toString("base64"), undefined, current));
     if (typeof processingToken !== "string" || !processingToken) throw new Error("Invalid processing-session response");
     salt = Buffer.from(engine.randomBytes(16));
     const params = defaultKdfParams();
@@ -52,7 +56,8 @@ export async function recoverAccountWithKey(username: string, recoveryKeyText: s
         await wait(() => api.resetPasswordWithRecovery(proof, {
           new_salt: salt!.toString("base64"), new_verifier: authKey.toString("base64"),
           new_kdf_params: params, wrapped_data_key: wrapped.toString("base64"),
-        }, processingToken));
+        }, processingToken, current));
+        resetAcknowledged = true;
       } finally { zeroize(authKey); }
     } finally { zeroize(master); }
     // Credential reset has committed. Cache failures require an online unlock,
@@ -76,7 +81,11 @@ export async function recoverAccountWithKey(username: string, recoveryKeyText: s
     returned = true;
     return { userId: result.user_id, username: canonicalUsername, dataKey, ownershipEpoch: epoch, localCacheReady };
   } catch (err) {
-    if (sessionAttempted && current()) await api.clearSession().catch(() => {});
+    // Retire the temporary credential after a stopped reset while preserving an acknowledged
+    // reset's cache work and any credential installed by a newer session transition.
+    if (recoverySessionAdmitted && !resetAcknowledged && epoch === localWriteScopeEpoch()) {
+      await api.clearSession().catch(() => {});
+    }
     throw err;
   } finally {
     zeroize(recoveryKey);

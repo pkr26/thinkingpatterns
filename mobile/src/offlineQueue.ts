@@ -567,10 +567,16 @@ export function abortInFlightFlush(): void {
 }
 
 export async function requeueRejected(userId?: string): Promise<number> {
+  const generation = queueGeneration;
+  const admittedPermit = userId ? captureLocalWritePermit(userId) : null;
   await migrateUnscopedLegacyData();
-  const scope = await scopeFor(await resolveUserId(userId));
+  const owner = await resolveUserId(userId);
+  if (wipedSince(generation)) return 0;
+  const permit = admittedPermit ?? captureLocalWritePermit(owner);
+  const scope = await scopeFor(owner);
   return serialized(async () => {
-    const generation = queueGeneration;
+    if (wipedSince(generation)) return 0;
+    assertLocalWritePermit(permit);
     const [queue, rejected] = await Promise.all([
       readItems(scope.queue, scope, generation),
       rejectedFor(scope, generation),
@@ -594,9 +600,11 @@ export async function requeueRejected(userId?: string): Promise<number> {
       moved += 1;
     }
     if (wipedSince(generation)) return 0;
-    await writeItems(scope.queue, queue);
+    await commitLocalWrite(permit, () => writeItems(scope.queue, queue));
     if (wipedSince(generation)) return 0;
-    await writeItems(scope.rejected, stillRejected);
+    await commitLocalWrite(permit, () => writeItems(scope.rejected, stillRejected));
+    if (wipedSince(generation)) return 0;
+    assertLocalWritePermit(permit);
     return moved;
   });
 }

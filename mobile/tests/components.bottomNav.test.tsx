@@ -70,6 +70,27 @@ describe("BottomNav", () => {
       await act(async () => root.unmount());
     }
   });
+
+  it.each([
+    { top: 0, left: 0, right: 0, bottom: 34, paddingBottom: 42, paddingLeft: 8 },
+    { top: 0, left: 47, right: 0, bottom: 0, paddingBottom: 8, paddingLeft: 55 },
+  ])("keeps the tabs clear of an isolated bottom or left native inset ($bottom, $left)", async ({ paddingBottom, paddingLeft, ...insets }) => {
+    let root!: ReturnType<typeof TestRenderer.create>;
+    await act(async () => {
+      root = TestRenderer.create(
+        <SafeAreaInsetsContext.Provider value={insets}>
+          <BottomNav current="History" navigation={{ navigate }} />
+        </SafeAreaInsetsContext.Provider>,
+      );
+    });
+    try {
+      const bar = root.root.findAllByType(View).find(view => view.props.accessibilityRole === "tablist");
+      expect(bar).toBeDefined();
+      expect(Object.assign({}, ...bar!.props.style)).toMatchObject({ paddingBottom, paddingLeft });
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 });
 
 describe("MainShell", () => {

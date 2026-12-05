@@ -2,7 +2,7 @@
  * Read-only patient patterns, supporting entries, and measures. Clinicians manage their own
  * encrypted notes separately.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   api,
@@ -132,8 +132,6 @@ function useVoicePlayback(unwrapKey: () => Promise<Uint8Array<ArrayBuffer> | nul
     setUrl(null);
     setPlayingId(null);
   }, []);
-
-  useEffect(() => () => release(), [release]);
 
   const fail = useCallback(
     (attachmentId: string, message: string): void => {
@@ -401,7 +399,7 @@ export function rawMatchSpans(text: string, label: string): Array<readonly [numb
     const next = offset + ch.length;
     const folded = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const letters = folded.replace(/[^a-z0-9]/g, "");
-    if (folded === "") { if (ends.length) ends[ends.length - 1] = next; }
+    if (folded === "") { if (ends.length && separatorStart === null) ends[ends.length - 1] = next; }
     else if (letters) {
       if (separatorStart !== null && normalized.length) { normalized.push(" "); starts.push(separatorStart); ends.push(separatorEnd); }
       separatorStart = null;
@@ -550,7 +548,11 @@ export function PatientView(props: {
    * measures are unavailable.
    */
   const [sharingAccess, setSharingAccess] = useState<"available" | "checking" | "unverified" | "ended">("available");
-  const [voiceShared, setVoiceShared] = useState(patient.share_voice === true);
+  const [checkedVoiceGrant, setCheckedVoiceGrant] = useState<{ patient: Patient; session: PortalSession; allowed: boolean } | null>(null);
+  // A refreshed roster carries its own voice permission, even for the same patient.
+  const voiceShared = checkedVoiceGrant?.patient === patient && checkedVoiceGrant.session === session
+    ? checkedVoiceGrant.allowed
+    : patient.share_voice === true;
   const sharingEnded = useRef(false);
   const notesOnly = patient.status !== "active" || sharingAccess === "ended";
   const showSharedData = !notesOnly && sharingAccess === "available";
@@ -567,7 +569,7 @@ export function PatientView(props: {
     useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
       // wrapped_key/ephemeral_pub are NULL on a revoked consent — there is
       // nothing to unwrap with (the notes-only guard is the same wall).
-      if (!showSharedData || patient.wrapped_key == null || patient.ephemeral_pub == null) {
+      if (!showSharedData || !voiceShared || patient.wrapped_key == null || patient.ephemeral_pub == null) {
         return null;
       }
       try {
@@ -582,9 +584,10 @@ export function PatientView(props: {
       } catch {
         return null;
       }
-    }, [showSharedData, patient.ephemeral_pub, patient.wrapped_key, patient.user_id, session.privateKey, session.publicKeyB64, session.userId]),
+    }, [showSharedData, voiceShared, patient.ephemeral_pub, patient.wrapped_key, patient.user_id, session.privateKey, session.publicKeyB64, session.userId]),
   );
   const releaseVoicePlayback = voicePlayback.release;
+  useLayoutEffect(() => releaseVoicePlayback, [patient, session, releaseVoicePlayback]);
   const [notes, setNotes] = useState<OpenNote[]>([]);
   // Keep separate drafts for general and pattern-specific notes.
   const { state: draftState, setState: setDraftState, latest: latestDraft, persist: persistDraft, status: draftStatus, restored: draftReady, restore: restoreDraft } = usePortalDrafts(session.userId, patient.user_id, session.noteKeyV2, [session.noteKey, ...(session.historicalNoteKeys ?? [])]);
@@ -750,6 +753,7 @@ export function PatientView(props: {
       if (!noteRows) return;
       const opened: OpenNote[] = [];
       for (const row of noteRows) {
+        if (operation !== loadGeneration.current) return;
         try {
           opened.push({ ...row, text: await decryptNoteAny(session.noteKeyV2, session.noteKey, session.userId, patient.user_id, row.client_note_id, row.blob, session.historicalNoteKeys) });
         } catch {
@@ -831,7 +835,7 @@ export function PatientView(props: {
     };
   }, [load]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (notesOnly || typeof document === "undefined" || typeof window === "undefined") return;
     let closed = false;
     let checking = false;
@@ -851,7 +855,7 @@ export function PatientView(props: {
           // Legacy servers confirm the grant but omit its voice scope. Release any cached take.
           // A replay still requires an authorized download from the server.
           if (voiceAllowed !== true) releaseVoicePlayback();
-          if (typeof voiceAllowed === "boolean") setVoiceShared(voiceAllowed);
+          if (typeof voiceAllowed === "boolean") setCheckedVoiceGrant({ patient, session, allowed: voiceAllowed });
           setSharingAccess("available");
         }
       } catch (err) {
@@ -895,7 +899,7 @@ export function PatientView(props: {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [notesOnly, patient.user_id, session, endSharing, releaseVoicePlayback]);
+  }, [notesOnly, patient, session, endSharing, releaseVoicePlayback]);
 
   const selectedPid = selected?.detail.pattern_pid ?? null;
   const loadHistory = useCallback(
@@ -1436,7 +1440,7 @@ export function PatientView(props: {
                     {voicePlayback.failedId === entry.audio.attachment_id && voicePlayback.error && (
                       <NoteText tone="warn">{voicePlayback.error}</NoteText>
                     )}
-                    {voicePlayback.playingId === entry.audio.attachment_id && voicePlayback.url && (
+                    {voiceShared && voicePlayback.playingId === entry.audio.attachment_id && voicePlayback.url && (
                       <audio
                         controls
                         autoPlay

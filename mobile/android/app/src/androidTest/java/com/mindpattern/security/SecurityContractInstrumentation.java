@@ -224,6 +224,10 @@ public final class SecurityContractInstrumentation extends Instrumentation {
       Activity activity = launchFreshActivity(launch);
       require(activity != null, "The installed launch activity did not start");
       try {
+        java.lang.reflect.Method registration = activity.getClass().getDeclaredMethod("getMainComponentName");
+        registration.setAccessible(true);
+        require("MindPattern".equals(registration.invoke(activity)),
+            "The native launcher component does not match the JavaScript root");
         final Throwable[] windowFailure = new Throwable[1];
         runOnMainSync(() -> {
           try {

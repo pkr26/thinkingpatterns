@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from app.api import account, insights
-from app.api._audit import read_journal_head, verify_access_log_chain
+from app.api._audit import journal_work_pending, read_journal_head, verify_access_log_chain
 from app.db import build_engine, build_sessionmaker
 from app.deps import ApiError, require_user
 from app.locks import lifecycle_locks
@@ -216,6 +216,7 @@ async def test_atomic_rotation_journals_commit_and_detects_tail_deletion(
     assert retried.status_code == 200 and retried.json() == response.json()
     assert (tmp_path / "audit.journal").read_bytes() == journal
     async with app.state.sessionmaker() as session:
+        assert not await journal_work_pending(session)
         row = await session.scalar(
             select(AccessLog).where(AccessLog.action == "corpus_credential_rotated")
         )

@@ -57,11 +57,15 @@ function commitEntryWrite(userId: string, permit: LocalWritePermit, mirror: Map<
 // The encrypted persisted set and process mirror enforce the same rule.
 const v2BoundMirror = new Map<string, Set<string>>();
 
+type MirrorRead<T> =
+  | { values: T; available: true; needsWrite: boolean }
+  | { values: T; available: false; error: unknown };
+
 function v2BoundKey(userId: string): string {
   return accountStorageKey.entryV2Bound(userId);
 }
 
-async function loadV2Bound(userId: string, dataKey: Buffer): Promise<Set<string>> {
+async function loadV2Bound(userId: string, dataKey: Buffer): Promise<MirrorRead<Set<string>>> {
   while (entryResets.has(userId)) await entryResets.get(userId);
   let bound = v2BoundMirror.get(userId);
   if (!bound) {
@@ -71,21 +75,30 @@ async function loadV2Bound(userId: string, dataKey: Buffer): Promise<Set<string>
   let raw: string | null = null;
   try {
     raw = await AsyncStorage.getItem(v2BoundKey(userId));
-  } catch {
-    return bound;
+  } catch (error) {
+    return { values: bound, available: false, error };
   }
-  if (!raw) return bound;
+  if (!raw) return { values: bound, available: true, needsWrite: bound.size > 0 };
+  const stored = new Set<string>();
   let plaintext: Buffer | null = null;
   try {
     plaintext = decrypt(dataKey, Buffer.from(raw, "base64"), buildAad("entry-v2-bound", userId));
     const parsed = JSON.parse(plaintext.toString("utf8")) as unknown;
     if (Array.isArray(parsed)) {
-      for (const id of parsed) if (typeof id === "string" && forgetGeneration(userId, id) === 0) bound.add(id);
+      for (const id of parsed) {
+        if (typeof id !== "string") continue;
+        stored.add(id);
+        if (forgetGeneration(userId, id) === 0) bound.add(id);
+      }
     }
   } catch {
     // Corrupt/foreign ciphertext: treat as absent.
   } finally { plaintext?.fill(0); }
-  return bound;
+  return {
+    values: bound,
+    available: true,
+    needsWrite: stored.size !== bound.size || [...bound].some(id => !stored.has(id)),
+  };
 }
 
 async function persistV2Bound(userId: string, dataKey: Buffer, bound: Set<string>, permit: LocalWritePermit): Promise<void> {
@@ -106,12 +119,13 @@ export async function noteV2Bound(userId: string, dataKey: Buffer, clientEntryId
   const deletionGeneration = entryDeletionGeneration;
   const keyCopy = Buffer.from(dataKey);
   try {
-    const bound = await loadV2Bound(userId, keyCopy);
+    const read = await loadV2Bound(userId, keyCopy);
+    const bound = read.values;
     assertLocalWritePermit(permit);
     if (generation !== resetGeneration(userId) || forgetGeneration(userId, clientEntryId) > deletionGeneration) return;
-    if (bound.has(clientEntryId)) return;
+    const advanced = !bound.has(clientEntryId);
     bound.add(clientEntryId);
-    await persistV2Bound(userId, keyCopy, bound, permit);
+    if (read.available && (advanced || read.needsWrite)) await persistV2Bound(userId, keyCopy, bound, permit);
   } finally {
     keyCopy.fill(0);
   }
@@ -119,7 +133,7 @@ export async function noteV2Bound(userId: string, dataKey: Buffer, clientEntryId
 
 /** Whether this id has EVER authenticated under the v2 binding. */
 export async function isV2Bound(userId: string, dataKey: Buffer, clientEntryId: string): Promise<boolean> {
-  const bound = await loadV2Bound(userId, dataKey);
+  const { values: bound } = await loadV2Bound(userId, dataKey);
   return bound.has(clientEntryId);
 }
 
@@ -141,23 +155,25 @@ function loadMirror(userId: string): Map<string, number> {
 
 /** Decrypt the persisted map; absent/corrupt yields an empty map (the
  *  in-memory mirror remains authoritative for this session). */
-async function loadStored(userId: string, dataKey: Buffer): Promise<Map<string, number>> {
+async function loadStored(userId: string, dataKey: Buffer): Promise<MirrorRead<Map<string, number>>> {
   while (entryResets.has(userId)) await entryResets.get(userId);
   const mirror = loadMirror(userId);
   let raw: string | null = null;
   try {
     raw = await AsyncStorage.getItem(storageKey(userId));
-  } catch {
-    return mirror;
+  } catch (error) {
+    return { values: mirror, available: false, error };
   }
-  if (!raw) return mirror;
+  if (!raw) return { values: mirror, available: true, needsWrite: mirror.size > 0 };
+  const stored = new Map<string, number>();
   let plaintext: Buffer | null = null;
   try {
     plaintext = decrypt(dataKey, Buffer.from(raw, "base64"), buildAad("entry-versions", userId));
     const parsed = JSON.parse(plaintext.toString("utf8")) as Record<string, unknown>;
     for (const [id, value] of Object.entries(parsed)) {
-      if (forgetGeneration(userId, id) > 0) continue;
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1) {
+        stored.set(id, value);
+        if (forgetGeneration(userId, id) > 0) continue;
         const known = mirror.get(id) ?? 0;
         if (value > known) mirror.set(id, value);
       }
@@ -165,7 +181,11 @@ async function loadStored(userId: string, dataKey: Buffer): Promise<Map<string, 
   } catch {
     // Corrupt/foreign ciphertext: treat as absent. The mirror stands.
   } finally { plaintext?.fill(0); }
-  return mirror;
+  return {
+    values: mirror,
+    available: true,
+    needsWrite: stored.size !== mirror.size || [...mirror].some(([id, version]) => stored.get(id) !== version),
+  };
 }
 
 async function persist(userId: string, dataKey: Buffer, mirror: Map<string, number>, permit: LocalWritePermit): Promise<void> {
@@ -209,7 +229,8 @@ export async function observeEntryVersions(
   const deletionGeneration = entryDeletionGeneration;
   const keyCopy = Buffer.from(dataKey);
   try {
-    const mirror = await loadStored(userId, keyCopy);
+    const read = await loadStored(userId, keyCopy);
+    const mirror = read.values;
     assertLocalWritePermit(permit);
     if (generation !== resetGeneration(userId)) return { rolledBack: [], advanced: false };
     const rolledBack: string[] = [];
@@ -227,7 +248,9 @@ export async function observeEntryVersions(
         advanced = true;
       }
     }
-    if (advanced) await persist(userId, keyCopy, mirror, permit);
+    // A failed native read leaves an incomplete mirror. Preserve the sealed
+    // record until a readable snapshot can absorb the deferred observations.
+    if (read.available && (advanced || read.needsWrite)) await persist(userId, keyCopy, mirror, permit);
     return { rolledBack, advanced };
   } finally {
     keyCopy.fill(0);
@@ -240,7 +263,7 @@ export async function knownEntryVersion(
   dataKey: Buffer,
   clientEntryId: string,
 ): Promise<number | null> {
-  const mirror = await loadStored(userId, dataKey);
+  const { values: mirror } = await loadStored(userId, dataKey);
   const known = mirror.get(clientEntryId);
   return known === undefined ? null : known;
 }
@@ -253,11 +276,11 @@ export async function forgetEntryVersion(userId: string, dataKey: Buffer, client
   const deletionGeneration = entryDeletionGeneration;
   const keyCopy = Buffer.from(dataKey);
   try {
-    const mirror = await loadStored(userId, keyCopy);
+    const versions = await loadStored(userId, keyCopy);
     assertLocalWritePermit(permit);
     if (generation !== resetGeneration(userId)) return;
     // Deleting the entry also removes its required-AAD-version marker.
-    const bound = await loadV2Bound(userId, keyCopy);
+    const bindings = await loadV2Bound(userId, keyCopy);
     assertLocalWritePermit(permit);
     if (generation !== resetGeneration(userId) || forgetGeneration(userId, clientEntryId) > deletionGeneration) return;
     let forgotten = forgottenEntries.get(userId);
@@ -266,11 +289,15 @@ export async function forgetEntryVersion(userId: string, dataKey: Buffer, client
       forgottenEntries.set(userId, forgotten);
     }
     forgotten.set(clientEntryId, ++entryDeletionGeneration);
-    const removedVersion = mirror.delete(clientEntryId);
-    const removedBinding = bound.delete(clientEntryId);
-    if (removedVersion) await persist(userId, keyCopy, mirror, permit);
+    const removedVersion = versions.values.delete(clientEntryId);
+    const removedBinding = bindings.values.delete(clientEntryId);
+    if (versions.available && (removedVersion || versions.needsWrite)) {
+      await persist(userId, keyCopy, versions.values, permit);
+    }
     if (generation !== resetGeneration(userId)) return;
-    if (removedBinding) await persistV2Bound(userId, keyCopy, bound, permit);
+    if (bindings.available && (removedBinding || bindings.needsWrite)) {
+      await persistV2Bound(userId, keyCopy, bindings.values, permit);
+    }
   } finally {
     keyCopy.fill(0);
   }
@@ -284,11 +311,12 @@ export async function forgetAllEntryVersions(userId: string): Promise<void> {
   v2BoundMirror.delete(userId);
   forgottenEntries.delete(userId);
   const pending = commitLocalErasureWrite(userId, localWriteScopeEpoch(), () => queueEntryWrite(userId, async () => {
-    try {
-      await AsyncStorage.removeItem(storageKey(userId));
-      await AsyncStorage.removeItem(v2BoundKey(userId));
-    } catch {
-      /* nothing to forget */
+    for (const slot of [storageKey(userId), v2BoundKey(userId)]) {
+      try {
+        await AsyncStorage.removeItem(slot);
+      } catch {
+        // Try the remaining slot when native deletion fails for this one.
+      }
     }
   }));
   entryResets.set(userId, pending);
@@ -296,22 +324,22 @@ export async function forgetAllEntryVersions(userId: string): Promise<void> {
   finally { if (entryResets.get(userId) === pending) entryResets.delete(userId); }
 }
 
-/** Re-key the persisted map after a data-key rotation (rotation.ts): load
- *  with the OLD key, persist under the NEW one. On any failure the marks
- *  are forgotten rather than left as undecryptable bytes (a fresh map
- *  re-learns from the next history load; strictness degrades, never
- *  correctness). */
+/** Re-key the persisted marks after reading both native slots with the old
+ * key. An unavailable snapshot leaves both checkpoints available for retry. */
 export async function rebindEntryVersions(userId: string, oldDataKey: Buffer, newDataKey: Buffer): Promise<void> {
   const permit = captureLocalWritePermit(userId, newDataKey);
   const generation = resetGeneration(userId);
-  const mirror = await loadStored(userId, oldDataKey);
+  const versions = await loadStored(userId, oldDataKey);
   assertLocalWritePermit(permit);
-  if (generation !== resetGeneration(userId) || memoryMirror.get(userId) !== mirror) return;
-  await persist(userId, newDataKey, mirror, permit);
+  if (generation !== resetGeneration(userId) || memoryMirror.get(userId) !== versions.values) return;
+  if (!versions.available) throw versions.error;
+  const bindings = await loadV2Bound(userId, oldDataKey);
   if (generation !== resetGeneration(userId)) return;
-  const bound = await loadV2Bound(userId, oldDataKey);
+  assertLocalWritePermit(permit);
+  if (!bindings.available) throw bindings.error;
+  await persist(userId, newDataKey, versions.values, permit);
   if (generation !== resetGeneration(userId)) return;
-  await persistV2Bound(userId, newDataKey, bound, permit);
+  await persistV2Bound(userId, newDataKey, bindings.values, permit);
 }
 
 /** Test helper: drop every in-memory mirror (storage untouched). */

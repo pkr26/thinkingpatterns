@@ -78,6 +78,26 @@ def test_sanitize_pattern_occurrences_clamped():
     assert llm.sanitize_pattern(bad, corpus).occurrences == 0
 
 
+@pytest.mark.parametrize(
+    "provider_fields",
+    [
+        {"occurrences": float("inf")},
+        {"occurrences": float("-inf")},
+        {"confidence": 10**400},
+        {"detail": {"day_fraction": 10**400}},
+    ],
+)
+def test_sanitize_pattern_recovers_from_overflowing_provider_numbers(provider_fields):
+    record = {"kind": "temporal", "label": "sleep", **provider_fields}
+
+    result = llm.sanitize_pattern(record, ["I slept well after reading about sleep."])
+
+    assert result is not None
+    assert result.occurrences == 0
+    assert result.confidence == 0.5
+    assert result.detail == {}
+
+
 def test_llm_logger_name():
     """The ops/structured-logging contract (runbooks key on it)."""
     assert llm.logger.name == "mindpattern.llm"

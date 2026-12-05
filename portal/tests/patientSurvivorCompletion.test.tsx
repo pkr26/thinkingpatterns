@@ -8,6 +8,7 @@ import { decryptNoteAny, encryptNote } from "../src/crypto";
 import { drainPortalDraftWritesForTests } from "../src/noteDrafts";
 import { kv } from "../src/kvstore";
 import { PatientView, type PortalSession } from "../src/views/PatientView";
+import { expectPublicObservation } from "./helpers/publicObservation";
 
 const owner = "a".repeat(32);
 const patient: Patient = {
@@ -57,16 +58,19 @@ async function show(row = patient, account = session) {
   await act(async () => root.render(
     <PatientView key={account.userId + ":" + row.user_id} session={account} patient={row} onBack={() => {}} />,
   ));
-  await vi.waitFor(() => {
-    const box = container.querySelector<HTMLTextAreaElement>("textarea");
-    if (!box || box.disabled || !container.textContent?.includes(originalText))
-      throw new Error("SetupError: chart and encrypted draft are not ready");
-  });
+  await expectOpenChart("The chart displays its authenticated note and allows composing", originalText);
+}
+function expectOpenChart(description: string, note: string) {
+  return expectPublicObservation(description, () => ({
+    text: container.textContent,
+    editorEnabled: container.querySelector<HTMLTextAreaElement>("textarea")?.disabled === false,
+  }), chart => chart.editorEnabled && chart.text?.includes(note) === true);
 }
 function button(label: string) {
   const match = Array.from(container.querySelectorAll("button")).find((item) => item.textContent === label);
-  if (!match?.isConnected || match.disabled) throw new Error("SetupError: control is unavailable: " + label);
-  return match;
+  expect(match?.isConnected, `The chart displays the ${label} action`).toBe(true);
+  expect(match?.disabled, `The ${label} action is available`).toBe(false);
+  return match!;
 }
 async function press(label: string, count = 1) {
   await act(async () => {
@@ -75,18 +79,14 @@ async function press(label: string, count = 1) {
 }
 async function type(placeholder: string, text: string) {
   const box = Array.from(container.querySelectorAll("textarea")).find((node) => node.placeholder === placeholder);
-  if (!box || box.disabled) throw new Error("SetupError: missing editable note");
+  expect(box?.disabled, `The chart editor accepts input for ${placeholder}`).toBe(false);
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box!.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function completed(predicate: () => boolean) {
-  await act(async () => {
-    await vi.waitFor(() => {
-      if (!predicate()) throw new Error("SetupError: the public producer has not completed");
-    }, { timeout: 3000, interval: 10 });
-  });
+function expectRequests(description: string, requestCount: () => number, expected = 1) {
+  return expectPublicObservation(description, requestCount, count => count === expected);
 }
 const draftBox = () => container.querySelector<HTMLTextAreaElement>('textarea[placeholder="Note about this patient…"]')!;
 
@@ -104,7 +104,7 @@ describe("chart note ownership", () => {
     await show(patient, { ...session, custodyVersion: version });
     await type("Note about this patient…", writing);
     await press("Save note");
-    await completed(() => captured.length > 0);
+    await expectRequests("Saving sends one encrypted note request to the service", () => captured.length);
     await drainPortalDraftWritesForTests();
     expect(captured).toHaveLength(1);
     const body = captured[0]!;
@@ -122,7 +122,7 @@ describe("chart note ownership", () => {
     await show();
     await type("Note about this patient…", writing);
     await press("Save note");
-    await completed(() => send.mock.calls.length > 0);
+    await expectRequests("Saving sends the current note", () => send.mock.calls.length);
     await type("Note about this patient…", "Next visit's separate note");
     const payload = send.mock.calls[0]![1];
     await act(async () => pending.resolve({ ...saved, ...payload, id: "added" }));
@@ -137,12 +137,12 @@ describe("chart note ownership", () => {
     await show();
     await type("Note about this patient…", writing);
     await press("Save note");
-    await completed(() => send.mock.calls.length > 0);
+    await expectRequests("Saving offers the encrypted note to the service", () => send.mock.calls.length);
     const set = kv.setItem.bind(kv);
     const storage = vi.spyOn(kv, "setItem").mockRejectedValueOnce(new Error("Local record could not be committed."));
     try {
       await act(async () => pending.reject(new ApiError(409, "retry identity conflicted", "version_conflict")));
-      await completed(() => storage.mock.calls.length > 0);
+      await expectPublicObservation("The conflicted operation writes its retained local draft", () => storage.mock.calls.length, count => count > 0);
       await drainPortalDraftWritesForTests();
       expect(container.textContent).toContain("Local record could not be committed.");
       expect(draftBox().value).toBe(writing);
@@ -158,13 +158,13 @@ describe("chart note ownership", () => {
     await show();
     await type("Note about this patient…", writing);
     await press("Save note");
-    await completed(() => send.mock.calls.length > 0);
+    await expectRequests("The original chart dispatches its pending note", () => send.mock.calls.length);
     const nextPatient = { ...patient, user_id: "c".repeat(32), username: "Replacement chart" };
     vi.mocked(api.notes).mockResolvedValue({ notes: [], nextOffset: null });
     await act(async () => root.render(
       <PatientView key={nextPatient.user_id} patient={nextPatient} session={session} onBack={() => {}} />,
     ));
-    await completed(() => container.textContent?.includes("No notes yet.") === true && !draftBox().disabled);
+    await expectOpenChart("The replacement chart opens its own empty and editable composer", "No notes yet.");
     await type("Note about this patient…", "Writing in the replacement chart");
     await act(async () => pending.resolve({ ...saved, ...send.mock.calls[0]![1] }));
     await drainPortalDraftWritesForTests();
@@ -179,7 +179,7 @@ describe("chart note ownership", () => {
     await show();
     await type("Note about this patient…", writing);
     await press("Save note");
-    await completed(() => send.mock.calls.length === 1);
+    await expectRequests("The original draft reaches the note service", () => send.mock.calls.length);
 
     const frame = document.createElement("iframe");
     container.append(frame);
@@ -190,7 +190,7 @@ describe("chart note ownership", () => {
     const encrypt = vi.spyOn(webcrypto.subtle, "encrypt").mockRejectedValueOnce(unavailable);
     try {
       await act(async () => pending.reject(new ApiError(409, "retry identity conflicted", "version_conflict")));
-      await completed(() => encrypt.mock.calls.length > 0);
+      await expectPublicObservation("Resolving the conflicting operation requests encrypted local storage", () => encrypt.mock.calls.length, count => count > 0);
       await act(async () => drainPortalDraftWritesForTests());
       const alert = container.querySelector('[role="alert"]')?.textContent ?? "";
       expect(alert, "the clinician is told the local commit failed").toContain("Draft was not saved locally.");
@@ -211,7 +211,7 @@ describe("a single chart write", () => {
     await press("Delete");
     await type("Note about this patient…", writing);
     await act(async () => { button("Save note").click(); button("Confirm delete").click(); });
-    await completed(() => create.mock.calls.length > 0);
+    await expectRequests("The pending save dispatches one note", () => create.mock.calls.length);
     await act(async () => held.resolve({ ...saved, ...create.mock.calls[0]![1], id: "confirmed-create" }));
     await drainPortalDraftWritesForTests();
     expect(remove, "the pending note save excludes another chart write").not.toHaveBeenCalled();
@@ -229,7 +229,7 @@ describe("a single chart write", () => {
     await press("Save note");
     await vi.waitFor(() => expect(container.textContent).toContain("server is busy"));
     await press("Save note");
-    await completed(() => create.mock.calls.length === 2);
+    await expectRequests("Retry initiates the second submission", () => create.mock.calls.length, 2);
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
     await drainPortalDraftWritesForTests();
   });
@@ -240,16 +240,16 @@ describe("a single chart write", () => {
     await show();
     await type("Note about this patient…", "First clinician's writing");
     await press("Save note");
-    await completed(() => send.mock.calls.length === 1);
+    await expectRequests("The departing clinician has a pending note", () => send.mock.calls.length);
     const other = { ...session, userId: "d".repeat(32), username: "new-clinician" };
     vi.mocked(api.notes).mockResolvedValue({ notes: [], nextOffset: null });
     await act(async () => root.render(
       <PatientView key={other.userId + ":" + patient.user_id} patient={patient} session={other} onBack={() => {}} />,
     ));
-    await completed(() => container.textContent?.includes("No notes yet.") === true && !draftBox().disabled);
+    await expectOpenChart("The replacement clinician opens their own empty composer", "No notes yet.");
     await type("Note about this patient…", "Current clinician's writing");
     await press("Save note");
-    await completed(() => send.mock.calls.length === 2);
+    await expectRequests("Both clinicians sent their own note request", () => send.mock.calls.length, 2);
     await act(async () => old.resolve({ ...saved, ...send.mock.calls[0]![1], id: "old-note" }));
     const saving = Array.from(container.querySelectorAll("button")).find((node) => node.textContent === "Saving…");
     expect(saving?.disabled).toBe(true);
@@ -277,7 +277,7 @@ describe("a single chart write", () => {
     if (action === "create") await type("Note about this patient…", writing);
     if (action === "delete") await press("Delete");
     await press({ create: "Save note", edit: "Save edit", delete: "Confirm delete" }[action], 2);
-    await completed(() => issued.length > 0);
+    await expectPublicObservation("The queued confirmation reaches the chart service", () => issued.length, count => count > 0);
     await drainPortalDraftWritesForTests();
     const concurrent = [...issued];
     await act(async () => held.resolve());
@@ -285,7 +285,7 @@ describe("a single chart write", () => {
     expect(concurrent, "one clinical operation per queued confirmation").toHaveLength(1);
     await type("Note about this patient…", "Another deliberate note");
     await press("Save note");
-    await completed(() => create.mock.calls.length === (action === "create" ? 2 : 1));
+    await expectRequests("A later deliberate save sends the next chart write", () => create.mock.calls.length, action === "create" ? 2 : 1);
     expect(issued).toHaveLength(2);
   });
 });

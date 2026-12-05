@@ -41,7 +41,7 @@ it.each(["error", "blocked"] as const)("reports a database-open %s before exposi
   vi.stubGlobal("indexedDB", { open: () => request });
   let settled = false;
   let failure: unknown;
-  const read = kv.getItem("saved").then(() => { settled = true; }, error => { settled = true; failure = error; });
+  void kv.getItem("saved").then(() => { settled = true; }, error => { settled = true; failure = error; });
   try {
     if (event === "error") request.onerror?.call(request, new Event("error"));
     else request.onblocked?.call(request, new IDBVersionChangeEvent("blocked", {oldVersion:1,newVersion:2}));
@@ -52,7 +52,7 @@ it.each(["error", "blocked"] as const)("reports a database-open %s before exposi
     // Deliver completion after the assertion so a missing failure listener cannot leave the test
     // pending.
     request.onsuccess?.call(request, new Event("success"));
-    await read;
+    for (let step = 0; step < 20; step++) await Promise.resolve();
   }
   if (event === "blocked") expect(close).toHaveBeenCalledOnce();
 });
@@ -81,7 +81,7 @@ it.each([
   vi.stubGlobal("indexedDB", { open: () => { queueMicrotask(() => open.onsuccess?.call(open, new Event("success"))); return open; } });
   let settled = false;
   let failure: unknown;
-  const promise = (operation === "read" ? kv.getItem("saved") : operation === "keys" ? kv.keys() : operation === "write" ? kv.setItem("saved", "ciphertext") : kv.removeItem("saved"))
+  void (operation === "read" ? kv.getItem("saved") : operation === "keys" ? kv.keys() : operation === "write" ? kv.setItem("saved", "ciphertext") : kv.removeItem("saved"))
     .then(() => { settled = true; }, error => { settled = true; failure = error; });
   try {
     for (let step = 0; step < 20; step++) await Promise.resolve();
@@ -94,7 +94,7 @@ it.each([
   } finally {
     request.onsuccess?.call(request, new Event("success"));
     tx.oncomplete?.call(tx, new Event("complete"));
-    await promise;
+    for (let step = 0; step < 20; step++) await Promise.resolve();
   }
 });
 

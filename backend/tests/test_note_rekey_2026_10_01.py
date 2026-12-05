@@ -234,7 +234,12 @@ class TestNoteRekey:
                 json={"items": items, "expected_wrap_pub_key": target},
             )
 
-        assert (await migrate("another-key")).status_code == 409
+        mismatch = await migrate("another-key")
+        assert mismatch.status_code == 409
+        assert mismatch.json() == {
+            "detail": "confirm the current migration key",
+            "code": "version_conflict",
+        }
         assert (await migrate(therapist.wrap_pub_key)).status_code == 204
         for patient in patients:
             history = await client.get("/api/account/access-log", headers=patient.headers)
@@ -242,7 +247,12 @@ class TestNoteRekey:
             assert sum(row["action"] == "rekey_notes" for row in history.json()) == 1
         for item in items:
             item["base_version"] += 1
-        assert (await migrate(therapist.wrap_pub_key)).status_code == 409
+        retry = await migrate(therapist.wrap_pub_key)
+        assert retry.status_code == 409
+        assert retry.json() == {
+            "detail": "note migration already recorded",
+            "code": "version_conflict",
+        }
 
     async def test_rekey_cannot_touch_another_therapists_note(self, client, therapist):
         await therapist.register(client)

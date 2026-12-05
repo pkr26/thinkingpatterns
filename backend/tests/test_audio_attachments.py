@@ -15,12 +15,17 @@ filesystem store, so object lifecycles are asserted on actual files.
 
 from __future__ import annotations
 
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, update
 
+from app.api import audio
+from app.locks import UserLocks
 from app.models import AccessLog, AudioAttachment, Consent, Entry, User, utcnow
 from app.services.audio_store import LocalAudioStore, sweep_expired_audio
 from tests.helpers import (
@@ -316,6 +321,65 @@ async def test_patient_delete_recording_keeps_entry(client, app, settings):
     # The entry itself survived.
     entry = await client.get(f"/api/entries/{entry_id}", headers=emu.headers)
     assert entry.status_code == 200
+
+
+@pytest.mark.parametrize("operation", ["upload", "fetch", "delete"])
+async def test_audio_attachment_requests_wait_for_the_shared_recording_lock(
+    client, app, settings, monkeypatch, operation
+):
+    emu = await _voice_ready(client, settings, "fenced-recording")
+    entry_id = await _make_entry(client, emu)
+    collection = "/api/v1/audio/attachments"
+    original = await client.post(collection, headers=emu.headers, json=_attachment_body(entry_id))
+    assert original.status_code == 201, original.text
+    attachment_path = f"{collection}/{original.json()['attachment_id']}"
+    registry = UserLocks()
+    lifecycle = audio.lifecycle_locks
+    reached_lifecycle = asyncio.Event()
+
+    @asynccontextmanager
+    async def observe_lifecycle(key):
+        async with lifecycle.hold(key):
+            reached_lifecycle.set()
+            yield
+
+    monkeypatch.setattr(audio, "_audio_locks", registry)
+    monkeypatch.setattr(audio, "lifecycle_locks", SimpleNamespace(hold=observe_lifecycle))
+    replacement = _attachment_body(entry_id, audio=b"replacement" * 8, duration=61)
+
+    async def request():
+        if operation == "upload":
+            return await client.post(collection, headers=emu.headers, json=replacement)
+        if operation == "fetch":
+            return await client.get(attachment_path, headers=emu.headers)
+        return await client.delete(attachment_path, headers=emu.headers)
+
+    task = None
+    try:
+        async with registry.hold(f"audio:{emu.user_id}"):
+            task = asyncio.create_task(request())
+            await asyncio.wait_for(reached_lifecycle.wait(), timeout=3)
+            done, _ = await asyncio.wait({task}, timeout=0.15)
+            assert not done
+        response = await asyncio.wait_for(task, timeout=3)
+    finally:
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    if operation == "delete":
+        assert response.status_code == 204, response.text
+        assert await _run(app, select(AudioAttachment)) == []
+        assert await _stored_objects(app) == set()
+    elif operation == "fetch":
+        assert response.status_code == 200, response.text
+        assert response.json()["blob"] == _attachment_body(entry_id)["blob"]
+    else:
+        assert response.status_code == 201, response.text
+        new_path = f"{collection}/{response.json()['attachment_id']}"
+        fetched = await client.get(new_path, headers=emu.headers)
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["blob"] == replacement["blob"]
 
 
 async def test_entry_deletion_cascades_to_recording(client, app, settings):

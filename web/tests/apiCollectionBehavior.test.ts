@@ -80,3 +80,8 @@ it.each(["account_deleted","gone"])("keeps unrelated resource 410 (%s) separate 
   await expect(api.meta()).rejects.toMatchObject({status:410,code});
   expect(expired).toHaveBeenCalledTimes(code==="account_deleted"?1:0);
 });
+it("does not retry an entry collection conflict without the snapshot-change code", async () => {
+  const fetch = stubFetch(() => jsonResponse({ detail: "Entry request conflicts", code: "bad_request" }, { status: 409 }));
+  await expect(listEntriesWalk()).rejects.toMatchObject({ status: 409, code: "bad_request" });
+  expect(fetch).toHaveBeenCalledOnce();
+});

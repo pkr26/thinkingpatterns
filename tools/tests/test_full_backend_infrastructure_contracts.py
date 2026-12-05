@@ -23,7 +23,7 @@ def backend_imports(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_postgres_ownership_guard_uses_the_released_lock_and_reports_conflict():
+async def test_postgres_ownership_guard_uses_the_released_lock_and_reports_conflict(caplog):
     from unittest.mock import AsyncMock
 
     from app import main
@@ -63,6 +63,58 @@ async def test_postgres_ownership_guard_uses_the_released_lock_and_reports_confl
         "per database; move shared counters/locks to Redis &c. before scaling out."
     )
     connection.close.assert_awaited_once()
+
+    await main._release_cross_host_guard(connection)
+    assert connection.exec_driver_sql.await_args.args == ("SELECT pg_advisory_unlock(727273)",)
+    assert connection.close.await_count == 2
+
+    connection.exec_driver_sql.side_effect = OSError("private database details")
+    await main._release_cross_host_guard(connection)
+    assert connection.close.await_count == 3
+    assert caplog.messages == ["pg_advisory_unlock failed; disconnect releases the lock"]
+
+
+@pytest.mark.parametrize("cancel_with", ["asyncio", "anyio"])
+@pytest.mark.asyncio
+async def test_cancelled_database_ownership_probe_returns_the_checked_out_connection(cancel_with):
+    import anyio
+
+    from app import main
+
+    probing = asyncio.Event()
+    cleanup = []
+
+    async def delayed_query(statement):
+        probing.set()
+        await asyncio.Future()
+
+    async def close():
+        await asyncio.sleep(0)
+        cleanup.append("connection closed")
+
+    connection = SimpleNamespace(exec_driver_sql=delayed_query, close=close)
+
+    async def connect():
+        return connection
+
+    async def acquire():
+        engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), connect=connect)
+        with pytest.raises(asyncio.CancelledError):
+            await main._acquire_cross_host_guard(engine)
+        cleanup.append("cancellation propagated")
+
+    if cancel_with == "asyncio":
+        acquisition = asyncio.create_task(acquire())
+        await asyncio.wait_for(probing.wait(), 2)
+        acquisition.cancel()
+        await acquisition
+    else:
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(acquire)
+            await asyncio.wait_for(probing.wait(), 2)
+            tasks.cancel_scope.cancel()
+
+    assert cleanup == ["connection closed", "cancellation propagated"]
 
 
 @pytest.mark.parametrize(("cost", "slots"), [(2**15, 4), (2**18, 2)])
@@ -112,6 +164,52 @@ async def test_ready_check_reads_migration_head_only_for_deployment(environment)
     if environment == "production":
         expected.append("SELECT version_num FROM alembic_version")
     assert statements == expected
+
+
+@pytest.mark.asyncio
+async def test_readiness_waits_for_durable_audit_publication(tmp_path):
+    from httpx import ASGITransport, AsyncClient
+
+    from app import main
+    from app.api import _audit
+    from app.config import Settings
+    from app.db import init_models
+    from app.models import User
+
+    journal = tmp_path / "audit.journal"
+    journal.touch(mode=0o600)
+    settings = Settings(
+        environment="development",
+        database_url="sqlite+aiosqlite://",
+        audit_journal_path=str(journal),
+    )
+    app = main.create_app(settings)
+    owner = "b" * 32
+    try:
+        await init_models(app.state.engine)
+        async with app.state.sessionmaker() as session:
+            session.add(User(id=owner, username="published-account", salt="salt", verifier=b"v", scrypt_salt=b"s"))
+            await session.flush()
+            await _audit.append_access_log(
+                session,
+                actor_id=owner,
+                actor_role="patient",
+                user_id=owner,
+                action="account_created",
+                allow_new_chain=True,
+            )
+            await session.commit()
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                pending = await client.get("/readyz")
+                assert pending.status_code == 503
+                assert pending.json() == {
+                    "detail": "audit journal publication pending",
+                    "code": "service_unavailable",
+                }
+                assert await _audit.flush_audit_journal(session, str(journal), durable=True) == 1
+                assert (await client.get("/readyz")).status_code == 200
+    finally:
+        await app.state.engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -1089,7 +1187,7 @@ async def test_app_capacity_policies_and_cors_are_exposed_at_the_request_boundar
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://testserver"
         ) as client:
-            for method in ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]:
+            for method in ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]:
                 preflight = await client.options(
                     "/healthz",
                     headers={
@@ -1103,6 +1201,19 @@ async def test_app_capacity_policies_and_cors_are_exposed_at_the_request_boundar
                     preflight.headers["access-control-allow-origin"]
                     == "https://client.example"
                 )
+                assert set(preflight.headers["access-control-allow-headers"].split(", ")) == {
+                    "Accept",
+                    "Accept-Language",
+                    "Authorization",
+                    "Content-Language",
+                    "Content-Type",
+                    "X-Account-Verifier",
+                    "X-New-Processing-Token",
+                    "X-Pairing-Code",
+                    "X-Processing-Token",
+                    "X-Step-Up-Proof",
+                    "X-Therapist-Enrollment-Token",
+                }
             response = await client.get(
                 "/healthz", headers={"Origin": "https://client.example"}
             )
@@ -1263,8 +1374,26 @@ async def test_native_overflow_registry_reuses_its_bounded_preallocated_pool():
                 observed.add(lock)
         assert len(registry._locks) == 1
     assert observed == preallocated
+    assert len(observed) == 16
     assert registry.total_overflow_refs() == 0
     assert all(not lock.locked() for lock in preallocated)
+
+
+@pytest.mark.asyncio
+async def test_default_lock_registry_reuses_idle_capacity_without_discarding_other_keys():
+    from app.locks import UserLocks
+
+    registry = UserLocks()
+    acquired = []
+    for index in range(10_000):
+        async with registry.hold(f"owner-{index}") as lock:
+            acquired.append(lock)
+    async with registry.hold("new-owner"):
+        pass
+    async with registry.hold("owner-1") as retained:
+        assert retained is acquired[1]
+    async with registry.hold("owner-0") as recycled:
+        assert recycled is not acquired[0]
 
 
 @pytest.mark.asyncio

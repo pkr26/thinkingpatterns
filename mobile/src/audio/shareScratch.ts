@@ -31,26 +31,31 @@ export function expireShareScratch(uri: string, remaining = leaseMs): void {
   setTimeout(() => { void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {}); }, remaining);
 }
 export async function scrubAudioShares(): Promise<void> {
-  const root = shareScratchRoot();
-  for (const scope of await children(root)) {
-    if (!scopeName.test(scope)) continue;
-    const directory = shareScratchDirectory(scope);
-    for (const recording of await children(directory)) {
-      if (!/^[0-9a-f]{64}$/.test(recording)) continue;
-      const files = directory + recording + "/";
-      for (const file of await children(files)) {
-        const match = leaseFile.exec(file);
-        if (!match) continue;
-        const remaining = Math.min(leaseMs, Number(match[1]) - Date.now());
-        if (Platform.OS !== "android" || remaining <= 0) await FileSystem.deleteAsync(files + file, { idempotent: true });
-        else expireShareScratch(files + file, remaining);
+  try {
+    const scopes = FileSystem.cacheDirectory ? await children(shareScratchRoot()) : [];
+    for (const scope of scopes) {
+      if (!scopeName.test(scope)) continue;
+      const directory = shareScratchDirectory(scope);
+      for (const recording of await children(directory)) {
+        if (!/^[0-9a-f]{64}$/.test(recording)) continue;
+        const files = directory + recording + "/";
+        for (const file of await children(files)) {
+          const match = leaseFile.exec(file);
+          if (!match) continue;
+          const remaining = Math.min(leaseMs, Number(match[1]) - Date.now());
+          if (Platform.OS !== "android" || remaining <= 0) await FileSystem.deleteAsync(files + file, { idempotent: true });
+          else expireShareScratch(files + file, remaining);
+        }
       }
     }
-  }
-  // Older builds retained copies under Documents even after an outbox sync.
-  if (!FileSystem.documentDirectory) return;
-  const durableRoot = FileSystem.documentDirectory + "mindpattern-audio/";
-  for (const scope of await children(durableRoot)) {
-    if (scopeName.test(scope)) await FileSystem.deleteAsync(durableRoot + scope + "/exports/", { idempotent: true });
+  } finally {
+    // Older builds retained copies under Documents even after an outbox sync.
+    // Retire those copies even if the native cache inventory is unreadable.
+    if (FileSystem.documentDirectory) {
+      const durableRoot = FileSystem.documentDirectory + "mindpattern-audio/";
+      for (const scope of await children(durableRoot)) {
+        if (scopeName.test(scope)) await FileSystem.deleteAsync(durableRoot + scope + "/exports/", { idempotent: true });
+      }
+    }
   }
 }

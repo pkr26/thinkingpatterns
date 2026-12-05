@@ -1,5 +1,8 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {buildFeedbackBlob,clearFeedback,recordFeedbackTap,recordPatternMute,type FeedbackReceipt} from "../src/questionFeedback";
+import {
+  buildFeedbackBlob, clearFeedback, readPendingPatternMutes, recordFeedbackTap, recordPatternMute,
+  type FeedbackReceipt,
+} from "../src/questionFeedback";
 import {buildAad} from "../src/crypto/aad";
 import {decrypt,encrypt,fromBase64,toBase64} from "../src/crypto/core";
 import {kv,setKvBackendForTests} from "../src/kvstore";
@@ -11,6 +14,78 @@ beforeEach(()=>{resetTestState();installSession(USER);vault.unlock({authKey:new 
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 async function snapshot(){let receipt:FeedbackReceipt|undefined;const blob=await buildFeedbackBlob(KEY,USER,value=>receipt=value);expect(blob).not.toBeNull();expect(receipt).toBeDefined();return receipt!;}
 async function output(){const blob=await buildFeedbackBlob(KEY,USER);if(blob===null)return null;const bytes=await decrypt(KEY,fromBase64(blob),buildAad("feedback",USER,new Date().toISOString().slice(0,10)));return JSON.parse(new TextDecoder().decode(bytes));}
+
+it("reads the last pending mute choice per pattern and erases the owned key after the read", async () => {
+  await recordFeedbackTap(KEY, USER, "topic:feedback-only", true);
+  await recordPatternMute(KEY, USER, "topic:later-unmuted", true);
+  await recordPatternMute(KEY, USER, "topic:still-muted", true);
+  await recordPatternMute(KEY, USER, "topic:later-unmuted", false);
+
+  const sourceKey = new Uint8Array(KEY);
+  const copies: Uint8Array[] = [];
+  vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, {
+    construct(target, args) {
+      const copy = Reflect.construct(target, args) as Uint8Array;
+      if (args[0] === sourceKey) copies.push(copy);
+      return copy;
+    },
+  }));
+
+  const mutes = await readPendingPatternMutes(sourceKey, USER);
+  expect(mutes).toEqual(new Map([
+    ["topic:later-unmuted", false],
+    ["topic:still-muted", true],
+  ]));
+  expect(copies.length).toBeGreaterThan(0);
+  for (const copy of copies) expect(copy.every(byte => byte === 0)).toBe(true);
+  expect(sourceKey).toEqual(KEY);
+});
+
+it("keeps a pending feedback record when an earlier acknowledgement cannot decrypt it", async () => {
+  await recordFeedbackTap(KEY, USER, "topic:submitted", true);
+  const receipt = await snapshot();
+  const permit = await kv.captureWritePermit(USER, KEY);
+  const currentKey = new Uint8Array(32).fill(21);
+  const pending = [{ pid: "topic:later", resonated: false }];
+  const plaintext = new TextEncoder().encode(JSON.stringify(pending));
+  const encoded = toBase64(await encrypt(currentKey, plaintext, buildAad("feedback-local", USER)));
+  await kv.setItem(SLOT, encoded, permit);
+
+  await clearFeedback(USER, permit, { dataKey: KEY, receipt });
+
+  const retained = await kv.getItem(SLOT);
+  expect(retained).toBe(encoded);
+  const decoded = await decrypt(currentKey, fromBase64(retained!), buildAad("feedback-local", USER));
+  expect(JSON.parse(new TextDecoder().decode(decoded))).toEqual(pending);
+});
+
+it("restores an empty mute list and saves only the new answer after unreadable feedback", async () => {
+  map.set(SLOT, "not a valid ciphertext");
+  expect(await readPendingPatternMutes(KEY, USER)).toEqual(new Map());
+
+  await recordFeedbackTap(KEY, USER, "topic:new", true);
+
+  const saved = await decrypt(KEY, fromBase64(map.get(SLOT)!), buildAad("feedback-local", USER));
+  expect(JSON.parse(new TextDecoder().decode(saved))).toEqual([
+    { pid: "topic:new", resonated: true, event_id: expect.any(String) },
+  ]);
+});
+
+it("acknowledges an already removed receipt without another device deletion", async () => {
+  await recordFeedbackTap(KEY, USER, "topic:delivered", true);
+  const receipt = await snapshot();
+  const permit = await kv.captureWritePermit(USER, KEY);
+  await clearFeedback(USER, permit, { dataKey: KEY, receipt });
+  setKvBackendForTests({
+    async getItem(key) { return map.get(key) ?? null; },
+    async setItem(key, value) { map.set(key, value); },
+    async removeItem() { throw new Error("device deletion unavailable"); },
+  });
+
+  await expect(clearFeedback(USER, permit, { dataKey: KEY, receipt })).resolves.toBeUndefined();
+  expect(map.has(SLOT)).toBe(false);
+});
+
 describe("acknowledged native feedback receipts",()=>{
  it("counts identical native entropy identities once for the delivered occurrence",async()=>{const native=crypto.getRandomValues.bind(crypto);vi.spyOn(crypto,"getRandomValues").mockImplementation(<T extends ArrayBufferView|null>(buffer:T):T=>{if(buffer instanceof Uint8Array&&buffer.byteLength===16){buffer.fill(23);return buffer;}return native(buffer as ArrayBufferView) as T;});await recordFeedbackTap(KEY,USER,"topic:same",true);const receipt=await snapshot(),permit=await kv.captureWritePermit(USER,KEY);await recordFeedbackTap(KEY,USER,"topic:same",true);await clearFeedback(USER,permit,{dataKey:KEY,receipt});expect(await output()).toEqual({feedback:[{pid:"topic:same",resonated:true}],muted:[],unmuted:[]});});
  for(const corrupt of ["not base64!", "not JSON"])it(`keeps a native unreadable feedback record absent from recompute: ${corrupt}`,async()=>{map.set(SLOT,corrupt==="not JSON"?toBase64(await encrypt(KEY,new TextEncoder().encode(corrupt),buildAad("feedback-local",USER))):corrupt);expect(await output()).toBeNull();});
