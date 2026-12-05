@@ -1466,9 +1466,8 @@ async def test_audit_chain_probes_materialize_a_single_native_row(monkeypatch, o
 
         def is_probe(statement):
             columns = tuple(statement.selected_columns)
-            return (
-                tuple(column.key for column in columns) == widths[operation]
-                and all(column.table is AccessLog.__table__ for column in columns)
+            return tuple(column.key for column in columns) == widths[operation] and all(
+                column.table is AccessLog.__table__ for column in columns
             )
 
         async def observe_execute(statement, *args, **kwargs):

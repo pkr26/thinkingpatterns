@@ -502,6 +502,48 @@ it.each([false, true])("offline PHQ-9 item nine support is honest for endorsemen
   await press(root, "PHQ-2"); expect(textOf(root)).not.toContain(t("measures.item9Title"));
 });
 
+it.each([0, 1])("restores PHQ-9 support for item nine=%i after a lost committed receipt", async item9 => {
+  const committed: { id: string; client_measure_id: string; blob: string; measure_date: string }[] = [];
+  const attemptedIds: string[] = [];
+  let loseReceipt: (() => void) | undefined;
+  server(committed, init => {
+    const body = JSON.parse(String(init.body)) as Omit<(typeof committed)[number], "id">;
+    attemptedIds.push(body.client_measure_id);
+    if (committed.length > 0) return jsonResponse({ code: "conflict" }, { status: 409 });
+    committed.push({ id: "committed-phq9", ...body });
+    return new Promise<Response>((_resolve, reject) => {
+      loseReceipt = () => reject(new TypeError("receipt lost"));
+    });
+  });
+
+  const first = await ready();
+  try {
+    for (let index = 0; index < 9; index++) await pick(first, index, index === 8 ? item9 : 0);
+    await press(first, "Save measure");
+    await vi.waitFor(() => expect(committed).toHaveLength(1));
+    expect(textOf(first)).not.toContain(t("measures.item9Title"));
+  } finally {
+    await act(async () => {
+      first.unmount();
+      loseReceipt?.();
+    });
+  }
+
+  const clientId = committed[0]!.client_measure_id;
+  expect((await loadPendingMeasure(key(), OWNER))?.clientMeasureId).toBe(clientId);
+  const crisis = vi.fn();
+  const reopened = await ready(crisis);
+  await vi.waitFor(() => expect(textOf(reopened)).toContain(t("measures.alreadyToday")));
+  expect(attemptedIds).toEqual([clientId, clientId]);
+  expect(committed).toHaveLength(1);
+  expect(await loadPendingMeasure(key(), OWNER)).toBeNull();
+  expect(textOf(reopened).includes(t("measures.item9Title"))).toBe(item9 > 0);
+  if (item9 > 0) {
+    await press(reopened, t("measures.getSupport"));
+    expect(crisis).toHaveBeenCalledOnce();
+  }
+});
+
 it("restores a GAD-7 pending questionnaire once, keeps every answer, and reports a server failure honestly", async () => {
   await savePendingMeasure(key(), OWNER, { kind: "gad7", picks: [3, 2, 1, 0, 3, 2, 1], clientMeasureId: "pending-gad7", date: "2026-09-30" });
   const attempts: string[] = [];

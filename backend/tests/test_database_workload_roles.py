@@ -140,19 +140,28 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
         dump_secret.write_text(passwords["postgres"])
         with pytest.raises(subprocess.CalledProcessError) as refusal:
             job("provision")
-        assert refusal.value.stderr.strip() == "database workload identities and credentials must be independent"
+        assert (
+            refusal.value.stderr.strip()
+            == "database workload identities and credentials must be independent"
+        )
         dump_secret.write_text(passwords[DUMP])
 
         sql(f"COMMENT ON ROLE {API} IS 'external administrator'")
         with pytest.raises(subprocess.CalledProcessError) as refusal:
             job("provision")
-        assert refusal.value.stderr.strip() == f"role {API} exists outside the expected privilege boundary"
+        assert (
+            refusal.value.stderr.strip()
+            == f"role {API} exists outside the expected privilege boundary"
+        )
         sql(f"COMMENT ON ROLE {API} IS 'Fathom managed role for database mindpattern'")
 
         sql(f"ALTER TABLE public.users OWNER TO {DUMP}")
         with pytest.raises(subprocess.CalledProcessError) as refusal:
             job("provision")
-        assert refusal.value.stderr.strip() == "application table has an unmanaged owner; review before upgrade"
+        assert (
+            refusal.value.stderr.strip()
+            == "application table has an unmanaged owner; review before upgrade"
+        )
         sql(f"ALTER TABLE public.users OWNER TO {OWNER}")
         job("migrate")
         for role in (API, DUMP, OWNER, RECOVERY):
@@ -164,7 +173,8 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
                 == "t"
             )
             marker = sql(
-                "SELECT shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=current_user", user=role
+                "SELECT shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=current_user",
+                user=role,
             )
             assert marker == "Fathom managed role for database mindpattern"
         assert (
@@ -339,7 +349,9 @@ async def test_postgres_workload_logins_migration_backup_and_quarantine(
 
 
 @pytest.mark.parametrize("custom", [False, True])
-async def test_role_command_uses_deployment_connection_and_secret_mounts(tmp_path, monkeypatch, custom):
+async def test_role_command_uses_deployment_connection_and_secret_mounts(
+    tmp_path, monkeypatch, custom
+):
     import provision_db_roles as roles
 
     variables = {
@@ -357,7 +369,11 @@ async def test_role_command_uses_deployment_connection_and_secret_mounts(tmp_pat
     secret = "0" * 32
     configured_directory = tmp_path if custom else Path("/run/secrets")
     connection = AsyncMock()
-    connect, read, provision = AsyncMock(return_value=connection), Mock(return_value=secret), AsyncMock()
+    connect, read, provision = (
+        AsyncMock(return_value=connection),
+        Mock(return_value=secret),
+        AsyncMock(),
+    )
     monkeypatch.setattr(roles.asyncpg, "connect", connect)
     monkeypatch.setattr(roles, "_password", read)
     monkeypatch.setattr(roles, "provision", provision)
@@ -396,7 +412,10 @@ def test_role_credential_files_and_quoted_database_names(tmp_path):
     credential.write_text("9" * 31)
     with pytest.raises(ValueError) as failure:
         roles._password(tmp_path, credential.name)
-    assert str(failure.value) == "postgres_api_password must contain at least 32 hexadecimal characters"
+    assert (
+        str(failure.value)
+        == "postgres_api_password must contain at least 32 hexadecimal characters"
+    )
     credential.write_text("9" * 32 + "\n")
     assert roles._password(tmp_path, credential.name) == "9" * 32
     assert roles._identifier('Journal "December"') == '"Journal ""December"""'
@@ -410,8 +429,16 @@ def test_role_credential_files_and_quoted_database_names(tmp_path):
         ("unsigned", ValueError, "migration mode does not match the database quarantine state"),
         ("unapproved", ValueError, "migration mode does not match the database quarantine state"),
         ("mode", ValueError, "migration mode does not match the database quarantine state"),
-        ("locked-restore", ValueError, "stop the API and concurrent recovery before changing the schema"),
-        ("locked-install", ValueError, "stop the API and concurrent recovery before changing the schema"),
+        (
+            "locked-restore",
+            ValueError,
+            "stop the API and concurrent recovery before changing the schema",
+        ),
+        (
+            "locked-install",
+            ValueError,
+            "stop the API and concurrent recovery before changing the schema",
+        ),
         ("subprocess", RuntimeError, "schema migration failed"),
         ("schema", RuntimeError, "deployment schema does not match the release"),
     ],

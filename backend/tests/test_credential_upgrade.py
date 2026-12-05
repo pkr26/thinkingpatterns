@@ -158,7 +158,10 @@ async def test_planned_totp_wrap_rotation_preserves_authenticator_and_one_use_ba
         assert result.status_code == status, result.text
         if status == 200:
             clinician.token = result.json()["token"]
-            assert tokens.verify_token(clinician.token, app.state.settings.auth_token_secret)["mfa"] is True
+            assert (
+                tokens.verify_token(clinician.token, app.state.settings.auth_token_secret)["mfa"]
+                is True
+            )
         else:
             assert result.json()["code"] == "totp_code_invalid"
 

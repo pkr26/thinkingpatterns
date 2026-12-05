@@ -51,7 +51,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { commitReminderPreferenceWrite } from "./reminderPreferences";
 import { accountStorageKey } from "./accountStorage";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import type { NativeCapability } from "./nativeFeatures";
 
 /** The module this seam probes for — the ecosystem-standard HealthKit
@@ -59,6 +59,16 @@ import type { NativeCapability } from "./nativeFeatures";
 const HEALTH_MODULE = "react-native-health";
 
 function probe(moduleName: string): unknown | null {
+  if (moduleName === HEALTH_MODULE && Platform.OS === "ios") {
+    try {
+      // Bridgeless React Native exposes methods lazily on the native module's
+      // prototype. The package's Object.assign wrapper can omit those methods.
+      const direct = healthFrom(NativeModules?.AppleHealthKit);
+      if (direct !== null) return direct;
+    } catch {
+      // Use the optional package adapter if native lookup fails.
+    }
+  }
   try {
     // Metro resolves only string-literal require() specifiers — a variable
     // argument fails the entire bundle ("Invalid call at line N:

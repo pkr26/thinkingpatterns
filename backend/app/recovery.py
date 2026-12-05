@@ -300,9 +300,9 @@ async def _reconcile_erasures(session: AsyncSession, settings, erasures: Erasure
     from .services.audio_store import drain_audio_deletions
 
     ids = erasures.erased_owner_ids
-    already_staged = select(AccountDeletionJob.user_id).where(
-        AccountDeletionJob.user_id == User.id
-    ).exists()
+    already_staged = (
+        select(AccountDeletionJob.user_id).where(AccountDeletionJob.user_id == User.id).exists()
+    )
     for offset in range(0, len(ids), 500):
         users = await session.scalars(
             select(User).where(User.id.in_(ids[offset : offset + 500]), ~already_staged)

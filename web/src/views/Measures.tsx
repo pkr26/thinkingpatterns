@@ -359,6 +359,7 @@ export function MeasuresView(props: { onCrisis: () => void }): React.JSX.Element
         await clearPendingMeasure(owner,writePermit).catch(() => undefined);
         if (!operation.current()) return;
         pendingRef.current = null;
+        if (safetyItemEndorsed(record.kind, record.picks)) setItem9(true);
         setSavedNote(t("measures.alreadyToday"));
         await load();
         return;

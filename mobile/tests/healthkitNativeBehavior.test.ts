@@ -20,7 +20,7 @@ function linkedNativeModule(){
  // source to CommonJS, retaining every mutation/instrumentation expression.
  const source=readFileSync(new URL("../src/healthkit.ts",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
- const module={exports:{}};const nativeRequire=(name:string)=>{if(name==="react-native-health"){if(nativeFault)throw new Error("Native pod unavailable");nativeResolve?.();return native;}if(name==="react-native")return {Platform};if(name==="@react-native-async-storage/async-storage")return storage;if(name==="./reminderPreferences")return reminderPreferences;if(name==="./accountStorage")return accountStorage;throw new Error("Unexpected Native dependency "+name);};
+ const module={exports:{}};const nativeRequire=(name:string)=>{if(name==="react-native-health"){if(nativeFault)throw new Error("Native pod unavailable");nativeResolve?.();return native;}if(name==="react-native")return {Platform,NativeModules:nativeModules};if(name==="@react-native-async-storage/async-storage")return storage;if(name==="./reminderPreferences")return reminderPreferences;if(name==="./accountStorage")return accountStorage;throw new Error("Unexpected Native dependency "+name);};
  new Function("require","module","exports",code)(nativeRequire,module,module.exports);healthApi=module.exports as typeof healthApi;
 }
 import storage from "./helpers/storageMock";
@@ -29,16 +29,31 @@ import {changeLocalSessionOwner,__resetLocalKeyLifecycleForTests} from "../src/l
 import {runTestControl} from "./helpers/testControl";
 let samples:Array<{kind:string,valence:number,date:string}>,sheetVisible:boolean;
 let native:Record<string,unknown>;
+let nativeModules:Record<string,unknown>;
 let nativeResolve:(()=>void)|undefined, nativeFault=false;
 const device=(status:unknown)=>({requestAuthorization:async()=>{sheetVisible=true;return true;},getAuthorizationStatus:async()=>status,saveStateOfMind:async(value:{kind:string,valence:number,date:string})=>{samples.push({...value});return true;}});
 const originalOS=Platform.OS,originalVersion=Platform.Version;
-beforeEach(()=>{vi.restoreAllMocks();storage.__reset();runTestControl(__resetLocalKeyLifecycleForTests);changeLocalSessionOwner("native-health-owner");samples=[];sheetVisible=false;nativeResolve=undefined;nativeFault=false;native=device({stateOfMind:2});Platform.OS="ios";Platform.Version=18;linkedNativeModule();});
+beforeEach(()=>{vi.restoreAllMocks();storage.__reset();runTestControl(__resetLocalKeyLifecycleForTests);changeLocalSessionOwner("native-health-owner");samples=[];sheetVisible=false;nativeResolve=undefined;nativeFault=false;native=device({stateOfMind:2});nativeModules={};Platform.OS="ios";Platform.Version=18;linkedNativeModule();});
 afterEach(()=>{Platform.OS=originalOS;Platform.Version=originalVersion;vi.unstubAllGlobals();vi.restoreAllMocks();});
 it.each([18,"18",19,"18.2"])("a linked native device version=%j advertises State of Mind writing",version=>{Platform.Version=version;expect(healthKitCapability()).toEqual({available:true});});
 it.each([17,"17.9"])("a native device version=%j without State of Mind explains that capability",version=>{Platform.Version=version;expect(healthKitCapability()).toEqual({available:false,reason:"settings.reasonHealthIOS18"});});
 it("a linked native Android adapter need not pass an iOS version gate",()=>{Platform.OS="android";Platform.Version=7;expect(healthKitCapability()).toEqual({available:true});});
 it.each([{}, {requestAuthorization:async()=>true}, {saveStateOfMind:async()=>true}])("an incomplete Native adapter has a meaningful unavailable result: %j (case #%#)",value=>{native=value;expect(healthKitCapability()).toEqual({available:false,reason:"settings.reasonHealthOldModule"});});
 it("a linked default-export Native module advertises the same device capability",()=>{native={default:device({stateOfMind:2})};expect(healthKitCapability()).toEqual({available:true});});
+it("uses the inherited iOS native bridge methods when package enumeration omits them", async () => {
+  const bridge = Object.create(device({ stateOfMind: 2 }));
+  nativeModules.AppleHealthKit = bridge;
+  native = Object.assign({}, bridge, { Constants: {} });
+
+  expect(healthKitCapability()).toEqual({ available: true });
+  expect(sheetVisible).toBe(false);
+  expect(await ensureStateOfMindWriteAccess()).toBe(true);
+  expect(await writeStateOfMind(0.5, "2026-10-07")).toBe(true);
+  expect(samples).toEqual([{ kind: "pleasant", valence: 0.5, date: "2026-10-07" }]);
+
+  Platform.Version = 17;
+  expect(healthKitCapability()).toEqual({ available: false, reason: "settings.reasonHealthIOS18" });
+});
 it.each([null,undefined,false,17,"unknown",{stateOfMind:2}])("a Native authorization result %j preserves the documented write outcome",async status=>{native=device(status);expect(await writeStateOfMind(.37,"2026-10-07")).toBe(true);expect(samples).toEqual([{kind:"pleasant",valence:.37,date:"2026-10-07"}]);});
 it("a native adapter without a status callback can acknowledge the actual saved sample",async()=>{native=device({stateOfMind:2});delete native.getAuthorizationStatus;expect(await ensureStateOfMindWriteAccess()).toBe(true);expect(await writeStateOfMind(-.42,"2026-10-06")).toBe(true);expect(samples).toEqual([{kind:"unpleasant",valence:-.42,date:"2026-10-06"}]);});
 it("an unowned check-in never opens the Native authorization sheet",async()=>{expect(await writeStateOfMind(.5,"2026-10-07",()=>false)).toBe(false);expect(sheetVisible).toBe(false);expect(samples).toEqual([]);});

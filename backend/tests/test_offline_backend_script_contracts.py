@@ -76,9 +76,7 @@ def test_seed_long_cli_uploads_early_activity_and_worry(monkeypatch):
         journal.append(json.loads(crypto.decrypt(data_key, blob, aad)))
     start = end - timedelta(days=219)
     assert date.fromisoformat(journal[0]["created_at"]) <= start + timedelta(days=1)
-    activity_days = [
-        date.fromisoformat(row["created_at"]) for row in journal if row.get("tags")
-    ]
+    activity_days = [date.fromisoformat(row["created_at"]) for row in journal if row.get("tags")]
     worry_days = [
         date.fromisoformat(row["created_at"]) for row in journal if "boxes" in row["text"]
     ]

@@ -234,13 +234,13 @@ it("an offline Native send preserves encrypted picks and reuses the same id on r
 it.each([201, 409, 0])("Native item-9 support follows safely persisted answers for response %s and exposes every reviewed action", async status => {
   serverStatus = status || 201; if (!status) { const fetchNative = globalThis.fetch; vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => { if (args[1]?.method === "POST") throw new TypeError("Native offline"); return fetchNative(...args); }); }
   await mount(); await complete("phq9", 1); await press("Record this check-in");
-  if (status === 409) { await vi.waitFor(() => expect(words()).toContain("Already recorded")); expect(Alert.alert).not.toHaveBeenCalled(); return; }
+  if (status === 409) await vi.waitFor(() => expect(words()).toContain("Already recorded"));
   await vi.waitFor(() => expect(Alert.alert).toHaveBeenCalled());
   const call = vi.mocked(Alert.alert).mock.calls.at(-1)!; expect(call[0]).toBe("Support is available"); expect(call[1]).toContain("does not monitor this response or alert anyone");
   expect(call[2]?.map((value) => ({text: value.text, style: value.style}))).toEqual([{text: "View support resources", style: undefined}, {text: "Make a safety plan", style: undefined}, {text: "Not now", style: "cancel"}]);
   await act(async () => call[2]![0]!.onPress!()); expect(navigation.navigate).toHaveBeenLastCalledWith("Crisis"); await act(async () => call[2]![1]!.onPress!()); expect(navigation.navigate).toHaveBeenLastCalledWith("SafetyPlan");
   if (status === 201) expect(await lastMeasureCompletedOn(USER)).toBe(sent[0]!.measure_date);
-  else { await press("Record this check-in"); await flush(); expect(Alert.alert).toHaveBeenCalledTimes(1); }
+  else if (status === 0) { await press("Record this check-in"); await flush(); expect(Alert.alert).toHaveBeenCalledTimes(1); }
   inspect();
 });
 it("a Native server refusal keeps the questionnaire and reports the shipped failure dialog", async () => {
@@ -285,6 +285,40 @@ it("a Native pending receipt cannot restore old-account answers into the still-m
   await api.setSession("replacement native bearer",OTHER,"bob");vault.unlock({masterKey:Buffer.alloc(32,7),authKey:Buffer.alloc(32,8),dataKey:Buffer.alloc(32,9)},OTHER);installLocalDataKey(OTHER,vault.get().dataKey);
   hold.release();await flush();await flush();expect(publicSurface(root!)).toEqual(before);expect(sent).toHaveLength(0);expect(await read(accountStorageKey.pendingMeasure(OTHER))).toBeNull();
 });
+it("offers item-9 support after reopening a committed check-in whose first receipt was lost", async () => {
+  const screen = <ThemeProvider><MeasuresScreen navigation={navigation} /></ThemeProvider>;
+  await act(async () => { root = ReactTestRenderer.create(screen); });
+  await vi.waitFor(() => expect(words()).toContain("Nothing recorded yet."));
+  for (let i = 1; i <= 9; i++) {
+    await act(async () => button(`Question ${i}: ${i === 9 ? "Several days" : "Not at all"}`).props.onPress());
+  }
+  const first = gate(), create = api.createMeasure;
+  vi.spyOn(api, "createMeasure").mockImplementationOnce(async (...args) => {
+    const response = await create(...args);
+    first.enter();
+    await first.promise;
+    return response;
+  });
+  await act(async () => { void button("Record this check-in").props.onPress(); });
+  await vi.waitFor(() => expect(first.entered()).toBe(true));
+  const id = sent[0]!.client_measure_id;
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(await storage.getItem(accountStorageKey.pendingMeasure(USER))).not.toBeNull();
+  await act(async () => root!.unmount());
+  root = undefined;
+
+  serverStatus = 409;
+  await act(async () => { root = ReactTestRenderer.create(screen); });
+  await vi.waitFor(() => expect(words()).toContain("Already recorded"));
+  await vi.waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+  await vi.waitFor(async () => expect(await storage.getItem(accountStorageKey.pendingMeasure(USER))).toBeNull());
+  expect(sent.map((request) => request.client_measure_id)).toEqual([id, id]);
+  expect(vi.mocked(Alert.alert).mock.calls[0]?.[0]).toBe("Support is available");
+  await act(async () => first.release());
+  await flush();
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+});
+
 it.each(["success", "duplicate", "refusal"])("an accepted Native %s continuation retired by same-account credential refresh cannot mutate pending answers",async outcome=>{
   await mount();await complete();serverStatus=outcome==="success"?201:outcome==="duplicate"?409:500;const hold=gate(),original=api.createMeasure;
   vi.spyOn(api,"createMeasure").mockImplementationOnce(async(...args)=>{try{const result=await original(...args);hold.enter();await hold.promise;return result;}catch(error){hold.enter();await hold.promise;throw error;}});

@@ -511,12 +511,16 @@ async def test_deleting_last_entry_advances_only_its_analysis_generation(
     assert remaining == [(OTHER, 25)]
 
 
-async def test_creating_entry_keeps_analysis_if_imported_counter_misses_an_existing_row(collection_db):
+async def test_creating_entry_keeps_analysis_if_imported_counter_misses_an_existing_row(
+    collection_db,
+):
     db = collection_db
-    db.session.add_all([
-        Entry(user_id=OWNER, client_entry_id=entry_id, entry_date=TODAY, blob=BLOB)
-        for entry_id in ("imported-first", "imported-second")
-    ])
+    db.session.add_all(
+        [
+            Entry(user_id=OWNER, client_entry_id=entry_id, entry_date=TODAY, blob=BLOB)
+            for entry_id in ("imported-first", "imported-second")
+        ]
+    )
     db.session.add(Insight(user_id=OWNER, kind="brain", blob=BLOB, state_seq=11))
     await db.session.commit()
     assert db.owner.entry_count == 0
@@ -533,7 +537,9 @@ async def test_creating_entry_keeps_analysis_if_imported_counter_misses_an_exist
     assert max(existence_reads) == 1
 
 
-async def test_deleting_last_entry_retires_the_shared_summary_and_advances_therapist_page(collection_db):
+async def test_deleting_last_entry_retires_the_shared_summary_and_advances_therapist_page(
+    collection_db,
+):
     db = collection_db
     await entries.create_entry(
         EntryCreate(client_entry_id="last", blob=b64(BLOB), entry_date=TODAY),
@@ -557,7 +563,11 @@ async def test_deleting_last_entry_retires_the_shared_summary_and_advances_thera
 
     await db.session.refresh(shared)
     await db.session.refresh(db.other)
-    assert (shared.summary_blob, shared.summary_eph_pub, shared.summary_updated_at) == (None, None, None)
+    assert (shared.summary_blob, shared.summary_eph_pub, shared.summary_updated_at) == (
+        None,
+        None,
+        None,
+    )
     assert db.other.patients_revision == 7
 
 
@@ -581,9 +591,15 @@ async def test_entry_insert_conflict_from_the_database_keeps_counters_and_revisi
     assert await db.session.scalar(select(Entry.id).where(Entry.user_id == OWNER)) is None
 
 
-async def test_deleting_entries_debits_only_the_stored_size_including_empty_legacy_rows(collection_db):
+async def test_deleting_entries_debits_only_the_stored_size_including_empty_legacy_rows(
+    collection_db,
+):
     db = collection_db
-    for entry_id, value in (("kept-first", BLOB), ("discarded", BLOB * 2), ("kept-second", BLOB * 3)):
+    for entry_id, value in (
+        ("kept-first", BLOB),
+        ("discarded", BLOB * 2),
+        ("kept-second", BLOB * 3),
+    ):
         await entries.create_entry(
             EntryCreate(client_entry_id=entry_id, blob=b64(value), entry_date=TODAY),
             db.request,
@@ -615,7 +631,11 @@ async def test_replacing_an_empty_legacy_entry_can_use_the_entire_remaining_quot
     assert db.owner.entry_blob_bytes == 0
 
     replacement = await entries.replace_entry(
-        "legacy-empty", EntryReplace(blob=b64(BLOB), entry_date=TODAY), db.request, db.owner, db.session
+        "legacy-empty",
+        EntryReplace(blob=b64(BLOB), entry_date=TODAY),
+        db.request,
+        db.owner,
+        db.session,
     )
     assert replacement.blob == b64(BLOB) and replacement.content_version == 2
     await db.session.refresh(db.owner)

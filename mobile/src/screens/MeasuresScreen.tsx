@@ -221,6 +221,18 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
     void load();
   }, [load]);
 
+  const offerMeasureSupport = async (owner: string, date: string, current: () => boolean) => {
+    const alreadyShown = await crisisDialogShownOn(owner, date, "phq9-item9").catch(() => false);
+    if (!current() || alreadyShown) return;
+    await recordCrisisDialogShown(owner, date, "phq9-item9").catch(() => {});
+    if (!current()) return;
+    Alert.alert(tr("measures.crisisTitle"), tr("measures.crisisBody"), [
+      { text: tr("measures.viewResources"), onPress: () => navigation.navigate("Crisis") },
+      { text: tr("common.makeSafetyPlan"), onPress: () => navigation.navigate("SafetyPlan") },
+      { text: tr("common.notNow"), style: "cancel" },
+    ]);
+  };
+
   /** Record the completed questionnaire. `retryOf` (the mount-retry path)
    *  sends a specific persisted record; a plain tap reuses the pending
    *  record when the on-screen answers still match it, so the SAME
@@ -244,6 +256,7 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
     // 409 branch must clear the very pending record this send used.
     let finishSent: () => void = () => {};
     let sentUserId: string | null = null;
+    let sentRecord: PendingMeasure | null = null;
     // Copy the vault’s data key before asynchronous work and zero the copy when the submission
     // finishes.
     let keyCopy: Buffer | null = null;
@@ -296,9 +309,11 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
         );
       };
       assertLocalWritePermit(writePermit);
+      sentRecord = record;
       await api.createMeasure(record.clientMeasureId, blob, record.date, writePermit);
       if (!operation.current()) return;
-      await clearPendingMeasure(userId, writePermit).catch(() => {});
+      // Keep endorsed answers recoverable until the support prompt is handled.
+      if (!safetyFlagged) await clearPendingMeasure(userId, writePermit).catch(() => {});
       if (!operation.current()) return;
       finishSent();
       showStatus(tr("measures.recordedStatus"), "ok");
@@ -311,39 +326,28 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
       void syncMeasureReminderSchedule(userId).catch(() => {});
       await load();
       if (!operation.current()) return;
-      // SAFETY: only after the response is safely stored. Item-9 uses its
-      // own trigger-specific throttle so a journal prompt shown earlier
-      // today cannot suppress this clinically distinct safety check-in.
       if (safetyFlagged) {
-        const flagged = await crisisDialogShownOn(userId, record.date, "phq9-item9").catch(() => false);
+        await offerMeasureSupport(userId, record.date, operation.current);
         if (!operation.current()) return;
-        if (!flagged) {
-          await recordCrisisDialogShown(userId, record.date, "phq9-item9").catch(() => {});
-          if (!operation.current()) return;
-          Alert.alert(
-            tr("measures.crisisTitle"),
-            tr("measures.crisisBody"),
-            [
-              // Resources FIRST (the same offline static list as ever); the
-              // personal safety plan is offered beside them, never instead.
-              { text: tr("measures.viewResources"), onPress: () => navigation.navigate("Crisis") },
-              { text: tr("common.makeSafetyPlan"), onPress: () => navigation.navigate("SafetyPlan") },
-              { text: tr("common.notNow"), style: "cancel" },
-            ],
-          );
-        }
+        await clearPendingMeasure(userId, writePermit).catch(() => {});
       }
     } catch (err) {
       if (!operation.current()) return;
-      if (err instanceof ApiError && err.status === 409) {
-        // Idempotent retry of a send that already landed: the record dies
-        // here too (under its OWN account id — never a fallback ""), or
-        // every mount would retry it forever.
-        if (sentUserId && writePermit) await clearPendingMeasure(sentUserId, writePermit).catch(() => {});
+      if (err instanceof ApiError && err.status === 409 && (!err.code || err.code === "conflict")) {
+        const needsSupport = sentRecord !== null && safetyItemEndorsed(sentRecord.kind, sentRecord.picks);
+        if (!needsSupport && sentUserId && writePermit) {
+          await clearPendingMeasure(sentUserId, writePermit).catch(() => {});
+        }
         if (!operation.current()) return;
         finishSent();
         showStatus(tr("measures.alreadyRecorded"), "neutral");
-        await load();
+        if (needsSupport && sentRecord && sentUserId && writePermit) {
+          // The first acknowledgement may have been lost before support was offered.
+          await offerMeasureSupport(sentUserId, sentRecord.date, operation.current);
+          if (!operation.current()) return;
+          await clearPendingMeasure(sentUserId, writePermit).catch(() => {});
+        }
+        if (operation.current()) await load();
         return;
       }
       // An OFFLINE submit failure is now a quiet inline status, not a modal. The picks deliberately
@@ -357,27 +361,9 @@ export function MeasuresScreen({ navigation }: { navigation: any }): React.JSX.E
         // (the encrypted pending record was saved before the send), so an item-9 endorsement shows
         // the dialog now, with the same per-day throttle as the online path. Without this, a
         // self-harm endorsement with no network got nothing in the moment.
-        const offlinePending = pendingRef.current; // still set: only success/409 clear it
-        if (offlinePending !== null && safetyItemEndorsed(offlinePending.kind, offlinePending.picks)) {
-          const owner = sentUserId;
-          const flagged =
-            owner !== null
-              ? await crisisDialogShownOn(owner, offlinePending.date, "phq9-item9").catch(() => false)
-              : false;
+        if (sentUserId && sentRecord && safetyItemEndorsed(sentRecord.kind, sentRecord.picks)) {
+          await offerMeasureSupport(sentUserId, sentRecord.date, operation.current);
           if (!operation.current()) return;
-          if (!flagged && owner !== null) {
-            await recordCrisisDialogShown(owner, offlinePending.date, "phq9-item9").catch(() => {});
-            if (!operation.current()) return;
-            Alert.alert(
-              tr("measures.crisisTitle"),
-              tr("measures.crisisBody"),
-              [
-                { text: tr("measures.viewResources"), onPress: () => navigation.navigate("Crisis") },
-                { text: tr("common.makeSafetyPlan"), onPress: () => navigation.navigate("SafetyPlan") },
-                { text: tr("common.notNow"), style: "cancel" },
-              ],
-            );
-          }
         }
         showStatus(tr("measures.recordOfflineBody"), "neutral");
         return;

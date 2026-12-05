@@ -124,7 +124,9 @@ async def test_rejects_future_entry_date(client):
     await emu.register(client)
     utc_today = datetime.now(timezone.utc).date()
     allowed_day = utc_today + timedelta(days=1)
-    allowed = await emu.create_entry(client, "timezone grace", allowed_day, client_entry_id="grace-id")
+    allowed = await emu.create_entry(
+        client, "timezone grace", allowed_day, client_entry_id="grace-id"
+    )
     assert allowed["entry_date"] == allowed_day.isoformat()
     refused_day = utc_today + timedelta(days=2)
     response = await client.post(

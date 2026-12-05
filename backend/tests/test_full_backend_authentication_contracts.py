@@ -1565,7 +1565,9 @@ async def test_clinical_note_create_rejects_short_opaque_ciphertext(sharing_db):
             db.other,
             db.session,
         )
-    envelope(failure, 422, f"blob must be at least {therapist.MIN_BLOB_SIZE} bytes", "validation_error")
+    envelope(
+        failure, 422, f"blob must be at least {therapist.MIN_BLOB_SIZE} bytes", "validation_error"
+    )
 
 
 async def test_pairing_sas_without_the_code_never_queries_codes(sharing_db, monkeypatch):
@@ -4036,9 +4038,7 @@ async def test_clinical_note_operations_use_one_authoritative_patient_chart(
     monkeypatch.setattr(therapist, "_note_chart_guard", watch_guard)
     monkeypatch.setattr(db.session, "execute", count_join_rows)
     if operation == "list":
-        rows = await therapist.list_notes(
-            OWNER, Response(), db.other, db.session, 0, 1, None, "7"
-        )
+        rows = await therapist.list_notes(OWNER, Response(), db.other, db.session, 0, 1, None, "7")
         assert [row.id for row in rows] == [db.note.id]
         assert chart_fences == [OWNER]
     elif operation == "update":
@@ -4049,9 +4049,7 @@ async def test_clinical_note_operations_use_one_authoritative_patient_chart(
         assert chart_fences == [OWNER]
         assert joined_rows == [1, 1]
     else:
-        await therapist.rekey_notes(
-            db.request, db.rekey_body, db.other, db.session, b64(AUTH_KEY)
-        )
+        await therapist.rekey_notes(db.request, db.rekey_body, db.other, db.session, b64(AUTH_KEY))
         assert joined_rows == [1, 1]
         await db.session.refresh(db.note)
         assert db.note.version == 4
