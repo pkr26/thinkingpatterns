@@ -22,22 +22,22 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4",
-    "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.3",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.0.0",
-    "@types/react-test-renderer": "^19.1.0",
+    "@types/react-test-renderer": "^19.3.1",
     "@vitejs/plugin-react": "^4.3.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "fake-indexeddb": "^6.2.5",
+    "fake-indexeddb": "^6.2.9",
     "jest-axe": "^11.0.0",
     "jsdom": "^30.1.1",
     "jsqr": "^1.4.0",
-    "react-test-renderer": "19.1.0",
+    "react-test-renderer": "19.3.1",
     "typescript": "^5.6.0",
     "vite": "^6.4.6",
     "vitest": "^5.1.2"
